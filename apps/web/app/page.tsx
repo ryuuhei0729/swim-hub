@@ -1,15 +1,15 @@
 'use client'
 
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useAuth } from '@/contexts'
 import { FullScreenLoading } from '@/components/ui/LoadingSpinner'
 import StaticFooter from '@/components/layout/StaticFooter'
-import { 
-  CalendarDaysIcon, 
-  ChartBarIcon, 
+import {
+  CalendarDaysIcon,
+  ChartBarIcon,
   TrophyIcon,
   ClipboardDocumentListIcon,
   UsersIcon,
@@ -23,55 +23,11 @@ import {
   ExclamationCircleIcon,
   BellIcon
 } from '@heroicons/react/24/outline'
-import { DeviceFrameset } from 'react-device-frameset'
 
 export default function Home() {
   const { user, loading } = useAuth()
   const isAuthenticated = !!user
   const router = useRouter()
-  const [imageErrors, setImageErrors] = useState<{ mobile: boolean; desktop: boolean }>({
-    mobile: false,
-    desktop: false,
-  })
-  const [windowWidth, setWindowWidth] = useState<number>(0)
-
-  // ウィンドウサイズをリアルタイムで監視
-  useEffect(() => {
-    // 初期値を設定
-    if (typeof window !== 'undefined') {
-      setWindowWidth(window.innerWidth)
-    }
-
-    const handleResize = () => {
-      setWindowWidth(window.innerWidth)
-    }
-
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [])
-
-  // スマホ端末のスケールを計算（ウィンドウ幅に応じて動的に調整）
-  const mobileScale = useMemo(() => {
-    if (windowWidth === 0) return 0.80 // 初期値
-    // 基準: 1920pxで0.80、1280pxで0.60、768pxで0.40
-    // 線形補間で計算
-    if (windowWidth >= 1920) return 0.80
-    if (windowWidth <= 768) return 0.40
-    // 768px〜1920pxの間で線形補間
-    const ratio = (windowWidth - 768) / (1920 - 768)
-    return 0.40 + (ratio * 0.40)
-  }, [windowWidth])
-
-  // PC端末のスケールを計算（ウィンドウ幅に応じて動的に調整）
-  const desktopScale = useMemo(() => {
-    if (windowWidth === 0) return 0.60 // 初期値
-    // 基準: 1920pxで0.60、1280pxで0.45、1024pxで0.35
-    if (windowWidth >= 1920) return 0.60
-    if (windowWidth <= 1024) return 0.35
-    // 1024px〜1920pxの間で線形補間
-    const ratio = (windowWidth - 1024) / (1920 - 1024)
-    return 0.35 + (ratio * 0.25)
-  }, [windowWidth])
 
   useEffect(() => {
     if (!loading && isAuthenticated) {
@@ -85,12 +41,6 @@ export default function Home() {
 
   if (isAuthenticated) {
     return null
-  }
-
-  // スクリーンショット画像パス（後で実際のスクリーンショットに置き換え可能）
-  const screenshotPaths = {
-    mobile: '/screenshots/dashboard-mobile.png', // スマホ：ダッシュボード画面
-    desktop: '/screenshots/members-desktop.png', // PC：チームメンバー画面
   }
 
   // 手が届かなかったかゆい機能
@@ -339,73 +289,18 @@ export default function Home() {
               </div>
             </div>
 
-            {/* 右側: デバイスモック */}
-            <div className="relative flex items-end justify-center animate-fade-in order-1 lg:order-2" style={{ animationDelay: '0.1s' }}>
-              {/* スマホモック（iPhone）- ダッシュボード画面（ユーザー視点） */}
-              {/* スマホサイズでは非表示、タブレット以上で表示 */}
-              <div 
-                className="hidden sm:block absolute z-10" 
-                style={{ 
-                  left: 'calc(50% - 10px)', 
-                  transform: `translateX(50%) translateY(5%) scale(${mobileScale})` 
-                }}
-              >
-                <DeviceFrameset device="iPhone X" color="black">
-                  <div className="w-full h-full relative">
-                    {imageErrors.mobile ? (
-                      <div className="w-full h-full bg-gray-800 flex items-center justify-center text-white/40 text-xs p-2 text-center">
-                        ダッシュボード画面
-                        <br />
-                        （画像準備中）
-                      </div>
-                    ) : (
-                      <Image
-                        src={screenshotPaths.mobile}
-                        alt="SwimHub ダッシュボード画面（スマホ）"
-                        fill
-                        className="object-contain"
-                        sizes="(max-width: 640px) 200px, (max-width: 768px) 250px, (max-width: 1024px) 300px, 350px"
-                        quality={100}
-                        unoptimized
-                        onError={() => {
-                          setImageErrors((prev) => ({ ...prev, mobile: true }))
-                        }}
-                      />
-                    )}
-                  </div>
-                </DeviceFrameset>
-              </div>
-              
-              {/* PCモック（MacBook Pro）- チームメンバー画面（管理者視点） */}
-              {/* タブレット以上で表示、常に前面に */}
-              <div 
-                className="hidden md:block relative z-20" 
-                style={{ transform: `scale(${desktopScale}) translateY(35%)` }}
-              >
-                <DeviceFrameset device="MacBook Pro" color="black">
-                  <div className="w-full h-full relative">
-                    {imageErrors.desktop ? (
-                      <div className="w-full h-full bg-gray-800 flex items-center justify-center text-white/40 text-xs p-2 text-center">
-                        チームメンバー画面
-                        <br />
-                        （画像準備中）
-                      </div>
-                    ) : (
-                      <Image
-                        src={screenshotPaths.desktop}
-                        alt="SwimHub チームメンバー画面（PC）"
-                        fill
-                        className="object-contain"
-                        sizes="(max-width: 768px) 350px, (max-width: 1024px) 400px, 450px"
-                        quality={100}
-                        unoptimized
-                        onError={() => {
-                          setImageErrors((prev) => ({ ...prev, desktop: true }))
-                        }}
-                      />
-                    )}
-                  </div>
-                </DeviceFrameset>
+            {/* 右側: デバイスモック画像 */}
+            <div className="relative flex items-center justify-center animate-fade-in order-1 lg:order-2" style={{ animationDelay: '0.1s' }}>
+              <div className="relative w-full max-w-[280px] sm:max-w-[400px] md:max-w-[500px] lg:max-w-[600px]">
+                <Image
+                  src="/mockups/mock.png"
+                  alt="SwimHub アプリ画面（PC・スマホ）"
+                  width={800}
+                  height={600}
+                  className="w-full h-auto"
+                  priority
+                  sizes="(max-width: 640px) 280px, (max-width: 768px) 400px, (max-width: 1024px) 500px, 600px"
+                />
               </div>
             </div>
           </div>
