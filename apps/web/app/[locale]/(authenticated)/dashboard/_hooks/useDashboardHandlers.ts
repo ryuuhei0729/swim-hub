@@ -13,6 +13,7 @@ import type {
 import { processCompetitionImage } from "@/utils/imageUtils";
 import { uploadVideoClient } from "@/lib/video-upload-client";
 import { EntryAPI, CompetitionAPI } from "@apps/shared/api";
+import { PracticeAPI } from "@apps/shared/api/practices";
 import type { Style } from "@apps/shared/types";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -150,6 +151,7 @@ export function useDashboardHandlers({
   // (dashboard.dayDetail.deleteFailed) を使うため、"dashboard.handlers" スコープの t とは
   // 別に "dashboard.dayDetail" スコープの翻訳関数を用意する。
   const tDayDetail = useTranslations("dashboard.dayDetail");
+  const tPractice = useTranslations("practice");
   // アイテム削除ハンドラー
   const handleDeleteItem = useCallback(
     async (
@@ -170,6 +172,21 @@ export function useDashboardHandlers({
 
       try {
         if (itemType === "practice" || itemType === "team_practice") {
+          // チーム削除で個人練習になった元チーム練習には、他のメンバーの記録が残っていることがある。
+          // 練習を消すとそれらも一緒に消えるので、そのときだけもう一度確かめる
+          // (件数を取れなかったときは、確認済みの通常の削除として進める。mobile と同じ)
+          const otherLogsCount = await new PracticeAPI(supabase)
+            .countOtherUsersPracticeLogs(itemId)
+            .catch((countError: unknown) => {
+              console.warn("他のメンバーの記録の件数の取得エラー:", countError);
+              return 0;
+            });
+          if (
+            otherLogsCount > 0 &&
+            !window.confirm(tPractice("deleteWithOtherMembersLogsConfirm", { count: otherLogsCount }))
+          ) {
+            return;
+          }
           // Google Calendar同期を含むミューテーションを使用
           await deletePractice(itemId);
         } else if (itemType === "practice_log") {
@@ -211,6 +228,8 @@ export function useDashboardHandlers({
       deleteRecord,
       deleteCompetition,
       tDayDetail,
+      tPractice,
+      supabase,
     ],
   );
 

@@ -1159,6 +1159,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "この練習に付いているメンバー全員の記録も、一緒に削除されます。",
+    "deleteWithOtherMembersLogsConfirm": "この練習には、他のメンバーの記録が{count}件残っています。練習を削除すると、それらの記録も一緒に削除されます。削除しますか？",
     "errorPage": {
       "title": "エラーが発生しました",
       "description": "練習記録ページの読み込み中に問題が発生しました。",
