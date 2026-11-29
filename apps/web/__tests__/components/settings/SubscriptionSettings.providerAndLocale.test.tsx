@@ -76,3 +76,18 @@ describe("SubscriptionSettings: 日付の書式", () => {
     expect(screen.queryByText(/年/)).toBeNull();
   });
 });
+
+describe("SubscriptionSettings: トライアルの残り日数", () => {
+  it("最終日 (残り24時間未満) は「残り 0 日」ではなく「残り 1 日」と出す (mobile の Paywall と同じ)", () => {
+    mocks.subscription = {
+      ...activePremium,
+      status: "trialing",
+      provider: "stripe",
+      trialEnd: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+    };
+    render(<SubscriptionSettings />);
+
+    expect(screen.getByText(/トライアル残り 1 日/)).toBeTruthy();
+    expect(screen.queryByText(/トライアル残り 0 日/)).toBeNull();
+  });
+});

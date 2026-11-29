@@ -3,20 +3,12 @@
 import React, { useState, useCallback } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
-import { isValid, differenceInDays } from "date-fns";
 import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
+import { getTrialDaysRemaining } from "@apps/shared/utils/trialDays";
 import PricingCard from "@/components/settings/PricingCard";
 
 const MONTHLY_PRICE_ID = process.env.NEXT_PUBLIC_STRIPE_MONTHLY_PRICE_ID ?? "";
 const YEARLY_PRICE_ID = process.env.NEXT_PUBLIC_STRIPE_YEARLY_PRICE_ID ?? "";
-
-function getTrialDaysRemaining(trialEnd: string | null | undefined): number | null {
-  if (!trialEnd) return null;
-  const end = new Date(trialEnd);
-  if (!isValid(end)) return null;
-  const days = differenceInDays(end, new Date());
-  return days >= 0 ? days : 0;
-}
 
 export default function SubscriptionSettings() {
   const { subscription, loading } = useAuth();
