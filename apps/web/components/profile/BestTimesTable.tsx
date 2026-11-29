@@ -515,6 +515,14 @@ export default function BestTimesTable({
                         <button
                           type="button"
                           aria-haspopup="dialog"
+                          // 読み上げがタイムだけにならないよう、種目も名前に入れる
+                          aria-label={t("cellDetailAria", {
+                            event: `${distance}m ${tStyles(STYLE_KEY_MAP[style])}`,
+                            time: (() => {
+                              const display = getTimeDisplay(bestTime);
+                              return `${display.main}${display.suffix ? ` ${display.suffix}` : ""}`;
+                            })(),
+                          })}
                           onClick={() =>
                             setSelectedDetail({
                               heading: `${distance}m ${tStyles(STYLE_KEY_MAP[style])}`,

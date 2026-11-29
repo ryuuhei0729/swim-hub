@@ -70,6 +70,15 @@ vi.mock("@/contexts", () => ({
   useAuth: () => ({ user: { id: "user-1" }, supabase: fakeSupabase }),
 }));
 
+// シェアカードは画像の生成が重いので、渡された内容だけを残す
+const shared = vi.hoisted(() => ({ data: null as null | { menuItems: unknown[]; totalDistance: number } }));
+vi.mock("@/components/share/ShareCardModal", () => ({
+  ShareCardModal: ({ data }: { data: { menuItems: unknown[]; totalDistance: number } }) => {
+    shared.data = data;
+    return <div data-testid="share-card-modal" />;
+  },
+}));
+
 const renderWithIntl = (props: Partial<PracticeDetailsProps>) => {
   fakeSupabase = createFakeSupabase();
 
@@ -138,5 +147,32 @@ describe("PracticeDetails - メニュー削除前の確認ダイアログ", () =
     expect(onDeletePracticeLog).toHaveBeenCalledTimes(1);
     expect(onDeletePracticeLog).toHaveBeenCalledWith("log-b");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("PracticeDetails - 1件表示のシェア", () => {
+  it("一覧カードから1件だけ開いたときは、見えているメニューだけを共有する (練習全体にしない)", async () => {
+    const user = userEvent.setup();
+    shared.data = null;
+    renderWithIntl({ targetLogId: "log-b" });
+
+    await user.click(await screen.findByTestId("share-practice-log-button"));
+
+    await waitFor(() => expect(screen.getByTestId("share-card-modal")).toBeInTheDocument());
+    expect(shared.data?.menuItems).toHaveLength(1);
+    expect(shared.data?.totalDistance).toBe(50 * 4);
+  });
+
+  it("全メニューを出しているとき (ダッシュボードの日別詳細) は練習全体を共有する", async () => {
+    const user = userEvent.setup();
+    shared.data = null;
+    renderWithIntl({});
+
+    const [firstShare] = await screen.findAllByTestId("share-practice-log-button");
+    await user.click(firstShare!);
+
+    await waitFor(() => expect(screen.getByTestId("share-card-modal")).toBeInTheDocument());
+    expect(shared.data?.menuItems).toHaveLength(2);
+    expect(shared.data?.totalDistance).toBe(100 * 4 + 50 * 4);
   });
 });

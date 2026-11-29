@@ -133,7 +133,8 @@
       "nextPage": "Next page",
       "pageN": "Page {page}",
       "switchLanguage": "Switch language",
-      "modalOverlay": "Modal overlay"
+      "modalOverlay": "Modal overlay",
+      "closeByOverlay": "Close by tapping the background"
     },
     "pagination": {
       "prev": "Prev",
@@ -712,7 +713,8 @@
       "googleSignInFailed": "Sign in with Google failed",
       "internalServerError": "A server error occurred. Please try again later.",
       "serviceUnavailable": "Service temporarily unavailable. Please try again later.",
-      "badGateway": "There was a problem reaching the server"
+      "badGateway": "There was a problem reaching the server",
+      "userAlreadyRegisteredWithHint": "This email is already registered. Please sign in from the login screen. If you signed up with Google or Apple, use that button to sign in."
     },
     "mobile": {
       "oauthUrlGenerationFailed": "Failed to generate OAuth URL",
@@ -1470,7 +1472,8 @@
       "compareMetricInfoAriaLabel": "What are comparison metrics?",
       "compareMetricInfo": "WA Points: World Aquatics' official points system, scored against world records\nJapan Record Standard: score against Japan national records\nAge Category Standard: score against elementary, junior high, high school, university, or open age-group records",
       "pointsInfoAriaLabel": "How points are calculated",
-      "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses."
+      "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses.",
+      "cellDetailAria": "Show details for {event} {time}"
     },
     "error": {
       "title": "An error occurred",

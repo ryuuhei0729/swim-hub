@@ -465,11 +465,11 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
             <span>
               {t("ocr.results.repsLabel")} {menu.repCount} × {menu.setCount}
             </span>
-            {menu.circle && (
+            {menu.circle ? (
               <span>
                 {t("ocr.results.circleLabel")} {Math.floor(menu.circle / 60)}:{String(menu.circle % 60).padStart(2, "0")}
               </span>
-            )}
+            ) : null}
           </div>
           {menu.description && <p className="text-xs text-blue-600 mt-1">{menu.description}</p>}
         </div>

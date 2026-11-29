@@ -136,7 +136,8 @@
       "nextPage": "다음 페이지",
       "pageN": "{page} 페이지",
       "switchLanguage": "언어 변경",
-      "modalOverlay": "모달 배경"
+      "modalOverlay": "모달 배경",
+      "closeByOverlay": "배경을 눌러 닫기"
     },
     "pagination": {
       "prev": "이전",
@@ -715,7 +716,8 @@
       "googleSignInFailed": "Google 로그인에 실패했습니다",
       "internalServerError": "서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요",
       "serviceUnavailable": "서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요",
-      "badGateway": "서버와의 통신에 문제가 발생했습니다"
+      "badGateway": "서버와의 통신에 문제가 발생했습니다",
+      "userAlreadyRegisteredWithHint": "이미 등록된 이메일 주소입니다. 로그인 화면에서 로그인해 주세요. Google 또는 Apple로 가입한 경우 해당 버튼으로 로그인할 수 있습니다"
     },
     "mobile": {
       "oauthUrlGenerationFailed": "OAuth URL 생성에 실패했습니다",
@@ -1473,7 +1475,8 @@
       "compareMetricInfoAriaLabel": "비교 지표란?",
       "compareMetricInfo": "WA 포인트: World Aquatics(세계수영연맹)의 공식 포인트 제도. 세계기록을 기준으로 한 점수\n일본 기록 기준: 일본 기록 대비 점수\n연령별 기록 기준: 초등·중등·고등·대학·일반 연령별 기록 대비 점수",
       "pointsInfoAriaLabel": "점수 산출 방법",
-      "pointsInfo": "기준 기록과 동일하면 1000점이 됩니다. 「1000×(기준 기록÷기록)³」으로 산출하므로 종목이나 코스가 달라도 비교할 수 있습니다."
+      "pointsInfo": "기준 기록과 동일하면 1000점이 됩니다. 「1000×(기준 기록÷기록)³」으로 산출하므로 종목이나 코스가 달라도 비교할 수 있습니다.",
+      "cellDetailAria": "{event} {time} 상세 보기"
     },
     "error": {
       "title": "오류가 발생했습니다",

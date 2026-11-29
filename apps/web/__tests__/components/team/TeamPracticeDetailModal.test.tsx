@@ -248,7 +248,7 @@ describe("TeamPracticeDetailModal — タイム一覧", () => {
       const backdrop = screen.getByTestId("practice-times-backdrop");
       expect(backdrop).toHaveAttribute("role", "button");
       expect(backdrop).toHaveAttribute("tabindex", "0");
-      expect(backdrop).toHaveAccessibleName("閉じる");
+      expect(backdrop).toHaveAccessibleName("背景を押して閉じる");
       fireEvent.keyDown(backdrop, { key: "Enter" });
       fireEvent.keyDown(backdrop, { key: " " });
       expect(onClose).toHaveBeenCalledTimes(2);

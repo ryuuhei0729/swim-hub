@@ -244,11 +244,12 @@ function TemplateItem({
           sets: template.set_count,
         })}{" "}
         {template.style} {template.swim_category}
-        {template.circle && (
+        {/* circle は 0 (未設定の旧データ) のことがあるので、&& ではなく三項で 0 を描画しない */}
+        {template.circle ? (
           <span className="ml-2 text-gray-500">
             {tBase("circleFormat", { circle: formatCircle(template.circle) })}
           </span>
-        )}
+        ) : null}
       </div>
     </div>
   );

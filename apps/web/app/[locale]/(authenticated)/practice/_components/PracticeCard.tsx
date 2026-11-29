@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { isValid } from "date-fns";
+import { isValid, parseISO } from "date-fns";
 import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import type { PracticeLogWithTags, PracticeWithLogs } from "@apps/shared/types";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
@@ -48,7 +48,9 @@ export default function PracticeCard({ practice, log, onClick }: PracticeCardPro
 
   const handleClick = () => onClick(practice, log);
 
-  const parsedDate = practice.date ? new Date(practice.date) : null;
+  // "yyyy-MM-dd" を new Date に渡すと UTC として読まれ、UTC より西のタイムゾーンで前日になる。
+  // parseISO はローカル日付として読む (CLAUDE.md ルール2)
+  const parsedDate = practice.date ? parseISO(practice.date) : null;
   const formattedDate =
     parsedDate && isValid(parsedDate) ? formatDate(parsedDate, "numeric", locale) : "-";
 

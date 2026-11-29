@@ -136,7 +136,8 @@
       "nextPage": "Nächste Seite",
       "pageN": "Seite {page}",
       "switchLanguage": "Sprache wechseln",
-      "modalOverlay": "Modal-Hintergrund"
+      "modalOverlay": "Modal-Hintergrund",
+      "closeByOverlay": "Durch Tippen auf den Hintergrund schließen"
     },
     "pagination": {
       "prev": "Zurück",
@@ -715,7 +716,8 @@
       "googleSignInFailed": "Anmeldung mit Google fehlgeschlagen",
       "internalServerError": "Ein Serverfehler ist aufgetreten. Bitte versuchen Sie es später erneut",
       "serviceUnavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut",
-      "badGateway": "Bei der Kommunikation mit dem Server ist ein Problem aufgetreten"
+      "badGateway": "Bei der Kommunikation mit dem Server ist ein Problem aufgetreten",
+      "userAlreadyRegisteredWithHint": "Diese E-Mail-Adresse ist bereits registriert. Bitte melden Sie sich über die Anmeldeseite an. Wenn Sie sich mit Google oder Apple registriert haben, melden Sie sich über die entsprechende Schaltfläche an."
     },
     "mobile": {
       "oauthUrlGenerationFailed": "Die OAuth-URL konnte nicht generiert werden",
@@ -1473,7 +1475,8 @@
       "compareMetricInfoAriaLabel": "Was ist der Vergleichsmaßstab?",
       "compareMetricInfo": "WA-Punkte: Offizielles Punktesystem von World Aquatics auf Basis der Weltrekorde\nJapanischer Rekord: Punktzahl im Verhältnis zum japanischen Rekord\nAlterskategorie-Rekord: Punktzahl im Verhältnis zu den Rekorden der Alterskategorien Grundschule, Mittelschule, Oberschule, Universität oder Allgemein",
       "pointsInfoAriaLabel": "Punkteberechnung",
-      "pointsInfo": "Ein Ergebnis gleich dem Referenzrekord ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind."
+      "pointsInfo": "Ein Ergebnis gleich dem Referenzrekord ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind.",
+      "cellDetailAria": "Details zu {event} {time} anzeigen"
     },
     "error": {
       "title": "Ein Fehler ist aufgetreten",

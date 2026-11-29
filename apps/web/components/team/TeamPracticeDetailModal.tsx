@@ -363,7 +363,8 @@ export default function TeamPracticeDetailModal({
           onKeyDown={handleBackdropKeyDown}
           role="button"
           tabIndex={0}
-          aria-label={tCommon("close")}
+          // × ボタン (common.close) と同じ名前にすると、読み上げで「閉じる」が 2 つ並ぶので分ける
+          aria-label={tCommon("aria.closeByOverlay")}
           data-testid="practice-times-backdrop"
         />
 

@@ -136,7 +136,8 @@
       "nextPage": "下一页",
       "pageN": "第 {page} 页",
       "switchLanguage": "切换语言",
-      "modalOverlay": "弹窗背景"
+      "modalOverlay": "弹窗背景",
+      "closeByOverlay": "点击背景关闭"
     },
     "pagination": {
       "prev": "上一页",
@@ -715,7 +716,8 @@
       "googleSignInFailed": "Google 登录失败",
       "internalServerError": "服务器出错，请稍后重试",
       "serviceUnavailable": "服务暂时不可用，请稍后重试",
-      "badGateway": "与服务器通信时出现问题"
+      "badGateway": "与服务器通信时出现问题",
+      "userAlreadyRegisteredWithHint": "该邮箱地址已注册。请在登录页面登录。如果是通过 Google 或 Apple 注册的，请使用对应按钮登录。"
     },
     "mobile": {
       "oauthUrlGenerationFailed": "生成 OAuth URL 失败",
@@ -1473,7 +1475,8 @@
       "compareMetricInfoAriaLabel": "什么是比较指标？",
       "compareMetricInfo": "WA积分：World Aquatics（世界水上运动联合会）的官方积分制度，以世界纪录为基准的得分\n日本纪录基准：相对日本纪录的得分\n年龄段纪录基准：相对小学·初中·高中·大学·成年各年龄段纪录的得分",
       "pointsInfoAriaLabel": "得分的计算方法",
-      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。"
+      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。",
+      "cellDetailAria": "查看 {event} {time} 的详情"
     },
     "error": {
       "title": "发生错误",

@@ -20,6 +20,9 @@ import { useTranslations } from "next-intl";
 import type { PracticeTabId, CompetitionTabId } from "@/stores/types";
 import { isDateTodayOrPast } from "@/utils/tabModalUtils";
 import { resolveGalleryImages } from "@/lib/image-url";
+import { PracticeAPI } from "@apps/shared/api/practices";
+import { RecordAPI } from "@apps/shared/api/records";
+import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 
 // スプリットタイム型（編集時に使用）
 export interface RecordSplitTime {
@@ -82,6 +85,7 @@ export function useCalendarHandlers({
   const t = useTranslations("dashboard.entry");
   // データ取得失敗時の汎用エラー表示用 (DayDetailModal.tsx と同じ dashboard.handlers.dataLoadError を再利用)
   const tHandlers = useTranslations("dashboard.handlers");
+  const tDayDetail = useTranslations("dashboard.dayDetail");
   // 編集クリックごとにインクリメントし、解決済み画像の反映が古いクリックのものなら破棄する
   const editImageRequestIdRef = useRef(0);
   // タイムゾーンを考慮した日付パース
@@ -572,19 +576,19 @@ export function useCalendarHandlers({
   );
 
   // 練習ログ削除ハンドラー
+  // 共有 API は RLS で 0 行になったときも失敗として投げる。失敗は handleDeleteItem と同じく
+  // alert で知らせる (確認ダイアログで「削除」を押したのに何も起きない、を無くす)
   const onDeletePracticeLog = useCallback(
     async (logId: string) => {
       try {
-        const { error } = await supabase.from("practice_logs").delete().eq("id", logId);
-
-        if (error) throw error;
-
+        await new PracticeAPI(supabase).deletePracticeLog(logId);
         refreshCalendar();
       } catch (error) {
         console.error("練習ログの削除に失敗しました:", error);
+        window.alert(toUserFacingMessage(error, tDayDetail("deleteFailed")));
       }
     },
-    [supabase, refreshCalendar],
+    [supabase, refreshCalendar, tDayDetail],
   );
 
   // #10/#11: 記録追加ハンドラー
@@ -737,20 +741,18 @@ export function useCalendarHandlers({
     [supabase, parseDateString, openCompetitionTabModal, tHandlers],
   );
 
-  // 記録削除ハンドラー
+  // 記録削除ハンドラー (失敗の扱いは onDeletePracticeLog と同じ)
   const onDeleteRecord = useCallback(
     async (recordId: string) => {
       try {
-        const { error } = await supabase.from("records").delete().eq("id", recordId);
-
-        if (error) throw error;
-
+        await new RecordAPI(supabase).deleteRecord(recordId);
         refreshCalendar();
       } catch (error) {
         console.error("大会記録の削除に失敗しました:", error);
+        window.alert(toUserFacingMessage(error, tDayDetail("deleteFailed")));
       }
     },
-    [supabase, refreshCalendar],
+    [supabase, refreshCalendar, tDayDetail],
   );
 
   return {
