@@ -502,6 +502,7 @@ export default function EntriesClient({
       }
       // 戻り先は往路 (returnOrigin) に従う。enum → ハードコードパス定数のマップ経由で
       // 解決するため、クエリの値そのものがパス文字列に埋め込まれることはない (R11)
+      await releaseHistoryGuard();
       router.push(getEntryReturnPath(returnOrigin, teamId));
     } catch (err) {
       console.error("エントリー代理一括入力の保存に失敗:", err);
@@ -535,6 +536,7 @@ export default function EntriesClient({
     handleClose: requestLeave,
     handleConfirmClose: confirmLeave,
     handleCancelClose: cancelLeave,
+    releaseHistoryGuard,
   } = useUnsavedChangesWarning({
     isOpen: true,
     hasUnsavedChanges: JSON.stringify(rows) !== initialRowsSnapshot,

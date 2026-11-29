@@ -11,7 +11,7 @@
  */
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
 
 beforeEach(() => {
@@ -92,5 +92,70 @@ describe("useUnsavedChangesWarning (実際の履歴)", () => {
     rerender({ submitted: true });
     await new Promise((r) => setTimeout(r, 50));
     expect(window.history.state).toMatchObject({ __swimhubUnsavedGuard: true });
+  });
+
+  it("確認ダイアログで破棄して閉じると、目印の履歴を取り除いてから onClose を呼ぶ", async () => {
+    const onClose = vi.fn(() => {
+      // onClose の時点で、もう目印の上にいない (このあと別のページへ移っても、間に目印が残らない)
+      expect(window.history.state).not.toMatchObject({ __swimhubUnsavedGuard: true });
+      window.history.pushState(null, "", "/list");
+    });
+    const { result, unmount } = renderHook(() =>
+      useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: true, isSubmitted: false, onClose }),
+    );
+    expect(window.history.state).toMatchObject({ __swimhubUnsavedGuard: true });
+
+    act(() => {
+      result.current.handleClose();
+    });
+    act(() => {
+      result.current.handleConfirmClose();
+    });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    // 破棄の戻る操作をブラウザバックの確認として扱わない
+    expect(result.current.showConfirmDialog).toBe(false);
+    // 実際の画面は onClose で別のページへ移ってアンマウントされる
+    unmount();
+
+    // 移った先 (/list) からブラウザバックすると、ダミーを挟まずにこのページ、その次は /before
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => expect(window.location.pathname).toBe("/page"));
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => expect(window.location.pathname).toBe("/before"));
+  });
+
+  it("保存後: releaseHistoryGuard を待ってから移れば、移った先からの戻るでダミーを挟まない", async () => {
+    const { result, rerender } = renderHook(
+      ({ submitted }: { submitted: boolean }) =>
+        useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: true, isSubmitted: submitted }),
+      { initialProps: { submitted: false } },
+    );
+    rerender({ submitted: true });
+
+    await act(async () => {
+      await result.current.releaseHistoryGuard();
+    });
+    expect(window.history.state).not.toMatchObject({ __swimhubUnsavedGuard: true });
+    window.history.pushState(null, "", "/list");
+
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => expect(window.location.pathname).toBe("/page"));
+    expect(window.history.state).not.toMatchObject({ __swimhubUnsavedGuard: true });
+  });
+
+  it("releaseHistoryGuard は目印の上にいなければ何もせずに解決する", async () => {
+    const { result } = renderHook(() =>
+      useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: false, isSubmitted: false }),
+    );
+    await act(async () => {
+      await result.current.releaseHistoryGuard();
+    });
+    expect(window.location.pathname).toBe("/page");
   });
 });

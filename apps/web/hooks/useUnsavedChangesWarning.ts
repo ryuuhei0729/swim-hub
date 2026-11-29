@@ -24,6 +24,13 @@ interface UseUnsavedChangesWarningReturn {
   handleConfirmClose: () => void;
   /** 確認ダイアログで「キャンセル」を選択した時のハンドラ */
   handleCancelClose: () => void;
+  /**
+   * 離脱確認のために積んだ目印の履歴を取り除き、取り除き終わったら解決する。
+   * 保存してから別のページへ移るときは、router.push の前にこれを待つ
+   * (待たずに移ると目印の履歴が間に残り、移った先からブラウザバックするとこのページが2回続く)。
+   * 目印の上にいなければすぐ解決する
+   */
+  releaseHistoryGuard: () => Promise<void>;
 }
 
 /**
@@ -133,10 +140,33 @@ export function useUnsavedChangesWarning({
     };
   }, [isOpen, hasUnsavedChanges, isSubmitted]);
 
+  const releaseHistoryGuard = useCallback((): Promise<void> => {
+    pushedRef.current = false;
+    if (typeof window === "undefined" || !isOnGuardEntry()) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener("popstate", finish);
+        window.clearTimeout(timer);
+        resolve();
+      };
+      // popstate が来ない環境でも止まらないよう、少し待ったら進める
+      const timer = window.setTimeout(finish, 200);
+      window.addEventListener("popstate", finish);
+      // この戻る操作を、ブラウザバックの確認として扱わない
+      ignorePopStateRef.current = true;
+      leavingRef.current = true;
+      window.history.back();
+    });
+  }, []);
+
   // 変更を元に戻して未保存の変更が無くなったら、積んだ目印の履歴を取り除く。
   // 残すと、次のブラウザバックが同じ URL に戻るだけになり空振りする (#70)。
   // まだ目印の上にいるときだけ戻る (別のページへ移った後に戻ると、その移動を打ち消してしまう)。
   // 保存して離れる (isSubmitted) ときは、呼び出し側の画面遷移と競合するので触らない
+  // (呼び出し側が router.push の前に releaseHistoryGuard を待つ)
   useEffect(() => {
     if (!isOpen || hasUnsavedChanges || isSubmitted || !pushedRef.current) return;
     pushedRef.current = false;
@@ -171,9 +201,16 @@ export function useUnsavedChangesWarning({
         window.history.go(-2);
       }
     } else if (onClose) {
-      onClose();
+      // 破棄して閉じる: 目印の履歴を取り除いてから閉じる (onClose はたいてい別のページへ移るので、
+      // 先に取り除かないと移った先からのブラウザバックでこのページが2回続く)
+      if (isOnGuardEntry()) {
+        void releaseHistoryGuard().then(onClose);
+      } else {
+        pushedRef.current = false;
+        onClose();
+      }
     }
-  }, [confirmContext, onClose]);
+  }, [confirmContext, onClose, releaseHistoryGuard]);
 
   // 確認ダイアログで「キャンセル」を選択
   const handleCancelClose = useCallback(() => {
@@ -186,6 +223,7 @@ export function useUnsavedChangesWarning({
     handleClose,
     handleConfirmClose,
     handleCancelClose,
+    releaseHistoryGuard,
   };
 }
 

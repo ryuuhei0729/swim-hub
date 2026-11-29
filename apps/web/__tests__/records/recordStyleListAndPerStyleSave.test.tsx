@@ -300,7 +300,7 @@ describe("RecordClient — 種目ごとの保存", () => {
 });
 
 describe("RecordClient — 未保存のまま種目一覧へ戻るときの確認", () => {
-  it("入力を変えてから戻るボタンを押すと確認を出し、「戻る」を選ぶと種目一覧へ戻る", () => {
+  it("入力を変えてから戻るボタンを押すと確認を出し、「戻る」を選ぶと種目一覧へ戻る", async () => {
     renderRecordClient({ selection: { kind: "individual", styleId: 9 } });
 
     fireEvent.change(screen.getByPlaceholderText("timePlaceholder"), {
@@ -312,7 +312,10 @@ describe("RecordClient — 未保存のまま種目一覧へ戻るときの確�
     expect(mocks.push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
 
-    expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+    // 移動は目印の履歴を片付けた後 (useUnsavedChangesWarning の releaseHistoryGuard) なので待つ
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records"),
+    );
   });
 
   it("確認で「編集を続ける」を選ぶと、入力したまま留まる", () => {
