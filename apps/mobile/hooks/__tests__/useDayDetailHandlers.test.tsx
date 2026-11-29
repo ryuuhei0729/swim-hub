@@ -28,8 +28,11 @@
 // 「キーが呼ばれたか」だけでなく「正しい件数が渡ったか」まで検証可能にする。
 
 import { Alert } from "react-native";
-import { act } from "@testing-library/react";
+import React from "react";
+import { act, renderHook as renderTestingHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { renderHookWithQuery as renderHook } from "@/__tests__/helpers/testUtils";
+import { dayDetailKeys } from "@/hooks/dayDetailQueries";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -335,6 +338,33 @@ describe("useDayDetailHandlers", () => {
     });
     expect(mocks.deleteEntry).toHaveBeenCalledWith("entry-1");
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("エントリーを1件消すと、表示中の大会のエントリー一覧を取り直す (一覧が変わらなくても消えたものが残らない。#83)", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    // 開いたままの日別詳細が購読している「その大会の自分のエントリー」
+    const entriesFn = vi.fn(async () => [{ id: "entry-2" }]);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: dayDetailKeys.entries("competition-1", "user-1"),
+      queryFn: entriesFn,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await vi.waitFor(() => expect(entriesFn).toHaveBeenCalledTimes(1));
+
+    const { result } = renderTestingHook(() => useDayDetailHandlers(supabase, refetch), { wrapper });
+    mocks.deleteEntry.mockResolvedValue(undefined);
+    await act(async () => {
+      await result.current.handleDeleteEntry("entry-1");
+    });
+    await act(async () => {
+      await getConfirmOnPress(Alert.alert)();
+    });
+
+    await vi.waitFor(() => expect(entriesFn).toHaveBeenCalledTimes(2));
+    unsubscribe();
   });
 });
 
