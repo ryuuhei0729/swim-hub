@@ -561,6 +561,7 @@ export function useTeamPracticeActions({
           onClose={() => setSelectedPractice(null)}
           practiceId={selectedPractice.id}
           heading={selectedPractice.heading}
+          isAdmin={isAdmin}
         />
       )}
     </>

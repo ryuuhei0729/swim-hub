@@ -10,6 +10,10 @@
 // 混ざり得るため、toStyleCode() で正規化してからキーにする。
 //
 // タイムの 0 以下は「未入力」として扱う (web / PracticeLogItem と同じ)。
+//
+// 個人メモ (practice_logs.note) と個人タグ (practice_tags は user_id 単位) は、その行の本人と
+// チームの管理者にだけ出す (PracticeTimesViewer)。タグはメニュー単位ではなく行ごとに、
+// その行の持ち主のタグだけを出す (他の人のタグを付けたログがあっても出さない)。
 
 import { toStyleCode } from "./swimStyles";
 import type { PracticeTag } from "../types/practice";
@@ -28,6 +32,13 @@ export interface PracticeLogUser {
   profile_image_path: string | null;
 }
 
+/** practice_log_tags に埋め込むタグ。user_id は持ち主の判定に使う */
+export type PracticeTimesTag = Pick<PracticeTag, "id" | "name"> & {
+  /** DB は NULL を許す。表示側で既定色に置き換える */
+  color: string | null;
+  user_id?: string | null;
+};
+
 export interface PracticeLogEntry {
   id: string;
   user_id: string;
@@ -41,7 +52,7 @@ export interface PracticeLogEntry {
   created_at?: string | null;
   practice_times: PracticeTimeEntry[] | null;
   practice_log_tags:
-    | Array<{ practice_tag_id: string; practice_tags: PracticeTag | null }>
+    | Array<{ practice_tag_id: string; practice_tags: PracticeTimesTag | null }>
     | null;
   /** Supabase の JOIN 結果はオブジェクト/配列のどちらでも返り得る */
   users: PracticeLogUser | PracticeLogUser[] | null;
@@ -70,7 +81,10 @@ export interface MemberTimesRow {
   userId: string;
   name: string;
   avatarPath: string | null;
+  /** 個人メモ。見ている人が本人か管理者でなければ null */
   note: string | null;
+  /** その行の持ち主の個人タグ。見ている人が本人か管理者でなければ空 */
+  tags: PracticeTimesTag[];
   sets: MemberSetTimes[];
   /** 全セットを通した入力済みタイムの平均。1 本も無ければ null */
   average: number | null;
@@ -90,7 +104,6 @@ export interface PracticeMenuGroup {
   repCount: number;
   setCount: number;
   circle: number | null;
-  tags: PracticeTag[];
   /** 平均の速い順。タイムが 1 本も無い人は最後 */
   members: MemberTimesRow[];
 }
@@ -106,13 +119,37 @@ function averageOf(values: number[]): number | null {
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
+/** タイム一覧を見ている人。個人メモ・個人タグを出してよいかの判定に使う */
+export interface PracticeTimesViewer {
+  userId: string | null | undefined;
+  /** そのチームの管理者か */
+  isAdmin: boolean;
+}
+
+/** 個人メモ・個人タグを出してよいか (その行の本人か、チームの管理者) */
+export function canSeePrivateLogFields(log: Pick<PracticeLogEntry, "user_id">, viewer: PracticeTimesViewer): boolean {
+  return viewer.isAdmin || (!!viewer.userId && viewer.userId === log.user_id);
+}
+
+/** ログに付いたタグのうち、ログの持ち主のものだけ (user_id が取れていないタグは出さない) */
+function ownTagsOf(log: PracticeLogEntry): PracticeTimesTag[] {
+  return (log.practice_log_tags ?? [])
+    .map((lt) => lt.practice_tags)
+    .filter((tag): tag is PracticeTimesTag => tag !== null && tag.user_id === log.user_id);
+}
+
 export function getMenuKey(log: PracticeLogEntry): string {
   const styleCode = toStyleCode(log.style) ?? log.style;
   return `${styleCode}_${log.distance}_${log.rep_count}_${log.set_count}_${log.circle}_${log.swim_category}`;
 }
 
-export function buildMemberTimesRow(log: PracticeLogEntry, unknownUserName: string): MemberTimesRow {
+export function buildMemberTimesRow(
+  log: PracticeLogEntry,
+  unknownUserName: string,
+  viewer: PracticeTimesViewer,
+): MemberTimesRow {
   const user = getUser(log.users);
+  const showPrivate = canSeePrivateLogFields(log, viewer);
   const validTimes = (log.practice_times ?? []).filter((t) => t.time > 0);
 
   const sets: MemberSetTimes[] = Array.from({ length: log.set_count }, (_, si) => {
@@ -135,7 +172,8 @@ export function buildMemberTimesRow(log: PracticeLogEntry, unknownUserName: stri
     userId: log.user_id,
     name: user?.name || unknownUserName,
     avatarPath: user?.profile_image_path ?? null,
-    note: log.note,
+    note: showPrivate ? log.note : null,
+    tags: showPrivate ? ownTagsOf(log) : [],
     sets,
     average: averageOf(shown),
     fastest: shown.length > 0 ? Math.min(...shown) : null,
@@ -159,6 +197,7 @@ export function compareMemberRows(a: MemberTimesRow, b: MemberTimesRow): number 
 export function buildPracticeMenuGroups(
   logs: PracticeLogEntry[],
   unknownUserName: string,
+  viewer: PracticeTimesViewer,
 ): PracticeMenuGroup[] {
   const groups = new Map<string, PracticeMenuGroup>();
 
@@ -166,10 +205,6 @@ export function buildPracticeMenuGroups(
     const key = getMenuKey(log);
     let group = groups.get(key);
     if (!group) {
-      // タグは web と同じく、そのメニューで最初に現れたログのものを出す
-      const tags = (log.practice_log_tags ?? [])
-        .map((lt) => lt.practice_tags)
-        .filter((tag): tag is PracticeTag => tag !== null);
       group = {
         key,
         style: log.style,
@@ -178,12 +213,11 @@ export function buildPracticeMenuGroups(
         repCount: log.rep_count,
         setCount: log.set_count,
         circle: log.circle,
-        tags,
         members: [],
       };
       groups.set(key, group);
     }
-    group.members.push(buildMemberTimesRow(log, unknownUserName));
+    group.members.push(buildMemberTimesRow(log, unknownUserName, viewer));
   }
 
   const result = Array.from(groups.values());

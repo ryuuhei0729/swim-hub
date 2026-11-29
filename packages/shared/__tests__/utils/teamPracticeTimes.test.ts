@@ -3,7 +3,11 @@ import {
   buildPracticeMenuGroups,
   buildMemberTimesRow,
   type PracticeLogEntry,
+  type PracticeTimesViewer,
 } from "../../utils/teamPracticeTimes";
+
+/** 本人でも管理者でもないメンバーとして見る */
+const OTHER: PracticeTimesViewer = { userId: "someone-else", isAdmin: false };
 
 let seq = 0;
 function makeLog(overrides: Partial<PracticeLogEntry> & { times?: Array<[number, number, number]> } = {}) {
@@ -43,6 +47,7 @@ describe("buildPracticeMenuGroups", () => {
         makeLog({ style: "Fr", circle: 100, times: [[1, 1, 67]] }),
       ],
       "不明",
+      OTHER,
     );
     expect(groups.map((g) => g.members.length)).toEqual([2, 1, 1]);
     expect(groups[1]!.swimCategory).toBe("Kick");
@@ -53,24 +58,64 @@ describe("buildPracticeMenuGroups", () => {
     const slow = makeLog({ users: { name: "遅い", profile_image_path: null }, times: [[1, 1, 70], [1, 2, 72]] });
     const none = makeLog({ users: { name: "なし", profile_image_path: null }, times: [] });
     const fast = makeLog({ users: { name: "速い", profile_image_path: null }, times: [[1, 1, 64], [1, 2, 66]] });
-    const [group] = buildPracticeMenuGroups([slow, none, fast], "不明");
+    const [group] = buildPracticeMenuGroups([slow, none, fast], "不明", OTHER);
     expect(group!.members.map((m) => m.name)).toEqual(["速い", "遅い", "なし"]);
     expect(group!.members[2]!.average).toBeNull();
   });
 
-  it("タグは最初に現れたログのものを使い、見えないタグ (null) は除く", () => {
-    const [group] = buildPracticeMenuGroups(
-      [
-        makeLog({
-          practice_log_tags: [
-            { practice_tag_id: "a", practice_tags: { id: "a", name: "メイン", color: "#FDE68A" } as never },
-            { practice_tag_id: "b", practice_tags: null },
-          ],
-        }),
-      ],
-      "不明",
-    );
-    expect(group!.tags.map((t) => t.name)).toEqual(["メイン"]);
+});
+
+describe("個人メモ・個人タグの表示範囲", () => {
+  const tag = (id: string, user_id: string | null) => ({
+    practice_tag_id: id,
+    practice_tags: { id, name: `タグ${id}`, color: null, user_id },
+  });
+  // 同じメニューを 2 人が記録。A はメモと自分のタグ (と、他人 B のタグ) を付けている
+  const logA = () =>
+    makeLog({
+      user_id: "user-a",
+      note: "A の体調メモ",
+      practice_log_tags: [tag("a1", "user-a"), tag("b1", "user-b"), { practice_tag_id: "x", practice_tags: null }],
+    });
+  const logB = () => makeLog({ user_id: "user-b", note: "B のメモ", practice_log_tags: [tag("b2", "user-b")] });
+
+  const rowsFor = (viewer: PracticeTimesViewer) => {
+    const [group] = buildPracticeMenuGroups([logA(), logB()], "不明", viewer);
+    return Object.fromEntries(group!.members.map((m) => [m.userId, m]));
+  };
+
+  it("一般メンバー (保護者を含む) には、他人の行のメモとタグを出さない", () => {
+    const rows = rowsFor({ userId: "user-c", isAdmin: false });
+    expect(rows["user-a"]!.note).toBeNull();
+    expect(rows["user-a"]!.tags).toEqual([]);
+    expect(rows["user-b"]!.note).toBeNull();
+    expect(rows["user-b"]!.tags).toEqual([]);
+  });
+
+  it("本人には自分の行だけメモとタグを出す。タグは行の持ち主のものだけ (他人のタグは付いていても出さない)", () => {
+    const rows = rowsFor({ userId: "user-a", isAdmin: false });
+    expect(rows["user-a"]!.note).toBe("A の体調メモ");
+    expect(rows["user-a"]!.tags.map((t) => t.id)).toEqual(["a1"]);
+    expect(rows["user-b"]!.note).toBeNull();
+    expect(rows["user-b"]!.tags).toEqual([]);
+  });
+
+  it("管理者には全員の行のメモとタグ (それぞれ持ち主のもの) を出す", () => {
+    const rows = rowsFor({ userId: "admin", isAdmin: true });
+    expect(rows["user-a"]!.note).toBe("A の体調メモ");
+    expect(rows["user-a"]!.tags.map((t) => t.id)).toEqual(["a1"]);
+    expect(rows["user-b"]!.note).toBe("B のメモ");
+    expect(rows["user-b"]!.tags.map((t) => t.id)).toEqual(["b2"]);
+  });
+
+  it("メニュー単位のタグは持たない (最初に記録した人のタグを全員分として出さない)", () => {
+    const [group] = buildPracticeMenuGroups([logA(), logB()], "不明", { userId: "admin", isAdmin: true });
+    expect(group).not.toHaveProperty("tags");
+  });
+
+  it("ログインしていない (userId なし) ときは、本人扱いにしない", () => {
+    const rows = rowsFor({ userId: undefined, isAdmin: false });
+    expect(rows["user-a"]!.note).toBeNull();
   });
 });
 
@@ -88,6 +133,7 @@ describe("buildMemberTimesRow", () => {
         ],
       }),
       "不明",
+      OTHER,
     );
     expect(row.sets).toEqual([
       { setNumber: 1, times: [60, null, 62], average: 61 },
@@ -103,6 +149,7 @@ describe("buildMemberTimesRow", () => {
     const row = buildMemberTimesRow(
       makeLog({ rep_count: 2, set_count: 1, times: [[1, 1, 60], [1, 2, 62], [1, 3, 50], [2, 1, 50]] }),
       "不明",
+      OTHER,
     );
     expect(row.fastest).toBe(60);
     expect(row.average).toBe(61);
@@ -111,9 +158,9 @@ describe("buildMemberTimesRow", () => {
 
   it("users が配列でも名前と画像を取り出し、無ければ代わりの名前を使う", () => {
     expect(
-      buildMemberTimesRow(makeLog({ users: [{ name: "配列", profile_image_path: "a/b.png" }] }), "不明"),
+      buildMemberTimesRow(makeLog({ users: [{ name: "配列", profile_image_path: "a/b.png" }] }), "不明", OTHER),
     ).toMatchObject({ name: "配列", avatarPath: "a/b.png" });
-    expect(buildMemberTimesRow(makeLog({ users: null }), "不明")).toMatchObject({
+    expect(buildMemberTimesRow(makeLog({ users: null }), "不明", OTHER)).toMatchObject({
       name: "不明",
       avatarPath: null,
     });
