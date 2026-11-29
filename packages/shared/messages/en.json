@@ -3099,12 +3099,6 @@
     "practices": {
       "addButton": "Add Practice",
       "card": {
-        "detailButton": "Details",
-        "manageButton": "Manage",
-        "noLogs": "No logs",
-        "editAriaLabel": "Edit practice record for {date}",
-        "addAriaLabel": "Add practice record for {date}",
-        "viewAriaLabel": "View practice record for {date}",
         "editButton": "Edit",
         "deleteButton": "Delete",
         "recordBulkButton": "Enter records",
@@ -3651,16 +3645,17 @@
       "loading": "Loading...",
       "loadError": "Failed to load practice times",
       "empty": "No records yet",
-      "memberCount": "{count} people",
+      "memberCount": "{count, plural, one {{count} person} other {{count} people}}",
       "averageLabel": "Avg",
       "fastest": "Best {time}",
       "recordedCount": "{recorded}/{total} reps",
       "noTime": "No times recorded",
       "setLabel": "Set {set}",
       "setAverage": "Avg {time}",
-      "memo": "Note",
       "unknownUser": "Unknown",
-      "rowAria": "{name}, average {time}"
+      "rowAria": "{name}, average {time}",
+      "memberCount_one": "{count} person",
+      "memberCount_other": "{count} people"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - Records",

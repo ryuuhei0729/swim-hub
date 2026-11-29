@@ -3102,12 +3102,6 @@
     "practices": {
       "addButton": "연습 기록 추가",
       "card": {
-        "detailButton": "상세",
-        "manageButton": "관리",
-        "noLogs": "로그 없음",
-        "editAriaLabel": "{date}의 연습 기록 편집",
-        "addAriaLabel": "{date}의 연습 기록 추가",
-        "viewAriaLabel": "{date}의 연습 기록 보기",
         "editButton": "편집",
         "deleteButton": "삭제",
         "recordBulkButton": "기록 대리 입력",
@@ -3661,9 +3655,10 @@
       "noTime": "기록된 시간 없음",
       "setLabel": "{set}세트",
       "setAverage": "평균 {time}",
-      "memo": "메모",
       "unknownUser": "알 수 없음",
-      "rowAria": "{name} 평균 {time}"
+      "rowAria": "{name} 평균 {time}",
+      "memberCount_one": "{count}명",
+      "memberCount_other": "{count}명"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 기록 목록",

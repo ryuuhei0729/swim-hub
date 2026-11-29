@@ -3102,12 +3102,6 @@
     "practices": {
       "addButton": "Training hinzufügen",
       "card": {
-        "detailButton": "Details",
-        "manageButton": "Verwalten",
-        "noLogs": "Keine Protokolle",
-        "editAriaLabel": "Trainingseintrag für {date} bearbeiten",
-        "addAriaLabel": "Trainingseintrag für {date} hinzufügen",
-        "viewAriaLabel": "Trainingseintrag für {date} anzeigen",
         "editButton": "Bearbeiten",
         "deleteButton": "Löschen",
         "recordBulkButton": "Ergebnisse stellvertretend eingeben",
@@ -3654,16 +3648,17 @@
       "loading": "Wird geladen...",
       "loadError": "Trainingszeiten konnten nicht geladen werden",
       "empty": "Noch keine Einträge",
-      "memberCount": "{count} Personen",
+      "memberCount": "{count, plural, one {{count} Person} other {{count} Personen}}",
       "averageLabel": "Ø",
       "fastest": "Bestzeit {time}",
       "recordedCount": "{recorded}/{total} Wdh.",
       "noTime": "Keine Zeiten erfasst",
       "setLabel": "Satz {set}",
       "setAverage": "Ø {time}",
-      "memo": "Notiz",
       "unknownUser": "Unbekannt",
-      "rowAria": "{name}, Durchschnitt {time}"
+      "rowAria": "{name}, Durchschnitt {time}",
+      "memberCount_one": "{count} Person",
+      "memberCount_other": "{count} Personen"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - Ergebnisse",

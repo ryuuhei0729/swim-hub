@@ -3102,12 +3102,6 @@
     "practices": {
       "addButton": "添加训练记录",
       "card": {
-        "detailButton": "详情",
-        "manageButton": "管理",
-        "noLogs": "无记录",
-        "editAriaLabel": "编辑{date}的训练记录",
-        "addAriaLabel": "添加{date}的训练记录",
-        "viewAriaLabel": "查看{date}的训练记录",
         "editButton": "编辑",
         "deleteButton": "删除",
         "recordBulkButton": "代为录入成绩",
@@ -3661,9 +3655,10 @@
       "noTime": "未记录时间",
       "setLabel": "第{set}组",
       "setAverage": "平均 {time}",
-      "memo": "备注",
       "unknownUser": "未知",
-      "rowAria": "{name} 平均 {time}"
+      "rowAria": "{name} 平均 {time}",
+      "memberCount_one": "{count}人",
+      "memberCount_other": "{count}人"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 记录列表",

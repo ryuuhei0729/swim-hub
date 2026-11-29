@@ -3102,12 +3102,6 @@
     "practices": {
       "addButton": "練習記録追加",
       "card": {
-        "detailButton": "詳細",
-        "manageButton": "管理",
-        "noLogs": "ログなし",
-        "editAriaLabel": "{date}の練習記録を編集",
-        "addAriaLabel": "{date}の練習記録を追加",
-        "viewAriaLabel": "{date}の練習記録を閲覧",
         "editButton": "編集",
         "deleteButton": "削除",
         "recordBulkButton": "記録代理入力",
@@ -3661,9 +3655,10 @@
       "noTime": "タイム未記録",
       "setLabel": "{set}セット",
       "setAverage": "平均 {time}",
-      "memo": "メモ",
       "unknownUser": "不明",
-      "rowAria": "{name} 平均 {time}"
+      "rowAria": "{name} 平均 {time}",
+      "memberCount_one": "{count}人",
+      "memberCount_other": "{count}人"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 記録一覧",
