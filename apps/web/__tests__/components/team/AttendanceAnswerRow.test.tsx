@@ -124,3 +124,42 @@ describe("AttendanceAnswerRow の表示", () => {
     expect(screen.getByText("朝練")).toBeInTheDocument();
   });
 });
+
+describe("AttendanceAnswerRow の回答欄のキー操作", () => {
+  function renderInParent() {
+    const onParentKeyDown = vi.fn();
+    const onOpen = vi.fn();
+    renderWithI18n(
+      // 月詳細のモーダル (BaseModal) は外側の keydown で Esc を受けて閉じる
+      <div onKeyDown={(e) => onParentKeyDown(e.key)}>
+        <AttendanceAnswerRow
+          item={{ event, myAttendance: attendance("present", null) }}
+          onSave={vi.fn()}
+          onOpen={onOpen}
+        />
+      </div>,
+    );
+    return { onParentKeyDown, onOpen };
+  }
+
+  it("回答欄で押した Esc は外へ伝わる (月詳細のモーダルが閉じられる)", async () => {
+    const user = userEvent.setup();
+    const { onParentKeyDown } = renderInParent();
+
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("{Escape}");
+
+    expect(onParentKeyDown).toHaveBeenCalledWith("Escape");
+  });
+
+  it("回答欄で押した Enter は外へ伝わらず、行の詳細も開かない", async () => {
+    const user = userEvent.setup();
+    const { onParentKeyDown, onOpen } = renderInParent();
+
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("{Enter}");
+
+    expect(onParentKeyDown).not.toHaveBeenCalledWith("Enter");
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});

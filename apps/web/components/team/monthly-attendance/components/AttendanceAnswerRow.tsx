@@ -134,7 +134,11 @@ export const AttendanceAnswerRow = React.memo(
           <div
             className="flex flex-col items-start gap-1.5 sm:items-end sm:shrink-0"
             onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              // 行の Enter / Space (詳細を開く) に届かないよう止める。Esc はモーダルを閉じる
+              // 操作なので外へ通す (止めると月詳細のモーダルが回答欄から Esc で閉じない)
+              if (e.key !== "Escape") e.stopPropagation();
+            }}
           >
             <AttendanceStatusBadge status={effectiveAttendanceStatus(event)} />
             <div
