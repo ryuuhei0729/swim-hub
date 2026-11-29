@@ -9,6 +9,11 @@
 
 import { useCallback } from "react";
 import { useTranslations } from "next-intl";
+import {
+  assertParentImageCapacity,
+  commitParentImagePaths,
+  ParentImageLimitError,
+} from "@/utils/parentImageSave";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@swim-hub/shared/types";
 import { EntryAPI, CompetitionAPI } from "@apps/shared/api";
@@ -155,6 +160,15 @@ export function useCompetitionTabSave({
           const competitionAPI = new CompetitionAPI(supabase);
           const uploadedPaths: string[] = [];
           try {
+            // 保存後の枚数が上限を超えないか、アップロードの前に確かめる
+            // (既存画像の読み込みが終わる前に選ぶと、フォームの上限をすり抜けるため)
+            await assertParentImageCapacity(
+              supabase,
+              "competitions",
+              competitionId,
+              imageData.newFiles.length,
+              imageData.deletedIds,
+            );
             if (imageData.newFiles.length > 0) {
               const { processCompetitionImage } = await import("@/utils/imageUtils");
               const processed = await Promise.all(
@@ -164,31 +178,25 @@ export function useCompetitionTabSave({
                 uploadedPaths.push(await competitionAPI.uploadCompetitionImage(competitionId!, file));
               }
             }
-            // 保存直前に権威ある image_paths を再取得する。取得に失敗した場合 (ネットワークエラー等) に
-            // 「不明」を [] とみなして全置換してしまうと、他メンバーがアップロード済みの画像が
-            // 参照から外れて消失する (Issue #48)。取得失敗時は throw して image_paths を含む
-            // update を送らずに中断する (外側の catch でアップロード済み画像のロールバックを行う)。
-            const { data: cur, error: imagePathsError } = await supabase
-              .from("competitions")
-              .select("image_paths")
-              .eq("id", competitionId)
-              .single();
-            if (imagePathsError || !cur) {
-              throw imagePathsError ?? new Error("Failed to fetch competition image_paths");
-            }
-            const existing: string[] = (cur as { image_paths: string[] | null }).image_paths ?? [];
-            await supabase
-              .from("competitions")
-              .update({ image_paths: [...existing.filter((p) => !imageData.deletedIds.includes(p)), ...uploadedPaths] })
-              .eq("id", competitionId);
+            // image_paths は「読んだ値と一致する行だけ更新」で書き、他の人が先に保存していたら
+            // 取り直してやり直す (Issue #48)。取得に失敗したとき・0 行 (RLS で拒否・削除済み) の
+            // ときは throw して、下の catch でアップロード済み画像を消す。
+            await commitParentImagePaths(supabase, "competitions", competitionId, {
+              uploadedPaths,
+              deletedIds: imageData.deletedIds,
+            });
             for (const path of imageData.deletedIds) {
               await competitionAPI.deleteCompetitionImage(path).catch(() => {});
             }
-          } catch {
+          } catch (imageError) {
             for (const path of uploadedPaths) {
               await competitionAPI.deleteCompetitionImage(path).catch(() => {});
             }
-            throw new Error(t("competitionCreatedButImageFailed"));
+            throw new Error(
+              imageError instanceof ParentImageLimitError
+                ? t("imageLimitExceeded", { max: imageError.max })
+                : t("competitionCreatedButImageFailed"),
+            );
           }
         }
       } catch (err) {

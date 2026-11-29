@@ -1089,7 +1089,8 @@
       "statusBefore": "not open yet",
       "statusClosed": "closed",
       "statusAlert": "Entries are {status}, so you can't register an entry. Opening result entry instead.",
-      "dataLoadError": "Failed to fetch data. Please try again after a moment."
+      "dataLoadError": "Failed to fetch data. Please try again after a moment.",
+      "imageLimitExceeded": "You can attach up to {max} images. Remove some images and save again."
     },
     "notices": {
       "title": "Updates",
@@ -4738,7 +4739,8 @@
       "imageUpload": "Image attachments are a Premium feature",
       "videoUpload": "Video attachments are a Premium feature",
       "splitTimeLimit": "Free plan allows up to {limit} entries. Upgrade to Premium for unlimited entries.",
-      "practiceTimeLimit": "Free plan allows up to {limit} entries. Upgrade to Premium for unlimited entries."
+      "practiceTimeLimit": "Free plan allows up to {limit} entries per menu. Upgrade to Premium for unlimited entries.",
+      "practiceTimeLimitPerMenu": "{menus}: Free plan allows up to {limit} entries per menu. Upgrade to Premium for unlimited entries."
     },
     "itemTabs": {
       "removeConfirmTitle": "Delete {label}?",

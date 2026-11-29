@@ -1092,7 +1092,8 @@
       "statusBefore": "报名未开始",
       "statusClosed": "报名已截止",
       "statusAlert": "报名{status}，无法进行报名登记。将进入成绩录入。",
-      "dataLoadError": "获取数据失败，请稍后重试。"
+      "dataLoadError": "获取数据失败，请稍后重试。",
+      "imageLimitExceeded": "最多可添加 {max} 张图片。请减少图片数量后再保存。"
     },
     "notices": {
       "title": "通知",
@@ -4741,7 +4742,8 @@
       "imageUpload": "添加图片为 Premium 会员专属功能",
       "videoUpload": "添加视频为 Premium 会员专属功能",
       "splitTimeLimit": "Free 套餐最多可登记 {limit} 个。升级到 Premium 即可无限登记。",
-      "practiceTimeLimit": "Free 套餐最多可登记 {limit} 个。升级到 Premium 即可无限登记。"
+      "practiceTimeLimit": "Free 套餐每个菜单最多可登记 {limit} 个。升级到 Premium 即可无限登记。",
+      "practiceTimeLimitPerMenu": "{menus}：Free 套餐每个菜单最多可登记 {limit} 个。升级到 Premium 即可无限登记。"
     },
     "itemTabs": {
       "removeConfirmTitle": "确定要删除{label}吗？",

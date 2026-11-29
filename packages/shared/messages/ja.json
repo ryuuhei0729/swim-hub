@@ -1092,7 +1092,8 @@
       "statusBefore": "受付前",
       "statusClosed": "受付終了",
       "statusAlert": "エントリーは{status}のため、エントリー登録はできません。記録入力に進みます。",
-      "dataLoadError": "データの取得に失敗しました。時間をおいて再度お試しください。"
+      "dataLoadError": "データの取得に失敗しました。時間をおいて再度お試しください。",
+      "imageLimitExceeded": "画像は{max}枚までです。枚数を減らしてから保存してください"
     },
     "notices": {
       "title": "お知らせ",
@@ -4741,7 +4742,8 @@
       "imageUpload": "画像の添付は Premium 会員限定です",
       "videoUpload": "動画の添付は Premium 会員限定です",
       "splitTimeLimit": "Freeプランでは{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます",
-      "practiceTimeLimit": "Freeプランでは{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます"
+      "practiceTimeLimit": "Freeプランでは1メニューあたり{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます",
+      "practiceTimeLimitPerMenu": "{menus}: Freeプランでは1メニューあたり{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます"
     },
     "itemTabs": {
       "removeConfirmTitle": "{label}を削除しますか？",

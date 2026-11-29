@@ -1092,7 +1092,8 @@
       "statusBefore": "Noch nicht geöffnet",
       "statusClosed": "Geschlossen",
       "statusAlert": "Meldestatus: {status}. Eine Meldung ist nicht möglich, Sie gelangen zur Ergebniseingabe.",
-      "dataLoadError": "Daten konnten nicht abgerufen werden. Bitte versuchen Sie es später erneut."
+      "dataLoadError": "Daten konnten nicht abgerufen werden. Bitte versuchen Sie es später erneut.",
+      "imageLimitExceeded": "Es sind bis zu {max} Bilder möglich. Entfernen Sie einige Bilder und speichern Sie erneut."
     },
     "notices": {
       "title": "Neuigkeiten",
@@ -4741,7 +4742,8 @@
       "imageUpload": "Bildanhänge sind eine Premium-Funktion",
       "videoUpload": "Videoanhänge sind eine Premium-Funktion",
       "splitTimeLimit": "Der Free-Tarif erlaubt bis zu {limit} Einträge. Upgraden Sie auf Premium für unbegrenzte Einträge",
-      "practiceTimeLimit": "Der Free-Tarif erlaubt bis zu {limit} Einträge. Upgraden Sie auf Premium für unbegrenzte Einträge"
+      "practiceTimeLimit": "Der Free-Tarif erlaubt bis zu {limit} Einträge pro Menü. Upgraden Sie auf Premium für unbegrenzte Einträge",
+      "practiceTimeLimitPerMenu": "{menus}: Der Free-Tarif erlaubt bis zu {limit} Einträge pro Menü. Upgraden Sie auf Premium für unbegrenzte Einträge"
     },
     "itemTabs": {
       "removeConfirmTitle": "{label} löschen?",

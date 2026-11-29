@@ -1092,7 +1092,8 @@
       "statusBefore": "접수 전",
       "statusClosed": "접수 종료",
       "statusAlert": "엔트리가 {status}이므로 엔트리 등록을 할 수 없습니다. 기록 입력으로 진행합니다.",
-      "dataLoadError": "데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+      "dataLoadError": "데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      "imageLimitExceeded": "이미지는 {max}장까지 첨부할 수 있습니다. 이미지 수를 줄인 후 저장해 주세요"
     },
     "notices": {
       "title": "알림",
@@ -4741,7 +4742,8 @@
       "imageUpload": "이미지 첨부는 Premium 회원 전용입니다",
       "videoUpload": "동영상 첨부는 Premium 회원 전용입니다",
       "splitTimeLimit": "Free 플랜에서는 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다",
-      "practiceTimeLimit": "Free 플랜에서는 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다"
+      "practiceTimeLimit": "Free 플랜에서는 메뉴당 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다",
+      "practiceTimeLimitPerMenu": "{menus}: Free 플랜에서는 메뉴당 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다"
     },
     "itemTabs": {
       "removeConfirmTitle": "{label}을(를) 삭제하시겠습니까?",
