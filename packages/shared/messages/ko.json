@@ -3914,7 +3914,11 @@
       },
       "analyzing": {
         "message": "이미지를 분석하고 있습니다...",
-        "cancelButton": "취소"
+        "cancelButton": "취소",
+        "cancelConfirmTitle": "분석을 취소할까요?",
+        "cancelConfirmMessage": "분석은 서버에서 계속 진행되므로, 취소해도 오늘의 무료 이용 횟수는 사용됩니다.",
+        "cancelConfirmButton": "취소하기",
+        "continueButton": "분석 계속하기"
       },
       "results": {
         "sectionTitle": "분석 결과",

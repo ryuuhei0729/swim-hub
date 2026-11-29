@@ -9,7 +9,8 @@
  */
 
 import React from "react";
-import { render, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, render, fireEvent, screen, waitFor } from "@testing-library/react";
+import ja from "@apps/shared/messages/ja.json";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -21,10 +22,14 @@ const mocks = vi.hoisted(() => ({
   resize: vi.fn(),
   saveAsync: vi.fn(),
   alertFn: vi.fn(),
+  subscription: null as null | { plan: string; status: string | null },
 }));
 
 vi.mock("@/contexts/AuthProvider", () => ({
-  useAuth: () => ({ supabase: { functions: { invoke: mocks.invoke } } }),
+  useAuth: () => ({
+    supabase: { functions: { invoke: mocks.invoke } },
+    subscription: mocks.subscription,
+  }),
 }));
 
 vi.mock("expo-image-picker", () => ({
@@ -102,6 +107,7 @@ async function pickAndAnalyze() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.subscription = null;
   mocks.launchImageLibraryAsync.mockResolvedValue({
     canceled: false,
     assets: [{ uri: "file:///sheet.heic", width: 4000, height: 3000 }],
@@ -188,6 +194,43 @@ describe("TimesheetScanModal", () => {
     expect(
       await screen.findByText("今日の利用回数に達しました。Premiumにアップグレードすると無制限に利用できます"),
     ).toBeTruthy();
+    expect(byTestId("timesheet-scan-analyze")).toBeTruthy();
+  });
+
+  it("無料プランで解析中にキャンセルすると、今日の枠が使われることを確認してから中断する (#66)", async () => {
+    // 解析が終わらない間にキャンセルする
+    mocks.invoke.mockImplementation(() => new Promise(() => {}));
+    renderModal();
+    await pickAndAnalyze();
+    await screen.findByText(ja.teamsAdmin.ocr.analyzing.message);
+
+    fireEvent.click(screen.getByText(ja.teamsAdmin.ocr.analyzing.cancelButton));
+
+    expect(mocks.alertFn).toHaveBeenCalledTimes(1);
+    const [title, message, buttons] = mocks.alertFn.mock.calls[0] as [
+      string,
+      string,
+      Array<{ text: string; style?: string; onPress?: () => void }>,
+    ];
+    expect(title).toBe(ja.teamsAdmin.ocr.analyzing.cancelConfirmTitle);
+    expect(message).toBe(ja.teamsAdmin.ocr.analyzing.cancelConfirmMessage);
+    // 確認するまでは解析中のまま
+    expect(screen.getByText(ja.teamsAdmin.ocr.analyzing.message)).toBeTruthy();
+
+    act(() => buttons.find((b) => b.style === "destructive")!.onPress!());
+    expect(byTestId("timesheet-scan-analyze")).toBeTruthy();
+  });
+
+  it("Premium では確認なしでキャンセルする (枠が無い)", async () => {
+    mocks.subscription = { plan: "premium", status: "active" };
+    mocks.invoke.mockImplementation(() => new Promise(() => {}));
+    renderModal();
+    await pickAndAnalyze();
+    await screen.findByText(ja.teamsAdmin.ocr.analyzing.message);
+
+    fireEvent.click(screen.getByText(ja.teamsAdmin.ocr.analyzing.cancelButton));
+
+    expect(mocks.alertFn).not.toHaveBeenCalled();
     expect(byTestId("timesheet-scan-analyze")).toBeTruthy();
   });
 

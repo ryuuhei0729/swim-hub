@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useAuth } from "@/contexts/AuthProvider";
+import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { formatTimeShort, parseTime } from "@apps/shared/utils/time";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import {
@@ -66,7 +67,8 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   onApply,
 }) => {
   const { t } = useTranslation();
-  const { supabase } = useAuth();
+  const { supabase, subscription } = useAuth();
+  const isPremium = checkIsPremium(subscription);
   const cancelledRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -202,10 +204,31 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
     }
   };
 
-  const cancelAnalyze = () => {
+  const abortAnalyze = () => {
     cancelledRef.current = true;
     abortRef.current?.abort();
     setStep("upload");
+  };
+
+  // 解析はサーバー (scan-timesheet) で最後まで続き、成功すれば無料プランの1日の枠を使う
+  // (クライアントの中断では枠が戻らない)。無料プランでは、それを伝えてからキャンセルする (#66)
+  const cancelAnalyze = () => {
+    if (isPremium) {
+      abortAnalyze();
+      return;
+    }
+    Alert.alert(
+      t("teamsAdmin.ocr.analyzing.cancelConfirmTitle"),
+      t("teamsAdmin.ocr.analyzing.cancelConfirmMessage"),
+      [
+        { text: t("teamsAdmin.ocr.analyzing.continueButton"), style: "cancel" },
+        {
+          text: t("teamsAdmin.ocr.analyzing.cancelConfirmButton"),
+          style: "destructive",
+          onPress: abortAnalyze,
+        },
+      ],
+    );
   };
 
   // ---- 結果の確認 ----

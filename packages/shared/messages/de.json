@@ -3914,7 +3914,11 @@
       },
       "analyzing": {
         "message": "Bild wird analysiert...",
-        "cancelButton": "Abbrechen"
+        "cancelButton": "Abbrechen",
+        "cancelConfirmTitle": "Analyse abbrechen?",
+        "cancelConfirmMessage": "Die Analyse läuft auf dem Server weiter. Auch wenn du abbrichst, wird die heutige kostenlose Nutzung verbraucht.",
+        "cancelConfirmButton": "Abbrechen",
+        "continueButton": "Weiter analysieren"
       },
       "results": {
         "sectionTitle": "Analyseergebnisse",

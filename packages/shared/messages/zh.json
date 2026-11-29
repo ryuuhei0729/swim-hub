@@ -3914,7 +3914,11 @@
       },
       "analyzing": {
         "message": "正在解析图片…",
-        "cancelButton": "取消"
+        "cancelButton": "取消",
+        "cancelConfirmTitle": "要取消解析吗？",
+        "cancelConfirmMessage": "解析会在服务器上继续进行，即使取消，今天的免费使用次数也会被消耗。",
+        "cancelConfirmButton": "取消解析",
+        "continueButton": "继续解析"
       },
       "results": {
         "sectionTitle": "解析结果",

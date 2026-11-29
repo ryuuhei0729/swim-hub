@@ -3911,7 +3911,11 @@
       },
       "analyzing": {
         "message": "Analyzing image...",
-        "cancelButton": "Cancel"
+        "cancelButton": "Cancel",
+        "cancelConfirmTitle": "Cancel the analysis?",
+        "cancelConfirmMessage": "The analysis keeps running on the server, so today's free use is used up even if you cancel.",
+        "cancelConfirmButton": "Cancel analysis",
+        "continueButton": "Keep analyzing"
       },
       "results": {
         "sectionTitle": "Scan Results",

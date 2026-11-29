@@ -3914,7 +3914,11 @@
       },
       "analyzing": {
         "message": "画像を解析しています...",
-        "cancelButton": "キャンセル"
+        "cancelButton": "キャンセル",
+        "cancelConfirmTitle": "解析をキャンセルしますか？",
+        "cancelConfirmMessage": "解析はサーバーで続くため、キャンセルしても今日の無料の利用回数は使われます。",
+        "cancelConfirmButton": "キャンセルする",
+        "continueButton": "解析を続ける"
       },
       "results": {
         "sectionTitle": "解析結果",
