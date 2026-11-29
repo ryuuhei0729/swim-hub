@@ -2990,7 +2990,8 @@
         "emptyCompetitions": "Keine anstehenden Wettkämpfe",
         "fetchFailed": "Termine konnten nicht geladen werden",
         "emptyPastPractices": "Keine vergangenen Trainings",
-        "emptyPastCompetitions": "Keine vergangenen Wettkämpfe"
+        "emptyPastCompetitions": "Keine vergangenen Wettkämpfe",
+        "loadMoreFailed": "Weitere Einträge konnten nicht geladen werden. Bitte versuchen Sie es erneut"
       },
       "others": {
         "rankingsTitle": "Ranglisten",
@@ -3962,7 +3963,9 @@
         "competition": "Wettkampf",
         "practice": "Training"
       },
-      "eventDetailAriaLabel": "Details zu {date} {title} anzeigen"
+      "eventDetailAriaLabel": "Details zu {date} {title} anzeigen",
+      "dismissError": "Schließen",
+      "retry": "Erneut versuchen"
     },
     "groupManagement": {
       "title": "Gruppenverwaltung",
@@ -4057,7 +4060,9 @@
       "statusClosed": "Geschlossen",
       "competitionLabel": "(Wettkampf)",
       "openButton": "Auf Geöffnet setzen",
-      "closedButton": "Auf Geschlossen setzen"
+      "closedButton": "Auf Geschlossen setzen",
+      "confirmOpen": "Anwesenheitseinreichung für die {count} ausgewählten Termine öffnen?",
+      "confirmClose": "Anwesenheitseinreichung für die {count} ausgewählten Termine schließen?"
     },
     "attendanceStatus": {
       "loading": "Wird geladen...",

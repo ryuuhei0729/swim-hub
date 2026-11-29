@@ -2990,7 +2990,8 @@
         "emptyCompetitions": "暂无即将到来的比赛",
         "fetchFailed": "日程加载失败",
         "emptyPastPractices": "暂无过去的训练",
-        "emptyPastCompetitions": "暂无过去的比赛"
+        "emptyPastCompetitions": "暂无过去的比赛",
+        "loadMoreFailed": "加载更多失败，请重试"
       },
       "others": {
         "rankingsTitle": "排名",
@@ -3962,7 +3963,9 @@
         "competition": "比赛",
         "practice": "训练"
       },
-      "eventDetailAriaLabel": "显示 {date} {title} 的详情"
+      "eventDetailAriaLabel": "显示 {date} {title} 的详情",
+      "dismissError": "关闭",
+      "retry": "重试"
     },
     "groupManagement": {
       "title": "分组管理",
@@ -4057,7 +4060,9 @@
       "statusClosed": "已截止",
       "competitionLabel": "（比赛）",
       "openButton": "设为受理中",
-      "closedButton": "设为已截止"
+      "closedButton": "设为已截止",
+      "confirmOpen": "是否开始受理所选 {count} 项活动的出勤申报？",
+      "confirmClose": "是否截止所选 {count} 项活动的出勤申报？"
     },
     "attendanceStatus": {
       "loading": "加载中…",

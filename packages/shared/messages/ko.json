@@ -2990,7 +2990,8 @@
         "emptyCompetitions": "예정된 대회가 없습니다",
         "fetchFailed": "일정을 불러오지 못했습니다",
         "emptyPastPractices": "지난 연습이 없습니다",
-        "emptyPastCompetitions": "지난 대회가 없습니다"
+        "emptyPastCompetitions": "지난 대회가 없습니다",
+        "loadMoreFailed": "더 불러오지 못했습니다. 다시 시도해 주세요"
       },
       "others": {
         "rankingsTitle": "랭킹",
@@ -3962,7 +3963,9 @@
         "competition": "대회",
         "practice": "연습"
       },
-      "eventDetailAriaLabel": "{date} {title} 상세 보기"
+      "eventDetailAriaLabel": "{date} {title} 상세 보기",
+      "dismissError": "닫기",
+      "retry": "다시 시도"
     },
     "groupManagement": {
       "title": "그룹 관리",
@@ -4057,7 +4060,9 @@
       "statusClosed": "마감",
       "competitionLabel": "(대회)",
       "openButton": "접수 중으로 변경",
-      "closedButton": "마감으로 변경"
+      "closedButton": "마감으로 변경",
+      "confirmOpen": "선택한 {count}건의 출결 접수를 시작하시겠습니까?",
+      "confirmClose": "선택한 {count}건의 출결 접수를 마감하시겠습니까?"
     },
     "attendanceStatus": {
       "loading": "불러오는 중...",

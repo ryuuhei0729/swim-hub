@@ -2987,7 +2987,8 @@
         "emptyCompetitions": "No upcoming competitions",
         "fetchFailed": "Failed to load the schedule",
         "emptyPastPractices": "No past practices",
-        "emptyPastCompetitions": "No past competitions"
+        "emptyPastCompetitions": "No past competitions",
+        "loadMoreFailed": "Couldn't load more. Please try again"
       },
       "others": {
         "rankingsTitle": "Rankings",
@@ -3959,7 +3960,9 @@
         "competition": "Competition",
         "practice": "Practice"
       },
-      "eventDetailAriaLabel": "View details for {title} on {date}"
+      "eventDetailAriaLabel": "View details for {title} on {date}",
+      "dismissError": "Dismiss",
+      "retry": "Retry"
     },
     "groupManagement": {
       "title": "Group Management",
@@ -4054,7 +4057,9 @@
       "statusClosed": "Closed",
       "competitionLabel": "(Competition)",
       "openButton": "Set to Open",
-      "closedButton": "Set to Closed"
+      "closedButton": "Set to Closed",
+      "confirmOpen": "Open attendance submissions for the {count} selected events?",
+      "confirmClose": "Close attendance submissions for the {count} selected events?"
     },
     "attendanceStatus": {
       "loading": "Loading...",
