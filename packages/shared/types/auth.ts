@@ -30,8 +30,8 @@ export type BaseAuthContextValue = BaseAuthState & BaseAuthActions;
 
 export type UserPlan = "guest" | "free" | "premium";
 export type SubscriptionStatus = "trialing" | "active" | "canceled" | "expired" | "past_due";
-/** 契約元 (user_subscriptions.provider)。stripe = Web、revenucat = App Store / Google Play */
-export type SubscriptionProvider = "stripe" | "revenucat";
+/** 契約元 (user_subscriptions.provider)。stripe = Web、revenuecat = App Store / Google Play (RevenueCat) */
+export type SubscriptionProvider = "stripe" | "revenuecat";
 
 export interface SubscriptionInfo {
   plan: UserPlan;

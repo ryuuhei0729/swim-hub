@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { bindQueryCacheOwner, clearQueryCache } from "@/providers/QueryProvider";
 import { onlineManager } from "@tanstack/react-query";
 import { isNetworkError } from "@apps/shared/utils/networkError";
+import { toSubscriptionProvider } from "@apps/shared/utils/subscriptionProvider";
 import {
   loadCachedOnboardingCompleted,
   saveCachedOnboardingCompleted,
@@ -141,7 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           cancelAtPeriodEnd: data.cancel_at_period_end ?? false,
           premiumExpiresAt: data.premium_expires_at ?? null,
           trialEnd: data.trial_end ?? null,
-          provider: (data.provider as SubscriptionInfo["provider"]) ?? null,
+          provider: toSubscriptionProvider(data.provider),
         };
       } catch {
         return null;

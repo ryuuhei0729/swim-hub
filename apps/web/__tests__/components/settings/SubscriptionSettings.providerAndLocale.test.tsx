@@ -42,7 +42,7 @@ describe("SubscriptionSettings: 契約元", () => {
   });
 
   it("アプリ (App Store / Google Play) で契約中なら、ボタンの代わりにストアで管理する案内を出す", () => {
-    mocks.subscription = { ...activePremium, provider: "revenucat" };
+    mocks.subscription = { ...activePremium, provider: "revenuecat" };
     render(<SubscriptionSettings />);
 
     expect(screen.queryByRole("button", { name: ja.settings.subscription.managePlanButton })).toBeNull();
@@ -52,7 +52,7 @@ describe("SubscriptionSettings: 契約元", () => {
   });
 
   it("アプリで契約中で支払いが失敗しているときも、Stripe の支払い方法更新ボタンは出さない", () => {
-    mocks.subscription = { ...activePremium, status: "past_due", provider: "revenucat" };
+    mocks.subscription = { ...activePremium, status: "past_due", provider: "revenuecat" };
     render(<SubscriptionSettings />);
 
     expect(screen.queryByText(ja.settings.subscription.pastDueBanner.updatePayment)).toBeNull();

@@ -38,7 +38,7 @@ export default function SubscriptionSettings() {
   const isActive = status === "active";
   const isPastDue = status === "past_due";
   // アプリ (App Store / Google Play) で契約した場合は Stripe に顧客情報が無く、ポータルを開けない
-  const managedByStore = subscription?.provider === "revenucat";
+  const managedByStore = subscription?.provider === "revenuecat";
 
   const handleCheckout = useCallback(async (priceId: string, interval: "monthly" | "yearly") => {
     setLoadingPlan(interval);
