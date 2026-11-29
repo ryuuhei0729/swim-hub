@@ -339,7 +339,8 @@ export function useDayDetailHandlers(
 
     if (teamId && status !== "open") {
       Alert.alert(
-        t("dashboard.entry.editEntry"),
+        // 「記録を追加」から来たときに「エントリーを編集」と出さない
+        purpose === "add" ? t("dashboard.entry.addRecord") : t("dashboard.entry.editEntry"),
         t("dashboard.mobile.entryNotOpenMessage", { status: statusLabel }),
       );
       return null;

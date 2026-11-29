@@ -430,9 +430,31 @@ describe("useDayDetailHandlers エントリー・記録の入力タブ (#143)", 
       await result.current.handleAddEntry("comp-1", "2099-01-01");
     });
 
+    // 「記録を追加」から来たので、見出しは「エントリーを編集」ではなく「大会記録を追加」
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "dashboard.entry.addRecord",
+      'dashboard.mobile.entryNotOpenMessage:{"status":"dashboard.entry.statusBefore"}',
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("先の日付のチーム大会で受付中でないとき、エントリー編集からは「エントリーを編集」の見出しで案内する", async () => {
+    const supabase = makeSupabase({ date: "2099-01-01", team_id: "team-1", entry_status: "closed" });
+    const { result } = renderHook(() => useDayDetailHandlers(supabase, refetch));
+    const item = {
+      id: "comp-1",
+      type: "entry",
+      date: "2099-01-01",
+      metadata: { competition: { id: "comp-1", team_id: "team-1" } },
+    } as unknown as CalendarItem;
+
+    await act(async () => {
+      await result.current.handleEditEntry(item);
+    });
+
     expect(Alert.alert).toHaveBeenCalledWith(
       "dashboard.entry.editEntry",
-      'dashboard.mobile.entryNotOpenMessage:{"status":"dashboard.entry.statusBefore"}',
+      'dashboard.mobile.entryNotOpenMessage:{"status":"dashboard.entry.statusClosed"}',
     );
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
