@@ -173,6 +173,11 @@ export const AttendanceAnswerRow = React.memo(
                     e.preventDefault();
                     e.currentTarget.blur();
                   }
+                  // Esc は外のモーダルがその場で閉じ、行ごと消えるので blur での保存を待てない。
+                  // 閉じる前に保存する (× で閉じたときと同じく、入力した備考を残す)
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                    commitNote();
+                  }
                 }}
                 placeholder={t("monthDetail.notePlaceholder")}
                 maxLength={ATTENDANCE_NOTE_MAX_LENGTH}

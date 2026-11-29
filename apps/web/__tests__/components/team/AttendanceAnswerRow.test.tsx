@@ -163,3 +163,26 @@ describe("AttendanceAnswerRow の回答欄のキー操作", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 });
+
+describe("AttendanceAnswerRow の備考と Esc", () => {
+  it("備考を入力中に Esc を押すと、モーダルが閉じる前に備考を保存する", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderRow({ event, myAttendance: attendance("present", null) });
+
+    await user.type(screen.getByRole("textbox"), "遅刻します");
+    await user.keyboard("{Escape}");
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![1]).toEqual({ status: "present", note: "遅刻します" });
+  });
+
+  it("備考を変えていなければ、Esc では保存しない", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderRow({ event, myAttendance: attendance("present", "既存") });
+
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("{Escape}");
+
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});
