@@ -155,7 +155,7 @@ Timer の利用はサーバーに記録されていない (IndexedDB のみ。`a
 ### 集計しないもの (除外リスト)
 - 関連テーブル: `practice_log_tags`, `team_group_memberships`, `user_team_calendar_colors`, `milestone_achievements`
 - マスタ: `styles`, `race_pace_models`
-- システム用: `processed_webhook_events`, `contact_rate_limit_daily_usage`, `user_secrets` (秘密の値), `weekly_usage_reports`, `user_subscription_snapshots`
+- システム用: `processed_webhook_events`, `contact_rate_limit_daily_usage`, `user_secrets` (秘密の値), `weekly_usage_reports`, `user_subscription_snapshots`, `practice_log_time_limit_exemptions`, `record_split_limit_exemptions` (Free の上限の免除リスト。service_role 専用)
 - 課金で別扱い: `user_subscriptions`
 
 ### 未分類テーブル

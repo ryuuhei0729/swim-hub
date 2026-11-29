@@ -8,9 +8,10 @@
 --   - goal.focus_points_created : 意識ポイント (focus_points) の登録件数 (区分 5. 目標)
 --   - team.record_feedbacks     : 記録へのフィードバック (record_feedbacks) の件数 (区分 4. チーム)
 -- 活動ユーザー数 (account.active_users) と動線には入れない (指標の定義が変わり、先週比が崩れるため)。
+-- あわせて、20261202000001 で足される免除リスト2テーブルを除外リストに入れる (下の 4)。
 --
 -- 関数全体を書き直すと他の migration の変更を上書きしうるので、今の定義を
--- pg_get_functiondef で取り出し、該当する3か所だけを置き換える (20261201000005 と同じ方式)。
+-- pg_get_functiondef で取り出し、該当する4か所だけを置き換える (20261201000005 と同じ方式)。
 -- 権限・SECURITY DEFINER・search_path は CREATE OR REPLACE で保たれる。
 -- =============================================================================
 
@@ -61,6 +62,21 @@ BEGIN
   );
   IF v_step = v_new THEN
     RAISE EXCEPTION 'generate_weekly_usage_report の目標の区分が想定の形ではありません。migration を見直してください';
+  END IF;
+  v_new := v_step;
+
+  -- 4. 除外リストに、20261202000001 (S1〜S5 の修正。このブランチより先にマージする前提) で
+  --    足される service_role 専用の免除リスト2つを入れる。両方を当てた検証 DB で、入れないと
+  --    pgTAP 20 K-1〜K-3 が「未分類」で落ちることを確認した。テーブルが無い環境でも、
+  --    配列に名前があるだけなので集計には影響しない
+  v_step := replace(
+    v_new,
+    $q$'weekly_usage_reports', 'user_subscription_snapshots',$q$,
+    $q$'weekly_usage_reports', 'user_subscription_snapshots',
+    'practice_log_time_limit_exemptions', 'record_split_limit_exemptions',$q$
+  );
+  IF v_step = v_new THEN
+    RAISE EXCEPTION 'generate_weekly_usage_report の除外リストが想定の形ではありません。migration を見直してください';
   END IF;
   v_new := v_step;
 
