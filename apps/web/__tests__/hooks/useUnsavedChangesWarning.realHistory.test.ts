@@ -61,4 +61,36 @@ describe("useUnsavedChangesWarning (実際の履歴)", () => {
     expect(result.current.showConfirmDialog).toBe(false);
     expect(window.location.pathname).toBe("/page");
   });
+
+  it("変更を元に戻したら積んだ履歴を取り除き、次のブラウザバックで直前のページへ戻る (空振りしない)", async () => {
+    const { rerender } = renderHook(
+      ({ dirty }: { dirty: boolean }) =>
+        useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: dirty, isSubmitted: false }),
+      { initialProps: { dirty: true } },
+    );
+    const lengthWhileDirty = window.history.length;
+
+    // 1行変えて元に戻す → 未保存の変更が無くなる
+    rerender({ dirty: false });
+    await waitFor(() => expect(window.history.state).not.toMatchObject({ __swimhubUnsavedGuard: true }));
+    expect(window.location.pathname).toBe("/page");
+
+    // ブラウザバック1回で /before に着く
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => expect(window.location.pathname).toBe("/before"));
+    expect(lengthWhileDirty).toBeGreaterThan(0);
+  });
+
+  it("保存して離れる (isSubmitted) ときは履歴に触らない (呼び出し側の画面遷移を打ち消さない)", async () => {
+    const { rerender } = renderHook(
+      ({ submitted }: { submitted: boolean }) =>
+        useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: true, isSubmitted: submitted }),
+      { initialProps: { submitted: false } },
+    );
+    rerender({ submitted: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.history.state).toMatchObject({ __swimhubUnsavedGuard: true });
+  });
 });

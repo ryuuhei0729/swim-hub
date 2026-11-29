@@ -60,6 +60,21 @@ interface UseUnsavedChangesWarningReturn {
  *   onCancel={handleCancelClose}
  * />
  */
+/**
+ * 離脱確認のために積む履歴の目印。Next.js の pushState のパッチは自前の状態 (__NA など) を
+ * この中にコピーするので、Next.js の popstate の処理もそのまま効く
+ */
+const GUARD_STATE_KEY = "__swimhubUnsavedGuard";
+
+function pushGuardEntry() {
+  window.history.pushState({ [GUARD_STATE_KEY]: true }, "", window.location.href);
+}
+
+function isOnGuardEntry(): boolean {
+  const state = window.history.state as Record<string, unknown> | null;
+  return !!state && state[GUARD_STATE_KEY] === true;
+}
+
 export function useUnsavedChangesWarning({
   isOpen,
   hasUnsavedChanges,
@@ -99,7 +114,7 @@ export function useUnsavedChangesWarning({
         return;
       }
       if (hasUnsavedChanges && !isSubmitted) {
-        window.history.pushState(null, "", window.location.href);
+        pushGuardEntry();
         setConfirmContext("back");
         setShowConfirmDialog(true);
       }
@@ -107,7 +122,7 @@ export function useUnsavedChangesWarning({
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     if (!pushedRef.current) {
-      window.history.pushState(null, "", window.location.href);
+      pushGuardEntry();
       pushedRef.current = true;
     }
     window.addEventListener("popstate", handlePopState);
@@ -116,6 +131,18 @@ export function useUnsavedChangesWarning({
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("popstate", handlePopState);
     };
+  }, [isOpen, hasUnsavedChanges, isSubmitted]);
+
+  // 変更を元に戻して未保存の変更が無くなったら、積んだ目印の履歴を取り除く。
+  // 残すと、次のブラウザバックが同じ URL に戻るだけになり空振りする (#70)。
+  // まだ目印の上にいるときだけ戻る (別のページへ移った後に戻ると、その移動を打ち消してしまう)。
+  // 保存して離れる (isSubmitted) ときは、呼び出し側の画面遷移と競合するので触らない
+  useEffect(() => {
+    if (!isOpen || hasUnsavedChanges || isSubmitted || !pushedRef.current) return;
+    pushedRef.current = false;
+    if (isOnGuardEntry()) {
+      window.history.back();
+    }
   }, [isOpen, hasUnsavedChanges, isSubmitted]);
 
   // モーダル閉じるハンドラ
