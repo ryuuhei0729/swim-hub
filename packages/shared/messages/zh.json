@@ -3569,6 +3569,7 @@
       "adminBadge": "管理员",
       "readOnlyHeader": "无法编辑的成绩",
       "readOnlyNotice": "这些是已退出团队的成员的成绩。在此无法编辑或删除，保存后也不会改变。",
+      "readOnlyFormerMember": "已退出的成员",
       "savedButton": "已保存",
       "savedReturning": "已保存。正在返回项目列表…",
       "deleteAllConfirmTitle": "删除该项目的成绩",

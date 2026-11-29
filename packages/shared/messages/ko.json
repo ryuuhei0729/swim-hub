@@ -3569,6 +3569,7 @@
       "adminBadge": "관리자",
       "readOnlyHeader": "편집할 수 없는 기록",
       "readOnlyNotice": "팀을 떠난 멤버의 기록입니다. 여기서는 편집하거나 삭제할 수 없으며, 저장해도 바뀌지 않습니다.",
+      "readOnlyFormerMember": "탈퇴한 멤버",
       "savedButton": "저장했습니다",
       "savedReturning": "저장했습니다. 종목 목록으로 돌아갑니다…",
       "deleteAllConfirmTitle": "이 종목의 기록 삭제",

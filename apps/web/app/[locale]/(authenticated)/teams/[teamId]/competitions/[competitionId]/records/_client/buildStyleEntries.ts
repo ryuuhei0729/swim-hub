@@ -353,7 +353,8 @@ export function buildStyleEntriesFromExisting(
       return {
         id: record.id,
         memberUserId: record.user_id,
-        memberName: record.users?.name || "Unknown",
+        // users を読めない (チームを抜けたメンバーなど) ときは空。表示側が翻訳した文言に置き換える
+        memberName: record.users?.name || "",
         time: record.time,
         timeDisplayValue: cumAtIdx > 0 ? formatTimeBest(cumAtIdx) : "",
         reactionTime: record.reaction_time?.toString() || "",
@@ -414,7 +415,8 @@ export function buildStyleEntriesFromExisting(
     entry.memberRecords.push({
       id: record.id,
       memberUserId: record.user_id,
-      memberName: record.users?.name || "Unknown",
+      // users を読めない (チームを抜けたメンバーなど) ときは空。表示側が翻訳した文言に置き換える
+        memberName: record.users?.name || "",
       time: record.time,
       timeDisplayValue: formatTimeBest(record.time),
       reactionTime: record.reaction_time?.toString() || "",

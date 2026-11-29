@@ -3569,6 +3569,7 @@
       "adminBadge": "Administrator",
       "readOnlyHeader": "Nicht bearbeitbare Ergebnisse",
       "readOnlyNotice": "Diese Ergebnisse gehören Mitgliedern, die das Team verlassen haben. Sie können hier weder bearbeitet noch gelöscht werden und ändern sich beim Speichern nicht.",
+      "readOnlyFormerMember": "Ehemaliges Mitglied",
       "savedButton": "Gespeichert",
       "savedReturning": "Gespeichert. Zurück zur Disziplinliste…",
       "deleteAllConfirmTitle": "Ergebnisse dieser Disziplin löschen",

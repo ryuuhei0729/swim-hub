@@ -3569,6 +3569,7 @@
       "adminBadge": "管理者",
       "readOnlyHeader": "編集できない記録",
       "readOnlyNotice": "チームを抜けたメンバーの記録です。ここでは編集・削除できず、保存しても変わりません。",
+      "readOnlyFormerMember": "退会したメンバー",
       "savedButton": "保存しました",
       "savedReturning": "保存しました。種目一覧に戻ります…",
       "deleteAllConfirmTitle": "この種目の記録を削除",

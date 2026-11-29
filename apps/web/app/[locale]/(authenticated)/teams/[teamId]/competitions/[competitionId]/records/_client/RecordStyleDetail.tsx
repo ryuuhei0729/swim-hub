@@ -1392,7 +1392,9 @@ export default function RecordStyleDetail({
                     className="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700"
                   >
                     <span>
-                      {entry.memberRecords.map((mr) => mr.memberName).join(" / ")}
+                      {entry.memberRecords
+                        .map((mr) => mr.memberName || t("record.readOnlyFormerMember"))
+                        .join(" / ")}
                     </span>
                     <span className="ml-2 font-medium text-gray-900">
                       {formatTimeBest(entry.memberRecords.at(-1)?.cumulativeTimeSeconds ?? 0)}
@@ -1404,7 +1406,7 @@ export default function RecordStyleDetail({
                       key={mr.id}
                       className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700"
                     >
-                      <span>{mr.memberName}</span>
+                      <span>{mr.memberName || t("record.readOnlyFormerMember")}</span>
                       <span className="font-medium text-gray-900">
                         {formatTimeBest(mr.time)}
                       </span>

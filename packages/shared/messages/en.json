@@ -3563,6 +3563,7 @@
       "adminBadge": "Admin",
       "readOnlyHeader": "Records you can't edit",
       "readOnlyNotice": "These records belong to members who have left the team. They can't be edited or deleted here, and saving doesn't change them.",
+      "readOnlyFormerMember": "Former member",
       "savedButton": "Saved",
       "savedReturning": "Saved. Returning to the event list…",
       "deleteAllConfirmTitle": "Delete this event's records",

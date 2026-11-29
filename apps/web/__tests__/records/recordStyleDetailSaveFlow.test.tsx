@@ -288,6 +288,21 @@ describe("チームを抜けたメンバーの記録", () => {
     ];
     expect(touchedIds).toEqual(["rec-taro"]);
   });
+
+  it("名前を読めない (users が null) ときは英語の「Unknown」ではなく翻訳した文言を出す", () => {
+    const left = makeRecord({ id: "rec-left", userId: "user-left", name: "", time: 29.9 });
+    renderDetail({
+      existingRecords: [
+        makeRecord({ id: "rec-taro", userId: "user-1", name: "太郎", time: 27.5 }),
+        // 管理者からは退会者の users 行を読めないので、埋め込みは null で返る
+        { ...left, users: null } as unknown as ExistingRecord,
+      ],
+    });
+
+    const section = screen.getByTestId("record-readonly-section");
+    expect(section.textContent).toContain("record.readOnlyFormerMember");
+    expect(section.textContent).not.toContain("Unknown");
+  });
 });
 
 describe("チームを抜けたメンバーのエントリー (記録はまだ無い)", () => {
