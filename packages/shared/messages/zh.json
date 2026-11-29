@@ -2012,7 +2012,8 @@
         "authFailed": "Google 认证失败。请重试。",
         "disconnectFailed": "解除关联失败。",
         "syncSettingFailed": "更新设置失败。",
-        "bulkSyncFailed": "批量同步失败。"
+        "bulkSyncFailed": "批量同步失败。",
+        "disconnectCleanupFailed": "已解除关联，但部分清理失败。重新关联后如果日程未能正确同步，请尝试“同步现有数据”。"
       }
     },
     "iosCalendar": {

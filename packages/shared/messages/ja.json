@@ -2012,7 +2012,8 @@
         "authFailed": "Google認証に失敗しました。再度お試しください。",
         "disconnectFailed": "連携解除に失敗しました。",
         "syncSettingFailed": "設定の更新に失敗しました。",
-        "bulkSyncFailed": "一括同期に失敗しました。"
+        "bulkSyncFailed": "一括同期に失敗しました。",
+        "disconnectCleanupFailed": "連携は解除しましたが、一部の後片付けに失敗しました。再度連携したあとに予定が正しく同期されない場合は「既存データを同期」をお試しください。"
       }
     },
     "iosCalendar": {

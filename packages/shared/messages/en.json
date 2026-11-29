@@ -2009,7 +2009,8 @@
         "authFailed": "Google sign-in failed. Please try again.",
         "disconnectFailed": "Failed to disconnect.",
         "syncSettingFailed": "Failed to update settings.",
-        "bulkSyncFailed": "Bulk sync failed."
+        "bulkSyncFailed": "Bulk sync failed.",
+        "disconnectCleanupFailed": "Disconnected, but some cleanup failed. If events don't sync correctly after you reconnect, try \"Sync existing data\"."
       }
     },
     "iosCalendar": {

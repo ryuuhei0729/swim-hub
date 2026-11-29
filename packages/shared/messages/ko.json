@@ -2012,7 +2012,8 @@
         "authFailed": "Google 인증에 실패했습니다. 다시 시도해 주세요.",
         "disconnectFailed": "연동 해제에 실패했습니다.",
         "syncSettingFailed": "설정 업데이트에 실패했습니다.",
-        "bulkSyncFailed": "일괄 동기화에 실패했습니다."
+        "bulkSyncFailed": "일괄 동기화에 실패했습니다.",
+        "disconnectCleanupFailed": "연동은 해제했지만 일부 정리 작업에 실패했습니다. 다시 연동한 후 일정이 제대로 동기화되지 않으면 「기존 데이터 동기화」를 시도해 주세요."
       }
     },
     "iosCalendar": {
