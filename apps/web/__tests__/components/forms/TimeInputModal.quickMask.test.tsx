@@ -205,10 +205,12 @@ describe("TimeInputModal - 2本目以降のクイック入力 (マスク入力)"
       expect(submittedTimes(onSubmit)).toEqual([33.2, 33.21]);
     });
 
+    // 「.」の後を打たずに離れたとき、自由入力としてそのまま読むと 332 秒 (5:32.0) / 254 秒
+    // (4:14.0) になる。「.」を打つ前の表示 (33.2 / 25.4) と同じ値で確定する
     it.each([
-      ["332.", 33.2],
-      ["254.", 25.4],
-    ])("前の本が 33.2 のセルで「%s」と打って離れても、タイムが 0 にならず %s で確定する", async (keys, expected) => {
+      ["332.", 33.2, "5:32.0"],
+      ["254.", 25.4, "4:14.0"],
+    ])("前の本が 33.2 のセルで「%s」と打って離れると、%s で確定する (%s にならない)", async (keys, expected) => {
       const user = userEvent.setup();
       const { cell, onSubmit } = renderModal(2);
 
@@ -232,6 +234,38 @@ describe("TimeInputModal - 2本目以降のクイック入力 (マスク入力)"
 
       await user.click(screen.getByTestId("save-times-button"));
       expect(submittedTimes(onSubmit)).toEqual([33.2, 332.1]);
+    });
+
+    // 貼り付けは1回の change で自由入力に切り替わるので、前のセルの分 (1分) が引き継ぎに
+    // 残っている。それを足すと 1:33.2 / 1:25.4 / 1:33.21 になっていた
+    it.each([
+      ["332.", 33.2],
+      ["254.", 25.4],
+      ["33.21", 33.21],
+    ])("前の本が 1:05.3 のセルに、全選択して「%s」を貼り付けると %s (分を足さない)", async (pasted, expected) => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      expect(cell(2).value).toBe("1.0");
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.paste(pasted);
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, expected]);
+    });
+
+    it("前の本が 1:05.3 のセルで「58」と打てば、分を引き継いで 1:05.8 (引き継ぎを使う入力は変わらない)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      await user.keyboard("58");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, 65.8]);
     });
 
     it("Backspace で分の区切りまで消すと分も消え、残った数字が十の位に化けない", async () => {

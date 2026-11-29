@@ -5,11 +5,11 @@ import { useTranslations } from "next-intl";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { XMarkIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
-import { formatTime, formatTimeAverage } from "@apps/shared/utils/time";
+import { formatTime, formatTimeAverage, formatTimeShort } from "@apps/shared/utils/time";
 import { useQuickTimeInput } from "@/components/forms/shared/TimeInput/hooks";
 import {
   applyQuickMaskInput,
-  normalizeQuickOverflowText,
+  parseQuickOverflowText,
   quickMaskResult,
   quickTimeContextFromSeconds,
   seedFromSeconds,
@@ -33,8 +33,9 @@ interface TimeEntry {
   /** シードの後に打ったキー (自動で入る位置に打った「.」も含む。QuickMaskState.keys) */
   quickKeys?: string;
   /**
-   * マスク入力からあふれて自由入力になったセル。確定時に normalizeQuickOverflowText を通す
-   * (「332.」と打って離れたら「.」を打つ前の表示「33.2」と同じ値にする)
+   * 桁のあふれ (貼り付けを含む) で自由入力になったセル。値はユーザーが全部打った (貼った)
+   * ものなので、確定時は前の本の十の位・分を引き継がずに parseQuickOverflowText で解釈する。
+   * 「3-2」のような区切り文字で自由入力になったセルには付けない (従来どおり引き継ぐ)
    */
   quickOverflowed?: boolean;
 }
@@ -42,7 +43,10 @@ interface TimeEntry {
 /** マスク入力の解釈結果をセルに反映する (自由入力に切り替わったら確定時に解釈する) */
 function applyQuickResult(entry: TimeEntry, result: QuickMaskInputResult): TimeEntry {
   if (result.kind === "free") {
-    return { ...toFreeInput(entry, result.displayValue), quickOverflowed: true };
+    return {
+      ...toFreeInput(entry, result.displayValue),
+      quickOverflowed: result.fromOverflow ? true : undefined,
+    };
   }
   return {
     ...entry,
@@ -249,11 +253,19 @@ export default function TimeInputModal({
       setTimes((prev) => prev.map((t) => (t.id === id ? { ...t, displayValue: "", time: 0 } : t)));
       return;
     }
-    // マスク入力からあふれたセルは、末尾の「.」を整えてから解釈する (「332.」→「33.2」)
+    // 桁のあふれで自由入力になったセルは、引き継ぎを使わずに解釈する。貼り付けは1回の change で
+    // 自由入力に切り替わるので、引き継ぎには前のセルの分が残っている (前の本が 1:05.3 のセルに
+    // 「33.21」を貼ると 1:33.21 になっていた)。解釈できた値は次のセルの引き継ぎ元にする
     const overflowed = times.find((t) => t.id === id)?.quickOverflowed === true;
-    const { time, displayValue } = parseInput(
-      overflowed ? normalizeQuickOverflowText(value) : value,
-    );
+    let time: number;
+    let displayValue: string;
+    if (overflowed) {
+      time = parseQuickOverflowText(value);
+      displayValue = time > 0 ? formatTimeShort(time) : value;
+      if (time > 0) setContext(quickTimeContextFromSeconds(time));
+    } else {
+      ({ time, displayValue } = parseInput(value));
+    }
     confirmedDisplayRef.current.set(id, displayValue || value);
     setTimes((prev) =>
       prev.map((t) =>

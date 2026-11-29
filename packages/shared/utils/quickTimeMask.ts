@@ -6,7 +6,12 @@
 // 十の位+一の位の2桁が揃った直後に "." を自動で入れる (例: シード "3" + "25" → "32.5")。
 // =============================================================================
 
-import type { QuickTimeContext } from "./quickTimeParser";
+import {
+  defaultQuickTimeContext,
+  parseQuickTime,
+  type QuickTimeContext,
+} from "./quickTimeParser";
+import { parseTime } from "./time";
 
 /** シード文字列を「分」部分と「十の位」部分に分解する ("1.2"→{minutePart:"1",tensDigitPart:"2"}, "3"→{minutePart:"",tensDigitPart:"3"}) */
 export function splitQuickSeed(seed: string): { minutePart: string; tensDigitPart: string } {
@@ -114,8 +119,13 @@ export interface QuickMaskState {
 
 export type QuickMaskInputResult =
   | { kind: "mask"; state: QuickMaskState; displayValue: string; time: number }
-  /** マスク入力をやめて自由入力に切り替える。確定時に parseQuickTime 等で解釈する */
-  | { kind: "free"; displayValue: string };
+  /**
+   * マスク入力をやめて自由入力に切り替える。確定時に解釈する。
+   * fromOverflow: 桁のあふれ (貼り付けを含む) で、ユーザーが値を全部打った (貼った) ものとして
+   * 切り替えた。確定時は前の本の十の位・分を引き継がずに parseQuickOverflowText で解釈する。
+   * false (「3-2」のような区切り文字で切り替えた) なら、従来どおり引き継いで解釈する
+   */
+  | { kind: "free"; displayValue: string; fromOverflow: boolean };
 
 export const EMPTY_QUICK_MASK_STATE: QuickMaskState = { seed: "", typed: "", keys: "" };
 
@@ -128,7 +138,11 @@ export function quickMaskResult(state: QuickMaskState): QuickMaskInputResult {
   };
 }
 
-const freeResult = (displayValue: string): QuickMaskInputResult => ({ kind: "free", displayValue });
+const freeResult = (displayValue: string, fromOverflow = false): QuickMaskInputResult => ({
+  kind: "free",
+  displayValue,
+  fromOverflow,
+});
 
 /** 打ち足した文字を1つずつ解釈する */
 function feedQuickMask(start: QuickMaskState, chars: string): QuickMaskInputResult {
@@ -144,7 +158,7 @@ function feedQuickMask(start: QuickMaskState, chars: string): QuickMaskInputResu
   //     続けると「105.3」が「10.5.3」(= 10:05.3) になってしまう
   const overflow = (rest: string, isDot: boolean): QuickMaskInputResult => {
     if (seed !== "") return feedQuickMask(EMPTY_QUICK_MASK_STATE, keys + rest);
-    return freeResult(isDot ? keys + rest : formatQuickBuffer(seed, typed) + rest);
+    return freeResult(isDot ? keys + rest : formatQuickBuffer(seed, typed) + rest, true);
   };
 
   for (let i = 0; i < chars.length; i++) {
@@ -231,16 +245,21 @@ export function applyQuickMaskInput(
 }
 
 /**
- * マスク入力からあふれて自由入力になったセルを確定 (blur / Enter) するときの前処理。
- * 桁が埋まった後に「.」だけを打って離れた (「332.」「254.」) ときは、「.」の前の3桁を
- * マスク入力の値 (十の位・一の位・小数第1位) として読む。「.」を打つ前の表示 (「33.2」
- * 「25.4」) と同じ値になる。それ以外は末尾の「.」を落とすだけにする。
- * 「.」の後まで打っていれば (「332.1」) 変えない。
+ * 桁のあふれで自由入力になったセル (QuickMaskInputResult の fromOverflow) を確定 (blur / Enter)
+ * するときの解釈。値は全部ユーザーが打った (貼った) ものなので、前の本の十の位・分は引き継がない。
+ * (引き継ぐと、前の本が 1:05.3 のセルに「33.21」を貼り付けたとき 1:33.21 になる)
+ *   - 3桁の数字の後に「.」だけを打って離れた (「332.」「254.」) ときは、「.」を打つ前の表示と
+ *     同じマスク入力の値 (十の位・一の位・小数第1位) にする (33.2 / 25.4)
+ *   - それ以外は末尾の「.」を落とし、引き継ぎ無しで parseQuickTime → parseTime の順で解釈する
+ * @returns 秒。解釈できなければ 0
  */
-export function normalizeQuickOverflowText(value: string): string {
+export function parseQuickOverflowText(value: string): number {
   const trimmed = value.trim();
   const withoutTrailingDots = trimmed.replace(/\.+$/, "");
-  if (withoutTrailingDots === trimmed) return value;
-  if (/^\d{3}$/.test(withoutTrailingDots)) return formatQuickBuffer("", withoutTrailingDots);
-  return withoutTrailingDots;
+  if (withoutTrailingDots !== trimmed && /^\d{3}$/.test(withoutTrailingDots)) {
+    return quickBufferToSeconds("", withoutTrailingDots);
+  }
+  if (withoutTrailingDots === "") return 0;
+  const quick = parseQuickTime(withoutTrailingDots, defaultQuickTimeContext);
+  return quick ? quick.time : parseTime(withoutTrailingDots);
 }
