@@ -72,12 +72,14 @@ const REJECTED_FLAGS = new Map([
     `秘密鍵の場所は環境変数 ${PRIVATE_KEY_ENV} で渡してください (両方のプラットフォームに同じものを渡します)`,
   ],
 ]);
-/** 値を取る引数 (次の引数を値として読み飛ばす) */
+/**
+ * 値を取る引数 (次の引数を値として読み飛ばす)。eas (oclif) も、次の引数が `-` で始まっていても
+ * 値として読む (それがコマンドの引数名そのものなら「値が無い」エラーで止まる)。
+ */
 const VALUE_FLAGS = new Set([
   "--message",
   "-m",
   "--rollout-percentage",
-  "--source-maps",
   "--platform",
   "-p",
   "--source-ref",
@@ -189,6 +191,19 @@ function parseArgs(argv) {
     const reason = REJECTED_FLAGS.get(name);
     if (reason) {
       throw new Error(`${name} は使えません: ${reason}`);
+    }
+    if (name === "--source-maps") {
+      // 値を省略できる (eas-cli の preprocessSourceMapsArg は、次の引数が無いか `-` で始まれば
+      // true を補う)。eas と同じ読み方をしないと、`--source-maps --auto` の --auto を値として
+      // 読み飛ばし、拒否すべき引数が eas に届いてしまう
+      const next = rest[i + 1];
+      if (inlineValue === undefined && next !== undefined && !next.startsWith("-")) {
+        easArgs.push(name, next);
+        i++;
+      } else {
+        easArgs.push(rest[i]);
+      }
+      continue;
     }
     if (!VALUE_FLAGS.has(name)) {
       easArgs.push(rest[i]);

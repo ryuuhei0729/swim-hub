@@ -81,8 +81,10 @@ function createCacheStore(): CacheStore | null {
  * OTA のたびに 1 回だけ起動直後の表示が遅くなるが、ロールバックしたときも id が変わるので
  * 安全側に倒れる。
  *
- * @param updateId 動いている update の id (expo-updates)。ストアのバイナリに入っている JS で
- *   動いているときや、updates が無効なとき (開発中・Expo Go) は null
+ * @param updateId 動いている update の id (expo-updates の Updates.updateId)。ストアのバイナリに
+ *   埋め込まれた JS で動いているときも、その埋め込みの update の id が入る (OTA を受け取ると
+ *   その update の id に変わる)。null になるのは updates が無効なとき (開発中・Expo Go・
+ *   dev クライアント) だけで、そのときは "embedded" という固定の値で分ける
  */
 export function buildQueryCacheBuster(appVersion: string | undefined, updateId: string | null | undefined): string {
   return `${appVersion ?? "unknown"}:${updateId ?? "embedded"}:${CACHE_SCHEMA_VERSION}`;

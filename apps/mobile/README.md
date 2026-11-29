@@ -160,18 +160,31 @@ Expo のアカウントか `EXPO_TOKEN` が漏れても、審査を通さない 
 
 OTA はビルドのように審査を通らず、`--rollout-percentage` を付けなければ全員にすぐ配られます。影響の大きい変更は段階的に配ってください。
 
+`pnpm ota:production` は iOS と Android を別々に公開するので、**1 回の公開で update group が 2 つ (iOS 用と Android 用) できます**。runtimeVersion (fingerprint) も iOS と Android で別の値です。以下の操作は、どれもプラットフォームごとに 2 回行ってください (片方だけだと、もう片方は戻りません)。
+
+group の ID・プラットフォーム・runtimeVersion は `eas update:list --branch production` で確かめられます (`--json` を付けると一覧で出る)。ストアのビルドの runtimeVersion は EAS のビルドの画面か `eas build:list --platform ios --limit 1` (android も同様) に出ます。
+
 ```bash
-pnpm ota:production --message "..." --rollout-percentage 10     # 10% に配る
-eas update:list --branch production                               # update group の ID を確かめる
-eas update:edit <group ID> --rollout-percentage 50                # 50% に広げる (100 で全員)
-eas update:revert-update-rollout --group <group ID> --private-key-path "$OTA_PRIVATE_KEY_PATH"  # 段階配信を取り消す
+pnpm ota:production --message "..." --rollout-percentage 10     # iOS・Android とも 10% に配る
+eas update:list --branch production                               # iOS と Android の group ID を確かめる
+eas update:edit <iOS の group ID> --rollout-percentage 50         # 50% に広げる (100 で全員)
+eas update:edit <Android の group ID> --rollout-percentage 50
+# 段階配信を取り消す
+eas update:revert-update-rollout --group <iOS の group ID> --private-key-path "$OTA_PRIVATE_KEY_PATH"
+eas update:revert-update-rollout --group <Android の group ID> --private-key-path "$OTA_PRIVATE_KEY_PATH"
 ```
 
 段階配信していない update を戻すときは、前の update をもう一度配るか、ストアのバイナリの JS に戻します。どちらもバンドルし直さないので、`eas` を直接実行してかまいません (署名に秘密鍵が要ります)。
 
 ```bash
-eas update:republish --group <前の group ID> --destination-branch production --private-key-path "$OTA_PRIVATE_KEY_PATH"
-eas update:roll-back-to-embedded --branch production --runtime-version <runtimeVersion> --private-key-path "$OTA_PRIVATE_KEY_PATH"
+# 前の update をもう一度配る (republish は元の update の runtimeVersion のまま配る)
+eas update:republish --group <前の iOS の group ID> --destination-branch production --private-key-path "$OTA_PRIVATE_KEY_PATH"
+eas update:republish --group <前の Android の group ID> --destination-branch production --private-key-path "$OTA_PRIVATE_KEY_PATH"
+
+# ストアのバイナリの JS に戻す。--platform を省略すると all になり、1 つの runtimeVersion を
+# 両方に使うので、片方 (値が違う方) は戻らない。必ずプラットフォームごとに分ける
+eas update:roll-back-to-embedded --branch production --platform ios --runtime-version <iOS の runtimeVersion> --private-key-path "$OTA_PRIVATE_KEY_PATH"
+eas update:roll-back-to-embedded --branch production --platform android --runtime-version <Android の runtimeVersion> --private-key-path "$OTA_PRIVATE_KEY_PATH"
 ```
 
 アプリはフォアグラウンドに戻ったとき (15 分に 1 回まで) に新しい update を確かめてダウンロードし、適用待ちがあれば画面の上に「新しいバージョンを利用できます」と「更新」ボタンを出します (`components/layout/UpdateAvailableBanner.tsx`)。押さなくても、次にアプリを起動し直したときに適用されます。開発中と dev クライアントでは出ません。

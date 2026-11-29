@@ -77,7 +77,8 @@ describe("createQueryPersistence", () => {
     await persistQueryClientSave({
       queryClient: first,
       persister: persister!,
-      buster: buildQueryCacheBuster("1.11.0", null),
+      // ストアのバイナリに埋め込まれた JS で動いていたとき (埋め込みの update の id)
+      buster: buildQueryCacheBuster("1.11.0", "0193f2a4-embedded"),
     });
 
     const second = new QueryClient();
@@ -193,7 +194,7 @@ describe("buildQueryCacheBuster", () => {
     expect(base).toMatch(/:\d+$/);
   });
 
-  it("ストアのバイナリの JS (updateId が null) は embedded として扱う", () => {
+  it("updates が無効なとき (開発中・Expo Go などで updateId が null) は embedded という固定の値で分ける", () => {
     expect(buildQueryCacheBuster("1.11.0", null)).toBe(buildQueryCacheBuster("1.11.0", undefined));
     expect(buildQueryCacheBuster("1.11.0", null)).toContain(":embedded:");
   });

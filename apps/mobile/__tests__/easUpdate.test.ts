@@ -312,6 +312,45 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["production", "--message", "m", `${flag}=x`])).toThrow(`${flag} は使えません`);
   });
 
+  describe("--source-maps (値を省略できる。eas と同じく、次が - で始まらないときだけ値として読む)", () => {
+    it.each([
+      [["--source-maps", "--auto"], "--auto は使えません"],
+      [["--source-maps", "--skip-bundler"], "--skip-bundler は使えません"],
+      [["--source-maps", "--channel", "staging"], "--channel は使えません"],
+    ])("%j: 後ろの引数を値として読み飛ばさずに拒否する", (args, message) => {
+      expect(() => parseArgs(["production", "--message", "m", ...args])).toThrow(message);
+    });
+
+    it("後ろの --rollout-percentage・--platform を値として読み飛ばさずに解釈する", () => {
+      expect(
+        parseArgs(["production", "--message", "m", "--source-maps", "--rollout-percentage", "10", "--platform", "ios"]),
+      ).toMatchObject({
+        rolloutPercentage: 10,
+        platforms: ["ios"],
+        easArgs: ["--message", "m", "--source-maps", "--rollout-percentage", "10"],
+      });
+    });
+
+    it("値があれば一緒に渡し、末尾で値が無くても通す", () => {
+      expect(parseArgs(["production", "--message", "m", "--source-maps", "inline"]).easArgs).toEqual([
+        "--message",
+        "m",
+        "--source-maps",
+        "inline",
+      ]);
+      expect(parseArgs(["production", "--message", "m", "--source-maps=false"]).easArgs).toEqual([
+        "--message",
+        "m",
+        "--source-maps=false",
+      ]);
+      expect(parseArgs(["production", "--message", "m", "--source-maps"]).easArgs).toEqual([
+        "--message",
+        "m",
+        "--source-maps",
+      ]);
+    });
+  });
+
   it("--rollout-percentage は 1〜100 の整数だけ受け付け、eas に渡す", () => {
     expect(parseArgs(["production", "--message", "m", "--rollout-percentage", "10"])).toMatchObject({
       rolloutPercentage: 10,
