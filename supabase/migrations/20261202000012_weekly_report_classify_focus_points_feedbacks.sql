@@ -5,7 +5,7 @@
 -- 2 テーブルは generate_weekly_usage_report の分類済みにも除外リストにも無く、
 -- 毎週「未分類テーブル」としてメールに出ていた。どちらも利用者の操作で増える行なので、
 -- 除外せずに分類済みに入れ、週内の作成件数を1つずつ数える。
---   - goal.focus_points_created : 意識ポイント (focus_points) の登録件数 (区分 5. 目標)
+--   - goal.focus_points_created : フォーカスポイント (focus_points) の登録件数 (区分 5. 目標)
 --   - team.record_feedbacks     : 記録へのフィードバック (record_feedbacks) の件数 (区分 4. チーム)
 -- 活動ユーザー数 (account.active_users) と動線には入れない (指標の定義が変わり、先週比が崩れるため)。
 -- あわせて、20261202000001 で足される免除リスト2テーブルを除外リストに入れる (下の 4)。
@@ -48,7 +48,7 @@ BEGIN
   END IF;
   v_new := v_step;
 
-  -- 3. 目標の区分に意識ポイントの件数
+  -- 3. 目標の区分にフォーカスポイントの件数
   v_step := replace(
     v_new,
     $q$    'goal.milestones_achieved', (SELECT count(*) FROM public.milestones

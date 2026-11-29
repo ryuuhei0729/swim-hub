@@ -4,8 +4,11 @@
 --
 -- 変更前の INSERT の WITH CHECK は `user_id = auth.uid() OR 管理者` で、
 -- 所属していないユーザー (脱退済みの元メンバーなど) でも練習・大会の UUID を知っていれば
--- 他チームの出欠に自分の行を足せた。UPDATE も USING が同じ式で WITH CHECK が無いため、
--- 自分の行を所属していないチームの練習へ付け替えられた。
+-- 他チームの出欠に自分の行を足せた。UPDATE は USING が同じ式で WITH CHECK が無く、新しい行も USING
+-- (user_id = auth.uid() OR 管理者) でしか検査されない。WHERE などで列を読む UPDATE には SELECT ポリシー
+-- (チームのメンバーだけ) も新しい行に掛かるので付け替えは止まるが、WHERE の無い UPDATE (自分が更新できる
+-- 全行が対象) では SELECT ポリシーが掛からず、自分の行を所属していないチームの練習へ付け替えられた
+-- (supabase/tests/30 の A-10b で、修正前の定義に戻すと付け替えが通ることを確認)。
 --
 -- 変更後:
 --   - 本人の枝: user_id = auth.uid() かつ、practice_id / competition_id のチームで is_team_member

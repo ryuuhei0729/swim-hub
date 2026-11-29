@@ -12,7 +12,9 @@
 --     JavaScript の trim() が取り除く文字の一部なので、アプリが通す値を DB が拒否することは無い
 --
 -- 既存データ: 制約は NOT VALID で付けてから、はみ出す行が無ければ VALIDATE する。
--- はみ出す行があれば NOT VALID のまま残し (新しい書き込みだけを検査する)、NOTICE で件数を出す。
+-- はみ出す行があれば NOT VALID のまま残し、NOTICE で件数を出す。NOT VALID が飛ばすのは既存行の検証だけで、
+-- INSERT と UPDATE の新しい行は常に検査される。そのため、はみ出した既存行は、別の列だけを変える UPDATE でも
+-- 値を上限内・空でない値に直さない限り失敗する。本番に当てる前に件数を確かめ、あれば先に直すこと。
 -- ローカルの開発 DB (54322) では、はみ出す行は teams・announcements とも 0 件だった。
 -- =============================================================================
 
@@ -44,28 +46,28 @@ BEGIN
   IF v_n = 0 THEN
     ALTER TABLE "public"."teams" VALIDATE CONSTRAINT "teams_name_length_check";
   ELSE
-    RAISE NOTICE 'teams.name が 50 字を超える行が % 件あるため teams_name_length_check は NOT VALID のまま', v_n;
+    RAISE NOTICE 'teams.name が 50 字を超える行が % 件あるため teams_name_length_check は NOT VALID のまま (その行は値を直さない限り UPDATE できない)', v_n;
   END IF;
 
   SELECT count(*) INTO v_n FROM "public"."teams" WHERE char_length("description") > 200;
   IF v_n = 0 THEN
     ALTER TABLE "public"."teams" VALIDATE CONSTRAINT "teams_description_length_check";
   ELSE
-    RAISE NOTICE 'teams.description が 200 字を超える行が % 件あるため teams_description_length_check は NOT VALID のまま', v_n;
+    RAISE NOTICE 'teams.description が 200 字を超える行が % 件あるため teams_description_length_check は NOT VALID のまま (その行は値を直さない限り UPDATE できない)', v_n;
   END IF;
 
   SELECT count(*) INTO v_n FROM "public"."announcements" WHERE btrim("title", E' \t\n\r　') = '';
   IF v_n = 0 THEN
     ALTER TABLE "public"."announcements" VALIDATE CONSTRAINT "announcements_title_not_blank";
   ELSE
-    RAISE NOTICE 'announcements.title が空の行が % 件あるため announcements_title_not_blank は NOT VALID のまま', v_n;
+    RAISE NOTICE 'announcements.title が空の行が % 件あるため announcements_title_not_blank は NOT VALID のまま (その行は値を直さない限り UPDATE できない)', v_n;
   END IF;
 
   SELECT count(*) INTO v_n FROM "public"."announcements" WHERE btrim("content", E' \t\n\r　') = '';
   IF v_n = 0 THEN
     ALTER TABLE "public"."announcements" VALIDATE CONSTRAINT "announcements_content_not_blank";
   ELSE
-    RAISE NOTICE 'announcements.content が空の行が % 件あるため announcements_content_not_blank は NOT VALID のまま', v_n;
+    RAISE NOTICE 'announcements.content が空の行が % 件あるため announcements_content_not_blank は NOT VALID のまま (その行は値を直さない限り UPDATE できない)', v_n;
   END IF;
 END;
 $$;

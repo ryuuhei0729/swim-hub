@@ -22,6 +22,13 @@
 -- 大会のチームは entries.team_id ではなく competitions.team_id で見る (team_id を NULL にした
 -- エントリーでも、チーム大会なら締切が効くようにするため)。
 --
+-- 本人の枝も直す: 変更前は `team_id IS NULL` なら所属を見なかったので、チーム外のユーザーが
+-- 他チームの受付中の大会に team_id NULL の自分のエントリーを作れた。team_id NULL の枝は
+-- 「大会が個人の大会 (competitions.team_id IS NULL)」のときだけにする。この確認は呼び出し元の
+-- RLS で competitions を読むので、実際には「自分が見える個人の大会 = 自分の個人の大会」に限られる
+-- (ローカルの開発 DB の team_id NULL のエントリー 30 件は、すべて本人の個人の大会のもので、
+-- チームの大会や他人の個人の大会に付いたものは 0 件だった)。
+--
 -- RLS で止めるので、受付外の UPDATE / DELETE は 0 行になる (エラーにはならない)。
 -- 外部キーの ON DELETE CASCADE は RLS を通らないので、大会・チーム・ユーザーの削除で消えるエントリーには
 -- 影響しない (締切の大会を管理者が消すとエントリーも消えることを supabase/tests/31 の E-14 で確認)。
@@ -62,7 +69,16 @@ CREATE POLICY "Users can create own entries" ON "public"."entries"
       public.is_team_admin("team_id", (SELECT "auth"."uid"()))
       OR (
         "user_id" = (SELECT "auth"."uid"())
-        AND ("team_id" IS NULL OR public.is_team_member("team_id", (SELECT "auth"."uid"())))
+        AND (
+          (
+            "team_id" IS NULL
+            AND EXISTS (
+              SELECT 1 FROM "public"."competitions" c
+              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+            )
+          )
+          OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
+        )
       )
     )
     AND public.entry_write_allowed("competition_id")
@@ -76,7 +92,16 @@ CREATE POLICY "Users can update own entries" ON "public"."entries"
       public.is_team_admin("team_id", (SELECT "auth"."uid"()))
       OR (
         "user_id" = (SELECT "auth"."uid"())
-        AND ("team_id" IS NULL OR public.is_team_member("team_id", (SELECT "auth"."uid"())))
+        AND (
+          (
+            "team_id" IS NULL
+            AND EXISTS (
+              SELECT 1 FROM "public"."competitions" c
+              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+            )
+          )
+          OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
+        )
       )
     )
     AND public.entry_write_allowed("competition_id")
@@ -86,7 +111,16 @@ CREATE POLICY "Users can update own entries" ON "public"."entries"
       public.is_team_admin("team_id", (SELECT "auth"."uid"()))
       OR (
         "user_id" = (SELECT "auth"."uid"())
-        AND ("team_id" IS NULL OR public.is_team_member("team_id", (SELECT "auth"."uid"())))
+        AND (
+          (
+            "team_id" IS NULL
+            AND EXISTS (
+              SELECT 1 FROM "public"."competitions" c
+              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+            )
+          )
+          OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
+        )
       )
     )
     AND public.entry_write_allowed("competition_id")
@@ -100,7 +134,16 @@ CREATE POLICY "Users can delete own entries" ON "public"."entries"
       public.is_team_admin("team_id", (SELECT "auth"."uid"()))
       OR (
         "user_id" = (SELECT "auth"."uid"())
-        AND ("team_id" IS NULL OR public.is_team_member("team_id", (SELECT "auth"."uid"())))
+        AND (
+          (
+            "team_id" IS NULL
+            AND EXISTS (
+              SELECT 1 FROM "public"."competitions" c
+              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+            )
+          )
+          OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
+        )
       )
     )
     AND public.entry_write_allowed("competition_id")

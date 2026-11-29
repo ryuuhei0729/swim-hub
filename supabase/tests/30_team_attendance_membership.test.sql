@@ -9,7 +9,9 @@
 --             (web の useMyAttendanceSaver を upsert にしたときの経路)
 --   A-08:     管理者は行が無い予定にメンバーの行を代理で作れる (従来どおり)
 --   A-09:     メンバーは他のメンバーの行を作れない (従来どおり)
---   A-10:     メンバーは自分の行を、所属していないチームの練習へ付け替えられない
+--   A-10a:    WHERE 付きの UPDATE で自分の行を所属していないチームの練習へ付け替えられない
+--             (修正前も SELECT ポリシーが新しい行に掛かって止まっていた。回帰防止用)
+--   A-10b:    WHERE の無い UPDATE でも付け替えられない (修正前は SELECT ポリシーが掛からず通っていた)
 --   A-11:     脱退した元メンバーは、在籍中に作られた自分の行を更新できない
 --   A-12:     チームに入っていない人は upsert の形でも自分の行を作れない
 --
@@ -19,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(14);
+select plan(15);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -40,11 +42,12 @@ end $$;
 --   m  : team1 の一般メンバー
 --   o  : どのチームにも入っていない
 --   x  : team1 を脱退した元メンバー (在籍中の出欠行が残っている)
+--   m2 : team1 の一般メンバー。出欠行を練習1の1行だけ持つ (WHERE の無い UPDATE の対象を1行にするため)
 --   team2: a だけが管理者。m は入っていない (付け替え先)
 -- -----------------------------------------------------------------------------
 insert into auth.users (id, email)
 select ('c3000000-0000-4000-a000-0000000000' || s)::uuid, 'qa-att-' || s || '@example.test'
-from (values ('0a'), ('0b'), ('0c'), ('0d')) v(s);
+from (values ('0a'), ('0b'), ('0c'), ('0d'), ('0e')) v(s);
 
 insert into public.users (id, name)
 select id, email from auth.users where email like 'qa-att-%@example.test'
@@ -58,6 +61,7 @@ insert into public.team_memberships (team_id, user_id, role, status, is_active, 
   ('d3000000-0000-4000-a000-000000000001', 'c3000000-0000-4000-a000-00000000000a', 'admin', 'approved', true,  '2026-01-01', null),
   ('d3000000-0000-4000-a000-000000000001', 'c3000000-0000-4000-a000-00000000000b', 'user',  'approved', true,  '2026-01-01', null),
   ('d3000000-0000-4000-a000-000000000001', 'c3000000-0000-4000-a000-00000000000d', 'user',  'approved', false, '2026-01-01', '2026-11-01'),
+  ('d3000000-0000-4000-a000-000000000001', 'c3000000-0000-4000-a000-00000000000e', 'user',  'approved', true,  '2026-01-01', null),
   ('d3000000-0000-4000-a000-000000000002', 'c3000000-0000-4000-a000-00000000000a', 'admin', 'approved', true,  '2026-01-01', null);
 
 -- 練習・大会 (作成時のトリガが現役メンバーの出欠行を作るので、テストの前提に合わせて消す)
@@ -82,6 +86,11 @@ where practice_id in ('e3000000-0000-4000-a000-000000000001', 'e3000000-0000-400
 insert into public.team_attendance (id, user_id, practice_id, status) values
   ('a3000000-0000-4000-a000-000000000001', 'c3000000-0000-4000-a000-00000000000d',
    'e3000000-0000-4000-a000-000000000002', 'present');
+
+-- m2 の行 (練習1)
+insert into public.team_attendance (id, user_id, practice_id, status) values
+  ('a3000000-0000-4000-a000-000000000002', 'c3000000-0000-4000-a000-00000000000e',
+   'e3000000-0000-4000-a000-000000000001', 'present');
 
 -- -----------------------------------------------------------------------------
 -- 現役メンバー m
@@ -124,8 +133,15 @@ select throws_ok($$
   update public.team_attendance set practice_id = 'e3000000-0000-4000-a000-000000000003'
   where practice_id = 'e3000000-0000-4000-a000-000000000001'
     and user_id = 'c3000000-0000-4000-a000-00000000000b'
-$$, '42501', null, 'A-10: メンバーは自分の行を所属していないチームの練習へ付け替えられない');
+$$, '42501', null, 'A-10a: WHERE 付きの UPDATE で自分の行を所属していないチームの練習へ付け替えられない (回帰防止)');
 
+select public.qa_logout();
+
+-- WHERE の無い UPDATE は SELECT ポリシーが掛からず、UPDATE ポリシーだけで検査される
+select public.qa_login_as('c3000000-0000-4000-a000-00000000000e');
+select throws_ok($$
+  update public.team_attendance set practice_id = 'e3000000-0000-4000-a000-000000000003'
+$$, '42501', null, 'A-10b: WHERE の無い UPDATE でも自分の行を所属していないチームの練習へ付け替えられない');
 select public.qa_logout();
 
 -- -----------------------------------------------------------------------------

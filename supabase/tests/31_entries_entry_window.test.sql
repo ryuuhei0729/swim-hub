@@ -8,7 +8,9 @@
 -- 観点:
 --   E-01〜06: 一般メンバーの INSERT。open は可、before / closed / 過去の open は不可、
 --             UTC-12 の今日の open は可、個人の大会は受付状況に関わらず可
+--   E-06b:    team_id NULL のエントリーは自分の個人の大会にだけ付けられる (他人の個人の大会は不可)
 --   E-07:     チーム大会に team_id を NULL にしたエントリーを作っても締切は効く
+--   E-07b:    チーム外のユーザーは、他チームの受付中の大会に team_id NULL の自分のエントリーを作れない
 --   E-08〜10: 一般メンバーの UPDATE / DELETE。受付外は 0 行、受付中は可、受付外の大会への付け替えは不可
 --   E-11〜13: 管理者は受付状況に関わらず代理で作成・更新・削除できる
 --   E-14:     受付外の大会でも、管理者が大会を消せばエントリーも消える (外部キーは RLS を通らない)
@@ -22,7 +24,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(17);
+select plan(19);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -51,10 +53,13 @@ $$;
 --     c_past_open   open   UTC-12 の昨日
 --     c_today_open  open   UTC-12 の今日
 --     c_personal    closed 昨日 (個人の大会)
+--     c_other       o の個人の大会 (先の日付)
+--   o: どのチームにも入っていない
 -- -----------------------------------------------------------------------------
 insert into auth.users (id, email) values
   ('c3100000-0000-4000-a000-00000000000a', 'qa-entwin-a@example.test'),
-  ('c3100000-0000-4000-a000-00000000000b', 'qa-entwin-m@example.test');
+  ('c3100000-0000-4000-a000-00000000000b', 'qa-entwin-m@example.test'),
+  ('c3100000-0000-4000-a000-00000000000c', 'qa-entwin-o@example.test');
 
 insert into public.users (id, name)
 select id, email from auth.users where email like 'qa-entwin-%@example.test'
@@ -79,7 +84,9 @@ insert into public.competitions (id, title, date, pool_type, team_id, user_id, c
   ('f3100000-0000-4000-a000-000000000005', 'QA c_today_open', pg_temp.aoe_today(), 1,
    'd3100000-0000-4000-a000-000000000001', null, 'c3100000-0000-4000-a000-00000000000a', 'open'),
   ('f3100000-0000-4000-a000-000000000006', 'QA c_personal',   pg_temp.aoe_today() - 1, 1,
-   null, 'c3100000-0000-4000-a000-00000000000b', 'c3100000-0000-4000-a000-00000000000b', 'closed');
+   null, 'c3100000-0000-4000-a000-00000000000b', 'c3100000-0000-4000-a000-00000000000b', 'closed'),
+  ('f3100000-0000-4000-a000-000000000007', 'QA c_other',      pg_temp.aoe_today() + 10, 1,
+   null, 'c3100000-0000-4000-a000-00000000000c', 'c3100000-0000-4000-a000-00000000000c', 'open');
 
 -- m の既存エントリー (受付中に作られたもの): c_closed / c_past_open / c_open
 insert into public.entries (id, team_id, competition_id, user_id, style_id, entry_time) values
@@ -135,6 +142,11 @@ select throws_ok($$
   values (null, 'f3100000-0000-4000-a000-000000000003', 'c3100000-0000-4000-a000-00000000000b', 3)
 $$, '42501', null, 'E-07: チーム大会に team_id を NULL にしたエントリーを作っても締切は効く');
 
+select throws_ok($$
+  insert into public.entries (team_id, competition_id, user_id, style_id)
+  values (null, 'f3100000-0000-4000-a000-000000000007', 'c3100000-0000-4000-a000-00000000000b', 2)
+$$, '42501', null, 'E-06b: 他人の個人の大会には team_id NULL のエントリーを作れない');
+
 update public.entries set entry_time = 1.00 where id = 'a3100000-0000-4000-a000-000000000001';
 delete from public.entries where id = 'a3100000-0000-4000-a000-000000000002';
 
@@ -156,6 +168,16 @@ select is(
 select is(
   (select entry_time from public.entries where id = 'a3100000-0000-4000-a000-000000000003'),
   29.00::numeric, 'E-09b: 受付中の大会の自分のエントリーは更新できる');
+
+-- -----------------------------------------------------------------------------
+-- チーム外のユーザー o
+-- -----------------------------------------------------------------------------
+select public.qa_login_as('c3100000-0000-4000-a000-00000000000c');
+select throws_ok($$
+  insert into public.entries (team_id, competition_id, user_id, style_id)
+  values (null, 'f3100000-0000-4000-a000-000000000001', 'c3100000-0000-4000-a000-00000000000c', 2)
+$$, '42501', null, 'E-07b: チーム外のユーザーは他チームの受付中の大会に team_id NULL の自分のエントリーを作れない');
+select public.qa_logout();
 
 -- -----------------------------------------------------------------------------
 -- 管理者 a
