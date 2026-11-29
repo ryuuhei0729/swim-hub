@@ -66,7 +66,9 @@ jobs:
 
     - name: Start Supabase stack
       # `supabase start` が migrations を適用する。edge-runtime は不要なため除外
-      run: supabase start --workdir supabase --exclude edge-runtime
+      # --workdir supabase を付けると CLI は supabase/supabase/ を探し、migration を1本も当てない空の DB になる
+      # (2026-11-30 に CI のログで「Applying migration」が0行だったことで判明)。リポジトリのルートから起動する
+      run: supabase start --exclude edge-runtime
       timeout-minutes: 8
       env:
         SUPABASE_DB_PASSWORD: postgres
@@ -76,7 +78,7 @@ jobs:
     - name: Type check migrations
       # `supabase db type-check` は CLI から廃止されたため `db lint` を使用。
       # 起動済みローカルDBに対して plpgsql の型エラーを検査する
-      run: supabase db lint --workdir supabase --level error --fail-on error
+      run: supabase db lint --level error --fail-on error
 
     # pgTAP (supabase/tests/*.test.sql) を `supabase start` が migration を当てた DB に流す。
     # `supabase test db` ではなくホストの psql で流すのは、09 番が `\ir ../migrations/...` で
@@ -97,7 +99,7 @@ jobs:
 
     - name: Stop Supabase stack
       if: always()
-      run: supabase stop --workdir supabase
+      run: supabase stop
       continue-on-error: true
 
   migration-test:
