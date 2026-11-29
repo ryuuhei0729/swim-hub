@@ -51,7 +51,9 @@ jobs:
     - name: Setup Supabase CLI
       uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
       with:
-        version: latest
+        # この job は supabase/config.toml を読んで起動するので、ローカルの CLI と同じ版に固定する。
+        # latest (v3 系) は config.toml の [inbucket] を受け付けず、起動に失敗する
+        version: 2.65.5
 
     - name: Configure Supabase for CI environment
       run: |
