@@ -1930,7 +1930,8 @@
       "managedByWebTitle": "已在网页版订阅",
       "managedByWebMessage": "此方案是在网页版（swim-hub.app）订阅的。如需更改或取消，请在网页版的设置页面中操作。",
       "termsLink": "使用条款",
-      "privacyLink": "隐私政策"
+      "privacyLink": "隐私政策",
+      "updatePaymentOnWebMessage": "此套餐是在网页版（swim-hub.app）订阅的。请在网页版的“设置 > 套餐”中更新付款方式。"
     },
     "header": {
       "title": "设置",

@@ -1930,7 +1930,8 @@
       "managedByWebTitle": "Web で契約中です",
       "managedByWebMessage": "このプランは Web（swim-hub.app）で契約しています。プランの変更・解約は Web の設定画面から行ってください。",
       "termsLink": "利用規約",
-      "privacyLink": "プライバシーポリシー"
+      "privacyLink": "プライバシーポリシー",
+      "updatePaymentOnWebMessage": "このプランは Web（swim-hub.app）で契約しています。お支払い方法の更新は Web の設定 > プランから行ってください。"
     },
     "header": {
       "title": "設定",

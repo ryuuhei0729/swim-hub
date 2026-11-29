@@ -1930,7 +1930,8 @@
       "managedByWebTitle": "Im Web abonniert",
       "managedByWebMessage": "Dieser Plan wurde im Web (swim-hub.app) abgeschlossen. Um ihn zu ändern oder zu kündigen, öffnen Sie die Einstellungen im Web.",
       "termsLink": "Nutzungsbedingungen",
-      "privacyLink": "Datenschutzerklärung"
+      "privacyLink": "Datenschutzerklärung",
+      "updatePaymentOnWebMessage": "Dieser Plan wurde im Web (swim-hub.app) abgeschlossen. Die Zahlungsmethode kannst du im Web unter Einstellungen > Plan aktualisieren."
     },
     "header": {
       "title": "Einstellungen",

@@ -1927,7 +1927,8 @@
       "managedByWebTitle": "Subscribed on the web",
       "managedByWebMessage": "This plan was purchased on the web (swim-hub.app). To change or cancel it, go to Settings on the web.",
       "termsLink": "Terms of Service",
-      "privacyLink": "Privacy Policy"
+      "privacyLink": "Privacy Policy",
+      "updatePaymentOnWebMessage": "This plan was purchased on the web (swim-hub.app). To update your payment method, go to Settings > Plan on the web."
     },
     "header": {
       "title": "Settings",

@@ -1930,7 +1930,8 @@
       "managedByWebTitle": "웹에서 구독 중입니다",
       "managedByWebMessage": "이 플랜은 웹(swim-hub.app)에서 구독했습니다. 플랜 변경 및 해지는 웹의 설정 화면에서 해 주세요.",
       "termsLink": "이용약관",
-      "privacyLink": "개인정보 처리방침"
+      "privacyLink": "개인정보 처리방침",
+      "updatePaymentOnWebMessage": "이 플랜은 웹(swim-hub.app)에서 구독했습니다. 결제 수단 변경은 웹의 설정 > 플랜에서 해 주세요."
     },
     "header": {
       "title": "설정",
