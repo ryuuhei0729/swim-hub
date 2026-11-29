@@ -430,11 +430,21 @@ export async function saveStyleRecords(
     ? await relayRecordsApi.resolveRelayRecordIdsForRecords(Array.from(effectiveExistingIds))
     : new Set<string>();
 
-  const { toInsert, toUpdate, toDeleteIds } = computeRecordSaveDiff(
-    effectiveExistingIds,
-    indexedRows,
-    (item) => item.row.id,
-  );
+  const diff = computeRecordSaveDiff(effectiveExistingIds, indexedRows, (item) => item.row.id);
+  const { toInsert, toUpdate } = diff;
+
+  // 応答だけ失われた INSERT の行 (draftRecordIds にあり、作成を確かめられていない) を、
+  // 利用者がフォームから外した (またはタイムを空にした) まま保存すると、サーバーに届いていた
+  // 行が DB に残ってしまう。その id も削除の対象に足す (届いていなければ0行で、エラーにしない)
+  const savingFormRowIds = new Set(validRecords.map((row) => row.id));
+  const orphanDraftIds: string[] = [];
+  for (const [formRowId, draftId] of draftRecordIds) {
+    if (createdRecordIds.has(formRowId) || savingFormRowIds.has(formRowId)) continue;
+    if (diff.toDeleteIds.includes(draftId)) continue;
+    orphanDraftIds.push(draftId);
+    formRowIdByRecordId.set(draftId, formRowId);
+  }
+  const toDeleteIds = [...diff.toDeleteIds, ...orphanDraftIds];
 
   // フォームから削除された既存行を削除する (split_times を先に消してから records を消す)
   if (toDeleteIds.length > 0) {

@@ -489,21 +489,18 @@ describe("RecordClient — 退会済みメンバーがエントリーに含ま�
   // migration 1426行目)。ユーザーアカウント自体が削除されれば entries 行ごと
   // 消える設計のため、「チームを退会した (team_memberships.is_active=false) が
   // ユーザーアカウントは存在する」状態では users テーブルの join は常に解決できる。
-  // つまり RecordDataLoader.tsx の entries クエリは team_memberships の
-  // is_active でフィルタしていないため、退会済みメンバーの本名がそのまま
-  // 表示されるはず、という仮説を立てて検証する。
+  // RecordDataLoader.tsx の entries クエリは team_memberships の is_active でフィルタ
+  // していないので、退会済みメンバーのエントリーも届く。ただし records の RLS は在籍メンバーの
+  // 行しか INSERT させないので、入力の行にしても保存は必ず失敗する (保存し直すたびに他の行が
+  // 増える原因にもなっていた)。記録がまだ無い退会者のエントリーは、入力の行にも読み取り専用の
+  // 欄にも出さない (総点検 2026-11-28 の B3 とそのレビュー)。
 
   it(
     "エントリーの対象ユーザーが現在のアクティブメンバー一覧 (members prop) に含まれて" +
-      "いなくても (退会済みを想定)、entries.users の join 由来の氏名がそのまま" +
-      "表示される (人間の意図: EntriesDataLoader.tsx の『退会済みメンバー名フォールバック』" +
-      "とは異なり、records 画面は entries.users の join を直接使うだけの単純な実装。" +
-      "この単純実装でも実際に退会済みメンバーの名前が正しく出るかを実測で確認する)",
+      "いない (退会済み) なら、そのエントリーは入力の行にしない (記録が無いので読み取り専用の欄にも出さない)",
     async () => {
       renderRecordClient({
         existingRecords: [],
-        // members には含まれない (= アクティブメンバー一覧から退会済み) ユーザーの
-        // エントリーだけを渡す
         members: activeMembers,
         entries: [
           {
@@ -517,12 +514,10 @@ describe("RecordClient — 退会済みメンバーがエントリーに含ま�
         ],
       });
 
-      // 退会済みメンバーの本名がそのまま表示される (フォールバック文言に
-      // 置き換わっていない)。氏名は「選択中」チップと記録カード見出しの2箇所に出るため
-      // findAllByText で確認する
-      expect((await screen.findAllByText("退会太郎")).length).toBeGreaterThan(0);
-      // フォールバックキー (competitionRecordsModal.unknownUser) には落ちていない
-      expect(screen.queryByText("competitionRecordsModal.unknownUser")).toBeNull();
+      await screen.findByRole("button", { name: "record.saveButton" });
+      expect(screen.queryByText("退会太郎")).toBeNull();
+      expect(screen.queryAllByPlaceholderText("timePlaceholder")).toHaveLength(0);
+      expect(screen.queryByTestId("record-readonly-section")).toBeNull();
     },
   );
 
@@ -540,8 +535,10 @@ describe("RecordClient — 退会済みメンバーがエントリーに含ま�
         members: activeMembers,
         entries: [
           {
+            // 在籍メンバー (user-1) のエントリーで join だけが null の場合
+            // (在籍していない人のエントリーは入力の行にしないため)
             id: "entry-null-user",
-            user_id: "user-ghost",
+            user_id: "user-1",
             style_id: 2,
             entry_time: 40.0,
             note: null,

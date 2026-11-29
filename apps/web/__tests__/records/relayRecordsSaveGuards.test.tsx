@@ -279,6 +279,8 @@ describe("[V-SG-01] records が1件でも失敗したら relay 側を1行も書�
     expect(relayInsertsOf(fake)).toHaveLength(0);
     expect(legInsertsOf(fake)).toHaveLength(0);
     // 保存に失敗したので画面遷移もしない
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
 
     alertSpy.mockRestore();
@@ -725,6 +727,8 @@ describe("[V-SG-08] 性別区分の prefill", () => {
     expect(fake.insertCalls.filter((call) => call.table === "records")).toHaveLength(0);
     expect(fake.deleteCalls.filter((call) => call.table === "records")).toHaveLength(0);
     expect(relayInsertsOf(fake)).toHaveLength(0);
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });

@@ -182,6 +182,8 @@ describe("RecordClient — リレー split の事前バリデーション (D3・
       ).toBe(true);
 
       expect(fake.insertCalls).toHaveLength(0);
+      // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+      expect(mocks.push).not.toHaveBeenCalled();
       expect(mocks.replace).not.toHaveBeenCalled();
 
       alertSpy.mockRestore();

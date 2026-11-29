@@ -306,6 +306,8 @@ describe("RecordClient — 種目ごとの保存", () => {
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith("error.saveFailed");
     });
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });
@@ -321,6 +323,8 @@ describe("RecordClient — 未保存のまま種目一覧へ戻るときの確�
     fireEvent.click(screen.getByRole("button", { name: "recordList.backToList" }));
 
     // まだ遷移しない (確認ダイアログを出す)
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
 
@@ -336,6 +340,8 @@ describe("RecordClient — 未保存のまま種目一覧へ戻るときの確�
     fireEvent.click(screen.getByRole("button", { name: "record.cancelButton" }));
     fireEvent.click(screen.getByRole("button", { name: "cancel" }));
 
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect((screen.getByPlaceholderText("timePlaceholder") as HTMLInputElement).value).toBe("34.50");
   });

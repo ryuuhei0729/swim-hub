@@ -261,6 +261,7 @@ export default function RecordStyleDetail({
    */
   const [initialState] = useState(() => {
     const activeUserIds = new Set(members.map((member) => member.user_id));
+    const existingRecordIds = new Set(existingRecords.map((record) => record.id));
     const isInactiveRow = (mr: MemberRecord) =>
       !!mr.memberUserId && !activeUserIds.has(mr.memberUserId);
     const matched = allStyleEntries.filter((entry) =>
@@ -274,9 +275,13 @@ export default function RecordStyleDetail({
         else initialEntries.push(entry);
         continue;
       }
-      const inactive = entry.memberRecords.filter(isInactiveRow);
-      if (inactive.length > 0) {
-        readOnlyEntries.push({ ...entry, memberRecords: inactive });
+      // 読み取り専用で出すのは既存の records 由来の行だけ。エントリー由来の行 (記録がまだ
+      // 無く time=0) は、退会者なら入力の対象にも表示の対象にもしない (「名前 0.00」と出さない)
+      const inactiveRecords = entry.memberRecords.filter(
+        (mr) => isInactiveRow(mr) && existingRecordIds.has(mr.id),
+      );
+      if (inactiveRecords.length > 0) {
+        readOnlyEntries.push({ ...entry, memberRecords: inactiveRecords });
       }
       initialEntries.push({
         ...entry,

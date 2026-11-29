@@ -236,6 +236,54 @@ describe("saveStyleRecords — 保存が途中で失敗した後に保存し直�
     expect(db.tables.records![0]!.time).toBe(29.9);
   });
 
+  it("応答だけ失われた INSERT の行をフォームから外して保存すると、サーバーに届いていた行も消す (DB に残さない)", async () => {
+    let loseForB = true;
+    const { db, save, userIdsOfRecords } = setup({
+      loseInsertResponse: (r) => loseForB && r.user_id === "B",
+    });
+
+    const first = await save(individual([row("row-a", "A", 30.1), row("row-b", "B", 31.2)]));
+    expect(first.hasError).toBe(true);
+    // B の行はサーバーには届いている (画面は作成できたか分からない)
+    expect(userIdsOfRecords()).toEqual(["A", "B"]);
+
+    loseForB = false;
+    const second = await save(individual([row("row-a", "A", 30.1)]));
+    expect(second.hasError).toBe(false);
+    expect(userIdsOfRecords()).toEqual(["A"]);
+    expect(db.tables.records).toHaveLength(1);
+  });
+
+  it("届かなかった INSERT の行をフォームから外して保存しても、0行の削除をエラーにしない", async () => {
+    let failForB = true;
+    const { db, save, userIdsOfRecords } = setup({ rlsBlockedUserIds: [] });
+    const original = db.supabase.from.bind(db.supabase);
+    (db.supabase as unknown as { from: (t: string) => unknown }).from = (table: string) => {
+      const builder = original(table) as unknown as Record<string, (...args: unknown[]) => unknown>;
+      if (table !== "records") return builder;
+      const insert = builder.insert!.bind(builder);
+      builder.insert = (payload: unknown) => {
+        if (failForB && (payload as { user_id?: string }).user_id === "B") {
+          return {
+            select: () => ({
+              single: async () => ({ data: null, error: { message: "network error (not delivered)" } }),
+            }),
+          };
+        }
+        return insert(payload);
+      };
+      return builder;
+    };
+
+    expect((await save(individual([row("row-a", "A", 30.1), row("row-b", "B", 31.2)]))).hasError).toBe(true);
+    expect(userIdsOfRecords()).toEqual(["A"]);
+
+    failForB = false;
+    const second = await save(individual([row("row-a", "A", 30.1)]));
+    expect(second.hasError).toBe(false);
+    expect(userIdsOfRecords()).toEqual(["A"]);
+  });
+
   it("別セッションで消えていた行 (0行 UPDATE → INSERT に切り替え) も、保存し直したときにもう一度 INSERT しない", async () => {
     const { db, save, userIdsOfRecords } = setup();
     // rec-gone は画面を開いた時点では在ったが、保存の直前に別セッションで削除された

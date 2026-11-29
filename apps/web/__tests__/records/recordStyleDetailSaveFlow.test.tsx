@@ -157,6 +157,8 @@ describe("保存に失敗した後に保存し直す", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("error.saveFailed"));
     expect(recordInserts()).toHaveLength(2);
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
 
     failSplit = false;
@@ -288,6 +290,34 @@ describe("チームを抜けたメンバーの記録", () => {
   });
 });
 
+describe("チームを抜けたメンバーのエントリー (記録はまだ無い)", () => {
+  it("入力の行にも読み取り専用の欄にも出さない (「名前 0.00」と出さない)", () => {
+    renderDetail({
+      existingRecords: [makeRecord({ id: "rec-taro", userId: "user-1", name: "太郎", time: 27.5 })],
+      entries: [
+        { id: "entry-left", user_id: "user-left", style_id: 2, entry_time: 30.0, note: null, users: { id: "user-left", name: "退会した人" } },
+      ],
+    });
+
+    expect(screen.queryByTestId("record-readonly-section")).toBeNull();
+    expect(screen.queryByText("退会した人")).toBeNull();
+    expect(timeInputs()).toHaveLength(1);
+  });
+
+  it("同じ人に既存の記録があれば、記録の行だけを読み取り専用で出す", () => {
+    renderDetail({
+      existingRecords: [makeRecord({ id: "rec-left", userId: "user-left", name: "退会した人", time: 29.9 })],
+      entries: [
+        { id: "entry-left", user_id: "user-left", style_id: 2, entry_time: 30.0, note: null, users: { id: "user-left", name: "退会した人" } },
+      ],
+    });
+
+    const items = screen.getByTestId("record-readonly-section").querySelectorAll("li");
+    expect(items).toHaveLength(1);
+    expect(items[0]?.textContent).toContain("29.9");
+  });
+});
+
 describe("リアクションタイムの範囲", () => {
   it("範囲外 (2秒を超える) の RT は保存前に止めて知らせる", async () => {
     renderDetail({ existingRecords: [makeRecord({ id: "rec-taro", userId: "user-1", name: "太郎", time: 27.5 })] });
@@ -298,6 +328,8 @@ describe("リアクションタイムの範囲", () => {
     fireEvent.submit(saveButton().closest("form")!);
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("validation.reactionTimeOutOfRange"));
     expect(fake.updateCalls).toHaveLength(0);
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 });

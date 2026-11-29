@@ -247,6 +247,8 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
 
       fireEvent.click(screen.getByRole("button", { name: "cancel" }));
       expect(fake.deleteCalls).toHaveLength(0);
+      // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+      expect(mocks.push).not.toHaveBeenCalled();
       expect(mocks.replace).not.toHaveBeenCalled();
 
       alertSpy.mockRestore();
@@ -288,6 +290,8 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
         expect(alertSpy).toHaveBeenCalledWith("validation.atLeastOneRecord");
       });
       expect(fake.insertCalls).toHaveLength(0);
+      // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+      expect(mocks.push).not.toHaveBeenCalled();
       expect(mocks.replace).not.toHaveBeenCalled();
 
       alertSpy.mockRestore();
