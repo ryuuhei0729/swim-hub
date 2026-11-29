@@ -225,8 +225,13 @@ export default function TimeInputModal({
           ? {
               ...t,
               displayValue: value,
-              // 空にしたら、マスク入力からあふれたセルとしての扱いもやめる
-              quickOverflowed: value.trim() ? t.quickOverflowed : undefined,
+              // あふれたときの入力をそのまま打ち足しているときだけ、あふれたセルとして扱い続ける。
+              // 空にした・Backspace や全選択で書き換えたときは普通の自由入力に戻す (残したままだと
+              // 書き換えた「3-2」が引き継ぎ無しで 3.2 秒になる)
+              quickOverflowed:
+                t.quickOverflowed && value.trim() && value.startsWith(t.displayValue ?? "")
+                  ? true
+                  : undefined,
             }
           : t,
       ),
@@ -274,6 +279,8 @@ export default function TimeInputModal({
               ...t,
               displayValue: displayValue || value,
               time,
+              // 確定したら、あとで書き換えたときは普通の自由入力として解釈する
+              quickOverflowed: undefined,
             }
           : t,
       ),

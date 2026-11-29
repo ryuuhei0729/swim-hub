@@ -256,6 +256,39 @@ describe("TimeInputModal - 2本目以降のクイック入力 (マスク入力)"
       expect(submittedTimes(onSubmit)).toEqual([65.3, expected]);
     });
 
+    // あふれたセルを Backspace で戻して区切り文字の入力に書き換えたら、普通のセルと同じく
+    // 十の位を引き継ぐ (あふれたセルの扱いが残っていると 3.2 秒になっていた)
+    it("前の本が 33.2 のセルで「3321」と打ってから「3」まで消して「-2」と打つと 33.2", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("3321");
+      expect(cell(2).value).toBe("33.21");
+      await user.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
+      expect(cell(2).value).toBe("3");
+      await user.keyboard("-2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 33.2]);
+    });
+
+    it("前の本が 33.2 のセルで、あふれた値を確定したあと全選択して「3-2」と打ち直すと 33.2", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("3321{Enter}");
+      await user.click(cell(2));
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.keyboard("3-2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 33.2]);
+    });
+
     it("前の本が 1:05.3 のセルで「58」と打てば、分を引き継いで 1:05.8 (引き継ぎを使う入力は変わらない)", async () => {
       const user = userEvent.setup();
       const { cell, onSubmit } = renderModal(2);
