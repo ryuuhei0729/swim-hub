@@ -3438,7 +3438,8 @@
       "absent": "Absent",
       "late": "Late",
       "early": "Left Early",
-      "unknown": "No Response"
+      "unknown": "No Response",
+      "answered": "Answered"
     },
     "attendanceStatusModal": {
       "title": "Attendance Status",

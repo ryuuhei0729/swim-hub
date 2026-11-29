@@ -3444,7 +3444,8 @@
       "absent": "欠席",
       "late": "遅刻",
       "early": "早退",
-      "unknown": "未回答"
+      "unknown": "未回答",
+      "answered": "回答済み"
     },
     "attendanceStatusModal": {
       "title": "出欠ステータス",

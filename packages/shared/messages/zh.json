@@ -3444,7 +3444,8 @@
       "absent": "缺席",
       "late": "迟到",
       "early": "早退",
-      "unknown": "未回复"
+      "unknown": "未回复",
+      "answered": "已回复"
     },
     "attendanceStatusModal": {
       "title": "出勤状态",

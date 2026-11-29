@@ -3444,7 +3444,8 @@
       "absent": "Abwesend",
       "late": "Verspätet",
       "early": "Früher gegangen",
-      "unknown": "Keine Antwort"
+      "unknown": "Keine Antwort",
+      "answered": "Beantwortet"
     },
     "attendanceStatusModal": {
       "title": "Anwesenheitsstatus",

@@ -3444,7 +3444,8 @@
       "absent": "결석",
       "late": "지각",
       "early": "조퇴",
-      "unknown": "미응답"
+      "unknown": "미응답",
+      "answered": "응답 완료"
     },
     "attendanceStatusModal": {
       "title": "출결 상태",
