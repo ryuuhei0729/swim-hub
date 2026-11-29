@@ -221,6 +221,31 @@ describe("TimesheetScanModal", () => {
     expect(byTestId("timesheet-scan-analyze")).toBeTruthy();
   });
 
+  it("キャンセル確認を出している間に解析が終わったら、「キャンセルする」を押しても結果を捨てない", async () => {
+    let resolveInvoke: (v: { data: unknown; error: null }) => void = () => {};
+    mocks.invoke.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveInvoke = resolve;
+        }),
+    );
+    renderModal();
+    await pickAndAnalyze();
+    await screen.findByText(ja.teamsAdmin.ocr.analyzing.message);
+
+    fireEvent.click(screen.getByText(ja.teamsAdmin.ocr.analyzing.cancelButton));
+    const buttons = mocks.alertFn.mock.calls[0]![2] as Array<{ style?: string; onPress?: () => void }>;
+
+    // 確認中に解析が終わり、結果の画面になった
+    await act(async () => {
+      resolveInvoke({ data: SCAN, error: null });
+    });
+    await waitFor(() => expect(byTestId("timesheet-scan-apply")).toBeTruthy());
+
+    act(() => buttons.find((b) => b.style === "destructive")!.onPress!());
+    expect(byTestId("timesheet-scan-apply")).toBeTruthy();
+  });
+
   it("Premium では確認なしでキャンセルする (枠が無い)", async () => {
     mocks.subscription = { plan: "premium", status: "active" };
     mocks.invoke.mockImplementation(() => new Promise(() => {}));

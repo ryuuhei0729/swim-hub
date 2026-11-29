@@ -794,6 +794,20 @@ describe("[AP-12] ログアウト", () => {
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
+  it("保護者かどうかを確認できていない (圏外で「アカウントを確認できませんでした」) ときも scope: local でログアウトする", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: null, error: NETWORK_FAILURE });
+    renderWithAuth(<SignOutButton />);
+    await waitFor(() => expect(mocks.rpcFn).toHaveBeenCalledWith("is_guardian_account"));
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("null"));
+
+    await act(async () => {
+      screen.getByText("signout").click();
+    });
+
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+
   it("通常のアカウントは今まで通り (scope 指定なし = 全端末) でログアウトする", async () => {
     mocks.rpcFn.mockResolvedValue({ data: false, error: null });
     renderWithAuth(<SignOutButton />);

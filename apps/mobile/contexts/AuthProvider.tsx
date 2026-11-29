@@ -116,7 +116,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // signOut (依存なしの useCallback) から今の値を読むための ref
   const isGuardianRef = useRef(false);
   useEffect(() => {
-    isGuardianRef.current = authState.isGuardian === true;
+    // 保護者でないと確定するまで (null = 確認中・圏外で確認できない) は保護者として扱う。
+    // 「アカウントを確認できませんでした」画面からのログアウトで全端末を締め出さないため
+    isGuardianRef.current = authState.isGuardian !== false;
   }, [authState.isGuardian]);
 
   // サブスクリプション情報を Supabase から直接取得（Web と同じパターン）

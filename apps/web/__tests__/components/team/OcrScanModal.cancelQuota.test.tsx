@@ -8,6 +8,7 @@
 
 import React from "react";
 import { renderWithI18n as render, screen } from "../../utils/render";
+import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ja from "@apps/shared/messages/ja.json";
@@ -70,6 +71,31 @@ describe("OcrScanModal — 解析中のキャンセル", () => {
     await user.click(screen.getByRole("button", { name: ocr.analyzing.cancelConfirmButton }));
     expect(screen.queryByText(ocr.analyzing.message)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "解析する" })).toBeInTheDocument();
+  });
+
+  it("確認中に解析が終わっても、次の解析で押していない確認ダイアログを出さない", async () => {
+    let rejectInvoke: (v: { data: null; error: { message: string } }) => void = () => {};
+    state.invoke.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          rejectInvoke = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    await startAnalyzing(user);
+    await user.click(screen.getByRole("button", { name: ocr.analyzing.cancelButton }));
+    expect(screen.getByText(ocr.analyzing.cancelConfirmMessage)).toBeInTheDocument();
+
+    // 確認中に解析が (失敗で) 終わり、画像の選択に戻った
+    await act(async () => {
+      rejectInvoke({ data: null, error: { message: "failed" } });
+    });
+    expect(await screen.findByRole("button", { name: "解析する" })).toBeInTheDocument();
+
+    // もう一度解析する。キャンセルは押していないので確認は出ない
+    await user.click(screen.getByRole("button", { name: "解析する" }));
+    expect(await screen.findByText(ocr.analyzing.message)).toBeInTheDocument();
+    expect(screen.queryByText(ocr.analyzing.cancelConfirmMessage)).not.toBeInTheDocument();
   });
 
   it("Premium では確認なしで中断する", async () => {

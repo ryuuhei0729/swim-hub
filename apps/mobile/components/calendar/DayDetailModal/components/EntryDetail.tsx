@@ -142,7 +142,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
   // チーム大会のエントリーは、受付中 (大会日が過去でなく entry_status が open) のときだけ
   // 削除を出す。チームの大会エントリー一覧 (TeamCompetitionEntryModal) と同じ判定
   // (canEditOrDeleteEntryRow)。受付状況が分かるまでは出さない (安全側)。
-  // 書き込みの最終的な拒否は DB 側の担当 (RLS)
+  // DB では締切を強制していない (entries の DELETE ポリシーは受付状況を見ない)。UI だけの制御
   const entryStatusKey = dayDetailKeys.competitionEntryStatus(competitionId);
   const entryStatusQuery = useQuery({
     queryKey: entryStatusKey,

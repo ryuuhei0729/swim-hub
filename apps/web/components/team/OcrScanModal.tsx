@@ -128,6 +128,7 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
   const resetModal = useCallback(() => {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
     setStep("upload");
+    setShowCancelConfirm(false);
     setImageFile(null);
     setImagePreview(null);
     setError(null);
@@ -205,6 +206,8 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    // 前回の解析中に開いたキャンセル確認が、確認中に解析が終わって残っている場合に備えて閉じる
+    setShowCancelConfirm(false);
     setStep("analyzing");
     setError(null);
 

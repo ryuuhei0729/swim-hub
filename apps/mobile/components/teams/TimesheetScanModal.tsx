@@ -71,6 +71,8 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   const isPremium = checkIsPremium(subscription);
   const cancelledRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  /** 解析の応答を待っている間だけ true (キャンセル確認の Alert 中に解析が終わったかの判定) */
+  const analyzingRef = useRef(false);
 
   const [step, setStep] = useState<Step>("upload");
   const [image, setImage] = useState<{ uri: string; base64: string } | null>(null);
@@ -173,6 +175,7 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
     cancelledRef.current = false;
     const controller = new AbortController();
     abortRef.current = controller;
+    analyzingRef.current = true;
     setStep("analyzing");
     setError(null);
     try {
@@ -201,10 +204,15 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
       console.error("記録表の解析エラー:", err);
       setError(toUserFacingMessage(err, t("teamsAdmin.ocr.errors.analyzeError")));
       setStep("upload");
+    } finally {
+      if (abortRef.current === controller) analyzingRef.current = false;
     }
   };
 
   const abortAnalyze = () => {
+    // 確認の Alert を出している間に解析が終わっていたら、届いた結果 (やエラー) を捨てない
+    if (!analyzingRef.current) return;
+    analyzingRef.current = false;
     cancelledRef.current = true;
     abortRef.current?.abort();
     setStep("upload");
