@@ -76,6 +76,7 @@ const SECTIONS: Section[] = [
       { key: "team.attendance", label: "出欠回答" },
       { key: "team.announcements", label: "お知らせ投稿" },
       { key: "team.groups", label: "グループ作成" },
+      { key: "team.record_feedbacks", label: "記録へのフィードバック" },
     ],
   },
   {
@@ -85,6 +86,7 @@ const SECTIONS: Section[] = [
       { key: "goal.achieved", label: "目標達成" },
       { match: prefixed("goal.milestones_created."), label: "マイルストーン設定 (種類別)" },
       { key: "goal.milestones_achieved", label: "マイルストーン達成" },
+      { key: "goal.focus_points_created", label: "フォーカスポイント登録" },
     ],
   },
   {
