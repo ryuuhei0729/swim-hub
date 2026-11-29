@@ -203,3 +203,30 @@ describe("RecordDetail — 詳細データのキャッシュ", () => {
     expect(screen.getByText("キャッシュ確認用の記録")).toBeTruthy();
   });
 });
+
+describe("RecordDetail — 距離別 Lap の行", () => {
+  beforeEach(() => {
+    vi.mocked(useAuth).mockReset();
+  });
+
+  it("同じ距離のスプリットが2行あっても、行の key が重ならない (split_times に一意制約が無い)", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const supabase = createFakeSupabase([
+      {
+        ...RECORD_ROW,
+        split_times: [
+          { distance: 25, split_time: 13.1 },
+          { distance: 25, split_time: 13.2 },
+        ],
+      },
+    ]);
+    renderRecordDetail(createClient(), supabase);
+
+    expect(await screen.findByText("キャッシュ確認用の記録")).toBeTruthy();
+    const duplicateKeyWarnings = consoleError.mock.calls.filter((args) =>
+      args.some((arg) => typeof arg === "string" && arg.includes("same key")),
+    );
+    expect(duplicateKeyWarnings).toHaveLength(0);
+    consoleError.mockRestore();
+  });
+});
