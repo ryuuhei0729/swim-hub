@@ -89,8 +89,9 @@ export function quickTimeContextFromSeconds(seconds: number): QuickTimeContext {
 //     ユーザーはシードを無視して全部の桁を打っている (例: 前の本が 33.2 のセルで「33.2」、
 //     1:05.3 のセルで「1.05.3」、58.5 のセルで 1:00.5 のつもりの「605」)。シードを捨てて、
 //     シードの後に打ったキーをシード無しのマスク入力として打ち直す
-//   - シード無しでも入りきらない (4桁目・桁が埋まった後の「.」) ときは、画面に出ている値に
-//     続けて打ったものとして自由入力にする (「32.5」の後の「4」→「32.54」)
+//   - シード無しでも入りきらないとき、4桁目の数字は画面に出ている値に続けて打ったものとして
+//     自由入力にする (「32.5」の後の「4」→「32.54」)。桁が埋まった後の「.」は、打ったキー
+//     そのままを自由入力にする (「105.3」→ 105.3 秒。自動の「.」入りの「10.5.3」にしない)
 //   - 数字と「.」以外の区切り文字 (「3-2」の「-」など) は従来どおり自由入力に切り替え、
 //     シードの後に打った文字だけを残す (確定時に十の位・分を引き継いで解釈される)
 //   - Backspace で分の区切り「.」を消したら分も消す (残った数字が十の位に化けない)
@@ -137,11 +138,14 @@ function feedQuickMask(start: QuickMaskState, chars: string): QuickMaskInputResu
   let keys = start.keys;
 
   // 入りきらない数字・「.」が来た。シードがあればシードを捨てて打ったキーから打ち直す。
-  // シードが無ければ、画面に出ている値の続きとして自由入力にする
-  const overflow = (rest: string): QuickMaskInputResult =>
-    seed !== ""
-      ? feedQuickMask(EMPTY_QUICK_MASK_STATE, keys + rest)
-      : freeResult(formatQuickBuffer(seed, typed) + rest);
+  // シードが無いとき:
+  //   - 数字があふれたら、画面に出ている値の続きとして自由入力にする (「32.5」+「4」→「32.54」)
+  //   - 「.」があふれたら、打ったキーそのままを自由入力にする。画面の値 (自動の「.」入り) に
+  //     続けると「105.3」が「10.5.3」(= 10:05.3) になってしまう
+  const overflow = (rest: string, isDot: boolean): QuickMaskInputResult => {
+    if (seed !== "") return feedQuickMask(EMPTY_QUICK_MASK_STATE, keys + rest);
+    return freeResult(isDot ? keys + rest : formatQuickBuffer(seed, typed) + rest);
+  };
 
   for (let i = 0; i < chars.length; i++) {
     const ch = chars.charAt(i);
@@ -152,7 +156,7 @@ function feedQuickMask(start: QuickMaskState, chars: string): QuickMaskInputResu
         keys += ch;
         continue;
       }
-      return overflow(rest);
+      return overflow(rest, false);
     }
     if (/\s/.test(ch)) continue;
     if (ch === ".") {
@@ -163,7 +167,7 @@ function feedQuickMask(start: QuickMaskState, chars: string): QuickMaskInputResu
         keys += ".";
         continue;
       }
-      if (typed.length >= capacity) return overflow(rest);
+      if (typed.length >= capacity) return overflow(rest, true);
     }
     // 区切り文字 (「3-2」の「-」、シード無しで「1」の後の「.」など) は自由入力へ
     return freeResult(keys + rest);
