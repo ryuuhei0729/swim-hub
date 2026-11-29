@@ -8,13 +8,15 @@
  * 消すと「1」が十の位になる)。ユーザーが打ったとおりの値になることを確かめる。
  *
  * 確定 (blur / Enter) は TimeInputModal と同じく、マスク入力ならその時点の値、自由入力に
- * 切り替わっていれば parseQuickTime (前の本の十の位・分を引き継ぐ) → parseTime の順で解釈する。
+ * 切り替わっていれば normalizeQuickOverflowText (末尾の「.」を整える) を通してから
+ * parseQuickTime (前の本の十の位・分を引き継ぐ) → parseTime の順で解釈する。
  */
 import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_QUICK_MASK_STATE,
   applyQuickMaskInput,
+  normalizeQuickOverflowText,
   quickMaskResult,
   quickTimeContextFromSeconds,
   seedFromSeconds,
@@ -61,8 +63,9 @@ function typeIntoCell(prevTime: number | null, keys: readonly Key[]) {
     return { display: result.displayValue, time: Math.round(result.time * 100) / 100, mode: "mask" };
   }
   const ctx = quickTimeContextFromSeconds(prevTime ?? 0);
-  const parsed = parseQuickTime(result.displayValue, ctx);
-  const time = parsed ? parsed.time : parseTime(result.displayValue);
+  const text = normalizeQuickOverflowText(result.displayValue);
+  const parsed = parseQuickTime(text, ctx);
+  const time = parsed ? parsed.time : parseTime(text);
   return { display: result.displayValue, time: Math.round(time * 100) / 100, mode: "free" };
 }
 
@@ -87,6 +90,11 @@ describe("applyQuickMaskInput — いつもどおり全部の桁を打っても�
     ["前の本 1.0 (シード「0」) で「105.3」と打つと 105.3 秒", 1.0, ["105.3"], 105.3, "105.3"],
     ["前の本 33.2 (シード「3」) で「332.1」と打つと 332.1 秒", 33.2, ["332.1"], 332.1, "332.1"],
     ["前の本 1:05.3 (シード「1.0」) で「105.3」と打つと 105.3 秒", 65.3, ["105.3"], 105.3, "105.3"],
+    // 「.」の後を打たずに離れたら、「.」を打つ前の表示と同じ値で確定する (タイムが 0 にならない)
+    ["シード無しで「332.」と打って離れると 33.2", null, ["332."], 33.2, "332."],
+    ["前の本 33.2 で「332.」と打って離れると 33.2", 33.2, ["332."], 33.2, "332."],
+    ["シード無しで「254.」と打って離れると 25.4", null, ["254."], 25.4, "254."],
+    ["前の本 33.2 で「254.」と打って離れると 25.4", 33.2, ["254."], 25.4, "254."],
     ["区切り文字の「3-2」は十の位を引き継ぐ (従来どおり)", 33.2, ["3-2"], 33.2, "3-2"],
     ["全選択して「33.21」を貼り付け (以前は 33.2)", 33.2, [{ paste: "33.21" }], 33.21, "33.21"],
     ["全選択して「45.67」を貼り付け", 33.2, [{ paste: "45.67" }], 45.67, "45.67"],
@@ -145,5 +153,18 @@ describe("applyQuickMaskInput — その他", () => {
     const result = typeIntoCell(33.2, ["."]);
     expect(result.display).toBe("3");
     expect(result.mode).toBe("mask");
+  });
+});
+
+describe("normalizeQuickOverflowText — 確定時の末尾の「.」", () => {
+  it.each([
+    ["332.", "33.2"],
+    ["254.", "25.4"],
+    ["332.1", "332.1"],
+    ["1.05.", "1.05"],
+    ["3-2", "3-2"],
+    ["33..", "33"],
+  ])("%s → %s", (input, expected) => {
+    expect(normalizeQuickOverflowText(input)).toBe(expected);
   });
 });

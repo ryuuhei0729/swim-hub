@@ -229,3 +229,18 @@ export function applyQuickMaskInput(
   // 途中の書き換え・選択範囲への貼り付けなどは自由入力として扱う
   return freeResult(value);
 }
+
+/**
+ * マスク入力からあふれて自由入力になったセルを確定 (blur / Enter) するときの前処理。
+ * 桁が埋まった後に「.」だけを打って離れた (「332.」「254.」) ときは、「.」の前の3桁を
+ * マスク入力の値 (十の位・一の位・小数第1位) として読む。「.」を打つ前の表示 (「33.2」
+ * 「25.4」) と同じ値になる。それ以外は末尾の「.」を落とすだけにする。
+ * 「.」の後まで打っていれば (「332.1」) 変えない。
+ */
+export function normalizeQuickOverflowText(value: string): string {
+  const trimmed = value.trim();
+  const withoutTrailingDots = trimmed.replace(/\.+$/, "");
+  if (withoutTrailingDots === trimmed) return value;
+  if (/^\d{3}$/.test(withoutTrailingDots)) return formatQuickBuffer("", withoutTrailingDots);
+  return withoutTrailingDots;
+}

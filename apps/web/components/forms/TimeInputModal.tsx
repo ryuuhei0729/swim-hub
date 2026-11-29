@@ -9,6 +9,7 @@ import { formatTime, formatTimeAverage } from "@apps/shared/utils/time";
 import { useQuickTimeInput } from "@/components/forms/shared/TimeInput/hooks";
 import {
   applyQuickMaskInput,
+  normalizeQuickOverflowText,
   quickMaskResult,
   quickTimeContextFromSeconds,
   seedFromSeconds,
@@ -31,11 +32,18 @@ interface TimeEntry {
   quickTyped?: string;
   /** シードの後に打ったキー (自動で入る位置に打った「.」も含む。QuickMaskState.keys) */
   quickKeys?: string;
+  /**
+   * マスク入力からあふれて自由入力になったセル。確定時に normalizeQuickOverflowText を通す
+   * (「332.」と打って離れたら「.」を打つ前の表示「33.2」と同じ値にする)
+   */
+  quickOverflowed?: boolean;
 }
 
 /** マスク入力の解釈結果をセルに反映する (自由入力に切り替わったら確定時に解釈する) */
 function applyQuickResult(entry: TimeEntry, result: QuickMaskInputResult): TimeEntry {
-  if (result.kind === "free") return toFreeInput(entry, result.displayValue);
+  if (result.kind === "free") {
+    return { ...toFreeInput(entry, result.displayValue), quickOverflowed: true };
+  }
   return {
     ...entry,
     quickSeed: result.state.seed,
@@ -53,6 +61,7 @@ function toFreeInput(entry: TimeEntry, displayValue: string): TimeEntry {
     quickSeed: undefined,
     quickTyped: undefined,
     quickKeys: undefined,
+    quickOverflowed: undefined,
     displayValue,
     time: 0,
   };
@@ -212,6 +221,8 @@ export default function TimeInputModal({
           ? {
               ...t,
               displayValue: value,
+              // 空にしたら、マスク入力からあふれたセルとしての扱いもやめる
+              quickOverflowed: value.trim() ? t.quickOverflowed : undefined,
             }
           : t,
       ),
@@ -238,7 +249,11 @@ export default function TimeInputModal({
       setTimes((prev) => prev.map((t) => (t.id === id ? { ...t, displayValue: "", time: 0 } : t)));
       return;
     }
-    const { time, displayValue } = parseInput(value);
+    // マスク入力からあふれたセルは、末尾の「.」を整えてから解釈する (「332.」→「33.2」)
+    const overflowed = times.find((t) => t.id === id)?.quickOverflowed === true;
+    const { time, displayValue } = parseInput(
+      overflowed ? normalizeQuickOverflowText(value) : value,
+    );
     confirmedDisplayRef.current.set(id, displayValue || value);
     setTimes((prev) =>
       prev.map((t) =>
@@ -358,7 +373,13 @@ export default function TimeInputModal({
     // クイック入力用の内部状態は保存先に渡さない
     onSubmit(
       times.map(
-        ({ quickSeed: _quickSeed, quickTyped: _quickTyped, quickKeys: _quickKeys, ...rest }) => rest,
+        ({
+          quickSeed: _quickSeed,
+          quickTyped: _quickTyped,
+          quickKeys: _quickKeys,
+          quickOverflowed: _quickOverflowed,
+          ...rest
+        }) => rest,
       ),
     );
     onClose();

@@ -205,6 +205,35 @@ describe("TimeInputModal - 2本目以降のクイック入力 (マスク入力)"
       expect(submittedTimes(onSubmit)).toEqual([33.2, 33.21]);
     });
 
+    it.each([
+      ["332.", 33.2],
+      ["254.", 25.4],
+    ])("前の本が 33.2 のセルで「%s」と打って離れても、タイムが 0 にならず %s で確定する", async (keys, expected) => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard(keys);
+      expect(cell(2).value).toBe(keys);
+
+      // 保存ボタンを押すと 2本目から離れて確定する
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, expected]);
+    });
+
+    it("「332.1」のように「.」の後まで打てば、そのとおり 332.1 秒 (5:32.1)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("332.1");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 332.1]);
+    });
+
     it("Backspace で分の区切りまで消すと分も消え、残った数字が十の位に化けない", async () => {
       const user = userEvent.setup();
       const { cell, onSubmit } = renderModal(2);
