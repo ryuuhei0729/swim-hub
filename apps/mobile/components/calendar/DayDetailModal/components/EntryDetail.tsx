@@ -10,6 +10,7 @@ import {
   useIsAwaitingFreshData,
 } from "@/hooks/cachedQuery";
 import { DAY_DETAIL_QUERY_OPTIONS, dayDetailKeys } from "@/hooks/dayDetailQueries";
+import { resolveEntryStatus, type EntryStatus } from "@apps/shared/utils/entryStatus";
 import { useGalleryImages } from "@/hooks/useGalleryImages";
 import { ImageViewerModal } from "@/components/shared/ImageViewerModal";
 import { formatTime } from "@/utils/formatters";
@@ -137,6 +138,32 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
     ...DAY_DETAIL_QUERY_OPTIONS,
   });
   const competitionImages = useGalleryImages("competition-images", imagesQuery.data);
+
+  // チーム大会のエントリーは、受付中 (大会日が過去でなく entry_status が open) のときだけ
+  // 削除を出す。チームの大会エントリー一覧 (TeamCompetitionEntryModal) と同じ判定
+  // (canEditOrDeleteEntryRow)。受付状況が分かるまでは出さない (安全側)。
+  // 書き込みの最終的な拒否は DB 側の担当 (RLS)
+  const entryStatusKey = dayDetailKeys.competitionEntryStatus(competitionId);
+  const entryStatusQuery = useQuery({
+    queryKey: entryStatusKey,
+    queryFn: async (): Promise<{ date: string | null; entryStatus: EntryStatus | null }> => {
+      const { data, error } = await supabase
+        .from("competitions")
+        .select("date, entry_status")
+        .eq("id", competitionId);
+      if (error) throw error;
+      const row = (data as Array<{ date?: string | null; entry_status?: EntryStatus | null }> | null)?.[0];
+      return { date: row?.date ?? null, entryStatus: row?.entry_status ?? null };
+    },
+    enabled: isTeamCompetition,
+    ...DAY_DETAIL_QUERY_OPTIONS,
+  });
+  const canDeleteEntries =
+    !!onDeleteEntry &&
+    (!isTeamCompetition ||
+      (entryStatusQuery.data !== undefined &&
+        resolveEntryStatus(entryStatusQuery.data.date, entryStatusQuery.data.entryStatus) ===
+          "open"));
   const [viewerVisible, setViewerVisible] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(0);
 
@@ -326,7 +353,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
                 style={[
                   styles.entryCard,
                   { borderColor: entryBoxBorderColor },
-                  onDeleteEntry && localStyles.entryCardWithDelete,
+                  canDeleteEntries && localStyles.entryCardWithDelete,
                 ]}
               >
                 {/* 「100m自由形（エントリー 54.97）」。括弧は ja のみ全角 */}
@@ -347,7 +374,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
                   <Text style={styles.entryCardNote}>{entry.note}</Text>
                 )}
                 {/* エントリー1件の削除 (確認は onDeleteEntry 側で出す。web と同じ) */}
-                {onDeleteEntry && (
+                {canDeleteEntries && onDeleteEntry && (
                   <Pressable
                     style={localStyles.entryDeleteButton}
                     onPress={() => onDeleteEntry(entry.id)}
