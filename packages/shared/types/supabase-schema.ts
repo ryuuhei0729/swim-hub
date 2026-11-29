@@ -1327,6 +1327,10 @@ export type Database = {
         Args: { p_competition_id: string };
         Returns: Json;
       };
+      entry_write_allowed: {
+        Args: { p_competition_id: string };
+        Returns: boolean;
+      };
       find_team_by_invite_code: {
         Args: { p_invite_code: string };
         Returns: {
