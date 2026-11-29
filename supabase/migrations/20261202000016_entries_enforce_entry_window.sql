@@ -22,12 +22,17 @@
 -- 大会のチームは entries.team_id ではなく competitions.team_id で見る (team_id を NULL にした
 -- エントリーでも、チーム大会なら締切が効くようにするため)。
 --
--- 本人の枝も直す: 変更前は `team_id IS NULL` なら所属を見なかったので、チーム外のユーザーが
--- 他チームの受付中の大会に team_id NULL の自分のエントリーを作れた。team_id NULL の枝は
--- 「大会が個人の大会 (competitions.team_id IS NULL)」のときだけにする。この確認は呼び出し元の
--- RLS で competitions を読むので、実際には「自分が見える個人の大会 = 自分の個人の大会」に限られる
--- (ローカルの開発 DB の team_id NULL のエントリー 30 件は、すべて本人の個人の大会のもので、
--- チームの大会や他人の個人の大会に付いたものは 0 件だった)。
+-- エントリーと大会の組み合わせも検査する。変更前は entries.team_id と competition_id の関係を
+-- 見ておらず、次のエントリーを作れた (総点検の再レビューで INSERT 0 1 を確認):
+--   - team_id NULL で、他チームの受付中の大会 (本人の枝の `team_id IS NULL` が所属を見ない)
+--   - team_id = 自分のチームで、他チームの受付中の大会・他人の個人の大会 (締切済みでも)
+--   - 管理者が team_id = 自チームで、他チームの大会にメンバーの代理エントリー
+-- 変更後は4か所 (INSERT、UPDATE の USING と WITH CHECK、DELETE) とも
+--   - 大会のチームとエントリーの team_id が一致する (`c.team_id IS NOT DISTINCT FROM entries.team_id`)
+--   - team_id NULL の本人の枝は、大会が自分の個人の大会 (team_id IS NULL かつ user_id = auth.uid())
+--     のときだけ (competitions の SELECT ポリシーに頼らず、持ち主を明示する)
+-- を要求する。ローカルの開発 DB のエントリー 43 件で、team_id と大会のチームが食い違うもの・
+-- 他人の個人の大会に付いたものは 0 件だった。
 --
 -- RLS で止めるので、受付外の UPDATE / DELETE は 0 行になる (エラーにはならない)。
 -- 外部キーの ON DELETE CASCADE は RLS を通らないので、大会・チーム・ユーザーの削除で消えるエントリーには
@@ -74,12 +79,19 @@ CREATE POLICY "Users can create own entries" ON "public"."entries"
             "team_id" IS NULL
             AND EXISTS (
               SELECT 1 FROM "public"."competitions" c
-              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+              WHERE c.id = "entries"."competition_id"
+                AND c.team_id IS NULL
+                AND c.user_id = (SELECT "auth"."uid"())
             )
           )
           OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
         )
       )
+    )
+    AND EXISTS (
+      SELECT 1 FROM "public"."competitions" c
+      WHERE c.id = "entries"."competition_id"
+        AND c.team_id IS NOT DISTINCT FROM "entries"."team_id"
     )
     AND public.entry_write_allowed("competition_id")
   );
@@ -97,12 +109,19 @@ CREATE POLICY "Users can update own entries" ON "public"."entries"
             "team_id" IS NULL
             AND EXISTS (
               SELECT 1 FROM "public"."competitions" c
-              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+              WHERE c.id = "entries"."competition_id"
+                AND c.team_id IS NULL
+                AND c.user_id = (SELECT "auth"."uid"())
             )
           )
           OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
         )
       )
+    )
+    AND EXISTS (
+      SELECT 1 FROM "public"."competitions" c
+      WHERE c.id = "entries"."competition_id"
+        AND c.team_id IS NOT DISTINCT FROM "entries"."team_id"
     )
     AND public.entry_write_allowed("competition_id")
   )
@@ -116,12 +135,19 @@ CREATE POLICY "Users can update own entries" ON "public"."entries"
             "team_id" IS NULL
             AND EXISTS (
               SELECT 1 FROM "public"."competitions" c
-              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+              WHERE c.id = "entries"."competition_id"
+                AND c.team_id IS NULL
+                AND c.user_id = (SELECT "auth"."uid"())
             )
           )
           OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
         )
       )
+    )
+    AND EXISTS (
+      SELECT 1 FROM "public"."competitions" c
+      WHERE c.id = "entries"."competition_id"
+        AND c.team_id IS NOT DISTINCT FROM "entries"."team_id"
     )
     AND public.entry_write_allowed("competition_id")
   );
@@ -139,12 +165,19 @@ CREATE POLICY "Users can delete own entries" ON "public"."entries"
             "team_id" IS NULL
             AND EXISTS (
               SELECT 1 FROM "public"."competitions" c
-              WHERE c.id = "entries"."competition_id" AND c.team_id IS NULL
+              WHERE c.id = "entries"."competition_id"
+                AND c.team_id IS NULL
+                AND c.user_id = (SELECT "auth"."uid"())
             )
           )
           OR public.is_team_member("team_id", (SELECT "auth"."uid"()))
         )
       )
+    )
+    AND EXISTS (
+      SELECT 1 FROM "public"."competitions" c
+      WHERE c.id = "entries"."competition_id"
+        AND c.team_id IS NOT DISTINCT FROM "entries"."team_id"
     )
     AND public.entry_write_allowed("competition_id")
   );
