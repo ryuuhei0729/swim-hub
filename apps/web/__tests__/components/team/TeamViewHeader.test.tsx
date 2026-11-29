@@ -189,5 +189,36 @@ describe("TeamViewHeader — 未対応件数のバッジ (swimhub-tasks #73)", (
   it("件数が 0 ならバッジを出さない", () => {
     renderHeader();
     expect(screen.queryByTestId("team-switcher-other-teams-badge")).toBeNull();
+    expect(screen.queryByTestId("team-admin-view-toggle-badge")).toBeNull();
+  });
+
+  it("切替メニューの各チームは、チーム名を含めて件数を読み上げる (名前が抜けない)", async () => {
+    renderHeader({ badgeCounts: { "team-b": 5, "team-c": 1 } });
+    await userEvent.click(screen.getByTestId("team-switcher-open"));
+
+    expect(
+      screen.getByRole("menuitemradio", { name: "チームB 管理者（未対応 5件）" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "チームC（未対応 1件）" })).toBeTruthy();
+    // 件数の無いチームは名前 (と管理者の印) だけ
+    expect(screen.getByTestId("team-switcher-option-team-a").getAttribute("aria-label")).toBeNull();
+  });
+
+  it("もう一方のビューでしか対応できない件数を、表示切替スイッチの横に出す", () => {
+    const { unmount } = renderHeader({ isAdminView: false, otherViewBadgeCount: 2 });
+    const badge = screen.getByTestId("team-admin-view-toggle-badge");
+    expect(badge.textContent).toContain("2");
+    expect(badge.textContent).toContain("管理者ビューに承認待ちのメンバー 2人");
+    unmount();
+
+    renderHeader({ isAdminView: true, otherViewBadgeCount: 3 });
+    expect(screen.getByTestId("team-admin-view-toggle-badge").textContent).toContain(
+      "利用者ビューに未回答の出欠 3件",
+    );
+  });
+
+  it("管理者でなければスイッチの横のバッジも出さない", () => {
+    renderHeader({ isCurrentUserAdmin: false, otherViewBadgeCount: 2 });
+    expect(screen.queryByTestId("team-admin-view-toggle-badge")).toBeNull();
   });
 });

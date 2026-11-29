@@ -20,7 +20,7 @@ export const StatusBadge = React.memo(({ status }: StatusBadgeProps) => {
           : "bg-green-100 text-green-800"
       }`}
     >
-      {status === "has_unanswered" ? t("attendanceStatus.unknown") : t("attendanceStatus.present")}
+      {status === "has_unanswered" ? t("attendanceStatus.unknown") : t("attendanceStatus.answered")}
     </span>
   );
 });

@@ -39,6 +39,9 @@ interface UseMyAttendanceSaverParams {
  * - 締切後は確認ダイアログを出し、備考に「締切後編集」の印を付ける
  *   (既存の行は shared の bulkUpdateMyAttendances が付ける。新しく作る行はここで付ける)
  * - 同じイベントへの保存は順番に送る (続けて押しても、後に押した方が最後に保存される)
+ * - 続けて押したとき、表示を書き換えるのはそのイベントの最新の保存だけ。
+ *   古い保存の成功で新しい楽観表示を上書きしない (A→B→A→B のちらつきを出さない)。
+ *   失敗したときは「最後にサーバーで確定した値」へ戻す (保存していない楽観表示へは戻さない)
  */
 export const useMyAttendanceSaver = ({
   supabase,
@@ -50,9 +53,14 @@ export const useMyAttendanceSaver = ({
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
-  // イベントごとの保存の列と、新しく作った出欠の行の ID (作成直後に続けて押されたときに使う)
+  // イベントごとの保存の列
   const chainsRef = useRef(new Map<string, Promise<unknown>>());
-  const createdRowIdsRef = useRef(new Map<string, string>());
+  // イベントごとの「最後にサーバーで確定した自分の回答」。保存中のイベントだけ持つ
+  // (保存が全部終わったら消し、次に押したときは一覧のキャッシュから取り直す)
+  const confirmedRef = useRef(new Map<string, TeamAttendance | null>());
+  // イベントごとの最新の保存の番号。古い保存の結果で表示を書き換えないために使う
+  const latestSeqRef = useRef(new Map<string, number>());
+  const seqCounterRef = useRef(0);
 
   /** 一覧のキャッシュ上で、1 イベント分の自分の回答を書き換える */
   const patchListItem = useCallback(
@@ -80,7 +88,9 @@ export const useMyAttendanceSaver = ({
         ]);
         return saved ?? null;
       }
-      // 行が無い (イベント作成後に加入した等): 新しく作る
+      // 行が無い (イベント作成後に加入した等): 新しく作る。
+      // 一覧の取得後に別の経路 (管理者の代理変更・別の端末・応答が届かなかった insert) で
+      // 行ができていても一意制約で失敗し続けないよう、(イベント, ユーザー) の一意制約で upsert する
       if (!userId) throw new Error(t("attendanceEditHook.authRequired"));
       let note = sanitizedNote;
       if (isAttendanceClosed(event)) {
@@ -93,13 +103,19 @@ export const useMyAttendanceSaver = ({
       }
       const { data, error: insertError } = await supabase
         .from("team_attendance")
-        .insert({
-          user_id: userId,
-          practice_id: event.type === "practice" ? event.id : null,
-          competition_id: event.type === "competition" ? event.id : null,
-          status: change.status,
-          note,
-        })
+        .upsert(
+          {
+            user_id: userId,
+            practice_id: event.type === "practice" ? event.id : null,
+            competition_id: event.type === "competition" ? event.id : null,
+            status: change.status,
+            note,
+          },
+          {
+            onConflict:
+              event.type === "practice" ? "practice_id,user_id" : "competition_id,user_id",
+          },
+        )
         .select()
         .single();
       if (insertError) throw insertError;
@@ -121,7 +137,14 @@ export const useMyAttendanceSaver = ({
       }
 
       setError(null);
-      const previous = item.myAttendance;
+      // 保存中でなければ、いまの一覧の値がサーバーで確定した値
+      if (!confirmedRef.current.has(event.id)) {
+        confirmedRef.current.set(event.id, item.myAttendance);
+      }
+      const seq = ++seqCounterRef.current;
+      latestSeqRef.current.set(event.id, seq);
+      const isLatest = () => latestSeqRef.current.get(event.id) === seq;
+
       patchListItem(event.id, (current) => ({
         ...current,
         myAttendance: {
@@ -139,12 +162,15 @@ export const useMyAttendanceSaver = ({
       }));
 
       const run = async () => {
-        const rowId = previous?.id || createdRowIdsRef.current.get(event.id) || null;
+        // 前の保存で行ができていればその ID を使う (作成直後に続けて押されたとき)
+        const rowId = confirmedRef.current.get(event.id)?.id || null;
         const saved = await writeAnswer(event, rowId, change);
         if (saved) {
-          createdRowIdsRef.current.set(event.id, saved.id);
-          // 締切後編集の印などサーバーで変わった備考を反映する
-          patchListItem(event.id, (current) => ({ ...current, myAttendance: saved }));
+          confirmedRef.current.set(event.id, saved);
+          // 締切後編集の印などサーバーで変わった備考を反映する。後に押した保存が控えていれば、その楽観表示を残す
+          if (isLatest()) {
+            patchListItem(event.id, (current) => ({ ...current, myAttendance: saved }));
+          }
         }
       };
       const chain = (chainsRef.current.get(event.id) ?? Promise.resolve())
@@ -152,16 +178,30 @@ export const useMyAttendanceSaver = ({
         .then(run);
       chainsRef.current.set(event.id, chain);
 
+      const settle = () => {
+        if (!isLatest()) return;
+        confirmedRef.current.delete(event.id);
+        latestSeqRef.current.delete(event.id);
+        chainsRef.current.delete(event.id);
+      };
+
       try {
         await chain;
         // 出欠状況モーダル (全員の回答) とホームの未回答のお知らせを最新にする
         void invalidateTeamAttendanceAnswerQueries(queryClient, [event]);
         void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+        settle();
         return true;
       } catch (err) {
         console.error("出欠情報の保存に失敗:", err);
-        patchListItem(event.id, (current) => ({ ...current, myAttendance: previous }));
-        setError(toUserFacingMessage(err, t("attendanceEditHook.saveError")));
+        // 後に押した保存が控えていれば、表示とエラーはそちらの結果に任せる
+        // (各保存はステータスと備考の両方を送るので、後の保存が成功すれば前の失敗は上書きされる)
+        if (isLatest()) {
+          const confirmed = confirmedRef.current.get(event.id) ?? null;
+          patchListItem(event.id, (current) => ({ ...current, myAttendance: confirmed }));
+          setError(toUserFacingMessage(err, t("attendanceEditHook.saveError")));
+          settle();
+        }
         return false;
       }
     },

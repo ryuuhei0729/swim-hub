@@ -2,7 +2,7 @@
 
 import { SupabaseClient } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { addMonths, endOfMonth, format } from "date-fns";
 import { notificationKeys } from "./keys";
 
 export interface UnansweredAttendance {
@@ -33,7 +33,9 @@ interface TeamInfo {
  * - 受付中: イベント日が今日以降で、attendance_status が締切 (closed) でないもの。
  *   null (旧データの「未設定」) は受付中として数える (受付状態は 受付中 / 締切 の 2 つだけを扱うため)
  * - 未回答: 自分の出欠の行が無いか、行の status が null
- * - 期間の上限は設けない (来月以降の受付中のイベントも数える)
+ * - 期間は今日〜12 か月先の月末まで。チームの出欠タブ (web: fetchMyAttendanceList /
+ *   mobile: useTeamAttendance) と同じ範囲にする。上限が無いと、13 か月以上先のイベントが
+ *   バッジには数えられるのに出欠タブには出ず、回答できないのでバッジが消えない
  */
 export function useUnansweredAttendancesQuery(
   supabase: SupabaseClient,
@@ -46,7 +48,9 @@ export function useUnansweredAttendancesQuery(
     queryKey: notificationKeys.unanswered(userId ?? "", teamIds),
     queryFn: async () => {
       // 今日は過去扱いしない (resolveAttendanceStatus / isCompetitionDateInPast と同じ境界 = 端末のローカル日付)
-      const startDateStr = format(new Date(), "yyyy-MM-dd");
+      const today = new Date();
+      const startDateStr = format(today, "yyyy-MM-dd");
+      const endDateStr = format(endOfMonth(addMonths(today, 12)), "yyyy-MM-dd");
 
       // 全チームを並列で処理
       const results = await Promise.all(
@@ -61,12 +65,14 @@ export function useUnansweredAttendancesQuery(
               .select("id, title, date, attendance_status")
               .eq("team_id", teamId)
               .gte("date", startDateStr)
+              .lte("date", endDateStr)
               .order("date", { ascending: true }),
             supabase
               .from("competitions")
               .select("id, title, date, attendance_status")
               .eq("team_id", teamId)
               .gte("date", startDateStr)
+              .lte("date", endDateStr)
               .order("date", { ascending: true }),
           ]);
 

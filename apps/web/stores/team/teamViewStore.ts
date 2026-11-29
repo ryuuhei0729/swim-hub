@@ -30,10 +30,16 @@ interface TeamViewState {
 }
 
 interface TeamViewActions {
-  /** チームのページを開いたときに、どのビューで開いたかを記録する */
-  recordVisit: (teamId: string, adminView: boolean) => void;
+  /**
+   * チームのページを開いたときに、どのビューで開いたかを記録する。
+   * adminView を省略すると、最後に開いたチームだけを記録してビューの好みは変えない
+   * (ダッシュボードの「チームの記録を見る」のように、ビューを指定せずに開いたとき)
+   */
+  recordVisit: (teamId: string, adminView?: boolean) => void;
   /** そのチームで開いているタブを記録する */
   setTab: (teamId: string, tab: TeamTabType) => void;
+  /** ログアウト時に、メモリ上の状態を初期値に戻す (別のユーザーへ持ち越さない) */
+  reset: () => void;
 }
 
 const STORAGE_KEY = "team-view";
@@ -71,13 +77,17 @@ export const useTeamViewStore = create<TeamViewState & TeamViewActions>()(
       recordVisit: (teamId, adminView) =>
         set((state) => ({
           lastTeamId: teamId,
-          byTeam: { ...state.byTeam, [teamId]: { ...state.byTeam[teamId], adminView } },
+          byTeam:
+            adminView === undefined
+              ? state.byTeam
+              : { ...state.byTeam, [teamId]: { ...state.byTeam[teamId], adminView } },
         })),
       setTab: (teamId, tab) =>
         set((state) => {
           if (state.byTeam[teamId]?.tab === tab) return state;
           return { byTeam: { ...state.byTeam, [teamId]: { ...state.byTeam[teamId], tab } } };
         }),
+      reset: () => set({ lastTeamId: null, byTeam: {} }),
     }),
     {
       name: STORAGE_KEY,

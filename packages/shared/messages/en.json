@@ -2751,7 +2751,10 @@
         "submitCompetition": "{count} competitions",
         "confirmTitle": "Register with these details?",
         "confirmSubmit": "Register {count}",
-        "registeredToast": "Registered {count}"
+        "registeredToast": "Registered {count}",
+        "dayAriaExistingPractice": "{date} (existing practice)",
+        "dayAriaExistingCompetition": "{date} (existing competition)",
+        "dayAriaExistingBoth": "{date} (existing practice and competition)"
       },
       "groupFetchFailed": "Failed to load group information",
       "fallbackCompetitionName": "Competition",
@@ -2875,7 +2878,9 @@
         "admin": "Admin",
         "user": "Member",
         "switchedToAdmin": "Switched to admin view",
-        "switchedToUser": "Switched to member view"
+        "switchedToUser": "Switched to member view",
+        "unansweredInUserViewAria": "{count} unanswered attendance in member view",
+        "pendingInAdminViewAria": "{count} pending members in admin view"
       },
       "guardian": {
         "badge": "Parent view",
@@ -3000,7 +3005,8 @@
         "emptyCompetitions": "No upcoming competitions",
         "fetchFailed": "Failed to load the schedule",
         "emptyPastPractices": "No past practices",
-        "emptyPastCompetitions": "No past competitions"
+        "emptyPastCompetitions": "No past competitions",
+        "loadMoreFailed": "Couldn't load more. Please try again"
       },
       "others": {
         "rankingsTitle": "Rankings",
@@ -3040,7 +3046,8 @@
         "noteEditAria": "Enter a note for {title}"
       },
       "tabBadgeAria": "{name} ({count} to do)",
-      "otherTeamsBadgeAria": "{count} to do in other teams"
+      "otherTeamsBadgeAria": "{count} to do in other teams",
+      "pendingStillPending": "Not approved yet. You can open the team once an admin approves your request."
     },
     "page": {
       "title": "My Teams",
@@ -3456,7 +3463,8 @@
       "absent": "Absent",
       "late": "Late",
       "early": "Left Early",
-      "unknown": "No Response"
+      "unknown": "No Response",
+      "answered": "Answered"
     },
     "attendanceStatusModal": {
       "title": "Attendance Status",
@@ -3974,7 +3982,9 @@
         "competition": "Competition",
         "practice": "Practice"
       },
-      "eventDetailAriaLabel": "View details for {title} on {date}"
+      "eventDetailAriaLabel": "View details for {title} on {date}",
+      "dismissError": "Dismiss",
+      "retry": "Retry"
     },
     "groupManagement": {
       "title": "Group Management",
@@ -4069,7 +4079,9 @@
       "statusClosed": "Closed",
       "competitionLabel": "(Competition)",
       "openButton": "Set to Open",
-      "closedButton": "Set to Closed"
+      "closedButton": "Set to Closed",
+      "confirmOpen": "Open attendance submissions for the {count} selected events?",
+      "confirmClose": "Close attendance submissions for the {count} selected events?"
     },
     "attendanceStatus": {
       "loading": "Loading...",

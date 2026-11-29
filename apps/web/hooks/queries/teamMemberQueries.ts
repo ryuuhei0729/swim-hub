@@ -8,7 +8,6 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TeamGroupsAPI } from "@apps/shared/api/teams/groups";
-import { TeamMembersAPI } from "@apps/shared/api/teams/members";
 import type { TeamGroup, TeamGroupMembership } from "@swim-hub/shared/types";
 import {
   fetchApprovedTeamMembers,
@@ -40,23 +39,6 @@ export function approvedTeamMembersQueryOptions(supabase: SupabaseClient, teamId
 /** メンバータブの一覧。タブを開くたびに再取得し、再取得中は前回の一覧を表示する */
 export function useApprovedTeamMembersQuery(supabase: SupabaseClient, teamId: string) {
   return useQuery(approvedTeamMembersQueryOptions(supabase, teamId));
-}
-
-// -----------------------------------------------------------------------------
-// 承認待ち件数 (管理者タブのバッジ)
-// -----------------------------------------------------------------------------
-
-export function usePendingMemberCountQuery(
-  supabase: SupabaseClient,
-  teamId: string,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: teamDetailKeys.pendingMemberCount(teamId),
-    queryFn: () => new TeamMembersAPI(supabase).countPending(teamId),
-    enabled,
-    ...TEAM_VIEW_QUERY_OPTIONS,
-  });
 }
 
 // -----------------------------------------------------------------------------

@@ -74,7 +74,12 @@ export default function TeamMemberManagement({
   const { refetch: refetchMembers } = membersQuery;
 
   // 承認待ちメンバー管理
-  const { pendingMembers, loading: loadingPending } = usePendingMembers(teamId, isCurrentUserAdmin, supabase);
+  const {
+    pendingMembers,
+    loading: loadingPending,
+    error: pendingLoadError,
+    refresh: retryPendingMembers,
+  } = usePendingMembers(teamId, isCurrentUserAdmin, supabase);
 
   // 承認/却下アクション
   const {
@@ -218,6 +223,8 @@ export default function TeamMemberManagement({
           onReject={handleRejectWithRefresh}
           actionError={membershipActionError}
           onClearActionError={clearMembershipActionError}
+          loadError={pendingLoadError}
+          onRetry={retryPendingMembers}
         />
       )}
 

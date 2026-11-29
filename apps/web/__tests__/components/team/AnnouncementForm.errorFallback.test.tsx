@@ -89,4 +89,43 @@ describe("AnnouncementForm — 保存失敗時のエラー表示 — 情報露�
       expect(mockCreateMutateAsync).not.toHaveBeenCalled();
     },
   );
+
+  describe("#116 タイトル・本文が空のまま押したら、押せないのではなくエラーを出す (mobile と同じ)", () => {
+    const setupAuth = () =>
+      vi.mocked(useAuth).mockReturnValue(
+        buildAuthContext({
+          user: null,
+          supabase: {
+            auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-1" } } }) },
+          },
+        }),
+      );
+
+    it("タイトルが空なら「タイトルを入力してください」を出し、保存しない", async () => {
+      const user = userEvent.setup();
+      setupAuth();
+      render(<AnnouncementForm isOpen={true} onClose={vi.fn()} teamId="team-1" />);
+
+      const publish = screen.getByRole("button", { name: "公開して作成" });
+      expect(publish).toBeEnabled();
+      await user.click(publish);
+
+      expect(await screen.findByText("タイトルを入力してください")).toBeInTheDocument();
+      expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("本文が空白だけなら「内容を入力してください」を出し、下書きも保存しない", async () => {
+      const user = userEvent.setup();
+      setupAuth();
+      mockCreateMutateAsync.mockClear();
+      render(<AnnouncementForm isOpen={true} onClose={vi.fn()} teamId="team-1" />);
+
+      await user.type(screen.getByLabelText(/タイトル/), "お知らせ");
+      await user.type(screen.getByLabelText(/内容/), "   ");
+      await user.click(screen.getByRole("button", { name: "下書きとして保存" }));
+
+      expect(await screen.findByText("内容を入力してください")).toBeInTheDocument();
+      expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+    });
+  });
 });

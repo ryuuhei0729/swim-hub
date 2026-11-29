@@ -31,8 +31,9 @@ const createMockSupabase = () => {
     data: { id: "att-created", status: "present", note: null },
     error: null,
   });
+  // 行が無いときは (イベント, ユーザー) の一意制約で upsert する
   const insertMock = vi.fn().mockReturnValue({ select: () => ({ single }) });
-  const fromMock = vi.fn().mockReturnValue({ insert: insertMock });
+  const fromMock = vi.fn().mockReturnValue({ upsert: insertMock });
   const client = { from: fromMock } as unknown as SupabaseClient;
   return { client, insertMock, single };
 };
@@ -81,7 +82,7 @@ function setup(items: MyAttendanceItem[]) {
     { queryClient },
   );
   const cached = () => queryClient.getQueryData<MyAttendanceItem[]>(LIST_KEY) ?? [];
-  return { result, insertMock, bulkUpdateMyAttendances, cached };
+  return { result, insertMock, bulkUpdateMyAttendances, cached, queryClient };
 }
 
 describe("useMyAttendanceSaver", () => {
@@ -226,6 +227,187 @@ describe("useMyAttendanceSaver", () => {
       expect(ok).toBe(false);
       expect(bulkUpdateMyAttendances).not.toHaveBeenCalled();
       expect(cached()[0]!.myAttendance?.status).toBe("present");
+    });
+  });
+
+  describe("行が無いときの作成は一意制約で upsert する (一覧の取得後に別の経路で行ができていても失敗し続けない)", () => {
+    it("練習は practice_id,user_id、大会は competition_id,user_id で onConflict を指定する", async () => {
+      const practice = { event: makeEvent("ev-p", "open"), myAttendance: null };
+      const competition = {
+        event: { ...makeEvent("ev-c", "open"), type: "competition" } as TeamEvent,
+        myAttendance: null,
+      };
+      const { result, insertMock } = setup([practice, competition]);
+
+      await act(async () => {
+        await result.current.saveAnswer(practice, { status: "present", note: "" });
+        await result.current.saveAnswer(competition, { status: "absent", note: "" });
+      });
+
+      expect(insertMock).toHaveBeenCalledTimes(2);
+      expect(insertMock.mock.calls[0]![1]).toEqual({ onConflict: "practice_id,user_id" });
+      expect(insertMock.mock.calls[1]![1]).toEqual({ onConflict: "competition_id,user_id" });
+      expect((insertMock.mock.calls[1]![0] as { competition_id: string }).competition_id).toBe(
+        "ev-c",
+      );
+    });
+  });
+
+  describe("続けて押したとき (同じイベントへの保存が重なる)", () => {
+    type Deferred = {
+      resolve: (rows: unknown[]) => void;
+      reject: (err: unknown) => void;
+      updates: Array<{ attendanceId: string; status: string | null; note: string | null }>;
+    };
+
+    /** bulkUpdateMyAttendances を呼ばれた順に保留し、テストから結果を返す */
+    function deferBulkUpdates(mock: ReturnType<typeof createMockAPI>["bulkUpdateMyAttendances"]) {
+      const pending: Deferred[] = [];
+      mock.mockImplementation(
+        (updates) =>
+          new Promise((resolve, reject) => {
+            pending.push({
+              resolve: resolve as (rows: unknown[]) => void,
+              reject,
+              updates,
+            });
+          }) as never,
+      );
+      return pending;
+    }
+
+    const flush = () => act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    it("A も B も失敗したら、保存していない A ではなく最初の (サーバーで確定した) 値に戻す", async () => {
+      const item = { event: makeEvent("ev-1", "open"), myAttendance: makeAttendance("ev-1", "present", null) };
+      const { result, bulkUpdateMyAttendances, cached } = setup([item]);
+      const pending = deferBulkUpdates(bulkUpdateMyAttendances);
+
+      let a!: Promise<boolean>;
+      let b!: Promise<boolean>;
+      act(() => {
+        a = result.current.saveAnswer(item, { status: "absent", note: "" });
+      });
+      // B は「A の楽観表示」が載った行を押す
+      act(() => {
+        b = result.current.saveAnswer(cached()[0]!, { status: "other", note: "" });
+      });
+      expect(cached()[0]!.myAttendance?.status).toBe("other");
+
+      await flush();
+      pending[0]!.reject(new Error("A failed"));
+      await flush();
+      // B がまだ保存中なので、A の失敗で表示を戻さない
+      expect(cached()[0]!.myAttendance?.status).toBe("other");
+      expect(result.current.error).toBeNull();
+
+      pending[1]!.reject(new Error("B failed"));
+      await act(async () => {
+        await Promise.all([a, b]);
+      });
+
+      expect(cached()[0]!.myAttendance?.status).toBe("present");
+      expect(result.current.error).not.toBeNull();
+    });
+
+    it("A の保存が成功しても、後に押した B の表示を A で上書きしない (ちらつかない)", async () => {
+      const item = { event: makeEvent("ev-1", "open"), myAttendance: makeAttendance("ev-1", "present", null) };
+      const { result, bulkUpdateMyAttendances, cached } = setup([item]);
+      const pending = deferBulkUpdates(bulkUpdateMyAttendances);
+      const seen: Array<string | null | undefined> = [];
+
+      let a!: Promise<boolean>;
+      let b!: Promise<boolean>;
+      act(() => {
+        a = result.current.saveAnswer(item, { status: "absent", note: "" });
+      });
+      act(() => {
+        b = result.current.saveAnswer(cached()[0]!, { status: "other", note: "" });
+      });
+
+      await flush();
+      pending[0]!.resolve([{ ...makeAttendance("ev-1", "absent", null) }]);
+      await flush();
+      seen.push(cached()[0]!.myAttendance?.status);
+
+      pending[1]!.resolve([{ ...makeAttendance("ev-1", "other", null) }]);
+      await act(async () => {
+        await Promise.all([a, b]);
+      });
+      seen.push(cached()[0]!.myAttendance?.status);
+
+      // A→B→A→B と戻らず、B のまま
+      expect(seen).toEqual(["other", "other"]);
+      expect(result.current.error).toBeNull();
+      // 送る順は A → B (後に押した方が最後に保存される)
+      expect(pending.map((p) => p.updates[0]!.status)).toEqual(["absent", "other"]);
+    });
+
+    it("A が失敗して B が成功したら、B のままでエラーも出さない (B が A を上書きする)", async () => {
+      const item = { event: makeEvent("ev-1", "open"), myAttendance: makeAttendance("ev-1", "present", null) };
+      const { result, bulkUpdateMyAttendances, cached } = setup([item]);
+      const pending = deferBulkUpdates(bulkUpdateMyAttendances);
+
+      let a!: Promise<boolean>;
+      let b!: Promise<boolean>;
+      act(() => {
+        a = result.current.saveAnswer(item, { status: "absent", note: "" });
+      });
+      act(() => {
+        b = result.current.saveAnswer(cached()[0]!, { status: "other", note: "メモ" });
+      });
+
+      await flush();
+      pending[0]!.reject(new Error("A failed"));
+      await flush();
+      pending[1]!.resolve([{ ...makeAttendance("ev-1", "other", "メモ") }]);
+      await act(async () => {
+        await Promise.all([a, b]);
+      });
+
+      expect(cached()[0]!.myAttendance?.status).toBe("other");
+      expect(cached()[0]!.myAttendance?.note).toBe("メモ");
+      expect(result.current.error).toBeNull();
+    });
+
+    it("行が無いイベントを続けて押すと、2 回目は 1 回目で作った行を更新する (行を 2 つ作らない)", async () => {
+      const item = { event: makeEvent("ev-new", "open"), myAttendance: null };
+      const { result, insertMock, bulkUpdateMyAttendances, cached } = setup([item]);
+
+      await act(async () => {
+        const a = result.current.saveAnswer(item, { status: "present", note: "" });
+        const b = result.current.saveAnswer(cached()[0]!, { status: "absent", note: "" });
+        await Promise.all([a, b]);
+      });
+
+      expect(insertMock).toHaveBeenCalledTimes(1);
+      expect(bulkUpdateMyAttendances).toHaveBeenCalledTimes(1);
+      expect(bulkUpdateMyAttendances.mock.calls[0]![0]).toEqual([
+        { attendanceId: "att-created", status: "absent", note: null },
+      ]);
+      expect(cached()[0]!.myAttendance?.status).toBe("absent");
+    });
+
+    it("保存が終わったあとに一覧が取り直されたら、次の保存の巻き戻し先は取り直した値になる", async () => {
+      const item = { event: makeEvent("ev-1", "open"), myAttendance: makeAttendance("ev-1", "present", null) };
+      const { result, bulkUpdateMyAttendances, cached, queryClient } = setup([item]);
+
+      await act(async () => {
+        await result.current.saveAnswer(item, { status: "absent", note: "" });
+      });
+      // 管理者の代理変更などで、取り直した一覧が「その他」になった
+      const refetched = { ...item, myAttendance: makeAttendance("ev-1", "other", "代理") };
+      queryClient.setQueryData(LIST_KEY, [refetched]);
+
+      bulkUpdateMyAttendances.mockRejectedValueOnce(new Error("boom"));
+      await act(async () => {
+        await result.current.saveAnswer(refetched, { status: "present", note: "" });
+      });
+
+      expect(cached()[0]!.myAttendance?.status).toBe("other");
+      expect(cached()[0]!.myAttendance?.note).toBe("代理");
     });
   });
 });

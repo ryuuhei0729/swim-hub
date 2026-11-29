@@ -120,10 +120,13 @@ export function useAdminAttendance(supabase: SupabaseClient, teamId: string) {
     [events, attendancesAPI, fetchEvents, t, queryClient],
   );
 
+  const clearError = useCallback(() => setError(null), []);
+
   return {
     events,
     loading,
     error,
+    clearError,
     savingEventIds,
     loadFutureEvents,
     changeStatus,

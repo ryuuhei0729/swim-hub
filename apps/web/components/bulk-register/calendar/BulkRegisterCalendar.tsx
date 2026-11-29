@@ -109,6 +109,16 @@ export default function BulkRegisterCalendar({
           const isDraftStart = !!draft && draft.date === key;
           const isDraftEnd = !!draft && competitionEndDate(draft.date, draft.days) === key;
           const weekday = getDay(day);
+          // 登録済みの練習・大会の点は色だけなので、読み上げにも含める
+          const dateLabel = formatDate(day, "long", locale);
+          const dayAriaLabel =
+            ex?.practice && ex?.competition
+              ? t("dayAriaExistingBoth", { date: dateLabel })
+              : ex?.practice
+                ? t("dayAriaExistingPractice", { date: dateLabel })
+                : ex?.competition
+                  ? t("dayAriaExistingCompetition", { date: dateLabel })
+                  : dateLabel;
 
           const fillClass = isSelected
             ? "bg-green-600 text-white rounded-lg"
@@ -122,7 +132,7 @@ export default function BulkRegisterCalendar({
               type="button"
               onClick={() => onPressDate(key)}
               aria-pressed={isSelected || !!draft}
-              aria-label={formatDate(day, "long", locale)}
+              aria-label={dayAriaLabel}
               data-testid={`bulk-calendar-day-${key}`}
               className={`flex h-11 flex-col items-center justify-center ${fillClass}`}
             >

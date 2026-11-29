@@ -3,10 +3,10 @@
 import React, { useState } from "react";
 import Avatar from "@/components/ui/Avatar";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
-import { formatDate } from "@apps/shared/utils/date";
+import { ArrowPathIcon, CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import type { TeamMember } from "../hooks/useMembers";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 interface PendingMembersSectionProps {
   pendingMembers: TeamMember[];
@@ -17,6 +17,13 @@ interface PendingMembersSectionProps {
   actionError?: string | null;
   /** 承認・拒否をやり直すとき (確認ダイアログを開いたとき) に前回のエラーを消す */
   onClearActionError?: () => void;
+  /**
+   * 一覧の取得に失敗したときの文言 (表示できる一覧が無いときだけ)。
+   * このときは「承認待ちのメンバーはいません」ではなく、エラーと再試行を出す
+   */
+  loadError?: string | null;
+  /** 取得をやり直す */
+  onRetry?: () => void;
 }
 
 type PendingAction = { type: "approve" | "reject"; member: TeamMember };
@@ -26,6 +33,7 @@ type PendingAction = { type: "approve" | "reject"; member: TeamMember };
  *
  * mobile の PendingMembersSection と同じく、承認・拒否のどちらも確認してから実行し、
  * 失敗したら理由を画面に出す。0 件のときは「承認待ちのメンバーはいません」を出す。
+ * 一覧の取得に失敗したときは「いません」と出さず、エラーと再試行を出す (申請者を見落とさないように)。
  */
 export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
   pendingMembers,
@@ -34,8 +42,12 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
   onReject,
   actionError = null,
   onClearActionError,
+  loadError = null,
+  onRetry,
 }) => {
   const t = useTranslations("teams");
+  const tCommon = useTranslations("common");
+  const locale = useLocale() as SupportedLocale;
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
@@ -79,6 +91,33 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
       );
     }
 
+    if (loadError && pendingMembers.length === 0) {
+      return (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          data-testid="pending-members-load-error"
+        >
+          <span>{loadError}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={isLoading}
+              className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-500"
+              data-testid="pending-members-retry"
+            >
+              <ArrowPathIcon
+                className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              {tCommon("retry")}
+            </button>
+          )}
+        </div>
+      );
+    }
+
     if (pendingMembers.length === 0) {
       return (
         <div
@@ -114,7 +153,11 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
                     <p className="text-sm font-medium text-gray-900">{name}</p>
                     <p className="text-xs text-gray-500">
                       {t("pending.appliedAtLabel")}{" "}
-                      {formatDate(pendingMember.created_at || pendingMember.joined_at, "numeric")}
+                      {formatDate(
+                        pendingMember.created_at || pendingMember.joined_at,
+                        "numeric",
+                        locale,
+                      )}
                     </p>
                   </div>
                 </div>

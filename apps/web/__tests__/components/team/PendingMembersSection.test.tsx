@@ -6,7 +6,9 @@
  */
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
+import jaMessages from "@apps/shared/messages/ja.json";
 import { renderWithI18n } from "@/__tests__/helpers/teamQueryTestUtils";
 import { PendingMembersSection } from "@/components/team/member-management/components/PendingMembersSection";
 import type { TeamMember } from "@/components/team/member-management/hooks/useMembers";
@@ -84,5 +86,39 @@ describe("PendingMembersSection", () => {
     expect(screen.getByTestId("pending-members-empty")).toHaveTextContent(
       "承認待ちのメンバーはいません",
     );
+  });
+
+  it("一覧の取得に失敗したら「いません」ではなくエラーと再試行を出す", () => {
+    const onRetry = vi.fn();
+    renderWithI18n(
+      <PendingMembersSection
+        pendingMembers={[]}
+        isLoading={false}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+        loadError="承認待ちメンバー情報の取得に失敗しました"
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.queryByTestId("pending-members-empty")).toBeNull();
+    expect(screen.getByTestId("pending-members-load-error")).toHaveTextContent(
+      "承認待ちメンバー情報の取得に失敗しました",
+    );
+    fireEvent.click(screen.getByTestId("pending-members-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("申請日は表示言語の書式で出す (de は dd.MM.yyyy)", () => {
+    render(
+      <NextIntlClientProvider locale="de" messages={jaMessages as unknown as AbstractIntlMessages}>
+        <PendingMembersSection
+          pendingMembers={[{ ...member, joined_at: "2026-11-01T12:00:00" }]}
+          isLoading={false}
+          onApprove={vi.fn()}
+          onReject={vi.fn()}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(/01\.11\.2026/)).toBeInTheDocument();
   });
 });

@@ -139,6 +139,34 @@ describe("TeamSchedule", () => {
 });
 
 describe("TeamSchedule — 過去の段階読み込み", () => {
+  it("[S-4] 「もっと見る」の取得に失敗したら、ボタンの近くに知らせて再試行できる (F7)", async () => {
+    const practices = Array.from({ length: 21 }, (_, i) =>
+      practiceRow(`p-${i + 1}`, `過去練習${i + 1}`, `2000-01-${String(31 - i).padStart(2, "0")}`),
+    );
+    setup({ practices });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(<TeamSchedule teamId="team-1" />);
+    await screen.findByText("今後の予定はありません");
+    await user.click(screen.getByRole("switch", { name: "過去" }));
+    expect(await screen.findByText("過去練習20")).toBeInTheDocument();
+
+    mock.state.nextList = (call) =>
+      call.when === "past" ? Promise.resolve({ data: null, error: new Error("network") }) : null;
+    await user.click(screen.getByTestId("team-schedule-load-more"));
+
+    expect(await screen.findByTestId("team-schedule-load-more-error")).toHaveTextContent(
+      "続きの読み込みに失敗しました",
+    );
+    // 読み込めていた分はそのまま
+    expect(screen.getByText("過去練習20")).toBeInTheDocument();
+    expect(screen.getByTestId("team-schedule-load-more")).toHaveTextContent("再試行");
+
+    await user.click(screen.getByTestId("team-schedule-load-more"));
+    expect(await screen.findByText("過去練習21")).toBeInTheDocument();
+    expect(screen.queryByTestId("team-schedule-load-more-error")).not.toBeInTheDocument();
+  });
+
   it("[S-4] 過去は 20 件ずつ「もっと見る」で読み足す", async () => {
     const practices = Array.from({ length: 21 }, (_, i) =>
       practiceRow(`p-${i + 1}`, `過去練習${i + 1}`, `2000-01-${String(31 - i).padStart(2, "0")}`),

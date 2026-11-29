@@ -46,6 +46,8 @@ interface TeamPageClientProps {
  *
  * 開くタブの決め方: `?tab=` があればそれ (旧タブの ID は新しいタブへ読み替える)、
  * 無ければそのチームで最後に開いていたタブ (localStorage)、それも無ければメンバー。
+ * 開いているタブは URL の `?tab=` に載せる (タブを押すと履歴に積むので、ブラウザの「戻る」で
+ * 前のタブへ戻れる。再読み込みしても開いていたタブのまま)。旧タブの ID は新しい ID に書き換える。
  * `?tab=schedule&practice=<id>` / `&competition=<id>` なら、予定タブでその練習・大会の詳細も開く
  * (ダッシュボードの日付詳細の「チームの記録を見る」から)。開いたらそのクエリは URL から外す。
  *
@@ -89,6 +91,12 @@ export default function TeamPageClient({
   const [isTabReady, setIsTabReady] = useState(initialResolved !== undefined);
   // 反映済みの `?tab=`。同じ値を再適用して、クリックで選んだタブを URL の値へ引き戻さないため
   const appliedTabParamRef = useRef(tabParam);
+  // この画面が自分で URL に書いた `?tab=` (正規化・タブの切替)。Next はそのあと useSearchParams を
+  // 更新するので、その変化を「リンク・戻るで `?tab=` が変わった」と取り違えないために使う
+  // (取り違えると、旧 `?tab=settings` で重ねて開いた設定画面がすぐ閉じてしまう)
+  const writtenTabParamRef = useRef<string | null>(null);
+  // 承認待ち・見つからないチームではタブを出さないので、URL も書き換えない
+  const hasTabs = !isPendingApproval && initialTeam !== null;
 
   // 保存されたタブは localStorage にあるので、ハイドレーション後に読む
   useEffect(() => {
@@ -101,14 +109,32 @@ export default function TeamPageClient({
   // 同じページのまま `?tab=` だけが変わった (リンク・戻る) ときに反映する。
   // クエリが消えただけ (表示切替で URL を書き換えた等) ならタブはそのまま
   useEffect(() => {
+    const isOwnWrite = tabParam !== null && tabParam === writtenTabParamRef.current;
+    if (isOwnWrite) writtenTabParamRef.current = null;
     if (appliedTabParamRef.current === tabParam) return;
     appliedTabParamRef.current = tabParam;
+    // 自分で書いた値ならタブ・重ねた画面はもう合っている
+    if (isOwnWrite) return;
     const resolved = resolveTeamTabParam(tabParam);
     if (!resolved) return;
     setActiveTab(resolved.tab);
     setSubScreen(resolved.subScreen ?? null);
     setIsTabReady(true);
   }, [tabParam]);
+
+  // 開いたタブを URL の `?tab=` に載せる (最初の 1 回は履歴を積まずに書き換える)。
+  // `?tab=` が無いとき・旧タブの ID (重ねる画面を開く `?tab=settings` 等) のときも、いま開いているタブにする。
+  // こうしておけば、重ねた画面を閉じたあとに再読み込みしても、また重ねて開くことはない
+  const hasCanonicalizedTabRef = useRef(false);
+  useEffect(() => {
+    if (!hasTabs || !isTabReady || hasCanonicalizedTabRef.current) return;
+    hasCanonicalizedTabRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === activeTab) return;
+    params.set("tab", activeTab);
+    writtenTabParamRef.current = activeTab;
+    window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+  }, [hasTabs, isTabReady, activeTab]);
 
   // 開いているタブをチームごとに覚える (所属していないチームは覚えない)
   const storeTab = useTeamViewStore((state) => state.setTab);
@@ -130,6 +156,13 @@ export default function TeamPageClient({
   const handleTabChange = useCallback((tab: TeamTabType) => {
     setActiveTab(tab);
     setSubScreen(null);
+    // URL の `?tab=` を書き換えて履歴に積む (「戻る」で前のタブへ)。予定の詳細を開くクエリは外す
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === tab) return;
+    params.set("tab", tab);
+    for (const name of TEAM_SCHEDULE_LINK_PARAMS) params.delete(name);
+    writtenTabParamRef.current = tab;
+    window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
   }, []);
 
   // 管理者ビュー限定の画面 (目標・一括登録) は、利用者ビューに戻したら閉じる
@@ -140,24 +173,48 @@ export default function TeamPageClient({
 
   // ---------------------------------------------------------------- 訪問の記録
   // どのビューで開いたかを記録する (サイドバーの「チーム」・チーム切替で次もこのビューで開く)。
-  // 所属していないチームは記録しない (承認待ちのチームは記録して、次もそこを開く)
+  // 所属していないチームは記録しない (承認待ちのチームは記録して、次もそこを開く)。
+  // ダッシュボードの「チームの記録を見る」(ビューを指定せずに予定の詳細を開くリンク) で開いたときは、
+  // 利用者ビューで開くがビューの好みは書き換えない (管理者ビューで使っている人の好みを上書きしない)。
+  // スイッチで切り替えたら、それ以降は記録する
   const recordVisit = useTeamViewStore((state) => state.recordVisit);
+  const [keepViewPref, setKeepViewPref] = useState(
+    () => readTeamScheduleLink(searchParams) !== null && searchParams.get("view") === null,
+  );
   useEffect(() => {
-    if (isMember || isPendingApproval) recordVisit(teamId, isAdminView);
-  }, [teamId, isMember, isPendingApproval, isAdminView, recordVisit]);
+    if (isMember || isPendingApproval) {
+      recordVisit(teamId, keepViewPref ? undefined : isAdminView);
+    }
+  }, [teamId, isMember, isPendingApproval, isAdminView, keepViewPref, recordVisit]);
 
   const handleToggleView = useCallback(() => {
     const nextAdminView = !isAdminView;
-    // タブは両ビューで同じなので、開いているタブのまま切り替える (URL にタブは載せない)
-    window.history.replaceState(null, "", `${window.location.pathname}${teamViewSearch(nextAdminView)}`);
+    // タブは両ビューで同じなので、開いているタブのまま切り替える (URL の `?tab=` はそのまま)
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${teamViewSearch(nextAdminView, hasTabs ? activeTab : null)}`,
+    );
+    setKeepViewPref(false);
     setAdminViewPref(nextAdminView);
-  }, [isAdminView]);
+  }, [isAdminView, hasTabs, activeTab]);
 
   // ---------------------------------------------------------------- 未対応件数のバッジ
   // サイドバーの「チーム」の合計の内訳。このチームの分はタブ (出欠・メンバー) に、
-  // 他のチームの分はチーム名 (切替) の横と切替メニューの各チームに出す (mobile と同じ。swimhub-tasks #73)
+  // 他のチームの分はチーム名 (切替) の横と切替メニューの各チームに出す (swimhub-tasks #73)。
+  // タブには表示中のビューで対応できるものだけを出す:
+  //   - 自分の出欠の未回答 … 利用者ビューの出欠タブ (管理者ビューの出欠タブは受付状況の管理で、回答できない)
+  //   - 承認待ち … 管理者ビューのメンバータブ (承認・却下は管理者ビューにしか無い)
+  // もう一方のビューの分は、表示切替スイッチの横に出す (切り替えれば対応できることが分かるように)
   const { total: badgeTotal, byTeam: badgeByTeam, countOf } = useTeamBadgeCounts();
   const thisTeamCount = countOf(teamId);
+  const attendanceTabBadge = isAdminView ? 0 : thisTeamCount.unanswered;
+  const membersTabBadge = isAdminView ? thisTeamCount.pendingMembers : 0;
+  const otherViewBadgeCount = isCurrentUserAdmin
+    ? isAdminView
+      ? thisTeamCount.unanswered
+      : thisTeamCount.pendingMembers
+    : 0;
   const otherTeamsBadgeCount = Math.max(
     0,
     badgeTotal - thisTeamCount.unanswered - thisTeamCount.pendingMembers,
@@ -172,8 +229,11 @@ export default function TeamPageClient({
 
   // ---------------------------------------------------------------- 承認待ち
   const [isRefreshing, startRefresh] = useTransition();
+  // 再読み込みしたか。読み込み終わってもまだ承認待ちの画面なら「まだ承認されていません」と知らせる
+  const [hasRetried, setHasRetried] = useState(false);
   const handlePendingRetry = useCallback(() => {
     // 承認されていればサーバー側で通常の画面になる。チーム切替の一覧も取り直す
+    setHasRetried(true);
     void queryClient.invalidateQueries({ queryKey: teamKeys.list() });
     startRefresh(() => router.refresh());
   }, [queryClient, router]);
@@ -214,6 +274,13 @@ export default function TeamPageClient({
             />
             {t("mobile.pendingRetry")}
           </button>
+          <p
+            className="mt-4 min-h-5 text-sm text-gray-600"
+            role="status"
+            data-testid="team-pending-still-pending"
+          >
+            {hasRetried && !isRefreshing ? t("mobile.pendingStillPending") : ""}
+          </p>
         </div>
       </div>
     );
@@ -242,6 +309,7 @@ export default function TeamPageClient({
         onOpenSettings={isMember ? () => setSubScreen("settings") : undefined}
         badgeCounts={switcherBadgeCounts}
         otherTeamsBadgeCount={otherTeamsBadgeCount}
+        otherViewBadgeCount={otherViewBadgeCount}
       />
 
       {visibleSubScreen ? (
@@ -260,8 +328,8 @@ export default function TeamPageClient({
           activeTab={activeTab}
           onTabChange={handleTabChange}
           onOpenSubScreen={setSubScreen}
-          attendanceBadgeCount={thisTeamCount.unanswered}
-          pendingBadgeCount={thisTeamCount.pendingMembers}
+          attendanceBadgeCount={attendanceTabBadge}
+          pendingBadgeCount={membersTabBadge}
           scheduleLink={scheduleLink}
           onScheduleLinkHandled={handleScheduleLinkHandled}
         />

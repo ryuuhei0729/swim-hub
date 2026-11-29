@@ -195,6 +195,11 @@ export default function TeamSchedule({
   const actionError = practiceActions.error ?? competitionActions.error;
   const isFetchingMore =
     pastPracticesQuery.isFetchingNextPage || pastCompetitionsQuery.isFetchingNextPage;
+  // 「もっと見る」の取得の失敗 (既にページがあるので isFetchError にはならない)。ボタンの近くに出す
+  const isLoadMoreError =
+    !isFetchingMore &&
+    ((practicesHasMore && pastPracticesQuery.isFetchNextPageError) ||
+      (competitionsHasMore && pastCompetitionsQuery.isFetchNextPageError));
 
   const practicesFetchError = practicesQuery.error;
   const competitionsFetchError = competitionsQuery.error;
@@ -274,7 +279,16 @@ export default function TeamSchedule({
           </React.Fragment>
         ))}
         {(practicesHasMore || competitionsHasMore) && (
-          <div className="flex justify-center pt-2">
+          <div className="flex flex-col items-center gap-2 pt-2">
+            {isLoadMoreError && (
+              <p
+                className="text-sm text-red-600"
+                role="alert"
+                data-testid="team-schedule-load-more-error"
+              >
+                {t("mobile.schedule.loadMoreFailed")}
+              </p>
+            )}
             <button
               type="button"
               onClick={handleLoadMore}
@@ -282,7 +296,11 @@ export default function TeamSchedule({
               data-testid="team-schedule-load-more"
               className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isFetchingMore ? tCommon("loading") : tCommon("loadMore.button")}
+              {isFetchingMore
+                ? tCommon("loading")
+                : isLoadMoreError
+                  ? tCommon("retry")
+                  : tCommon("loadMore.button")}
             </button>
           </div>
         )}
