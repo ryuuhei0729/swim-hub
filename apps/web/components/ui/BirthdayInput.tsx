@@ -16,6 +16,11 @@ interface BirthdayInputProps {
   /** 外部から指定するエラーメッセージ (バリデーションとは独立) */
   error?: string;
   helperText?: string;
+  /**
+   * 入力した日付にエラー (存在しない日付・範囲外) があるかが変わったとき。
+   * エラーのときは onChange に "" が渡るので、呼び出し側は「未入力」と区別するのに使う
+   */
+  onErrorChange?: (hasError: boolean) => void;
   /** 最小年。デフォルト: 1900 */
   minYear?: number;
   /** 最大年。デフォルト: 当年。
@@ -38,6 +43,7 @@ export default function BirthdayInput({
   disabled,
   error: externalError,
   helperText,
+  onErrorChange,
   minYear = 1900,
   maxYear = new Date().getFullYear(),
   className,
@@ -129,6 +135,12 @@ export default function BirthdayInput({
   useEffect(() => {
     validateAndEmit(yearText, monthText, dayText);
   }, [yearText, monthText, dayText, validateAndEmit]);
+
+  // エラーの有無を親に伝える (新規登録で、エラーのまま登録が進まないようにする。#132)
+  const hasInternalError = internalError !== null;
+  useEffect(() => {
+    onErrorChange?.(hasInternalError);
+  }, [hasInternalError, onErrorChange]);
 
   const handleYearChange = (text: string) => {
     const num = text.replace(/[^0-9]/g, "").slice(0, 4);

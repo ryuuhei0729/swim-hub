@@ -648,7 +648,8 @@
       "passwordUppercase": "パスワードに大文字を含めてください。",
       "passwordDigit": "パスワードに数字を含めてください。",
       "passwordSymbol": "パスワードに記号を含めてください。",
-      "passwordMismatch": "パスワードが一致しません。"
+      "passwordMismatch": "パスワードが一致しません。",
+      "birthdayInvalid": "生年月日を正しく入力してください（未入力のままでも登録できます）"
     },
     "passwordRequirements": {
       "title": "パスワード要件",

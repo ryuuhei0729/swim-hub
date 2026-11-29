@@ -648,7 +648,8 @@
       "passwordUppercase": "密码须包含大写字母。",
       "passwordDigit": "密码须包含数字。",
       "passwordSymbol": "密码须包含符号。",
-      "passwordMismatch": "两次输入的密码不一致。"
+      "passwordMismatch": "两次输入的密码不一致。",
+      "birthdayInvalid": "请正确输入出生日期（也可以不填写）。"
     },
     "passwordRequirements": {
       "title": "密码要求",

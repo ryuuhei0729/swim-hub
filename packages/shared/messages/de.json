@@ -648,7 +648,8 @@
       "passwordUppercase": "Das Passwort muss einen Großbuchstaben enthalten.",
       "passwordDigit": "Das Passwort muss eine Zahl enthalten.",
       "passwordSymbol": "Das Passwort muss ein Sonderzeichen enthalten.",
-      "passwordMismatch": "Die Passwörter stimmen nicht überein."
+      "passwordMismatch": "Die Passwörter stimmen nicht überein.",
+      "birthdayInvalid": "Bitte gib ein gültiges Geburtsdatum ein (du kannst es auch leer lassen)."
     },
     "passwordRequirements": {
       "title": "Passwortanforderungen",
