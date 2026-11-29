@@ -8,7 +8,7 @@ import React, {
   useMemo,
 } from "react";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { format } from "date-fns";
 import { XMarkIcon, ClipboardDocumentListIcon } from "@heroicons/react/24/outline";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -28,6 +28,7 @@ import { useAuth } from "@/contexts";
 import {
   checkIsPremium,
   canUploadImage,
+  countEnteredPracticeTimes,
   findLogsOverPracticeTimeLimit,
 } from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
@@ -155,6 +156,7 @@ export default function PracticeTabModal({
   const tTabModal = useTranslations("forms.tabModal");
   const tPracticeLog = useTranslations("forms.practiceLog");
   const tPremium = useTranslations("forms.premium");
+  const formatter = useFormatter();
   const tCommon = useTranslations("common");
   const { subscription, supabase } = useAuth();
   const isPremium = checkIsPremium(subscription);
@@ -240,15 +242,20 @@ export default function PracticeTabModal({
   const createTemplateMutation = useCreatePracticeLogTemplateMutation(supabase);
 
   // Practice time limit check
-  // 上限は「1メニュー(= 1練習ログ)あたり」で数える。練習全体の合計では数えない
-  // (モバイルの PracticeTimeFormScreen・料金表の「1ログあたり」と同じ数え方)。
+  // 上限は「1メニュー(= 1練習ログ)あたり」で、入力済みの件数で数える。練習全体の合計・マスの位置では
+  // 数えない (モバイルの PracticeTimeFormScreen・料金表の「1ログあたり」と同じ数え方)。
+  // Premium の期間に上限を超えて保存したログは、保存済みの件数まではそのまま保存できる
+  // (増やすのは不可。DB 側のトリガも同じ方針)。
+  /** DB から読み込んだ既存ログの、保存済みタイム件数 (menu.id = 練習ログ ID → 件数) */
+  const [savedTimeCountsByMenuId, setSavedTimeCountsByMenuId] = useState<Record<string, number>>({});
   const overLimitMenuIndices = useMemo(
     () =>
       findLogsOverPracticeTimeLimit(
-        menus.map((menu) => (menu.times || []).filter((t) => t.time > 0).length),
+        menus.map((menu) => countEnteredPracticeTimes(menu.times)),
         isPremium,
+        menus.map((menu) => savedTimeCountsByMenuId[menu.id] ?? 0),
       ),
-    [menus, isPremium],
+    [menus, isPremium, savedTimeCountsByMenuId],
   );
 
   const isPracticeTimeLimitReached = overLimitMenuIndices.length > 0;
@@ -290,6 +297,7 @@ export default function PracticeTabModal({
       setSaveAsTemplate(false);
       setTemplateName("");
       setOriginalLogIds([]);
+      setSavedTimeCountsByMenuId({});
       setActivePracticeIndex(0);
       pendingVideosRef.current.clear();
       isSubmittingRef.current = false;
@@ -401,6 +409,9 @@ export default function PracticeTabModal({
               videoThumbnailPath: (row.video_thumbnail_path as string | null) ?? null,
             };
           });
+          setSavedTimeCountsByMenuId(
+            Object.fromEntries(newMenus.map((menu) => [menu.id, countEnteredPracticeTimes(menu.times)])),
+          );
           // テンプレート追記モード: 既存ログの末尾にテンプレ行を1件追加
           let finalMenus: PracticeMenu[] = newMenus.length > 0 ? newMenus : [];
           if (isTemplateAppendMode && !templateAppendedRef.current && editingDataRef.current && typeof editingDataRef.current === "object") {
@@ -1001,11 +1012,13 @@ export default function PracticeTabModal({
           {isPracticeTimeLimitReached && (
             <div className="shrink-0 px-4 pt-3 sm:px-6" data-testid="practice-time-limit-message">
               <PremiumBadge
-                message={`${overLimitMenuIndices
-                  .map((index) => tPracticeLog("menuHeader", { n: index + 1 }))
-                  .join("・")}: ${tPremium("practiceTimeLimit", {
+                message={tPremium("practiceTimeLimitPerMenu", {
+                  menus: formatter.list(
+                    overLimitMenuIndices.map((index) => tPracticeLog("menuHeader", { n: index + 1 })),
+                    { type: "conjunction" },
+                  ),
                   limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG,
-                })}`}
+                })}
               />
             </div>
           )}
