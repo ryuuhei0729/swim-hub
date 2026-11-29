@@ -162,7 +162,7 @@ OTA はビルドのように審査を通らず、`--rollout-percentage` を付�
 
 `pnpm ota:production` は iOS と Android を別々に公開するので、**1 回の公開で update group が 2 つ (iOS 用と Android 用) できます**。runtimeVersion (fingerprint) も iOS と Android で別の値です。以下の操作は、どれもプラットフォームごとに 2 回行ってください (片方だけだと、もう片方は戻りません)。
 
-group の ID・プラットフォーム・runtimeVersion は `eas update:list --branch production` で確かめられます (`--json` を付けると一覧で出る)。ストアのビルドの runtimeVersion は EAS のビルドの画面か `eas build:list --platform ios --limit 1` (android も同様) に出ます。
+group の ID・プラットフォーム・runtimeVersion は `eas update:list --branch production` で確かめられます (`--json` を付けると一覧で出る)。ストアのビルドの runtimeVersion は EAS のビルドの画面か `eas build:list --platform ios --build-profile production --status finished --limit 1` (android も同様) に出ます (`--build-profile` を付けないと preview などのビルドが返ることがある)。
 
 ```bash
 pnpm ota:production --message "..." --rollout-percentage 10     # iOS・Android とも 10% に配る

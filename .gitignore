@@ -140,8 +140,8 @@ next-env.d.ts
 /apps/mobile/*.jks
 # OTA のコード署名: 証明書 (certificate.pem) だけをコミットする。秘密鍵はリポジトリの外に置き、
 # OTA_PRIVATE_KEY_PATH で渡す (apps/mobile/README.md の「OTA のコード署名」)。
-# `codesigning:generate` の出力先を誤って certs/ などリポジトリの中にしても、秘密鍵 (と公開鍵) が
-# コミットされないようにする
+# `codesigning:generate` の出力先を誤ってリポジトリの中にしても、秘密鍵がコミットされないようにする
+# (certs/ に置いた場合は公開鍵も除外される)
 /apps/mobile/certs/*
 !/apps/mobile/certs/certificate.pem
 *private-key*.pem
