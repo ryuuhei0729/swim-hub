@@ -153,6 +153,10 @@ export class TeamMembersAPI {
    * 自己退会は leave() が別経路で担うため、remove() は管理者権限を要求する。
    * .select().single() を付けることで、RLS 拒否や対象メンバー不在による
    * 0行更新をサイレント成功にせず、エラー (PGRST116) として throw させる。
+   *
+   * 除名の印 (removed_at) は DB のトリガ (team_memberships_integrity_guard) が付ける
+   * (他人が現役メンバーを非アクティブにしたとき)。除名された人は reactivateMembership で
+   * 復帰できず、招待コードからの再申請 (一般メンバーの承認待ち) になる。
    */
   async remove(teamId: string, userId: string): Promise<void> {
     await requireTeamAdmin(this.supabase, teamId);
@@ -177,9 +181,9 @@ export class TeamMembersAPI {
    * 退会済み（approved かつ is_active=false）メンバーシップを再アクティブ化
    *
    * SECURITY DEFINER RPC (reactivate_own_membership) 経由。
-   * 「approved かつ is_active=false かつ left_at が記録済み（= leave()/remove()
-   * を経由して実際に退会した）」行のみ再アクティブ化できる。left_at が NULL の
-   * pending 行はこのガードで弾かれるため、自己承認スキップ（#38 A2b）は起きない。
+   * 「approved かつ is_active=false かつ left_at が記録済み（= leave() で自分で退会した）」
+   * 行のみ再アクティブ化できる。left_at が NULL の pending 行はこのガードで弾かれるため、
+   * 自己承認スキップ（#38 A2b）は起きない。管理者に除名された行 (removed_at あり) も弾かれる。
    */
   async reactivateMembership(teamId: string): Promise<TeamMembership> {
     await requireAuth(this.supabase);
