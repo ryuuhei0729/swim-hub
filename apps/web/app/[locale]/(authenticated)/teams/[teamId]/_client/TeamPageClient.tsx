@@ -91,6 +91,10 @@ export default function TeamPageClient({
   const [isTabReady, setIsTabReady] = useState(initialResolved !== undefined);
   // 反映済みの `?tab=`。同じ値を再適用して、クリックで選んだタブを URL の値へ引き戻さないため
   const appliedTabParamRef = useRef(tabParam);
+  // この画面が自分で URL に書いた `?tab=` (正規化・タブの切替)。Next はそのあと useSearchParams を
+  // 更新するので、その変化を「リンク・戻るで `?tab=` が変わった」と取り違えないために使う
+  // (取り違えると、旧 `?tab=settings` で重ねて開いた設定画面がすぐ閉じてしまう)
+  const writtenTabParamRef = useRef<string | null>(null);
   // 承認待ち・見つからないチームではタブを出さないので、URL も書き換えない
   const hasTabs = !isPendingApproval && initialTeam !== null;
 
@@ -102,6 +106,22 @@ export default function TeamPageClient({
     setIsTabReady(true);
   }, [isTabReady, teamId]);
 
+  // 同じページのまま `?tab=` だけが変わった (リンク・戻る) ときに反映する。
+  // クエリが消えただけ (表示切替で URL を書き換えた等) ならタブはそのまま
+  useEffect(() => {
+    const isOwnWrite = tabParam !== null && tabParam === writtenTabParamRef.current;
+    if (isOwnWrite) writtenTabParamRef.current = null;
+    if (appliedTabParamRef.current === tabParam) return;
+    appliedTabParamRef.current = tabParam;
+    // 自分で書いた値ならタブ・重ねた画面はもう合っている
+    if (isOwnWrite) return;
+    const resolved = resolveTeamTabParam(tabParam);
+    if (!resolved) return;
+    setActiveTab(resolved.tab);
+    setSubScreen(resolved.subScreen ?? null);
+    setIsTabReady(true);
+  }, [tabParam]);
+
   // 開いたタブを URL の `?tab=` に載せる (最初の 1 回は履歴を積まずに書き換える)。
   // `?tab=` が無いとき・旧タブの ID (重ねる画面を開く `?tab=settings` 等) のときも、いま開いているタブにする。
   // こうしておけば、重ねた画面を閉じたあとに再読み込みしても、また重ねて開くことはない
@@ -112,21 +132,9 @@ export default function TeamPageClient({
     const params = new URLSearchParams(window.location.search);
     if (params.get("tab") === activeTab) return;
     params.set("tab", activeTab);
-    appliedTabParamRef.current = activeTab;
+    writtenTabParamRef.current = activeTab;
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
   }, [hasTabs, isTabReady, activeTab]);
-
-  // 同じページのまま `?tab=` だけが変わった (リンク・戻る) ときに反映する。
-  // クエリが消えただけ (表示切替で URL を書き換えた等) ならタブはそのまま
-  useEffect(() => {
-    if (appliedTabParamRef.current === tabParam) return;
-    appliedTabParamRef.current = tabParam;
-    const resolved = resolveTeamTabParam(tabParam);
-    if (!resolved) return;
-    setActiveTab(resolved.tab);
-    setSubScreen(resolved.subScreen ?? null);
-    setIsTabReady(true);
-  }, [tabParam]);
 
   // 開いているタブをチームごとに覚える (所属していないチームは覚えない)
   const storeTab = useTeamViewStore((state) => state.setTab);
@@ -153,7 +161,7 @@ export default function TeamPageClient({
     if (params.get("tab") === tab) return;
     params.set("tab", tab);
     for (const name of TEAM_SCHEDULE_LINK_PARAMS) params.delete(name);
-    appliedTabParamRef.current = tab;
+    writtenTabParamRef.current = tab;
     window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
   }, []);
 

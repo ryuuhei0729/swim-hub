@@ -358,6 +358,66 @@ describe("TeamPageClient — タブと URL の ?tab= (F11)", () => {
   });
 });
 
+describe("TeamPageClient — 自分で書いた ?tab= を Next が useSearchParams に反映したとき", () => {
+  // Next は history.replaceState / pushState のあと、useSearchParams を新しい URL で返して再描画する。
+  // それを「リンク・戻るで ?tab= が変わった」と取り違えないこと (StrictMode の二重の effect でも)
+  function renderStrict(role: string) {
+    const ui = () => (
+      <React.StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
+            <TeamPageClient
+              teamId="team-heron"
+              initialTeam={team}
+              initialMembership={membershipWithRole(role)}
+              initialAdminView={false}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      </React.StrictMode>
+    );
+    const queryClient = new QueryClient();
+    const result = render(ui());
+    /** Next と同じく、いまの URL の検索パラメータで描き直す */
+    const syncSearchParams = () => {
+      mocks.search = window.location.search.replace(/^\?/, "");
+      result.rerender(ui());
+    };
+    return { syncSearchParams };
+  }
+
+  it("旧 ?tab=settings で重ねて開いた設定画面は、URL を ?tab=members に正規化したあとも閉じない", () => {
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=settings");
+    mocks.search = "tab=settings";
+    const { syncSearchParams } = renderStrict("user");
+    expect(screen.getByTestId("sub-screen").textContent).toBe("settings");
+    expect(window.location.search).toBe("?tab=members");
+
+    syncSearchParams();
+    expect(screen.getByTestId("sub-screen").textContent).toBe("settings");
+  });
+
+  it("タブを押したあとの反映ではタブを動かさず、戻る・進むでは前後のタブへ移る", () => {
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=members");
+    mocks.search = "tab=members";
+    const { syncSearchParams } = renderStrict("user");
+
+    changeTab("schedule");
+    syncSearchParams();
+    expect(screen.getByTestId("active-tab").textContent).toBe("schedule");
+
+    // 戻る (Next は前の URL で描き直す)
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=members");
+    syncSearchParams();
+    expect(screen.getByTestId("active-tab").textContent).toBe("members");
+
+    // 進む
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=schedule");
+    syncSearchParams();
+    expect(screen.getByTestId("active-tab").textContent).toBe("schedule");
+  });
+});
+
 describe("TeamPageClient — タブのバッジは表示中のビューで対応できるものだけ (F3)", () => {
   beforeEach(() => {
     mocks.badge = { unanswered: 3, pendingMembers: 1 };
