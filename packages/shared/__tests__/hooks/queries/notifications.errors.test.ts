@@ -37,6 +37,7 @@ function resolverSupabase(resolve: Resolver) {
     builder.select = vi.fn(() => builder);
     builder.eq = chain("eq");
     builder.gte = chain("gte");
+    builder.lte = chain("lte");
     builder.in = chain("in");
     builder.order = vi.fn(() => builder);
     builder.then = (
