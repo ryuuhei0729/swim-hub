@@ -138,6 +138,12 @@ next-env.d.ts
 /apps/mobile/.kotlin/
 /apps/mobile/*.orig.*
 /apps/mobile/*.jks
+# OTA のコード署名: 証明書 (certificate.pem) だけをコミットする。秘密鍵はリポジトリの外に置く
+# (apps/mobile/README.md の「OTA のコード署名」)。eas の既定では秘密鍵を証明書と同じ場所に探すので、
+# 誤って certs/ に置いてもコミットされないようにする
+/apps/mobile/certs/*
+!/apps/mobile/certs/certificate.pem
+*private-key*.pem
 /apps/mobile/*.p8
 /apps/mobile/*.p12
 /apps/mobile/*.key
