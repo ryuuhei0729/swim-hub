@@ -2733,7 +2733,10 @@
         "submitCompetition": "{count} competitions",
         "confirmTitle": "Register with these details?",
         "confirmSubmit": "Register {count}",
-        "registeredToast": "Registered {count}"
+        "registeredToast": "Registered {count}",
+        "dayAriaExistingPractice": "{date} (existing practice)",
+        "dayAriaExistingCompetition": "{date} (existing competition)",
+        "dayAriaExistingBoth": "{date} (existing practice and competition)"
       },
       "groupFetchFailed": "Failed to load group information",
       "fallbackCompetitionName": "Competition",
@@ -2857,7 +2860,9 @@
         "admin": "Admin",
         "user": "Member",
         "switchedToAdmin": "Switched to admin view",
-        "switchedToUser": "Switched to member view"
+        "switchedToUser": "Switched to member view",
+        "unansweredInUserViewAria": "{count} unanswered attendance in member view",
+        "pendingInAdminViewAria": "{count} pending members in admin view"
       },
       "guardian": {
         "badge": "Parent view",
@@ -3022,7 +3027,8 @@
         "noteEditAria": "Enter a note for {title}"
       },
       "tabBadgeAria": "{name} ({count} to do)",
-      "otherTeamsBadgeAria": "{count} to do in other teams"
+      "otherTeamsBadgeAria": "{count} to do in other teams",
+      "pendingStillPending": "Not approved yet. You can open the team once an admin approves your request."
     },
     "page": {
       "title": "My Teams",

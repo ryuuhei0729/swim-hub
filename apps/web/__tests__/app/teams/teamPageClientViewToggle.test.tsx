@@ -38,11 +38,14 @@ const mocks = vi.hoisted(() => ({
   bodyProps: [] as Array<{
     isAdminView: boolean;
     activeTab: string;
+    attendanceBadgeCount?: number;
+    pendingBadgeCount?: number;
     onTabChange: (tab: string) => void;
     onOpenSubScreen: (screen: string) => void;
   }>,
   refresh: vi.fn(),
   search: "",
+  badge: { unanswered: 0, pendingMembers: 0 },
 }));
 
 vi.mock("next/navigation", () => ({
@@ -79,12 +82,12 @@ vi.mock("@/components/team/TeamViewHeader", () => ({
     );
   },
 }));
-// 未対応件数のバッジ (所属チーム一覧・未回答・承認待ちの取得) はこのテストの対象外
+// 未対応件数のバッジ (所属チーム一覧・未回答・承認待ちの取得) は件数だけを差し替える
 vi.mock("@/hooks/useTeamBadgeCounts", () => ({
   useTeamBadgeCounts: () => ({
-    total: 0,
-    byTeam: {},
-    countOf: () => ({ unanswered: 0, pendingMembers: 0 }),
+    total: mocks.badge.unanswered + mocks.badge.pendingMembers,
+    byTeam: { "team-heron": mocks.badge },
+    countOf: () => mocks.badge,
   }),
 }));
 vi.mock("@/components/team/TeamSubScreenView", () => ({
@@ -157,6 +160,7 @@ beforeEach(() => {
   mocks.bodyProps = [];
   mocks.refresh.mockReset();
   mocks.search = "";
+  mocks.badge = { unanswered: 0, pendingMembers: 0 };
   useTeamViewStore.setState({ lastTeamId: null, byTeam: {} });
   window.history.replaceState(null, "", "/ja/teams/team-heron");
 });
@@ -176,13 +180,13 @@ describe("TeamPageClient — 利用者 / 管理者 切替", () => {
     expect(mocks.headerMounts).toBe(1);
   });
 
-  it("ページ遷移せず URL の ?view= を書き換え、開いているタブのまま切り替える", () => {
+  it("ページ遷移せず URL の ?view= を書き換え、開いているタブのまま切り替える (?tab= は残す)", () => {
     renderPage("admin", false);
     changeTab("schedule");
 
     act(() => screen.getByText("toggle").click());
     expect(window.location.pathname).toBe("/ja/teams/team-heron");
-    expect(window.location.search).toBe("?view=admin");
+    expect(window.location.search).toBe("?view=admin&tab=schedule");
     expect(screen.getByTestId("active-tab").textContent).toBe("schedule");
   });
 
@@ -288,5 +292,136 @@ describe("TeamPageClient — 承認待ちのチーム", () => {
   it("承認待ちのチームも最後に開いたチームとして記録する", () => {
     renderPage(null, false, { pendingTeamName: "申請中チーム" });
     expect(useTeamViewStore.getState().lastTeamId).toBe("team-heron");
+  });
+});
+
+describe("TeamPageClient — タブと URL の ?tab= (F11)", () => {
+  it("開いたタブを URL の ?tab= に載せる (最初は履歴を積まずに書き換える)", () => {
+    const before = window.history.length;
+    useTeamViewStore.setState({ byTeam: { "team-heron": { tab: "attendance" } } });
+    renderPage("user", false);
+    expect(window.location.search).toBe("?tab=attendance");
+    expect(window.history.length).toBe(before);
+  });
+
+  it("タブを押すと ?tab= を書き換えて履歴に積む (ブラウザの「戻る」で前のタブへ戻れる)", () => {
+    renderPage("user", false);
+    const before = window.history.length;
+    changeTab("schedule");
+    expect(window.location.search).toBe("?tab=schedule");
+    expect(window.history.length).toBe(before + 1);
+  });
+
+  it("「戻る」などで ?tab= が変わったら、そのタブを開く", () => {
+    const { rerender } = renderPage("user", false, { initialTab: "schedule" });
+    expect(screen.getByTestId("active-tab").textContent).toBe("schedule");
+
+    mocks.search = "tab=attendance";
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
+          <TeamPageClient
+            teamId="team-heron"
+            initialTeam={team}
+            initialMembership={membershipWithRole("user")}
+            initialTab="schedule"
+            initialAdminView={false}
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("active-tab").textContent).toBe("attendance");
+  });
+
+  it("通知から ?tab=attendance で開いたあと予定タブへ移ると、URL も予定タブになる (再読み込みで出欠に戻らない)", () => {
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=attendance");
+    mocks.search = "tab=attendance";
+    renderPage("user", false);
+    changeTab("schedule");
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe("schedule");
+  });
+
+  it("旧 URL の ?tab=settings で開いたら、URL は重ねる下のタブ (メンバー) に書き換える (閉じて再読み込みしても重ねて開かない)", () => {
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=settings");
+    mocks.search = "tab=settings";
+    renderPage("user", false);
+    expect(screen.getByTestId("sub-screen").textContent).toBe("settings");
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe("members");
+  });
+
+  it("予定の詳細を開くクエリ (?practice=) はタブを移るときに外す", () => {
+    window.history.replaceState(null, "", "/ja/teams/team-heron?tab=schedule&practice=p1");
+    mocks.search = "tab=schedule&practice=p1";
+    renderPage("user", false);
+    changeTab("members");
+    expect(window.location.search).toBe("?tab=members");
+  });
+});
+
+describe("TeamPageClient — タブのバッジは表示中のビューで対応できるものだけ (F3)", () => {
+  beforeEach(() => {
+    mocks.badge = { unanswered: 3, pendingMembers: 1 };
+  });
+
+  it("利用者ビュー: 出欠タブに自分の未回答、メンバータブには出さない。承認待ちはスイッチの横", () => {
+    renderPage("admin", false);
+    expect(lastBody().attendanceBadgeCount).toBe(3);
+    expect(lastBody().pendingBadgeCount).toBe(0);
+    expect(mocks.headerProps?.otherViewBadgeCount).toBe(1);
+  });
+
+  it("管理者ビュー: メンバータブに承認待ち、出欠タブには出さない。未回答はスイッチの横", () => {
+    renderPage("admin", true);
+    expect(lastBody().attendanceBadgeCount).toBe(0);
+    expect(lastBody().pendingBadgeCount).toBe(1);
+    expect(mocks.headerProps?.otherViewBadgeCount).toBe(3);
+  });
+
+  it("切り替えると、バッジも切り替わる", () => {
+    renderPage("admin", false);
+    act(() => screen.getByText("toggle").click());
+    expect(lastBody().attendanceBadgeCount).toBe(0);
+    expect(lastBody().pendingBadgeCount).toBe(1);
+  });
+
+  it("一般メンバーは出欠タブに未回答だけ。スイッチの横には出さない", () => {
+    mocks.badge = { unanswered: 2, pendingMembers: 0 };
+    renderPage("user", true);
+    expect(lastBody().attendanceBadgeCount).toBe(2);
+    expect(mocks.headerProps?.otherViewBadgeCount).toBe(0);
+  });
+});
+
+describe("TeamPageClient — ダッシュボードの「チームの記録を見る」でビューの好みを上書きしない (F18)", () => {
+  it("?practice= でビュー指定なしに開いたときは、利用者ビューで開くが管理者ビューの好みは残す", () => {
+    useTeamViewStore.setState({ byTeam: { "team-heron": { adminView: true } } });
+    mocks.search = "tab=schedule&practice=p1";
+    renderPage("admin", false);
+    expect(screen.getByTestId("body-view").textContent).toBe("member");
+    expect(useTeamViewStore.getState().byTeam["team-heron"]?.adminView).toBe(true);
+    expect(useTeamViewStore.getState().lastTeamId).toBe("team-heron");
+  });
+
+  it("そのあとスイッチで切り替えたら記録する", () => {
+    useTeamViewStore.setState({ byTeam: { "team-heron": { adminView: true } } });
+    mocks.search = "tab=schedule&practice=p1";
+    renderPage("admin", false);
+    act(() => screen.getByText("toggle").click());
+    act(() => screen.getByText("toggle").click());
+    expect(useTeamViewStore.getState().byTeam["team-heron"]?.adminView).toBe(false);
+  });
+});
+
+describe("TeamPageClient — 承認待ちの「再読み込み」(F21)", () => {
+  it("再読み込みしてもまだ承認待ちなら、まだ承認されていないことを知らせる", async () => {
+    renderPage(null, false, { pendingTeamName: "申請中チーム" });
+    expect(screen.getByTestId("team-pending-still-pending").textContent).toBe("");
+
+    await act(async () => {
+      screen.getByTestId("team-pending-retry").click();
+    });
+    expect(screen.getByTestId("team-pending-still-pending").textContent).toContain(
+      "まだ承認されていません",
+    );
   });
 });

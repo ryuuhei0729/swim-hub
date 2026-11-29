@@ -2734,7 +2734,10 @@
         "submitCompetition": "比赛{count}",
         "confirmTitle": "按此内容登记吗？",
         "confirmSubmit": "登记 {count} 项",
-        "registeredToast": "已登记 {count} 项"
+        "registeredToast": "已登记 {count} 项",
+        "dayAriaExistingPractice": "{date}（已有登记的训练）",
+        "dayAriaExistingCompetition": "{date}（已有登记的比赛）",
+        "dayAriaExistingBoth": "{date}（已有登记的训练和比赛）"
       },
       "statusApproved": "已通过",
       "statusRejected": "已拒绝",
@@ -2860,7 +2863,9 @@
         "admin": "管理员",
         "user": "成员",
         "switchedToAdmin": "已切换到管理员视图",
-        "switchedToUser": "已切换到成员视图"
+        "switchedToUser": "已切换到成员视图",
+        "unansweredInUserViewAria": "成员视图中有 {count} 项未回复的出勤",
+        "pendingInAdminViewAria": "管理员视图中有 {count} 名待审核成员"
       },
       "guardian": {
         "badge": "家长版",
@@ -3025,7 +3030,8 @@
         "noteEditAria": "输入 {title} 的备注"
       },
       "tabBadgeAria": "{name}（待处理 {count} 项）",
-      "otherTeamsBadgeAria": "其他团队有 {count} 项待处理"
+      "otherTeamsBadgeAria": "其他团队有 {count} 项待处理",
+      "pendingStillPending": "尚未通过审核。管理员批准后即可打开团队页面。"
     },
     "page": {
       "title": "我的团队",

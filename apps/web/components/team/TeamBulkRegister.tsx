@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
 import { useBulkRegister } from "@/hooks/useBulkRegister";
@@ -15,6 +15,7 @@ import {
   resetTeamQueriesAfterExternalSave,
   teamDetailKeys,
 } from "@/hooks/queries/teamDetailKeys";
+import { notificationKeys } from "@apps/shared/hooks/queries/keys";
 
 export interface TeamBulkRegisterProps {
   teamId: string;
@@ -37,6 +38,9 @@ export default function TeamBulkRegister({ teamId, isAdmin = false }: TeamBulkRe
   const t = useTranslations("teamsAdmin");
   const { supabase } = useAuth();
   const [entryMode, setEntryMode] = useState<EntryMode>("calendar");
+  // 手動入力は一度開いたら隠すだけにして、入力方式を切り替えても入力を残す
+  // (カレンダーの入力はチームごとのストアに持つので、アンマウントしても残る)
+  const [hasOpenedManual, setHasOpenedManual] = useState(false);
   const {
     selectedFile,
     parsedData,
@@ -67,6 +71,17 @@ export default function TeamBulkRegister({ teamId, isAdmin = false }: TeamBulkRe
     };
   }, [queryClient, teamId]);
 
+  // 新しい予定の分だけ出欠の未回答が増えるので、登録したらバッジ・お知らせを数え直す (swimhub-tasks #73)
+  const recountBadges = useCallback(() => {
+    void queryClient?.invalidateQueries({ queryKey: notificationKeys.all });
+  }, [queryClient]);
+  const createdByFile = registerResult
+    ? registerResult.practicesCreated + registerResult.competitionsCreated
+    : 0;
+  useEffect(() => {
+    if (createdByFile > 0) recountBadges();
+  }, [registerResult, createdByFile, recountBadges]);
+
   if (!isAdmin) {
     return (
       <div className="bg-white rounded-lg shadow p-6">
@@ -93,7 +108,10 @@ export default function TeamBulkRegister({ teamId, isAdmin = false }: TeamBulkRe
             key={mode}
             role="tab"
             aria-selected={entryMode === mode}
-            onClick={() => setEntryMode(mode)}
+            onClick={() => {
+              setEntryMode(mode);
+              if (mode === "manual") setHasOpenedManual(true);
+            }}
             className={`flex-1 py-2 text-sm font-medium transition-colors ${
               entryMode === mode
                 ? "bg-blue-600 text-white"
@@ -105,11 +123,14 @@ export default function TeamBulkRegister({ teamId, isAdmin = false }: TeamBulkRe
         ))}
       </div>
 
+      {hasOpenedManual && (
+        <div hidden={entryMode !== "manual"}>
+          <ManualEntryForm teamId={teamId} onSuccess={recountBadges} />
+        </div>
+      )}
       {entryMode === "calendar" ? (
         <CalendarBulkRegisterForm teamId={teamId} />
-      ) : entryMode === "manual" ? (
-        <ManualEntryForm teamId={teamId} />
-      ) : (
+      ) : entryMode === "manual" ? null : (
         <>
           {/* エラー表示 */}
           {error && (

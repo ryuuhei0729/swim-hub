@@ -2734,7 +2734,10 @@
         "submitCompetition": "{count} Wettkämpfe",
         "confirmTitle": "Diese Termine eintragen?",
         "confirmSubmit": "{count} eintragen",
-        "registeredToast": "{count} eingetragen"
+        "registeredToast": "{count} eingetragen",
+        "dayAriaExistingPractice": "{date} (vorhandenes Training)",
+        "dayAriaExistingCompetition": "{date} (vorhandener Wettkampf)",
+        "dayAriaExistingBoth": "{date} (vorhandenes Training und vorhandener Wettkampf)"
       },
       "statusApproved": "Genehmigt",
       "statusRejected": "Abgelehnt",
@@ -2860,7 +2863,9 @@
         "admin": "Administrator",
         "user": "Mitglied",
         "switchedToAdmin": "Zur Administratoransicht gewechselt",
-        "switchedToUser": "Zur Mitgliederansicht gewechselt"
+        "switchedToUser": "Zur Mitgliederansicht gewechselt",
+        "unansweredInUserViewAria": "{count} unbeantwortete Anwesenheiten in der Mitgliederansicht",
+        "pendingInAdminViewAria": "{count} ausstehende Mitglieder in der Administratoransicht"
       },
       "guardian": {
         "badge": "Elternansicht",
@@ -3025,7 +3030,8 @@
         "noteEditAria": "Anmerkung für {title} eingeben"
       },
       "tabBadgeAria": "{name} ({count} offen)",
-      "otherTeamsBadgeAria": "{count} offen in anderen Teams"
+      "otherTeamsBadgeAria": "{count} offen in anderen Teams",
+      "pendingStillPending": "Noch nicht genehmigt. Sobald ein Administrator Ihre Anfrage genehmigt, können Sie das Team öffnen."
     },
     "page": {
       "title": "Meine Teams",

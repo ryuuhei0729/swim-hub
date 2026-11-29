@@ -2734,7 +2734,10 @@
         "submitCompetition": "대회 {count}",
         "confirmTitle": "이 내용으로 등록하시겠습니까?",
         "confirmSubmit": "{count}건 등록",
-        "registeredToast": "{count}건을 등록했습니다"
+        "registeredToast": "{count}건을 등록했습니다",
+        "dayAriaExistingPractice": "{date} (등록된 연습 있음)",
+        "dayAriaExistingCompetition": "{date} (등록된 대회 있음)",
+        "dayAriaExistingBoth": "{date} (등록된 연습·대회 있음)"
       },
       "statusApproved": "승인됨",
       "statusRejected": "거부",
@@ -2860,7 +2863,9 @@
         "admin": "관리자",
         "user": "멤버",
         "switchedToAdmin": "관리자 보기로 전환했습니다",
-        "switchedToUser": "멤버 보기로 전환했습니다"
+        "switchedToUser": "멤버 보기로 전환했습니다",
+        "unansweredInUserViewAria": "멤버 보기에 미응답 출결 {count}건",
+        "pendingInAdminViewAria": "관리자 보기에 승인 대기 멤버 {count}명"
       },
       "guardian": {
         "badge": "보호자용",
@@ -3025,7 +3030,8 @@
         "noteEditAria": "{title}의 비고 입력"
       },
       "tabBadgeAria": "{name} (미처리 {count}건)",
-      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건"
+      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건",
+      "pendingStillPending": "아직 승인되지 않았습니다. 관리자가 승인하면 팀 화면을 열 수 있습니다."
     },
     "page": {
       "title": "내 팀",
