@@ -289,6 +289,21 @@ describe("TimeInputModal - 2本目以降のクイック入力 (マスク入力)"
       expect(submittedTimes(onSubmit)).toEqual([33.2, 33.2]);
     });
 
+    it("前の本が 1:05.3 のセルに「33.21」を貼り付けてから Backspace で「33.2」に直すと 33.2 (分を足さない)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.paste("33.21");
+      await user.keyboard("{Backspace}");
+      expect(cell(2).value).toBe("33.2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, 33.2]);
+    });
+
     it("前の本が 1:05.3 のセルで「58」と打てば、分を引き継いで 1:05.8 (引き継ぎを使う入力は変わらない)", async () => {
       const user = userEvent.setup();
       const { cell, onSubmit } = renderModal(2);

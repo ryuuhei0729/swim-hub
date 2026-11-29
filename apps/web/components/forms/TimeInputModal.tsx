@@ -334,6 +334,13 @@ export default function TimeInputModal({
     if (next.quickSeed !== undefined && next.time > 0) {
       setContext(quickTimeContextFromSeconds(next.time));
     }
+    // 桁のあふれ・貼り付けで自由入力になったときも、その値を引き継ぎ元にする。貼り付けは1回の change で
+    // 切り替わるので、ここで更新しないと前のセルの分が残り、あとで消して直すと分が付く
+    // (前の本 1:05.3 で「33.21」を貼って Backspace で「33.2」にすると 1:33.2 になっていた)
+    if (next.quickOverflowed) {
+      const overflowTime = parseQuickOverflowText(next.displayValue ?? "");
+      if (overflowTime > 0) setContext(quickTimeContextFromSeconds(overflowTime));
+    }
     setTimes((prev) => prev.map((t) => (t.id === entry.id ? next : t)));
     if (next.displayValue !== current && isInitializedRef.current) {
       setHasUnsavedChanges(true);
