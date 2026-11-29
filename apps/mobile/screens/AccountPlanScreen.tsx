@@ -106,7 +106,16 @@ export const AccountPlanScreen: React.FC = () => {
               {t("settings.subscription.pastDueBanner.description")}
             </Text>
             <Pressable
-              onPress={() => Linking.openURL(STORE_SUBSCRIPTIONS_URL)}
+              onPress={() =>
+                // Web (Stripe) の契約はストアに無いので、Web で支払い方法を更新するよう案内する
+                // (下の「サブスクリプションを管理」と同じ分け方)
+                subscription?.provider === "stripe"
+                  ? Alert.alert(
+                      t("settings.mobile.managedByWebTitle"),
+                      t("settings.mobile.updatePaymentOnWebMessage"),
+                    )
+                  : Linking.openURL(STORE_SUBSCRIPTIONS_URL)
+              }
               accessibilityRole="link"
               accessibilityLabel={t("settings.subscription.pastDueBanner.updatePayment")}
               testID="plan-update-payment"

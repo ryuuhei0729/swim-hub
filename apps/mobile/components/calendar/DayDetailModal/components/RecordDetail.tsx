@@ -376,7 +376,8 @@ export const RecordCard: React.FC<{
               </View>
               {raceLapData.map((st, index) => (
                 <View
-                  key={st.distance}
+                  // split_times には (record_id, distance) の一意制約が無く、同じ距離が2行ありうる
+                  key={`${st.distance}-${index}`}
                   style={[splitStyles.splitRow, index % 2 === 0 && splitStyles.splitRowEven]}
                 >
                   <Text

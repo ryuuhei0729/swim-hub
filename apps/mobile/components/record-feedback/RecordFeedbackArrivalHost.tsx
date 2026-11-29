@@ -89,6 +89,9 @@ export const RecordFeedbackArrivalHost: React.FC<RecordFeedbackArrivalHostProps>
       // 開いた FB は記録画面で表示した時点で既読になる。同時に出ていた他の FB は
       // 閉じた扱いにせず、次にダッシュボードを開いたときにまた出す (web と同じ。
       // docs/specs/record-feedback.md)
+      // 開いた FB 自体は、既読の処理と未読の取り直しが終わる前にダッシュボードへ戻っても
+      // キャッシュの未読から出し直さないよう、このセッションでは出さない扱いにする (#92)
+      dismissFeedbacks([feedback]);
       setSuppressedUntilRefocus(true);
       setPopupItems(null);
       navigation.navigate("MainTabs", {

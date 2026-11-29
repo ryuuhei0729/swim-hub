@@ -348,7 +348,10 @@ export const PracticeLogDetail: React.FC<PracticeLogDetailProps> = ({
                   <Feather name="edit-2" size={18} color="#2563EB" />
                 </Pressable>
               )}
-              {isPractice && !isTeamItem && onDeletePractice && (
+              {/* 練習タブでメニュー1件から開いたとき (targetLogId) は練習の削除を出さない。
+                  見えていない同じ練習の他のメニューまで消えるため。そのメニューの削除は
+                  メニュー側のゴミ箱で行う (#59) */}
+              {isPractice && !isTeamItem && !targetLogId && onDeletePractice && (
                 <Pressable
                   style={styles.actionButton}
                   onPress={(e) => {

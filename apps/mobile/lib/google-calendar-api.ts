@@ -96,3 +96,22 @@ export const syncAllToGoogleCalendar = async (accessToken: string): Promise<Bulk
     };
   }
 };
+
+/**
+ * 連携解除の前に、Google 側で refresh token を失効させる (web の /api/google-calendar/revoke)。
+ * 後片付けなので、失敗しても例外を投げず false を返す (呼び出し側は解除を続ける)。
+ * @param accessToken Supabaseセッションのアクセストークン
+ */
+export const revokeGoogleCalendarToken = async (accessToken: string): Promise<boolean> => {
+  try {
+    const response = await fetch(`${WEB_API_URL}/api/google-calendar/revoke`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) return false;
+    const data = (await response.json().catch(() => ({}))) as { revoked?: boolean };
+    return data.revoked === true;
+  } catch {
+    return false;
+  }
+};

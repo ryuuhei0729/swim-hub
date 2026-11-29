@@ -228,6 +228,64 @@ describe("TeamRecordStyleDetailScreen — 保存成功後のキャッシュ無�
 });
 
 // =============================================================================
+// 既存の記録がある種目を0件で保存する (= 全削除) は、確認してから行う
+// =============================================================================
+
+describe("TeamRecordStyleDetailScreen — 種目の記録を全部消して保存", () => {
+  let queryClient: QueryClient;
+  let invalidateSpy: MockInstance<QueryClient["invalidateQueries"]>;
+
+  beforeEach(() => {
+    queryClient = makeQueryClient();
+    invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    vi.mocked(Alert.alert).mockClear();
+    harness.getStyles.mockResolvedValue([mocks.style]);
+    mocks.responses["select:competitions"] = {
+      data: { id: "comp-1", title: "テスト大会", pool_type: 0 },
+      error: null,
+    };
+    mocks.responses["select:records"] = { data: [mocks.existingRecord], error: null };
+    mocks.responses["delete:records"] = { data: null, error: null };
+  });
+
+  it("最後の1件のタイムを空にして保存すると確認を出し、了承したら保存 (削除) する", async () => {
+    render(<TeamRecordStyleDetailScreen />, { wrapper: createWrapper(queryClient) });
+    const timeInput = (await screen.findByTestId("record-bulk-member-time")) as HTMLInputElement;
+    fireEvent.change(timeInput, { target: { value: "" } });
+
+    fireEvent.click(screen.getByText("記録を保存"));
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "この種目の記録をすべて削除しますか？",
+        expect.any(String),
+        expect.any(Array),
+      ),
+    );
+    // 確認前は何も保存していない (「少なくとも1つ」のエラーで止めてもいない)
+    expect(invalidateSpy).not.toHaveBeenCalled();
+
+    const buttons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] as Array<{
+      style?: string;
+      onPress?: () => void;
+    }>;
+    buttons.find((b) => b.style === "destructive")?.onPress?.();
+
+    await waitFor(() => {
+      const invalidatedCalendar = invalidateSpy.mock.calls.some(([arg]) => {
+        const key = (arg as { queryKey?: unknown[] } | undefined)?.queryKey;
+        return Array.isArray(key) && JSON.stringify(key) === JSON.stringify(["calendar"]);
+      });
+      expect(invalidatedCalendar).toBe(true);
+    });
+    // 保存の失敗は出していない
+    expect(
+      vi.mocked(Alert.alert).mock.calls.some(([title]) => title === "エラーが発生しました"),
+    ).toBe(false);
+  });
+});
+
+// =============================================================================
 // [V-M32] 部分失敗でもランキングのキャッシュを落とす (M-1)
 //
 // この画面は編集時に「既存 records を delete → 代理 insert をループ」する。

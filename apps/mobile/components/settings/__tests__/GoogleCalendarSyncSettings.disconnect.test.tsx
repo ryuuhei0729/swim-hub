@@ -11,11 +11,16 @@ import React from "react";
 import { Alert } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserProfile } from "@swim-hub/shared/types";
+import ja from "../../../../../packages/shared/messages/ja.json";
 
 const state = vi.hoisted(() => ({
   rpcError: null as unknown,
   tableErrors: {} as Record<string, unknown>,
   updates: [] as { table: string; values: unknown; column: string; value: unknown }[],
+  session: null as { access_token: string } | null,
+  /** 呼ばれた順 (revoke と DB の書き込み) */
+  calls: [] as string[],
+  revoke: vi.fn(async (_token: string) => true),
 }));
 
 // react-native-svg は vitest で読み込めないためロゴの描画を省く
@@ -25,7 +30,10 @@ vi.mock("react-native-svg", () => ({
 }));
 
 const supabase = {
-  rpc: vi.fn(async () => ({ error: state.rpcError })),
+  rpc: vi.fn(async () => {
+    state.calls.push("rpc");
+    return { error: state.rpcError };
+  }),
   from: (table: string) => ({
     update: (values: unknown) => ({
       eq: async (column: string, value: unknown) => {
@@ -37,12 +45,18 @@ const supabase = {
 };
 
 vi.mock("@/contexts/AuthProvider", () => ({
-  useAuth: () => ({ supabase, user: { id: "user-1" }, session: null }),
+  useAuth: () => ({ supabase, user: { id: "user-1" }, session: state.session }),
 }));
 vi.mock("@/hooks/useGoogleAuth", () => ({
   useGoogleAuth: () => ({ connectGoogleCalendar: vi.fn(), loading: false }),
 }));
-vi.mock("@/lib/google-calendar-api", () => ({ syncAllToGoogleCalendar: vi.fn() }));
+vi.mock("@/lib/google-calendar-api", () => ({
+  syncAllToGoogleCalendar: vi.fn(),
+  revokeGoogleCalendarToken: (token: string) => {
+    state.calls.push("revoke");
+    return state.revoke(token);
+  },
+}));
 
 import { GoogleCalendarSyncSettings } from "../GoogleCalendarSyncSettings";
 
@@ -70,6 +84,10 @@ describe("GoogleCalendarSyncSettings — 連携解除", () => {
     state.rpcError = null;
     state.tableErrors = {};
     state.updates = [];
+    state.session = null;
+    state.calls = [];
+    state.revoke.mockReset();
+    state.revoke.mockResolvedValue(true);
     vi.mocked(Alert.alert).mockClear();
     supabase.rpc.mockClear();
   });
@@ -112,7 +130,7 @@ describe("GoogleCalendarSyncSettings — 連携解除", () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
-  it("予定 ID のリセットに失敗した場合も失敗を知らせる", async () => {
+  it("トークンと連携フラグを消せたあとに予定 ID のリセットだけ失敗した場合は、画面を「未連携」に更新したうえで後片付けの失敗を知らせる", async () => {
     state.tableErrors = { competitions: { message: "update failed" } };
     const onUpdate = vi.fn();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -120,7 +138,36 @@ describe("GoogleCalendarSyncSettings — 連携解除", () => {
 
     await confirmDisconnect();
 
-    expect(vi.mocked(Alert.alert)).toHaveBeenCalledTimes(2);
-    expect(onUpdate).not.toHaveBeenCalled();
+    const alertMock = vi.mocked(Alert.alert);
+    expect(alertMock).toHaveBeenCalledTimes(2);
+    expect(alertMock.mock.calls[1]?.[1]).toBe(
+      ja.settings.googleCalendar.errors.disconnectCleanupFailed,
+    );
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("DB からトークンを消す前に、Google 側でトークンを失効させる (#97)", async () => {
+    state.session = { access_token: "access-1" };
+    render(<GoogleCalendarSyncSettings profile={profile} onUpdate={vi.fn()} />);
+
+    await confirmDisconnect();
+
+    expect(state.revoke).toHaveBeenCalledWith("access-1");
+    expect(state.calls.slice(0, 2)).toEqual(["revoke", "rpc"]);
+  });
+
+  it("Google 側の失効に失敗しても、連携の解除は続ける", async () => {
+    state.session = { access_token: "access-1" };
+    state.revoke.mockResolvedValue(false);
+    const onUpdate = vi.fn();
+    render(<GoogleCalendarSyncSettings profile={profile} onUpdate={onUpdate} />);
+
+    await confirmDisconnect();
+
+    expect(supabase.rpc).toHaveBeenCalledWith("set_google_refresh_token", {
+      p_user_id: "user-1",
+      p_token: null,
+    });
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
   });
 });

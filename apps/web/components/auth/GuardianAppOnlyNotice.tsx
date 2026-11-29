@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
 import { useFullPageRouter } from "@/i18n/fullPageNavigation";
 
-const APP_STORE_URL = "https://apps.apple.com/us/app/swimhub/id6756808731/";
+// 地域 (/us/ や /jp/) を付けない URL にする。App Store が利用者の国のストアへ振り分ける
+const APP_STORE_URL = "https://apps.apple.com/app/swimhub/id6756808731";
 
 /**
  * 保護者アカウント (team_memberships.role = guardian) が Web にログインしたときに、
@@ -52,6 +53,10 @@ export function GuardianAppOnlyNotice() {
         >
           {t("openAppStore")}
         </a>
+        {/* Google Play は未リリース (LP と同じく「準備中」)。公開したらストアへのリンクに替える */}
+        <p className="text-xs text-gray-500" data-testid="guardian-google-play-coming-soon">
+          {t("googlePlayComingSoon")}
+        </p>
         <button
           type="button"
           onClick={handleLogout}

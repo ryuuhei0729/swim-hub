@@ -1,7 +1,7 @@
 {
   "CFBundleDisplayName": "SwimHub",
-  "NSCameraUsageDescription": "Camera access is required to take your profile photo.",
-  "NSPhotoLibraryUsageDescription": "Photo library access is required to choose your profile photo.",
+  "NSCameraUsageDescription": "Camera access is required to take profile photos, practice and competition photos and videos, and to photograph time sheets so their times can be read in.",
+  "NSPhotoLibraryUsageDescription": "Photo library access is required to choose profile photos, practice and competition photos and videos, and time sheet images to read times from.",
   "NSCalendarsUsageDescription": "Used to sync your practices and competitions with your calendar.",
   "NSCalendarsWriteOnlyAccessUsageDescription": "Used to add your practices and competitions to your calendar.",
   "NSCalendarsFullAccessUsageDescription": "Used to sync your practices and competitions with your calendar.",

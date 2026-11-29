@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useAuth } from "@/contexts/AuthProvider";
+import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { formatTimeShort, parseTime } from "@apps/shared/utils/time";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import {
@@ -66,9 +67,12 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   onApply,
 }) => {
   const { t } = useTranslation();
-  const { supabase } = useAuth();
+  const { supabase, subscription } = useAuth();
+  const isPremium = checkIsPremium(subscription);
   const cancelledRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  /** 解析の応答を待っている間だけ true (キャンセル確認の Alert 中に解析が終わったかの判定) */
+  const analyzingRef = useRef(false);
 
   const [step, setStep] = useState<Step>("upload");
   const [image, setImage] = useState<{ uri: string; base64: string } | null>(null);
@@ -171,6 +175,7 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
     cancelledRef.current = false;
     const controller = new AbortController();
     abortRef.current = controller;
+    analyzingRef.current = true;
     setStep("analyzing");
     setError(null);
     try {
@@ -199,13 +204,39 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
       console.error("記録表の解析エラー:", err);
       setError(toUserFacingMessage(err, t("teamsAdmin.ocr.errors.analyzeError")));
       setStep("upload");
+    } finally {
+      if (abortRef.current === controller) analyzingRef.current = false;
     }
   };
 
-  const cancelAnalyze = () => {
+  const abortAnalyze = () => {
+    // 確認の Alert を出している間に解析が終わっていたら、届いた結果 (やエラー) を捨てない
+    if (!analyzingRef.current) return;
+    analyzingRef.current = false;
     cancelledRef.current = true;
     abortRef.current?.abort();
     setStep("upload");
+  };
+
+  // 解析はサーバー (scan-timesheet) で最後まで続き、成功すれば無料プランの1日の枠を使う
+  // (クライアントの中断では枠が戻らない)。無料プランでは、それを伝えてからキャンセルする (#66)
+  const cancelAnalyze = () => {
+    if (isPremium) {
+      abortAnalyze();
+      return;
+    }
+    Alert.alert(
+      t("teamsAdmin.ocr.analyzing.cancelConfirmTitle"),
+      t("teamsAdmin.ocr.analyzing.cancelConfirmMessage"),
+      [
+        { text: t("teamsAdmin.ocr.analyzing.continueButton"), style: "cancel" },
+        {
+          text: t("teamsAdmin.ocr.analyzing.cancelConfirmButton"),
+          style: "destructive",
+          onPress: abortAnalyze,
+        },
+      ],
+    );
   };
 
   // ---- 結果の確認 ----
