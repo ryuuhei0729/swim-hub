@@ -116,6 +116,12 @@
       "maxReached": "Maximum number reached"
     },
     "offlineBanner": "You are offline. Some features may be limited.",
+    "updateBanner": {
+      "message": "A new version is available",
+      "action": "Update",
+      "actionLabel": "Restart the app to update to the latest version",
+      "dismissLabel": "Dismiss update notice"
+    },
     "network": {
       "offline": "You're offline, so this couldn't be completed. Please try again where you have a signal.",
       "timeout": "The connection took too long and was stopped. Please try again where the signal is better.",
