@@ -94,4 +94,22 @@ describe("BaseModal", () => {
     fireEvent.keyDown(overlay, { key: "Enter" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("日本語入力の変換中の Esc では閉じない (変換の取り消しで入力が消えないように)", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    await user.click(screen.getByRole("button", { name: "開く" }));
+    const dialog = screen.getByRole("dialog", { name: "200m 自由形" });
+
+    fireEvent.keyDown(dialog, { key: "Escape", isComposing: true });
+    // isComposing が立たないブラウザでは keyCode 229 が来る
+    fireEvent.keyDown(dialog, { key: "Escape", keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // 変換を確定した後の Esc では閉じる
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

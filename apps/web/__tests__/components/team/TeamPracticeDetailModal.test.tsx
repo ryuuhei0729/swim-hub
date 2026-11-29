@@ -230,12 +230,16 @@ describe("TeamPracticeDetailModal — タイム一覧", () => {
   });
 
   describe("閉じる操作と再試行", () => {
-    it("Esc で閉じる", async () => {
+    it("Esc で閉じる (変換中の Esc では閉じない)", async () => {
       setData(practice([]));
       const onClose = vi.fn();
       renderModal({ onClose });
 
       await screen.findByText("まだ記録がありません");
+      // 日本語入力の変換中の Esc では閉じない
+      fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+      fireEvent.keyDown(document, { key: "Escape", keyCode: 229 });
+      expect(onClose).not.toHaveBeenCalled();
       fireEvent.keyDown(document, { key: "Escape" });
       expect(onClose).toHaveBeenCalledTimes(1);
     });

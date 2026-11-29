@@ -19,7 +19,7 @@ interface BaseModalProps {
  * - 開いたらダイアログの中へフォーカスを移し (中で autoFocus しているものがあればそのまま)、
  *   閉じたら開く前の要素へ戻す
  * - Esc で閉じる (背景を押したとき・× と同じ onClose)。中に入れ子のダイアログ
- *   (ConfirmDialog など) があり、そちらで押された Esc には反応しない
+ *   (ConfirmDialog など) があり、そちらで押された Esc と、日本語入力の変換中の Esc には反応しない
  */
 export default function BaseModal({
   isOpen,
@@ -59,6 +59,9 @@ export default function BaseModal({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // 日本語入力の変換中の Esc は変換の取り消しなので、閉じない (閉じると入力が消える)。
+    // keyCode 229 は、変換中に isComposing が立たないブラウザ (Safari の一部) 向け
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key !== "Escape" || event.defaultPrevented) return;
     // 入れ子のダイアログ (ポータルを含む) の中で押された Esc は、そちらに任せる
     const target = event.target as HTMLElement | null;

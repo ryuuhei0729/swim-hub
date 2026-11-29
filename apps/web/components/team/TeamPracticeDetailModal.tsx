@@ -339,6 +339,8 @@ export default function TeamPracticeDetailModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      // 日本語入力の変換中の Esc は変換の取り消しなので閉じない (BaseModal と同じ)
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", handleKeyDown);
