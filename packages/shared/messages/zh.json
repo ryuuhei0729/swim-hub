@@ -121,6 +121,12 @@
       "maxReached": "已达最大数量"
     },
     "offlineBanner": "当前处于离线状态。部分功能受限。",
+    "updateBanner": {
+      "message": "有新版本可用",
+      "action": "更新",
+      "actionLabel": "重新启动应用以更新到最新版本",
+      "dismissLabel": "关闭更新提示"
+    },
     "network": {
       "offline": "当前处于离线状态，无法完成操作。请在有信号的地方重试。",
       "timeout": "通信耗时过长，已中断。请在信号较好的地方重试。",

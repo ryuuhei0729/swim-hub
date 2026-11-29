@@ -13,6 +13,8 @@
 
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import type { Persister } from "@tanstack/react-query-persist-client";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
 
 const CACHE_STORE_ID = "react-query-cache-enc";
 const CACHE_ENCRYPTION_KEY_NAME = "react-query-cache-mmkv-key";
@@ -29,9 +31,9 @@ export const QUERY_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 7;
 
 /**
  * キャッシュの形式が変わったときに手で上げる番号。
- * ストアリリースでアプリのバージョンが変わると buster も変わるので、その場合は触らなくてよい。
- * OTA (EAS Update) は version を変えずに JS だけを差し替えるので、OTA で取得データの形を
- * 変えるときや、同じバージョンのまま (開発中など) 保存済みキャッシュを捨てたいときに上げる。
+ * ストアリリースでアプリのバージョンが変わったときと、OTA (EAS Update) で JS が差し替わったとき
+ * (updateId が変わる) は buster も変わるので、その場合は触らなくてよい。
+ * 同じ JS のまま (開発中など) 保存済みキャッシュを捨てたいときに上げる。
  */
 const CACHE_SCHEMA_VERSION = 1;
 
@@ -72,19 +74,24 @@ function createCacheStore(): CacheStore | null {
 }
 
 /**
- * アプリのバージョンごとにキャッシュを分ける。
+ * アプリのバージョンと、動いている JS (OTA の update) ごとにキャッシュを分ける。
  * アップデートで取得データの形が変わると、古い形のキャッシュを新しい画面が読んで
- * 壊れる恐れがあるため、バージョンが変わったら保存済みキャッシュは捨てて取り直す。
+ * 壊れる恐れがあるため、どちらかが変わったら保存済みキャッシュは捨てて取り直す。
+ * OTA は version を変えずに JS だけを差し替えるので、version だけでは区別できない。
+ * OTA のたびに 1 回だけ起動直後の表示が遅くなるが、ロールバックしたときも id が変わるので
+ * 安全側に倒れる。
+ *
+ * @param updateId 動いている update の id (expo-updates の Updates.updateId)。ストアのバイナリに
+ *   埋め込まれた JS で動いているときも、その埋め込みの update の id が入る (OTA を受け取ると
+ *   その update の id に変わる)。null になるのは updates が無効なとき (開発中・Expo Go・
+ *   dev クライアント) だけで、そのときは "embedded" という固定の値で分ける
  */
+export function buildQueryCacheBuster(appVersion: string | undefined, updateId: string | null | undefined): string {
+  return `${appVersion ?? "unknown"}:${updateId ?? "embedded"}:${CACHE_SCHEMA_VERSION}`;
+}
+
 function resolveBuster(): string {
-  let appVersion = "unknown";
-  try {
-    const Constants = require("expo-constants").default;
-    appVersion = Constants?.expoConfig?.version ?? "unknown";
-  } catch {
-    // 取得できなくても永続化自体は続ける (手動の番号だけで判定する)
-  }
-  return `${appVersion}:${CACHE_SCHEMA_VERSION}`;
+  return buildQueryCacheBuster(Constants.expoConfig?.version, Updates.updateId);
 }
 
 export interface QueryPersistence {

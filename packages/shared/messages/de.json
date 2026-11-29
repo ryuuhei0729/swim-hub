@@ -121,6 +121,12 @@
       "maxReached": "Maximale Anzahl erreicht"
     },
     "offlineBanner": "Sie sind offline. Einige Funktionen sind eingeschränkt.",
+    "updateBanner": {
+      "message": "Eine neue Version ist verfügbar",
+      "action": "Aktualisieren",
+      "actionLabel": "App neu starten, um auf die neueste Version zu aktualisieren",
+      "dismissLabel": "Update-Hinweis schließen"
+    },
     "network": {
       "offline": "Sie sind offline, daher konnte der Vorgang nicht abgeschlossen werden. Bitte versuchen Sie es an einem Ort mit Empfang erneut.",
       "timeout": "Die Verbindung hat zu lange gedauert und wurde abgebrochen. Bitte versuchen Sie es an einem Ort mit besserem Empfang erneut.",

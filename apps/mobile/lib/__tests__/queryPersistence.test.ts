@@ -4,6 +4,7 @@
 //
 // React Query のキャッシュを端末に保存すると、ログアウトやユーザーの切り替えをまたいで
 // データが残る。別のユーザーへ前のユーザーのデータを見せないことを確かめる。
+// また、アプリのバージョンか OTA の update が変わったら、古い形のキャッシュを捨てることを確かめる。
 
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
@@ -11,7 +12,12 @@ import {
   persistQueryClientRestore,
   persistQueryClientSave,
 } from "@tanstack/react-query-persist-client";
-import { createQueryPersistence, type CacheStore } from "../queryPersistence";
+import {
+  buildQueryCacheBuster,
+  createQueryPersistence,
+  queryCacheBuster,
+  type CacheStore,
+} from "../queryPersistence";
 
 function createFakeStore(): CacheStore & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -60,6 +66,42 @@ describe("createQueryPersistence", () => {
     });
     expect(second.getQueryData(["calendar"])).toBeUndefined();
     expect(store.data.has(CACHE_KEY)).toBe(false);
+  });
+
+  it("OTA で JS が差し替わったら (version は同じでも updateId が変われば)、保存済みキャッシュは復元せず捨てる", async () => {
+    const store = createFakeStore();
+    const { persister } = createQueryPersistence(store);
+
+    const first = new QueryClient();
+    first.setQueryData(["calendar"], [{ id: "old-shape" }]);
+    await persistQueryClientSave({
+      queryClient: first,
+      persister: persister!,
+      // ストアのバイナリに埋め込まれた JS で動いていたとき (埋め込みの update の id)
+      buster: buildQueryCacheBuster("1.11.0", "0193f2a4-embedded"),
+    });
+
+    const second = new QueryClient();
+    await persistQueryClientRestore({
+      queryClient: second,
+      persister: persister!,
+      buster: buildQueryCacheBuster("1.11.0", "0193f2a4-ota-1"),
+    });
+    expect(second.getQueryData(["calendar"])).toBeUndefined();
+  });
+
+  it("同じバージョン・同じ update で起動し直したときは、キャッシュを復元する", async () => {
+    const store = createFakeStore();
+    const { persister } = createQueryPersistence(store);
+    const buster = buildQueryCacheBuster("1.11.0", "0193f2a4-ota-1");
+
+    const first = new QueryClient();
+    first.setQueryData(["calendar"], [{ id: "kept" }]);
+    await persistQueryClientSave({ queryClient: first, persister: persister!, buster });
+
+    const second = new QueryClient();
+    await persistQueryClientRestore({ queryClient: second, persister: persister!, buster });
+    expect(second.getQueryData(["calendar"])).toEqual([{ id: "kept" }]);
   });
 
   it("ログアウト時の clearPersisted で、保存済みキャッシュと持ち主の記録が消える", () => {
@@ -140,5 +182,25 @@ describe("createQueryPersistence", () => {
     persistence.clearPersisted();
     await persistence.bindToUser("user-a", clearMemoryCache);
     expect(clearMemoryCache).not.toHaveBeenCalled();
+  });
+});
+
+describe("buildQueryCacheBuster", () => {
+  it("バージョン・update・手動の番号のどれが変わっても別の値になる", () => {
+    const base = buildQueryCacheBuster("1.11.0", "update-a");
+    expect(buildQueryCacheBuster("1.12.0", "update-a")).not.toBe(base);
+    expect(buildQueryCacheBuster("1.11.0", "update-b")).not.toBe(base);
+    expect(buildQueryCacheBuster("1.11.0", null)).not.toBe(base);
+    expect(base).toMatch(/:\d+$/);
+  });
+
+  it("updates が無効なとき (開発中・Expo Go などで updateId が null) は embedded という固定の値で分ける", () => {
+    expect(buildQueryCacheBuster("1.11.0", null)).toBe(buildQueryCacheBuster("1.11.0", undefined));
+    expect(buildQueryCacheBuster("1.11.0", null)).toContain(":embedded:");
+  });
+
+  it("アプリで使う buster は、いま動いている version と updateId から作る", () => {
+    // vitest.setup.ts のモック: expoConfig に version なし、updateId は null
+    expect(queryCacheBuster).toBe(buildQueryCacheBuster(undefined, null));
   });
 });

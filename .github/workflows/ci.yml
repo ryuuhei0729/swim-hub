@@ -69,6 +69,30 @@ jobs:
     - name: Run type check
       run: pnpm -r --if-present type-check
 
+  migration-order:
+    # PR で足した supabase の migration の番号が、main にある最大の番号より後かを確かめる。
+    # main には未来の日付 (20261201*・20261202*) の番号があるので、`supabase migration new` の
+    # 番号のままだと既存より前に並び、本番の `supabase db push` が止まる (supabase/README.md)。
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Fetch base branch
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: git fetch --no-tags --depth=1 origin "$BASE_REF"
+
+    - name: Test the checker
+      run: node --test scripts/check-migration-order.test.mjs
+
+    - name: Check migration order
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: node scripts/check-migration-order.mjs "origin/$BASE_REF"
+
   unit-tests:
     # lint / type-check を待たずに並行して走らせる。デプロイを止める判定は build の needs で行う
     runs-on: ubuntu-latest

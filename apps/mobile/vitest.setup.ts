@@ -34,6 +34,24 @@ vi.mock("expo-constants", () => ({
   },
 }));
 
+// expo-updates (OTA): テスト環境ではネイティブモジュールが無いので、updates が無効な
+// (開発中・Expo Go と同じ) 状態にする。個別のテストで vi.mock し直して上書きできる
+vi.mock("expo-updates", () => ({
+  isEnabled: false,
+  updateId: null,
+  channel: null,
+  runtimeVersion: null,
+  checkForUpdateAsync: vi.fn(async () => ({ isAvailable: false, manifest: undefined })),
+  fetchUpdateAsync: vi.fn(async () => ({ isNew: false, manifest: undefined })),
+  reloadAsync: vi.fn(async () => {}),
+  useUpdates: vi.fn(() => ({
+    isUpdateAvailable: false,
+    isUpdatePending: false,
+    isChecking: false,
+    isDownloading: false,
+  })),
+}));
+
 vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
 }));
