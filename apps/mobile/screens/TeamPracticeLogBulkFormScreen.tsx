@@ -32,6 +32,7 @@ import {
 import { teamKeys, practiceKeys } from "@apps/shared/hooks/queries/keys";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
+import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { formatTime } from "@/utils/formatters";
 import { parseTime } from "@apps/shared/utils/time";
@@ -263,7 +264,10 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     const menuGroups = new Map<string, PracticeMenu>();
     for (const log of logs) {
       const category: SwimCategory = log.swim_category || "Swim";
-      const key = `${log.style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 古い小文字の値 ("fr") も泳法コードに揃える (PracticeTabFormScreen と同じ。#120)。
+      // 揃えないと泳法チップのどれにも一致せず、同じメニューが別のグループに分かれる
+      const style = toStyleCode(log.style) ?? log.style;
+      const key = `${style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
       if (!menuGroups.has(key)) {
         const tags =
           log.practice_log_tags
@@ -271,7 +275,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
             .filter((tag): tag is PracticeTag => tag != null) || [];
         menuGroups.set(key, {
           id: genId(),
-          style: log.style,
+          style,
           swimCategory: category,
           distance: log.distance,
           reps: log.rep_count,
