@@ -1,70 +1,116 @@
 import { expect, test, type Page } from "@playwright/test";
 import { EnvConfig, URLS } from "../config/config";
 import { supabaseLogin } from "../utils/supabase-login";
+import {
+  TEAM_TABS,
+  addApprovedMember,
+  canCreateThrowawayUsers,
+  clickTab,
+  createTeamAsUser,
+  createThrowawayUser,
+  currentTabParam,
+  deleteTeamAsUser,
+  deleteThrowawayUser,
+  expectActiveTab,
+  openTeam,
+  subScreen,
+  teamTab,
+  uniqueName,
+  waitForTeamHeader,
+  type Credentials,
+  type TestTeam,
+  type ThrowawayUser,
+} from "../utils/team";
 
 /**
- * チーム機能のE2Eテスト
+ * チーム機能の E2E (チーム画面 /teams/[teamId])
+ *
+ * 今の構成:
+ *   - /teams は一覧ではなく入口。所属チームがあれば最後に開いたチームへリダイレクトし、
+ *     所属が無いときだけ「マイチーム」(作成・参加の案内) を出す。
+ *   - 別のチームへの切替・作成・参加はヘッダーのチーム名 (team-switcher-open) のメニューから。
+ *   - タブは メンバー / 予定 / 出欠 / その他 (両ビュー共通)。管理者ビューは `?view=admin`。
+ *   - チーム設定 (チーム情報・招待コード・脱退) はヘッダーの歯車から開く、タブの上に重ねる画面。
+ *
+ * テスト用のチームは beforeAll でテストユーザー本人のセッションで作り、afterAll で消す。
+ * 2 人目のユーザーが要るテストは、E2E_EMAIL_B / E2E_PASSWORD_B があればそれを、無ければ
+ * ローカル Supabase の service role で使い捨てユーザーを作って使う (どちらも無ければスキップ)。
  *
  * テストケース:
- * - TC-TEAMS-001: チーム作成
- * - TC-TEAMS-002: チーム参加（成功）
- * - TC-TEAMS-002-2: チーム参加（失敗）
- * - TC-TEAMS-003: チーム情報編集
- * - TC-TEAMS-004: チーム脱退
- * - TC-TEAMS-005: チーム削除
- * - TC-TEAMS-006: チーム一覧表示
+ * - TC-TEAMS-001: チーム作成 (ヘッダーの切替メニューから)
+ * - TC-TEAMS-002: チーム参加 (招待コード → 承認待ち → 管理者が承認 → 正式メンバー)
+ * - TC-TEAMS-002-2: チーム参加 (無効な招待コードでエラー)
+ * - TC-TEAMS-003: チーム情報編集 (管理者ビューのチーム設定)
+ * - TC-TEAMS-004: 最後の管理者は脱退できない
+ * - TC-TEAMS-004-2: 一般メンバーの脱退
+ * - TC-TEAMS-005: チーム設定にチーム削除は出ない (UI から撤去済み)
+ * - TC-TEAMS-006: /teams は所属チームの画面へリダイレクトする
+ * - TC-TEAMS-006-2: 所属チームが無いと /teams に作成・参加の案内が出る
+ * - TC-TEAMS-007: タブを押すと ?tab= が変わり、ブラウザの「戻る」で前のタブに戻る
+ * - TC-TEAMS-008: 旧タブの ID (?tab=settings) はタブの上に重ねる画面で開く
+ * - TC-TEAMS-009: 利用者 / 管理者 の表示切替
  */
 
-/**
- * チーム詳細ページで招待コードを読む。
- *
- * ⚠️ ヘッダーにあったチーム名・招待コードのカードは廃止され、招待コードは
- * **設定タブの「チーム情報」カード内**へ統合された。したがってチーム詳細を
- * 開いただけでは `input[readonly]` は存在しない。`?tab=settings` へ遷移してから読む。
- *
- * 取得はページ全体の `input[readonly]` ではなく **設定タブのコンテナ配下**に
- * スコープする。ページ直下の最初の readonly 入力を拾う書き方だと、将来別の
- * readonly 入力が増えたときに黙って別の値を読みはじめる。
- */
-async function readInviteCodeFromSettingsTab(page: Page): Promise<string> {
-  const url = new URL(page.url());
-  if (url.searchParams.get("tab") !== "settings") {
-    url.searchParams.set("tab", "settings");
-    await page.goto(url.toString());
-    await page.waitForLoadState("networkidle");
-  }
-
-  const settingsTab = page.locator('[data-testid="team-settings-tab"]');
-  await settingsTab.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
-
-  // コピーボタンの存在＝招待コード欄が描画されている、の目印
-  await page
-    .locator('[data-testid="team-settings-copy-invite-code"]')
-    .waitFor({ state: "visible", timeout: 15000 })
-    .catch(() => {});
-
-  return await settingsTab
-    .locator("input[readonly]")
-    .first()
-    .inputValue()
-    .catch(() => "");
-}
-
-// テスト開始前に環境変数を検証
 let hasRequiredEnvVars = false;
+let secondaryCredentials: Credentials | undefined;
 try {
-  EnvConfig.getTestEnvironment();
+  secondaryCredentials = EnvConfig.getTestEnvironment().secondaryCredentials;
   hasRequiredEnvVars = true;
 } catch (error) {
   console.error("環境変数の検証に失敗しました:", error instanceof Error ? error.message : error);
 }
 
-// テスト用のチーム名を生成（一意性を確保）
-const generateTeamName = () => `E2Eテストチーム_${Date.now()}`;
+const NO_SECOND_USER_REASON =
+  "2 人目のユーザーが要る。E2E_EMAIL_B / E2E_PASSWORD_B を設定するか、ローカル Supabase (service role キーあり) で実行すること";
+
+const UUID_PATTERN = /\/teams\/([0-9a-f-]{36})(?:[?#]|$)/;
+
+function teamIdFromUrl(page: Page): string | null {
+  return page.url().match(UUID_PATTERN)?.[1] ?? null;
+}
+
+/** チーム名 (ヘッダーの切替ボタン) のメニューを開く */
+async function openSwitcherMenu(page: Page) {
+  await page.getByTestId("team-switcher-open").click();
+  await expect(page.getByRole("menu")).toBeVisible();
+}
+
+/** ヘッダーの歯車からチーム設定を開く */
+async function openSettings(page: Page) {
+  await page.getByTestId("team-header-settings").click();
+  await expect(subScreen(page, "settings")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("team-settings-tab")).toBeVisible({ timeout: 15_000 });
+}
 
 test.describe("チーム機能のテスト", () => {
-  // 環境変数が不足している場合はテストスイートをスキップ
   test.skip(!hasRequiredEnvVars, "必要な環境変数が設定されていません。");
+  test.setTimeout(90_000);
+
+  /** このファイルのテストで使うチーム (テストユーザーが唯一の管理者) */
+  let team: TestTeam;
+  /** テスト中に UI から作ったチーム (afterAll で消す) */
+  const createdTeamIds: string[] = [];
+  /** テスト中に作った使い捨てユーザー (afterAll で消す) */
+  const throwawayUsers: ThrowawayUser[] = [];
+
+  test.beforeAll(async () => {
+    team = await createTeamAsUser(uniqueName("E2Eチーム機能"));
+  });
+
+  test.afterAll(async () => {
+    for (const teamId of createdTeamIds) await deleteTeamAsUser(teamId);
+    if (team) await deleteTeamAsUser(team.teamId);
+    for (const user of throwawayUsers) await deleteThrowawayUser(user.userId);
+  });
+
+  /** 2 人目のユーザー (環境変数があればそれ、無ければ使い捨てを作る。どちらも無理なら null) */
+  async function getSecondUser(label: string): Promise<Credentials | null> {
+    if (secondaryCredentials) return secondaryCredentials;
+    if (!canCreateThrowawayUsers()) return null;
+    const user = await createThrowawayUser(label, `E2E${label}ユーザー`);
+    throwawayUsers.push(user);
+    return user;
+  }
 
   test.beforeEach(async ({ page }) => {
     await supabaseLogin(page);
@@ -72,381 +118,117 @@ test.describe("チーム機能のテスト", () => {
 
   /**
    * TC-TEAMS-001: チーム作成
-   * 新規チームを作成
+   * 所属チームがあると /teams はチーム画面へ送るので、作成はヘッダーの切替メニューから行う。
    */
   test("TC-TEAMS-001: チーム作成", async ({ page }) => {
-    // ステップ1: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000); // データの読み込みを待つ
+    await openTeam(page, team.teamId);
+    await openSwitcherMenu(page);
+    await page.getByTestId("team-switcher-create").click();
 
-    // ステップ2: チーム作成ボタンを探す
-    const createButton = page.locator('button:has-text("チームを作成")');
-    const isCreateButtonVisible = await createButton.isVisible().catch(() => false);
+    const modal = page.getByTestId("team-create-modal");
+    // フォームは next/dynamic で読み込むので、dev サーバーでは初回の表示に時間がかかる
+    await expect(modal).toBeVisible({ timeout: 30_000 });
+    const teamName = uniqueName("E2Eテストチーム");
+    await modal.getByTestId("team-name-input").fill(teamName);
+    await modal.getByTestId("team-description-input").fill("E2Eテスト用のチームです");
+    await modal.getByTestId("team-create-submit-button").click();
 
-    // ユーザーが既にチームに参加している場合、「チームを作成」ボタンが表示されないことがある
-    if (!isCreateButtonVisible) {
-      console.log(
-        "チーム作成ボタンが表示されないため、テストをスキップします（既にチームに参加している可能性があります）",
-      );
-      // チームページが正しく表示されていることを確認
-      const pageText = await page.textContent("body");
-      expect(pageText?.includes("マイチーム") || pageText?.includes("チーム")).toBeTruthy();
-      return;
+    // 作ったチームの画面へそのまま移る
+    await page.waitForURL(
+      (url) => UUID_PATTERN.test(url.pathname) && !url.pathname.includes(team.teamId),
+      { timeout: 20_000 },
+    );
+    const newTeamId = teamIdFromUrl(page);
+    expect(newTeamId).not.toBeNull();
+    createdTeamIds.push(newTeamId!);
+
+    await expect(page.getByTestId("team-switcher-open")).toContainText(teamName, {
+      timeout: 15_000,
+    });
+    for (const tab of TEAM_TABS) {
+      await expect(teamTab(page, tab)).toBeVisible();
     }
+    // 作成者は管理者なので表示切替スイッチが出る (作成直後は利用者ビュー)
+    await expect(page.getByTestId("team-admin-view-toggle")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
 
-    // ステップ3: チーム作成ボタンをクリック
-    await createButton.click();
-
-    // ステップ4: チーム作成モーダルが開くことを確認
-    await page.waitForSelector('[data-testid="team-create-modal"]', { timeout: 5000 });
-    const modal = page.locator('[data-testid="team-create-modal"]');
-    await expect(modal).toBeVisible();
-
-    // ステップ5: チーム名を入力
-    const teamName = generateTeamName();
-    const nameInput = page.locator('[data-testid="team-name-input"]');
-    await nameInput.fill(teamName);
-
-    // ステップ6: チームの説明を入力
-    const descriptionInput = page.locator('[data-testid="team-description-input"]');
-    await descriptionInput.fill("E2Eテスト用のチームです");
-
-    // ステップ7: 作成ボタンをクリック
-    const submitButton = page.locator('[data-testid="team-create-submit-button"]');
-    await submitButton.click();
-
-    // ステップ8: ページがリロードされ、チーム一覧に作成したチーム名が表示されることを確認
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-
-    // チーム一覧ページで作成したチーム名が表示されていることを確認
-    const teamCard = page.locator(`text=${teamName}`);
-    await expect(teamCard).toBeVisible();
-
-    // ステップ9: 作成したチームをクリック
-    await teamCard.click();
-    await page.waitForURL(/\/teams\/[a-zA-Z0-9-]+$/, { timeout: 15000 });
-    await page.waitForLoadState("networkidle");
-
-    // ステップ10: /teams/[teamID]画面に遷移することを確認
-    expect(page.url()).toMatch(/\/teams\/[a-zA-Z0-9-]+$/);
-
-    // ステップ11: タブが表示されていることを確認
-    await expect(page.locator('button:has-text("出欠")')).toBeVisible();
-    await expect(page.locator('button:has-text("メンバー")')).toBeVisible();
-    await expect(page.locator('button:has-text("練習")')).toBeVisible();
-    await expect(page.locator('button:has-text("大会")')).toBeVisible();
+    // 切替メニューに新しいチームが「管理者」付きで並ぶ
+    await openSwitcherMenu(page);
+    const option = page.getByTestId(`team-switcher-option-${newTeamId}`);
+    await expect(option).toContainText(teamName);
+    await expect(option).toContainText("管理者");
+    await expect(option).toHaveAttribute("aria-checked", "true");
   });
 
   /**
    * TC-TEAMS-002: チーム参加（成功）
-   * アカウントAでチーム作成→アカウントBで招待コードを使って参加
+   * 2 人目のユーザーが招待コードで参加申請 → 承認待ちの案内 → 管理者が承認 → 正式メンバーとしてタブが出る。
    */
-  test("TC-TEAMS-002: チーム参加（成功）", async ({ page }) => {
-    const testEnv = EnvConfig.getTestEnvironment();
+  test("TC-TEAMS-002: チーム参加（成功）", async ({ page, browser }) => {
+    const secondUser = await getSecondUser("join");
+    test.skip(!secondUser, NO_SECOND_USER_REASON);
 
-    // 2つ目のアカウントが設定されていない場合はスキップ
-    if (!testEnv.secondaryCredentials) {
-      console.log("E2E_EMAIL_B / E2E_PASSWORD_B が設定されていないため、テストをスキップします");
-      test.skip();
-      return;
-    }
+    // ステップ1: 管理者 (テストユーザー) がチーム設定で招待コードを読む
+    await openTeam(page, team.teamId);
+    await openSettings(page);
+    const inviteCode = await page
+      .getByTestId("team-settings-tab")
+      .getByRole("textbox", { name: "招待コード" })
+      .inputValue();
+    expect(inviteCode).toBeTruthy();
+    if (team.inviteCode) expect(inviteCode).toBe(team.inviteCode);
 
-    // ステップ1: アカウントAでチームを準備
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-
-    const createButton = page.locator('button:has-text("チームを作成")');
-    const isCreateButtonVisible = await createButton.isVisible().catch(() => false);
-
-    let inviteCode: string;
-    const teamName = `参加テスト_${Date.now()}`;
-
-    if (isCreateButtonVisible) {
-      // 新しいチームを作成
-      await createButton.click();
-      await page.waitForSelector('[data-testid="team-create-modal"]', { timeout: 5000 });
-
-      await page.locator('[data-testid="team-name-input"]').fill(teamName);
-      await page.locator('[data-testid="team-description-input"]').fill("チーム参加テスト用");
-      await page.locator('[data-testid="team-create-submit-button"]').click();
-
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-
-      // 作成したチームをクリックして詳細ページに移動
-      const teamCard = page.locator(`text=${teamName}`);
-      await teamCard.click();
-      await page.waitForLoadState("networkidle");
-    } else {
-      // 既存のチーム（管理者権限があるもの）を使用
-      const teamCards = page.locator('a[href^="/teams/"]');
-      const cardCount = await teamCards.count();
-
-      if (cardCount === 0) {
-        console.log("チームが存在しないため、テストをスキップします");
-        test.skip();
-        return;
-      }
-
-      // 管理者権限を持つチームを探す
-      let adminTeamIndex = -1;
-      for (let i = 0; i < cardCount; i++) {
-        const card = teamCards.nth(i);
-        const hasAdmin = (await card.locator("text=管理者").count()) > 0;
-        if (hasAdmin) {
-          adminTeamIndex = i;
-          break;
-        }
-      }
-
-      if (adminTeamIndex === -1) {
-        console.log("管理者権限を持つチームがないため、テストをスキップします");
-        test.skip();
-        return;
-      }
-
-      await teamCards.nth(adminTeamIndex).click();
-      await page.waitForLoadState("networkidle");
-    }
-
-    // ステップ2: 招待コードを取得 (設定タブへ遷移してから読む)
-    inviteCode = await readInviteCodeFromSettingsTab(page);
-
-    if (!inviteCode) {
-      console.log("招待コードが取得できないため、テストをスキップします");
-      test.skip();
-      return;
-    }
-
-    // ステップ3: アカウントAからログアウト
-    // デスクトップ版のユーザーメニューボタン（rounded-fullクラスを持つボタン）を選択
-    const userMenuButton = page.locator("header button.rounded-full");
-    await userMenuButton.click();
-    await page.waitForTimeout(500);
-    const logoutButton = page
-      .locator('button:has-text("ログアウト"), a:has-text("ログアウト")')
-      .first();
-    await logoutButton.click();
-    await page.waitForURL("**/login", { timeout: 15000 });
-
-    // ステップ4: アカウントBでログイン
-    await page.waitForSelector('[data-testid="email-input"]', { timeout: 10000 });
-    await page.fill('[data-testid="email-input"]', testEnv.secondaryCredentials.email);
-    await page.fill('[data-testid="password-input"]', testEnv.secondaryCredentials.password);
-    await page.click('[data-testid="login-button"]');
-    // ログイン後のリダイレクト先はdashboardまたはwelcomeの場合がある
-    // ログインが失敗した場合（認証エラー）はテストをスキップ
+    // ステップ2: 2 人目のユーザーが別のブラウザコンテキストで参加申請する
+    const contextB = await browser.newContext();
+    const pageB = await contextB.newPage();
     try {
-      await page.waitForURL((url) => !url.toString().includes("/login"), { timeout: 15000 });
-    } catch {
-      const errorMessage = await page
-        .locator("text=メールアドレスまたはパスワードが正しくありません")
-        .isVisible()
-        .catch(() => false);
-      if (errorMessage) {
-        console.log("セカンダリユーザーの認証に失敗したため、テストをスキップします");
-        test.skip();
-        return;
-      }
-      throw new Error("ログイン後のページ遷移がタイムアウトしました");
-    }
-    await page.waitForLoadState("networkidle");
-
-    // ステップ5: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-
-    // アカウントBが既にこのチームのメンバーか確認
-    // チーム詳細へのリンクがあるかチェック
-    const existingTeamLinks = page.locator('a[href^="/teams/"]');
-    const existingCount = await existingTeamLinks.count();
-    let alreadyMember = false;
-
-    // 既存のチームリンクをクリックして招待コードを確認
-    for (let i = 0; i < existingCount; i++) {
-      const link = existingTeamLinks.nth(i);
-      const href = await link.getAttribute("href");
-      if (href && !href.includes("/teams/")) continue;
-
-      await link.click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(1000);
-
-      // 招待コードを確認 (設定タブへ遷移してから読む)
-      const currentInviteCode = await readInviteCodeFromSettingsTab(page);
-      if (currentInviteCode === inviteCode) {
-        // アカウントBは既にこのチームのメンバー
-        alreadyMember = true;
-        break;
+      await supabaseLogin(pageB, { ...secondUser!, navigateTo: URLS.TEAMS });
+      // 所属チームがあればチーム画面へ送られるので、どちらでも参加モーダルを開けるようにする
+      const emptyJoinButton = pageB.getByRole("button", { name: "チームに参加" }).first();
+      await expect(emptyJoinButton.or(pageB.getByTestId("team-switcher-open"))).toBeVisible({
+        timeout: 30_000,
+      });
+      if (await emptyJoinButton.isVisible()) {
+        await emptyJoinButton.click();
+      } else {
+        await openSwitcherMenu(pageB);
+        await pageB.getByTestId("team-switcher-join").click();
       }
 
-      // 違うチームだった場合は戻る
-      await page.goto(URLS.TEAMS);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(1000);
-    }
+      const joinModal = pageB.getByTestId("team-join-modal");
+      await expect(joinModal).toBeVisible();
+      await joinModal.getByTestId("team-join-code-input").fill(inviteCode);
+      await joinModal.getByTestId("team-join-submit-button").click();
 
-    if (alreadyMember) {
-      // 既にメンバーの場合、タブが表示されることを確認してテスト終了
-      await expect(page.locator('button:has-text("出欠")')).toBeVisible();
-      await expect(page.locator('button:has-text("メンバー")')).toBeVisible();
-      return; // テスト成功
-    }
+      // 申請したチームの画面が「承認待ち」で開く
+      await pageB.waitForURL((url) => url.pathname.includes(`/teams/${team.teamId}`), {
+        timeout: 20_000,
+      });
+      await expect(pageB.getByTestId("team-pending-approval")).toBeVisible({ timeout: 15_000 });
+      await expect(teamTab(pageB, "members")).toHaveCount(0);
 
-    // ステップ6: チーム参加ボタンをクリック
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1000);
-
-    const joinButton = page.locator('button:has-text("チームに参加")');
-    const canJoin = await joinButton.isVisible().catch(() => false);
-
-    if (!canJoin) {
-      // 参加ボタンがない場合はスキップ（承認待ちの別チームがある可能性）
-      console.log("チーム参加ボタンが表示されないため、テストをスキップします");
-      test.skip();
-      return;
-    }
-
-    await joinButton.click();
-
-    // ステップ7: 招待コードを入力
-    await page.waitForSelector('[data-testid="team-join-modal"]', { timeout: 5000 });
-    const codeInput = page.locator('[data-testid="team-join-code-input"]');
-    await codeInput.fill(inviteCode);
-
-    // ステップ8: 参加ボタンをクリック
-    const submitButton = page.locator('[data-testid="team-join-submit-button"]');
-    await submitButton.click();
-
-    // ステップ9: 参加成功を確認（即時参加または承認待ち）
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-
-    // チーム詳細ページに遷移した場合（即時参加）
-    const isOnTeamDetail = page.url().match(/\/teams\/[a-zA-Z0-9-]+$/);
-    if (isOnTeamDetail) {
-      // タブが表示されていることを確認
-      await expect(page.locator('button:has-text("出欠")')).toBeVisible();
-      await expect(page.locator('button:has-text("メンバー")')).toBeVisible();
-    } else {
-      // 承認待ち状態の場合
-      // 招待コードが一致する承認待ちがあることを確認
-      const pendingWithCode = page.locator(`text=招待コード: ${inviteCode}`);
-      await expect(pendingWithCode).toBeVisible({ timeout: 10000 });
-
-      // ステップ10: アカウントBからログアウト
-      const userMenuButtonB = page.locator("header button.rounded-full");
-      await userMenuButtonB.click();
-      await page.waitForTimeout(500);
-      const logoutButtonB = page
-        .locator('button:has-text("ログアウト"), a:has-text("ログアウト")')
-        .first();
-      await logoutButtonB.click();
-      await page.waitForURL("**/login", { timeout: 15000 });
-
-      // ステップ11: アカウントA（管理者）で再度ログイン
-      await page.waitForSelector('[data-testid="email-input"]', { timeout: 10000 });
-      await page.fill('[data-testid="email-input"]', testEnv.credentials.email);
-      await page.fill('[data-testid="password-input"]', testEnv.credentials.password);
-      await page.click('[data-testid="login-button"]');
-      await page.waitForURL("**/dashboard", { timeout: 15000 });
-      await page.waitForLoadState("networkidle");
-
-      // ステップ12: チーム管理ページに移動（管理者専用ページで承認を行う）
-      // チーム詳細ページではなく、チーム管理ページを使用
-      await page.goto(URLS.TEAMS);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-
-      // 招待コードが一致するチームを探してクリック
-      const teamCards = page.locator('a[href^="/teams/"]');
-      const cardCount = await teamCards.count();
-      let foundTeam = false;
-      let teamId = "";
-      for (let i = 0; i < cardCount; i++) {
-        const card = teamCards.nth(i);
-        await card.click();
-        await page.waitForLoadState("networkidle");
-
-        // 招待コードを確認 (設定タブへ遷移してから読む)
-        const teamInviteCode = await readInviteCodeFromSettingsTab(page);
-        if (teamInviteCode === inviteCode) {
-          foundTeam = true;
-          // URLからチームIDを取得
-          // ⚠️ 招待コード確認のために `?tab=settings` を付けて遷移しているため、
-          // 末尾一致 (`$`) では team id を取り出せない。クエリの手前までを取る
-          const urlMatch = page.url().match(/\/teams\/([a-zA-Z0-9-]+)(?:[?#]|$)/);
-          if (urlMatch) {
-            teamId = urlMatch[1];
-          }
-          break;
-        }
-
-        // 違うチームだった場合は戻る
-        await page.goto(URLS.TEAMS);
-        await page.waitForLoadState("networkidle");
-        await page.waitForTimeout(1000);
-      }
-
-      if (!foundTeam || !teamId) {
-        throw new Error(`招待コード ${inviteCode} に一致するチームが見つかりません`);
-      }
-
-      // ステップ13: チーム管理ページに移動
-      await page.goto(`/teams-admin/${teamId}?tab=members`);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-
-      // ステップ14: 承認待ちセクションが表示されることを確認
-      const pendingSection = page.locator('h3:has-text("承認待ち")');
-      await expect(pendingSection).toBeVisible({ timeout: 10000 });
-
-      // ステップ15: 承認ボタンをクリック
-      const approveButton = page.locator('button:has-text("承認")').first();
+      // ステップ3: 管理者が管理者ビューのメンバータブで承認する
+      await openTeam(page, team.teamId, { admin: true, tab: "members" });
+      const pendingSection = page.getByTestId("pending-members-section");
+      await expect(pendingSection).toBeVisible({ timeout: 15_000 });
+      const approveButton = pendingSection.locator('[data-testid^="pending-member-approve-"]');
+      await expect(approveButton).toHaveCount(1, { timeout: 15_000 });
       await approveButton.click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
+      const confirmDialog = page.getByRole("dialog");
+      await expect(confirmDialog).toBeVisible();
+      await confirmDialog.getByRole("button", { name: "承認", exact: true }).click();
+      await expect(approveButton).toHaveCount(0, { timeout: 15_000 });
 
-      // ステップ16: 承認待ちセクションから消えることを確認（承認成功）
-      await page.waitForTimeout(1000);
-
-      // ステップ17: アカウントAからログアウト
-      const userMenuButtonA = page.locator("header button.rounded-full");
-      await userMenuButtonA.click();
-      await page.waitForTimeout(500);
-      const logoutButtonA = page
-        .locator('button:has-text("ログアウト"), a:has-text("ログアウト")')
-        .first();
-      await logoutButtonA.click();
-      await page.waitForURL("**/login", { timeout: 15000 });
-
-      // ステップ18: アカウントBで再度ログイン
-      await page.waitForSelector('[data-testid="email-input"]', { timeout: 10000 });
-      await page.fill('[data-testid="email-input"]', testEnv.secondaryCredentials!.email);
-      await page.fill('[data-testid="password-input"]', testEnv.secondaryCredentials!.password);
-      await page.click('[data-testid="login-button"]');
-      await page.waitForURL("**/dashboard", { timeout: 15000 });
-      await page.waitForLoadState("networkidle");
-
-      // ステップ19: チームページに移動
-      await page.goto(URLS.TEAMS);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-
-      // ステップ20: 承認後、チームカードがクリック可能になっていることを確認
-      const teamCardB = page.locator('a[href^="/teams/"]').first();
-      await expect(teamCardB).toBeVisible();
-      await teamCardB.click();
-      await page.waitForLoadState("networkidle");
-
-      // ステップ21: チーム詳細ページでタブが表示されることを確認（正式メンバーとして参加）
-      await expect(page.locator('button:has-text("出欠")')).toBeVisible();
-      await expect(page.locator('button:has-text("メンバー")')).toBeVisible();
+      // ステップ4: 2 人目のユーザーが状態を更新すると、正式メンバーとしてタブが出る
+      await pageB.getByTestId("team-pending-retry").click();
+      await expect(teamTab(pageB, "members")).toBeVisible({ timeout: 20_000 });
+      await expect(pageB.getByTestId("team-pending-approval")).toHaveCount(0);
+      // 一般メンバーには表示切替スイッチが出ない
+      await expect(pageB.getByTestId("team-admin-view-toggle")).toHaveCount(0);
+    } finally {
+      await contextB.close();
     }
   });
 
@@ -455,297 +237,252 @@ test.describe("チーム機能のテスト", () => {
    * 無効な招待コードでエラー表示
    */
   test("TC-TEAMS-002-2: チーム参加（失敗）", async ({ page }) => {
-    // ステップ1: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
+    await openTeam(page, team.teamId);
+    await openSwitcherMenu(page);
+    await page.getByTestId("team-switcher-join").click();
 
-    // ステップ2: チーム参加ボタンを探す
-    const joinButton = page.locator('button:has-text("チームに参加")');
-    const isJoinButtonVisible = await joinButton.isVisible().catch(() => false);
+    const modal = page.getByTestId("team-join-modal");
+    // フォームは next/dynamic で読み込むので、dev サーバーでは初回の表示に時間がかかる
+    await expect(modal).toBeVisible({ timeout: 30_000 });
+    await modal.getByTestId("team-join-code-input").fill("INVALID-CODE-12345");
+    await modal.getByTestId("team-join-submit-button").click();
 
-    if (!isJoinButtonVisible) {
-      console.log("チーム参加ボタンが表示されないため、テストをスキップします");
-      test.skip();
-      return;
-    }
+    await expect(modal.getByTestId("team-join-error")).toBeVisible({ timeout: 10_000 });
+    // 失敗したらチームは移らない
+    expect(teamIdFromUrl(page)).toBe(team.teamId);
 
-    // ステップ3: チーム参加ボタンをクリック
-    await joinButton.click();
-
-    // ステップ4: 無効な招待コードを入力
-    await page.waitForSelector('[data-testid="team-join-modal"]', { timeout: 5000 });
-    const inviteCodeInput = page.locator('[data-testid="team-join-code-input"]');
-    await inviteCodeInput.fill("INVALID-CODE-12345");
-
-    // ステップ5: 参加ボタンをクリック
-    const submitButton = page.locator('[data-testid="team-join-submit-button"]');
-    await submitButton.click();
-
-    // ステップ6: エラーメッセージが表示されることを確認
-    await page.waitForSelector('[data-testid="team-join-error"]', { timeout: 10000 });
-    const errorMessage = page.locator('[data-testid="team-join-error"]');
-    await expect(errorMessage).toBeVisible();
-
-    // ステップ7: モーダルを閉じる
-    const closeButton = page.locator('[data-testid="team-join-close-button"]');
-    await closeButton.click();
-    await page.waitForSelector('[data-testid="team-join-modal"]', {
-      state: "hidden",
-      timeout: 5000,
-    });
+    await modal.getByTestId("team-join-close-button").click();
+    await expect(modal).toBeHidden();
   });
 
   /**
    * TC-TEAMS-003: チーム情報編集
-   * チーム名・説明の編集（管理者のみ）
+   * 管理者ビューのチーム設定でチーム名を変えると、ヘッダーのチーム名も変わる。
    */
   test("TC-TEAMS-003: チーム情報編集", async ({ page }) => {
-    // ステップ1: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
+    // 利用者ビューのチーム設定には編集ボタンが無い
+    await openTeam(page, team.teamId);
+    await openSettings(page);
+    await expect(page.getByTestId("team-settings-edit-info")).toHaveCount(0);
 
-    // ステップ2: 管理者として参加しているチームを探す
-    const adminBadge = page.locator("text=管理者");
-    const hasAdminTeam = (await adminBadge.count()) > 0;
+    await openTeam(page, team.teamId, { admin: true });
+    await openSettings(page);
+    await page.getByTestId("team-settings-edit-info").click();
 
-    if (!hasAdminTeam) {
-      console.log("管理者として参加しているチームがないため、テストをスキップします");
-      test.skip();
-      return;
-    }
+    const newName = uniqueName("E2E編集後チーム");
+    const nameInput = page.locator("#teamName");
+    await expect(nameInput).toHaveValue(team.name);
+    await nameInput.fill(newName);
+    await page.getByTestId("team-settings-tab").getByRole("button", { name: "保存", exact: true }).click();
 
-    // ステップ3: 管理者バッジのあるチームカードをクリック
-    const teamCards = page.locator('a[href^="/teams/"]');
-    const cardCount = await teamCards.count();
-    let adminTeamIndex = -1;
+    // 表示に戻り、新しい名前が設定画面とヘッダーの両方に出る
+    await expect(page.getByTestId("team-settings-edit-info")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("team-settings-tab")).toContainText(newName, { timeout: 15_000 });
+    await expect(page.getByTestId("team-switcher-open")).toContainText(newName, {
+      timeout: 15_000,
+    });
+    team = { ...team, name: newName };
 
-    for (let i = 0; i < cardCount; i++) {
-      const card = teamCards.nth(i);
-      const hasAdmin = (await card.locator("text=管理者").count()) > 0;
-      if (hasAdmin) {
-        adminTeamIndex = i;
-        break;
-      }
-    }
+    // 再読み込みしても新しい名前のまま (保存されている)
+    await openTeam(page, team.teamId);
+    await expect(page.getByTestId("team-switcher-open")).toContainText(newName);
+  });
 
-    if (adminTeamIndex === -1) {
-      console.log("管理者として参加しているチームカードが見つかりません");
-      test.skip();
-      return;
-    }
+  /**
+   * TC-TEAMS-004: 最後の管理者は脱退できない
+   * 確認ダイアログを出す前に止める (TeamSettingsTab の handleLeaveClick)。
+   * ガードは「自分以外にメンバーが残る」ときだけ効く (1 人だけのチームは抜けられる。
+   * shared/utils/teamLeaveGuard.ts) ので、一般メンバーを 1 人加えてから確かめる。
+   */
+  test("TC-TEAMS-004: 最後の管理者は脱退できない", async ({ page }) => {
+    test.skip(
+      !canCreateThrowawayUsers(),
+      "一般メンバーを用意するにはローカル Supabase (service role キーあり) で実行すること",
+    );
+    const member = await createThrowawayUser("lastadmin", "E2E一般メンバー");
+    throwawayUsers.push(member);
+    await addApprovedMember(team.teamId, member.userId);
 
-    await teamCards.nth(adminTeamIndex).click();
-    await page.waitForLoadState("networkidle");
+    await openTeam(page, team.teamId);
+    await openSettings(page);
+    await page.getByTestId("team-settings-leave").click();
 
-    // ステップ4: チーム詳細ページで編集ボタンを探す
-    const editButton = page.locator('button:has-text("編集"), button[aria-label="編集"]').first();
-    if (await editButton.isVisible()) {
-      await editButton.click();
+    await expect(page.getByTestId("team-settings-tab").getByRole("alert")).toContainText(
+      "最後の管理者",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // まだチームにいる
+    expect(teamIdFromUrl(page)).toBe(team.teamId);
+  });
 
-      // ステップ5: 編集モーダル/フォームが表示されることを確認
-      await page.waitForSelector('[role="dialog"], form', { timeout: 5000 });
+  /**
+   * TC-TEAMS-004-2: 一般メンバーの脱退
+   * 使い捨てユーザーを一般メンバーとして加え、そのユーザーで脱退する。
+   */
+  test("TC-TEAMS-004-2: 一般メンバーの脱退", async ({ browser }) => {
+    test.skip(
+      !canCreateThrowawayUsers(),
+      "一般メンバーを用意するにはローカル Supabase (service role キーあり) で実行すること",
+    );
+    const member = await createThrowawayUser("leave", "E2E脱退ユーザー");
+    throwawayUsers.push(member);
+    await addApprovedMember(team.teamId, member.userId);
 
-      // ステップ6: チーム名を変更
-      const nameInput = page.locator('input[id*="name"], input[name*="name"]').first();
-      if (await nameInput.isVisible()) {
-        const newName = `E2E編集後チーム_${Date.now()}`;
-        await nameInput.clear();
-        await nameInput.fill(newName);
-      }
+    const context = await browser.newContext();
+    const memberPage = await context.newPage();
+    try {
+      await supabaseLogin(memberPage, member);
+      await openTeam(memberPage, team.teamId);
+      await openSettings(memberPage);
+      await memberPage.getByTestId("team-settings-leave").click();
 
-      // ステップ7: 更新ボタンをクリック
-      const updateButton = page
-        .locator('button[type="submit"], button:has-text("更新"), button:has-text("保存")')
-        .first();
-      await updateButton.click();
+      const confirmDialog = memberPage.getByRole("dialog");
+      await expect(confirmDialog).toBeVisible();
+      await confirmDialog.getByRole("button", { name: "チームを脱退", exact: true }).click();
 
-      // ステップ8: 更新が完了することを確認
-      await page.waitForLoadState("networkidle");
+      // 所属チームが無くなったので、/teams で作成・参加の案内が出る
+      await memberPage.waitForURL((url) => url.pathname.endsWith("/teams"), { timeout: 20_000 });
+      await expect(memberPage.getByRole("heading", { name: "マイチーム" })).toBeVisible({
+        timeout: 15_000,
+      });
+    } finally {
+      await context.close();
     }
   });
 
   /**
-   * TC-TEAMS-004: チーム脱退
-   * チームから脱退
+   * TC-TEAMS-005: チーム設定にチーム削除は出ない
+   * チーム削除カードは UI から撤去した (TeamSettingsTab のコメント)。管理者ビューでも出ないこと。
    */
-  test("TC-TEAMS-004: チーム脱退", async ({ page }) => {
-    // ステップ1: チームページに移動
+  test("TC-TEAMS-005: チーム設定にチーム削除は出ない", async ({ page }) => {
+    await openTeam(page, team.teamId, { admin: true });
+    await openSettings(page);
+    const settings = page.getByTestId("team-settings-tab");
+    await expect(settings.getByTestId("team-settings-leave")).toBeVisible();
+    await expect(settings.getByRole("button", { name: /チームを削除/ })).toHaveCount(0);
+  });
+
+  /**
+   * TC-TEAMS-006: /teams は所属チームの画面へリダイレクトする
+   */
+  test("TC-TEAMS-006: /teams は所属チームの画面へリダイレクトする", async ({ page }) => {
     await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-
-    // ステップ2: 参加しているチームを探す（管理者でないチームを優先）
-    const teamCards = page.locator('a[href^="/teams/"]');
-    const cardCount = await teamCards.count();
-
-    if (cardCount === 0) {
-      console.log("参加しているチームがないため、テストをスキップします");
-      test.skip();
-      return;
+    await page.waitForURL((url) => UUID_PATTERN.test(url.pathname), { timeout: 20_000 });
+    await waitForTeamHeader(page);
+    for (const tab of TEAM_TABS) {
+      await expect(teamTab(page, tab)).toBeVisible();
     }
+    // 一覧画面 (マイチーム) は出ない
+    await expect(page.getByRole("heading", { name: "マイチーム" })).toHaveCount(0);
+  });
 
-    // 管理者でないチームを探す
-    let targetTeamIndex = -1;
-    for (let i = 0; i < cardCount; i++) {
-      const card = teamCards.nth(i);
-      const isAdmin = (await card.locator("text=管理者").count()) > 0;
-      if (!isAdmin) {
-        targetTeamIndex = i;
-        break;
-      }
-    }
+  /**
+   * TC-TEAMS-006-2: 所属チームが無いと /teams に作成・参加の案内が出る
+   */
+  test("TC-TEAMS-006-2: 所属チームが無いと /teams に作成・参加の案内が出る", async ({
+    browser,
+  }) => {
+    test.skip(
+      !canCreateThrowawayUsers(),
+      "所属チームの無いユーザーを用意するにはローカル Supabase (service role キーあり) で実行すること",
+    );
+    const user = await createThrowawayUser("noteam", "E2Eチーム無しユーザー");
+    throwawayUsers.push(user);
 
-    // 管理者でないチームがない場合は最初のチームを使用
-    if (targetTeamIndex === -1) {
-      targetTeamIndex = 0;
-    }
-
-    // ステップ3: チームカードをクリック
-    await teamCards.nth(targetTeamIndex).click();
-    await page.waitForLoadState("networkidle");
-
-    // ステップ4: 脱退ボタンを探す
-    const leaveButton = page
-      .locator('button:has-text("脱退"), button:has-text("チームを離れる")')
-      .first();
-    if (await leaveButton.isVisible()) {
-      // 確認ダイアログを受け入れる
-      page.on("dialog", (dialog) => dialog.accept());
-      await leaveButton.click();
-
-      // ステップ5: チーム一覧ページにリダイレクトされることを確認
-      await page.waitForURL("**/teams", { timeout: 10000 });
-    } else {
-      console.log("脱退ボタンが見つからないため、テストをスキップします");
+    const context = await browser.newContext();
+    const userPage = await context.newPage();
+    try {
+      await supabaseLogin(userPage, { ...user, navigateTo: URLS.TEAMS });
+      await expect(userPage.getByRole("heading", { name: "マイチーム" })).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(userPage.getByText("参加中のチームがありません")).toBeVisible();
+      await expect(userPage.getByRole("button", { name: "チームを作成" }).first()).toBeVisible();
+      await expect(userPage.getByRole("button", { name: "チームに参加" }).first()).toBeVisible();
+      expect(userPage.url()).toMatch(/\/teams$/);
+    } finally {
+      await context.close();
     }
   });
 
   /**
-   * TC-TEAMS-005: チーム削除
-   * チームを削除（管理者のみ）
+   * TC-TEAMS-007: タブを押すと ?tab= が変わり、ブラウザの「戻る」で前のタブに戻る
+   * (タブは pushState で履歴に積む。再読み込みしても開いていたタブのまま)
    */
-  test("TC-TEAMS-005: チーム削除", async ({ page }) => {
-    // このテストは破壊的な操作のため、テスト用のチームを作成してから削除する
+  test("TC-TEAMS-007: タブの切替が URL (?tab=) と履歴に載る", async ({ page }) => {
+    await openTeam(page, team.teamId, { tab: "members" });
+    await expectActiveTab(page, "members");
+    expect(currentTabParam(page)).toBe("members");
 
-    // ステップ1: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
+    await clickTab(page, "schedule");
+    await clickTab(page, "attendance");
 
-    // ステップ2: チーム作成ボタンを探す
-    const createButton = page.locator('button:has-text("チームを作成")');
-    const isCreateButtonVisible = await createButton.isVisible().catch(() => false);
+    // 戻る → 予定、もう一度戻る → メンバー
+    await page.goBack();
+    await expect.poll(() => currentTabParam(page)).toBe("schedule");
+    await expectActiveTab(page, "schedule");
+    await page.goBack();
+    await expect.poll(() => currentTabParam(page)).toBe("members");
+    await expectActiveTab(page, "members");
 
-    let teamName: string;
+    // 進む → 予定
+    await page.goForward();
+    await expect.poll(() => currentTabParam(page)).toBe("schedule");
+    await expectActiveTab(page, "schedule");
 
-    if (isCreateButtonVisible) {
-      // チーム作成ボタンがある場合は新しいチームを作成
-      await createButton.click();
-
-      // ステップ3: チーム作成モーダルで情報を入力
-      await page.waitForSelector('[data-testid="team-create-modal"]', { timeout: 5000 });
-
-      teamName = `削除テスト_${Date.now()}`;
-      await page.locator('[data-testid="team-name-input"]').fill(teamName);
-      await page.locator('[data-testid="team-description-input"]').fill("削除テスト用チーム");
-      await page.locator('[data-testid="team-create-submit-button"]').click();
-
-      // ステップ4: チームが作成されるのを待つ
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-    } else {
-      // 既存の管理者チームを使用
-      const adminBadge = page.locator("text=管理者");
-      const hasAdminTeam = (await adminBadge.count()) > 0;
-
-      if (!hasAdminTeam) {
-        console.log("管理者として参加しているチームがないため、テストをスキップします");
-        // チームページが正しく表示されていることを確認
-        const pageText = await page.textContent("body");
-        expect(pageText?.includes("マイチーム") || pageText?.includes("チーム")).toBeTruthy();
-        return;
-      }
-
-      // 管理者として参加しているチームをクリック
-      const teamCards = page.locator('a[href^="/teams/"]');
-      const cardCount = await teamCards.count();
-
-      for (let i = 0; i < cardCount; i++) {
-        const card = teamCards.nth(i);
-        const hasAdmin = (await card.locator("text=管理者").count()) > 0;
-        if (hasAdmin) {
-          const teamTitle = await card.locator("h3").textContent();
-          teamName = teamTitle || "Unknown";
-          await card.click();
-          await page.waitForLoadState("networkidle");
-          break;
-        }
-      }
-
-      teamName = teamName! || "Unknown";
-    }
-
-    // ステップ5: チームの詳細ページに移動（または既にリダイレクトされている）
-    if (page.url().includes("/teams") && !page.url().match(/\/teams\/[^/]+$/)) {
-      // チーム一覧ページにいる場合、作成したチームを探す
-      const newTeamCard = page.locator(`text=${teamName}`).first();
-      if (await newTeamCard.isVisible()) {
-        await newTeamCard.click();
-        await page.waitForLoadState("networkidle");
-      }
-    }
-
-    // ステップ6: 削除ボタンを探す
-    const deleteButton = page
-      .locator('button:has-text("削除"), button:has-text("チームを削除")')
-      .first();
-    if (await deleteButton.isVisible()) {
-      // 確認ダイアログを受け入れる
-      page.on("dialog", (dialog) => dialog.accept());
-      await deleteButton.click();
-
-      // ステップ7: チーム一覧ページにリダイレクトされることを確認
-      await page.waitForURL("**/teams", { timeout: 10000 });
-
-      // ステップ8: 削除したチームが一覧に表示されないことを確認
-      await page.waitForTimeout(1000);
-      const deletedTeam = page.locator(`text=${teamName}`);
-      await expect(deletedTeam).not.toBeVisible();
-    } else {
-      console.log("削除ボタンが見つからないため、テストをスキップします");
-      // チームページにいることを確認
-      expect(page.url()).toContain("/teams");
-    }
+    // 再読み込みしても開いていたタブのまま
+    await clickTab(page, "others");
+    await page.reload();
+    await waitForTeamHeader(page);
+    await expectActiveTab(page, "others");
+    await expect(page.getByTestId("team-others-tab")).toBeVisible({ timeout: 15_000 });
+    expect(currentTabParam(page)).toBe("others");
   });
 
   /**
-   * TC-TEAMS-006: チーム一覧表示
-   * 参加中のチーム一覧が正しく表示される
+   * TC-TEAMS-008: 旧タブの ID (?tab=settings) はタブの上に重ねる画面で開く
+   * URL はいま開いているタブ (メンバー) に書き換わるので、閉じてから再読み込みしても重ねて開かない。
    */
-  test("TC-TEAMS-006: チーム一覧表示", async ({ page }) => {
-    // ステップ1: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
+  test("TC-TEAMS-008: 旧 ?tab=settings はチーム設定の画面で開く", async ({ page }) => {
+    await page.goto(`/ja/teams/${team.teamId}?tab=settings`);
+    await waitForTeamHeader(page);
+    await expect(subScreen(page, "settings")).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => currentTabParam(page)).toBe("members");
 
-    // ステップ2: チームページが表示されることを確認
-    await page.waitForSelector('h1:has-text("マイチーム")', { timeout: 10000 });
-    await expect(page.locator('h1:has-text("マイチーム")')).toBeVisible();
+    await page.getByTestId("team-sub-screen-back").click();
+    await expect(subScreen(page, "settings")).toHaveCount(0);
+    await expectActiveTab(page, "members");
 
-    // ステップ3: チーム作成・参加ボタンが表示されることを確認
-    // チームがない場合でも、チームを作成/参加するボタンが表示される
-    const createButton = page.locator('button:has-text("チームを作成")');
-    const joinButton = page.locator('button:has-text("チームに参加")');
+    await page.reload();
+    await waitForTeamHeader(page);
+    await expectActiveTab(page, "members");
+    await expect(subScreen(page, "settings")).toHaveCount(0);
+  });
 
-    const hasCreateButton = await createButton.isVisible();
-    const hasJoinButton = await joinButton.isVisible();
+  /**
+   * TC-TEAMS-009: 利用者 / 管理者 の表示切替
+   * スイッチでページ遷移せずに本文だけを切り替え、URL の `?view=admin` と開いているタブを保つ。
+   */
+  test("TC-TEAMS-009: 利用者 / 管理者 の表示切替", async ({ page }) => {
+    await openTeam(page, team.teamId, { tab: "schedule" });
+    const toggle = page.getByTestId("team-admin-view-toggle");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("team-schedule-add-practice")).toHaveCount(0);
 
-    // チームがある場合はカードが表示される、ない場合は作成/参加ボタンが表示される
-    const teamCards = page.locator('a[href^="/teams/"]');
-    const hasTeams = (await teamCards.count()) > 0;
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe("admin");
+    expect(currentTabParam(page)).toBe("schedule");
+    await expectActiveTab(page, "schedule");
+    await expect(page.getByTestId("team-schedule-add-practice")).toBeVisible({ timeout: 15_000 });
 
-    // いずれかの条件を満たすことを確認
-    expect(hasTeams || hasCreateButton || hasJoinButton).toBeTruthy();
+    // 管理者ビューのメンバータブには「メンバー / グループ」の切替が出る
+    await clickTab(page, "members");
+    await expect(page.getByTestId("team-members-segment-groups")).toBeVisible({ timeout: 15_000 });
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBeNull();
+    await expect(page.getByTestId("team-members-segment-groups")).toHaveCount(0);
   });
 });

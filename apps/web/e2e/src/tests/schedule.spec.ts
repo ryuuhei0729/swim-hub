@@ -1,189 +1,39 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EnvConfig, URLS } from "../config/config";
+import { EnvConfig } from "../config/config";
 import { supabaseLogin } from "../utils/supabase-login";
+import {
+  createTeamAsUser,
+  createTeamCompetitionAsUser,
+  currentTabParam,
+  deleteTeamAsUser,
+  expectActiveTab,
+  openTeam,
+  subScreen,
+  uniqueName,
+  type TestTeam,
+} from "../utils/team";
 
 /**
- * スケジュール管理のE2Eテスト
+ * チーム画面「予定」タブの E2E (練習と大会をまとめた一覧)
  *
- * 注: スケジュール専用ページは実装予定のため、
- * チームの「練習」「大会」タブでスケジュール機能をテストします。
+ * 旧構成の「練習」「大会」タブ (`text=チーム練習記録` 等) はもう無い。予定タブは
+ * components/team/TeamSchedule.tsx で、絞り込み (すべて / 練習 / 大会 + 過去) と、
+ * 管理者ビュー (`?view=admin`) でだけ出る 練習記録追加 / 大会追加 / 一括登録 を持つ。
+ *
+ * テスト用のチームは beforeAll でテストユーザー本人のセッションで作る (作れなければ落ちる)。
+ * 予定が空の新しいチームから始めるので、件数や表示を決め打ちで確かめられる。
  *
  * テストケース:
- * - TC-SCHED-001: スケジュール作成（練習/大会作成）
- * - TC-SCHED-002: スケジュール編集
- * - TC-SCHED-003: スケジュール削除
- * - TC-SCHED-004: カレンダー表示（一覧表示）
+ * - TC-SCHED-004: 予定一覧の表示と絞り込み (利用者ビュー)
+ * - TC-SCHED-004-2: 旧タブの URL (?tab=practices / competitions) が予定タブで開く
+ * - TC-SCHED-001: 練習の追加 (管理者ビュー)
+ * - TC-SCHED-001-2: 大会の追加 (管理者ビュー)
+ * - TC-SCHED-002: 練習の編集
+ * - TC-SCHED-003: 練習・大会の削除
+ * - TC-SCHED-005: エントリー管理モーダル (明日以降の大会)
+ * - TC-SCHED-006: 一括登録の画面を開いて戻る
  */
 
-/**
- * 管理者として参加しているチームの練習タブに移動するヘルパー関数
- * @returns チームIDを返す（存在しない場合はnull）
- */
-async function navigateToAdminTeamPracticesTab(page: Page): Promise<string | null> {
-  // チームページに移動
-  await page.goto(URLS.TEAMS);
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(2000);
-
-  // 管理者として参加しているチームを探す
-  const teamCards = page.locator('a[href^="/teams/"]');
-  const cardCount = await teamCards.count();
-
-  let teamId: string | null = null;
-
-  for (let i = 0; i < cardCount; i++) {
-    const card = teamCards.nth(i);
-    const hasAdmin = (await card.locator("text=管理者").count()) > 0;
-    if (hasAdmin) {
-      const href = await card.getAttribute("href");
-      teamId = href?.split("/teams/")[1]?.split("/")[0] || null;
-      break;
-    }
-  }
-
-  if (!teamId) {
-    return null;
-  }
-
-  // URLパラメータで直接練習タブを指定して遷移
-  await page.goto(`/teams/${teamId}?tab=practices`);
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(3000);
-
-  // コンテンツが表示されない場合は、タブボタンを直接クリック
-  const hasPracticesContent = await page
-    .locator("text=チーム練習記録")
-    .isVisible()
-    .catch(() => false);
-  if (!hasPracticesContent) {
-    const practicesTab = page.locator('button:has-text("練習")').first();
-    if (await practicesTab.isVisible().catch(() => false)) {
-      await practicesTab.click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(3000);
-    }
-  }
-
-  return teamId;
-}
-
-/**
- * 管理者として参加しているチームの大会タブに移動するヘルパー関数
- * @returns チームIDを返す（存在しない場合はnull）
- */
-async function navigateToAdminTeamCompetitionsTab(page: Page): Promise<string | null> {
-  // チームページに移動
-  await page.goto(URLS.TEAMS);
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(2000);
-
-  // 管理者として参加しているチームを探す
-  const teamCards = page.locator('a[href^="/teams/"]');
-  const cardCount = await teamCards.count();
-
-  let adminTeamCard = null;
-  let teamId: string | null = null;
-
-  for (let i = 0; i < cardCount; i++) {
-    const card = teamCards.nth(i);
-    const hasAdmin = (await card.locator("text=管理者").count()) > 0;
-    if (hasAdmin) {
-      adminTeamCard = card;
-      const href = await card.getAttribute("href");
-      teamId = href?.split("/teams/")[1]?.split("/")[0] || null;
-      break;
-    }
-  }
-
-  if (!adminTeamCard) {
-    return null;
-  }
-
-  // チーム詳細ページに直接 ?tab=competitions パラメータ付きで移動
-  // ボタンクリックだと状態更新が遅延することがあるため、URLパラメータで確実にタブを指定する
-  if (teamId) {
-    await page.goto(`/teams/${teamId}?tab=competitions`);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-
-    // コンテンツが表示されない場合は、タブボタンを直接クリック
-    const hasCompetitionsContent = await page
-      .locator("text=チーム大会")
-      .isVisible()
-      .catch(() => false);
-    if (!hasCompetitionsContent) {
-      const competitionsTab = page.locator('button:has-text("大会")').first();
-      if (await competitionsTab.isVisible().catch(() => false)) {
-        await competitionsTab.click();
-        await page.waitForLoadState("networkidle");
-        await page.waitForTimeout(3000);
-      }
-    }
-  } else {
-    await adminTeamCard.click();
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1000);
-
-    // 大会タブをクリック
-    const competitionsTab = page.locator('button:has-text("大会")').first();
-    if (await competitionsTab.isVisible()) {
-      await competitionsTab.click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-    }
-  }
-
-  return teamId;
-}
-
-/**
- * チームの練習タブに移動するヘルパー関数（一般メンバー用）
- * @returns チームIDを返す（存在しない場合はnull）
- */
-async function navigateToTeamPracticesTab(page: Page): Promise<string | null> {
-  // チームページに移動
-  await page.goto(URLS.TEAMS);
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(2000);
-
-  // 参加しているチームを探す
-  const teamCards = page.locator('a[href^="/teams/"]');
-  const cardCount = await teamCards.count();
-
-  if (cardCount === 0) {
-    return null;
-  }
-
-  // 最初のチームカードからチームIDを取得
-  const firstTeamCard = teamCards.first();
-  const href = await firstTeamCard.getAttribute("href");
-  const teamId = href?.split("/teams/")[1]?.split("/")[0] || null;
-
-  // URLパラメータで直接練習タブを指定して遷移
-  if (teamId) {
-    await page.goto(`/teams/${teamId}?tab=practices`);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(3000);
-
-    // コンテンツが表示されない場合は、タブボタンを直接クリック
-    const hasPracticesContent = await page
-      .locator("text=チーム練習記録")
-      .isVisible()
-      .catch(() => false);
-    if (!hasPracticesContent) {
-      const practicesTab = page.locator('button:has-text("練習")').first();
-      if (await practicesTab.isVisible().catch(() => false)) {
-        await practicesTab.click();
-        await page.waitForLoadState("networkidle");
-        await page.waitForTimeout(3000);
-      }
-    }
-  }
-
-  return teamId;
-}
-
-// テスト開始前に環境変数を検証
 let hasRequiredEnvVars = false;
 try {
   EnvConfig.getTestEnvironment();
@@ -192,408 +42,245 @@ try {
   console.error("環境変数の検証に失敗しました:", error instanceof Error ? error.message : error);
 }
 
-test.describe("スケジュール管理のテスト", () => {
-  // 環境変数が不足している場合はテストスイートをスキップ
+/** 予定タブの練習カード (タイトルで絞る) */
+function practiceCard(page: Page, title: string) {
+  return page.getByTestId("team-practice-card").filter({ hasText: title });
+}
+
+/** 予定タブの大会カード (aria-label「{title}の記録を閲覧」で引く) */
+function competitionCard(page: Page, title: string) {
+  return page.getByRole("button", { name: `${title}の記録を閲覧` });
+}
+
+test.describe("スケジュール管理のテスト (予定タブ)", () => {
   test.skip(!hasRequiredEnvVars, "必要な環境変数が設定されていません。");
+  // 練習の追加 → 編集 → 削除 を順に確かめるので直列に流す
+  test.describe.configure({ mode: "serial" });
+  test.setTimeout(90_000);
+
+  let team: TestTeam;
+  /** beforeAll で作る、1 週間後の大会 (エントリー受付の対象) */
+  const futureCompetitionTitle = uniqueName("E2E未来大会");
+  /** TC-SCHED-001 で作り、002 / 003 で使う練習 */
+  const practiceTitle = uniqueName("E2E練習");
+  const editedPracticeTitle = `${practiceTitle}_編集後`;
+  /** TC-SCHED-001-2 で作り、003 で消す大会 */
+  const competitionTitle = uniqueName("E2E大会");
+
+  test.beforeAll(async () => {
+    team = await createTeamAsUser(uniqueName("E2E予定チーム"));
+    await createTeamCompetitionAsUser(team.teamId, futureCompetitionTitle, 7);
+  });
+
+  test.afterAll(async () => {
+    if (team) await deleteTeamAsUser(team.teamId);
+  });
 
   test.beforeEach(async ({ page }) => {
     await supabaseLogin(page);
   });
 
   /**
-   * TC-SCHED-004: カレンダー表示（練習一覧表示）
-   * 練習一覧が正しく表示される
+   * TC-SCHED-004: 予定一覧の表示と絞り込み (利用者ビュー)
    */
-  test("TC-SCHED-004: カレンダー表示（練習一覧）", async ({ page }) => {
-    // ステップ1: チームの練習タブに移動
-    const teamId = await navigateToTeamPracticesTab(page);
+  test("TC-SCHED-004: 予定一覧の表示と絞り込み（利用者ビュー）", async ({ page }) => {
+    await openTeam(page, team.teamId, { tab: "schedule" });
+    await expectActiveTab(page, "schedule");
 
-    if (!teamId) {
-      console.log("参加しているチームがないため、テストをスキップします");
-      // チームページが正しく表示されていることを確認
-      const pageText = await page.textContent("body");
-      expect(pageText?.includes("マイチーム") || pageText?.includes("チーム")).toBeTruthy();
-      return;
-    }
+    // 既定は「すべて」・過去はオフ。1 週間後の大会が出る
+    await expect(page.getByTestId("team-schedule-kind-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("team-schedule-past-toggle")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await expect(competitionCard(page, futureCompetitionTitle)).toBeVisible({ timeout: 15_000 });
 
-    // ステップ2: 練習一覧ヘッダーが表示されることを確認
-    const practicesHeader = page.locator("text=チーム練習記録");
-    await expect(practicesHeader).toBeVisible({ timeout: 15000 });
+    // 利用者ビューには追加・一括登録のボタンが無い
+    await expect(page.getByTestId("team-schedule-add-practice")).toHaveCount(0);
+    await expect(page.getByTestId("team-schedule-add-competition")).toHaveCount(0);
+    await expect(page.getByTestId("team-schedule-bulk-register")).toHaveCount(0);
 
-    // ステップ3: 練習一覧またはエンプティ状態が表示されることを確認
-    const practiceItems = page.locator(".border.rounded-lg");
-    const emptyMessage = page.locator("text=練習記録がありません");
+    // 「練習」に絞ると大会は消え、空の案内が出る
+    await page.getByTestId("team-schedule-kind-practices").click();
+    await expect(page.getByTestId("team-schedule-kind-practices")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(competitionCard(page, futureCompetitionTitle)).toHaveCount(0);
+    await expect(page.getByText("今後の練習はありません")).toBeVisible();
 
-    const hasPracticeItems = (await practiceItems.count()) > 0;
-    const hasEmptyMessage = await emptyMessage.isVisible().catch(() => false);
+    // 「大会」に絞ると戻ってくる
+    await page.getByTestId("team-schedule-kind-competitions").click();
+    await expect(competitionCard(page, futureCompetitionTitle)).toBeVisible();
 
-    expect(hasPracticeItems || hasEmptyMessage).toBeTruthy();
+    // 「過去」をオンにすると今日以降の大会は消え、過去の空の案内が出る
+    await page.getByTestId("team-schedule-past-toggle").click();
+    await expect(page.getByTestId("team-schedule-past-toggle")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(competitionCard(page, futureCompetitionTitle)).toHaveCount(0);
+    await expect(page.getByText("過去の大会はありません")).toBeVisible({ timeout: 15_000 });
   });
 
   /**
-   * TC-SCHED-004-2: カレンダー表示（大会一覧表示）
-   * 大会一覧が正しく表示される
+   * TC-SCHED-004-2: 旧タブの URL が予定タブで開く
+   * 記録入力ページの「戻る」や通知が `?tab=practices` / `?tab=competitions` を指しているため。
    */
-  test("TC-SCHED-004-2: カレンダー表示（大会一覧）", async ({ page }) => {
-    // ステップ1: チームの大会タブに移動
-    const teamId = await navigateToAdminTeamCompetitionsTab(page);
-
-    if (!teamId) {
-      // 管理者でなくても一般チームの大会一覧を確認
-      await page.goto(URLS.TEAMS);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
-
-      const teamCards = page.locator('a[href^="/teams/"]');
-      if ((await teamCards.count()) === 0) {
-        console.log("参加しているチームがないため、テストをスキップします");
-        return;
-      }
-
-      // チームカードからhrefを取得して直接URLパラメータ付きで遷移
-      const firstCardHref = await teamCards.first().getAttribute("href");
-      if (firstCardHref) {
-        await page.goto(`${firstCardHref}?tab=competitions`);
-      } else {
-        await teamCards.first().click();
-        await page.waitForLoadState("networkidle");
-        await page.waitForTimeout(1000);
-
-        const competitionsTab = page.locator('button:has-text("大会")').first();
-        if (await competitionsTab.isVisible()) {
-          await competitionsTab.click();
-        }
-      }
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
+  test("TC-SCHED-004-2: 旧タブの URL (?tab=practices / competitions) が予定タブで開く", async ({
+    page,
+  }) => {
+    for (const legacyTab of ["practices", "competitions"]) {
+      await openTeam(page, team.teamId, { tab: legacyTab });
+      await expectActiveTab(page, "schedule");
+      // URL も新しいタブの ID に書き換わる
+      await expect.poll(() => currentTabParam(page)).toBe("schedule");
+      await expect(competitionCard(page, futureCompetitionTitle)).toBeVisible({ timeout: 15_000 });
     }
-
-    // ステップ2: 大会一覧ヘッダーが表示されることを確認
-    const competitionsHeader = page.locator("text=チーム大会");
-    await expect(competitionsHeader).toBeVisible({ timeout: 15000 });
-
-    // ステップ3: 大会一覧またはエンプティ状態が表示されることを確認
-    const competitionItems = page.locator(".border.rounded-lg");
-    const emptyMessage = page.locator("text=大会がありません");
-
-    const hasCompetitionItems = (await competitionItems.count()) > 0;
-    const hasEmptyMessage = await emptyMessage.isVisible().catch(() => false);
-
-    expect(hasCompetitionItems || hasEmptyMessage).toBeTruthy();
   });
 
   /**
-   * TC-SCHED-001: スケジュール作成（練習記録追加）
-   * 新規練習記録を作成
+   * TC-SCHED-001: 練習の追加 (管理者ビュー)
    */
   test("TC-SCHED-001: スケジュール作成（練習記録追加）", async ({ page }) => {
-    // ステップ1: 管理者として参加しているチームの練習タブに移動
-    const teamId = await navigateToAdminTeamPracticesTab(page);
+    await openTeam(page, team.teamId, { admin: true, tab: "schedule" });
+    await expect(page.getByTestId("team-admin-view-toggle")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
 
-    if (!teamId) {
-      console.log("管理者として参加しているチームがないため、テストをスキップします");
-      // チームページが正しく表示されていることを確認
-      const pageText = await page.textContent("body");
-      expect(pageText?.includes("マイチーム") || pageText?.includes("チーム")).toBeTruthy();
-      return;
-    }
+    await page.getByTestId("team-schedule-add-practice").click();
+    const modal = page.getByTestId("practice-form-modal");
+    // フォームは next/dynamic で読み込むので、dev サーバーでは初回の表示に時間がかかる
+    await expect(modal).toBeVisible({ timeout: 30_000 });
 
-    // ステップ2: 練習記録追加ボタンを探す
-    const addButton = page.locator('button:has-text("練習記録追加")');
-    const hasAddButton = await addButton.isVisible().catch(() => false);
+    // 日付は既定で今日 (= 今日以降の一覧に出る)。タイトルだけ入れて保存する
+    await modal.getByTestId("practice-title").fill(practiceTitle);
+    await modal.getByTestId("save-practice-button").click();
+    await expect(modal).toBeHidden({ timeout: 15_000 });
 
-    if (!hasAddButton) {
-      console.log("練習記録追加ボタンが見つからないため、テストをスキップします");
-      // 練習一覧が表示されていることを確認（表示されない場合はURL確認でスキップ）
-      const practicesHeader = page.locator("text=チーム練習記録");
-      const isHeaderVisible = await practicesHeader
-        .waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
-      if (!isHeaderVisible) {
-        console.log("チーム練習記録ヘッダーも表示されないため、チーム詳細ページの存在のみ確認");
-        expect(page.url()).toContain("/teams/");
-      }
-      return;
-    }
-
-    // ステップ3: 練習記録追加ボタンをクリック
-    await addButton.click();
-
-    // ステップ4: モーダルが開くことを確認
-    await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
-    const modal = page.locator('[role="dialog"]');
-    await expect(modal).toBeVisible();
-
-    // ステップ5: 日付入力フィールドが存在することを確認
-    const dateInput = modal.locator('input[type="date"]');
-    const hasDateInput = await dateInput.isVisible().catch(() => false);
-
-    expect(hasDateInput).toBeTruthy();
-
-    // ステップ6: モーダルを閉じる（キャンセル）
-    const cancelButton = modal
-      .locator('button:has-text("キャンセル"), button:has-text("閉じる")')
-      .first();
-    if (await cancelButton.isVisible()) {
-      await cancelButton.click();
-      await page.waitForSelector('[role="dialog"]', { state: "hidden", timeout: 5000 });
-    }
+    const card = practiceCard(page, practiceTitle);
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    // 管理者ビューのカードには 記録代理入力・編集・削除 が出る
+    await expect(card.getByTestId("team-practice-log-input-button")).toBeVisible();
+    await expect(card.getByTestId("team-practice-edit-button")).toBeVisible();
+    await expect(card.getByTestId("team-practice-delete-button")).toBeVisible();
   });
 
   /**
-   * TC-SCHED-001-2: スケジュール作成（大会追加）
-   * 新規大会を作成
+   * TC-SCHED-001-2: 大会の追加 (管理者ビュー)
    */
   test("TC-SCHED-001-2: スケジュール作成（大会追加）", async ({ page }) => {
-    // ステップ1: 管理者として参加しているチームの大会タブに移動
-    const teamId = await navigateToAdminTeamCompetitionsTab(page);
+    await openTeam(page, team.teamId, { admin: true, tab: "schedule" });
 
-    if (!teamId) {
-      console.log("管理者として参加しているチームがないため、テストをスキップします");
-      // チームページが正しく表示されていることを確認
-      const pageText = await page.textContent("body");
-      expect(pageText?.includes("マイチーム") || pageText?.includes("チーム")).toBeTruthy();
-      return;
-    }
+    await page.getByTestId("team-schedule-add-competition").click();
+    const modal = page.getByTestId("competition-form-modal");
+    // フォームは next/dynamic で読み込むので、dev サーバーでは初回の表示に時間がかかる
+    await expect(modal).toBeVisible({ timeout: 30_000 });
 
-    // ステップ2: 大会追加ボタンを探す
-    const addButton = page.locator('button:has-text("大会追加")');
-    const hasAddButton = await addButton.isVisible().catch(() => false);
+    await modal.getByTestId("competition-title").fill(competitionTitle);
+    await modal.getByTestId("competition-save-button").click();
+    await expect(modal).toBeHidden({ timeout: 15_000 });
 
-    if (!hasAddButton) {
-      console.log("大会追加ボタンが見つからないため、テストをスキップします");
-      // 大会一覧が表示されていることを確認（表示されない場合はURL確認でスキップ）
-      const competitionsHeader = page.locator("text=チーム大会");
-      const isHeaderVisible = await competitionsHeader
-        .waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
-      if (!isHeaderVisible) {
-        console.log("チーム大会ヘッダーも表示されないため、チーム詳細ページの存在のみ確認");
-        expect(page.url()).toContain("/teams/");
-      }
-      return;
-    }
-
-    // ステップ3: 大会追加ボタンをクリック
-    await addButton.click();
-
-    // ステップ4: モーダルが開くことを確認
-    await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
-    const modal = page.locator('[role="dialog"]');
-    await expect(modal).toBeVisible();
-
-    // ステップ5: 大会名入力フィールドが存在することを確認
-    const titleInput = modal.locator('input[type="text"]').first();
-    const hasInput = await titleInput.isVisible().catch(() => false);
-
-    expect(hasInput).toBeTruthy();
-
-    // ステップ6: モーダルを閉じる（キャンセル）
-    const cancelButton = modal
-      .locator('button:has-text("キャンセル"), button:has-text("閉じる")')
-      .first();
-    if (await cancelButton.isVisible()) {
-      await cancelButton.click();
-      await page.waitForSelector('[role="dialog"]', { state: "hidden", timeout: 5000 });
-    }
+    const card = competitionCard(page, competitionTitle);
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByTestId("team-competition-edit-button")).toBeVisible();
+    await expect(card.getByTestId("team-competition-delete-button")).toBeVisible();
   });
 
   /**
-   * TC-SCHED-002: スケジュール編集（練習記録編集）
-   * 既存練習記録の編集画面へ遷移
+   * TC-SCHED-002: 練習の編集
    */
   test("TC-SCHED-002: スケジュール編集（練習記録編集）", async ({ page }) => {
-    // ステップ1: 管理者として参加しているチームの練習タブに移動
-    const teamId = await navigateToAdminTeamPracticesTab(page);
+    await openTeam(page, team.teamId, { admin: true, tab: "schedule" });
 
-    if (!teamId) {
-      console.log("管理者として参加しているチームがないため、テストをスキップします");
-      test.skip();
-      return;
-    }
+    const card = practiceCard(page, practiceTitle);
+    await expect(card, "TC-SCHED-001 で追加した練習が一覧に無い").toBeVisible({
+      timeout: 15_000,
+    });
+    await card.getByTestId("team-practice-edit-button").click();
 
-    // ステップ2: 練習記録を探す
-    // まずチーム練習記録ヘッダーが表示されるか確認
-    const practicesHeader = page.locator("text=チーム練習記録");
-    const isPracticesHeaderVisible = await practicesHeader
-      .waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+    const modal = page.getByTestId("practice-form-modal");
+    // フォームは next/dynamic で読み込むので、dev サーバーでは初回の表示に時間がかかる
+    await expect(modal).toBeVisible({ timeout: 30_000 });
+    const titleInput = modal.getByTestId("practice-title");
+    // 編集フォームには今の値が入っている
+    await expect(titleInput).toHaveValue(practiceTitle);
+    await titleInput.fill(editedPracticeTitle);
+    await modal.getByTestId("update-practice-button").click();
+    await expect(modal).toBeHidden({ timeout: 15_000 });
 
-    if (!isPracticesHeaderVisible) {
-      console.log("チーム練習記録の読み込みが完了しないため、テストをスキップします");
-      expect(page.url()).toContain("/teams/");
-      return;
-    }
-
-    const practiceItems = page.locator("button.w-full.text-left.border.rounded-lg");
-    const practiceCount = await practiceItems.count();
-
-    if (practiceCount === 0) {
-      console.log("練習記録が存在しないため、テストをスキップします");
-      // 練習一覧が表示されていることを確認
-      await expect(practicesHeader).toBeVisible();
-      return;
-    }
-
-    // ステップ3: 最初の練習記録をクリック
-    await practiceItems.first().click();
-
-    // ステップ4: 練習ログ入力ページに遷移することを確認
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1000);
-
-    // URLが練習ログページに変わったことを確認
-    expect(page.url()).toContain("/practices/");
-    expect(page.url()).toContain("/logs");
+    await expect(practiceCard(page, editedPracticeTitle)).toBeVisible({ timeout: 15_000 });
+    // 編集前のタイトルだけのカードは残らない (編集後のタイトルは編集前を部分文字列に含むので完全一致で見る)
+    await expect(
+      page.getByTestId("team-practice-card").getByText(practiceTitle, { exact: true }),
+    ).toHaveCount(0);
   });
 
   /**
-   * TC-SCHED-003: スケジュール削除
-   * 練習/大会の削除（注: 実際の削除は破壊的なのでUIの確認のみ）
+   * TC-SCHED-003: 練習・大会の削除
    */
-  test("TC-SCHED-003: スケジュール削除UI確認", async ({ page }) => {
-    // ステップ1: チームページに移動
-    await page.goto(URLS.TEAMS);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
+  test("TC-SCHED-003: スケジュール削除", async ({ page }) => {
+    await openTeam(page, team.teamId, { admin: true, tab: "schedule" });
 
-    // ステップ2: チームカードを探す
-    const teamCards = page.locator('a[href^="/teams/"]');
-    const cardCount = await teamCards.count();
+    // 練習
+    const practice = practiceCard(page, editedPracticeTitle);
+    await expect(practice, "TC-SCHED-002 で編集した練習が一覧に無い").toBeVisible({
+      timeout: 15_000,
+    });
+    await practice.getByTestId("team-practice-delete-button").click();
+    const confirm = page.getByTestId("confirm-dialog");
+    await expect(confirm).toBeVisible();
+    await confirm.getByTestId("confirm-delete-button").click();
+    await expect(confirm).toBeHidden({ timeout: 15_000 });
+    await expect(practiceCard(page, editedPracticeTitle)).toHaveCount(0, { timeout: 15_000 });
 
-    if (cardCount === 0) {
-      console.log("参加しているチームがないため、テストをスキップします");
-      test.skip();
-      return;
-    }
+    // 大会
+    const competition = competitionCard(page, competitionTitle);
+    await expect(competition, "TC-SCHED-001-2 で追加した大会が一覧に無い").toBeVisible();
+    await competition.getByTestId("team-competition-delete-button").click();
+    await expect(confirm).toBeVisible();
+    await confirm.getByTestId("confirm-delete-button").click();
+    await expect(confirm).toBeHidden({ timeout: 15_000 });
+    await expect(competitionCard(page, competitionTitle)).toHaveCount(0, { timeout: 15_000 });
 
-    // 管理者チームを探す（なければ最初のチーム）
-    let targetCard = teamCards.first();
-    let teamId: string | null = null;
-    for (let i = 0; i < cardCount; i++) {
-      const card = teamCards.nth(i);
-      const hasAdmin = (await card.locator("text=管理者").count()) > 0;
-      if (hasAdmin) {
-        targetCard = card;
-        const href = await card.getAttribute("href");
-        teamId = href?.split("/teams/")[1]?.split("/")[0] || null;
-        break;
-      }
-    }
-
-    // チームIDが取得できなかった場合は最初のチームカードから取得
-    if (!teamId) {
-      const href = await targetCard.getAttribute("href");
-      teamId = href?.split("/teams/")[1]?.split("/")[0] || null;
-    }
-
-    // URLパラメータで直接大会タブを指定して遷移
-    if (teamId) {
-      await page.goto(`/teams/${teamId}?tab=competitions`);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(3000);
-    } else {
-      await targetCard.click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(1000);
-
-      // 大会タブをクリック
-      const competitionsTab = page.locator('button:has-text("大会")').first();
-      await expect(competitionsTab).toBeVisible({ timeout: 10000 });
-      await competitionsTab.click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(3000);
-    }
-
-    // ステップ4: 大会一覧を確認（「チーム大会」またはタブがアクティブになった状態）
-    const competitionsHeader = page.locator("text=チーム大会");
-    const emptyMsg = page.locator("text=大会がありません");
-    const hasCompetitionsHeader = await competitionsHeader.isVisible().catch(() => false);
-    const hasEmptyMsg = await emptyMsg.isVisible().catch(() => false);
-    expect(hasCompetitionsHeader || hasEmptyMsg).toBeTruthy();
-
-    // ステップ5: UIが正しく表示されていることを確認
-    const recordButton = page.locator('button:has-text("記録入力")');
-    const entryButton = page.locator('button:has-text("エントリー")');
-    const addButton = page.locator('button:has-text("大会追加")');
-    const emptyMessage = page.locator("text=大会がありません");
-
-    const hasRecordButton = (await recordButton.count()) > 0;
-    const hasEntryButton = (await entryButton.count()) > 0;
-    const hasAddButton = await addButton.isVisible().catch(() => false);
-    const hasEmptyMessage = await emptyMessage.isVisible().catch(() => false);
-
-    // 何らかのUIが表示されていれば成功
-    expect(hasRecordButton || hasEntryButton || hasAddButton || hasEmptyMessage).toBeTruthy();
+    // 消していない大会は残っている
+    await expect(competitionCard(page, futureCompetitionTitle)).toBeVisible();
   });
 
   /**
    * TC-SCHED-005: エントリー管理モーダル
-   * 大会のエントリー管理モーダルを開く
+   * 明日以降の大会のカードには「エントリー」が出て、押すとエントリー管理モーダルが開く。
    */
   test("TC-SCHED-005: エントリー管理モーダル", async ({ page }) => {
-    // ステップ1: チームの大会タブに移動
-    const teamId = await navigateToAdminTeamCompetitionsTab(page);
+    await openTeam(page, team.teamId, { tab: "schedule" });
 
-    if (!teamId) {
-      // 管理者でなくても一般チームの大会一覧を確認
-      await page.goto(URLS.TEAMS);
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(2000);
+    const card = competitionCard(page, futureCompetitionTitle);
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await card.getByRole("button", { name: "エントリー" }).click();
 
-      const teamCards = page.locator('a[href^="/teams/"]');
-      if ((await teamCards.count()) === 0) {
-        console.log("参加しているチームがないため、テストをスキップします");
-        test.skip();
-        return;
-      }
+    const modal = page.getByTestId("team-competition-entry-modal");
+    await expect(modal).toBeVisible({ timeout: 15_000 });
+    await expect(modal).toContainText(futureCompetitionTitle);
 
-      await teamCards.first().click();
-      await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(1000);
+    await modal.getByTestId("team-competition-entry-close-button").click();
+    await expect(modal).toBeHidden();
+  });
 
-      const competitionsTab = page.locator('button:has-text("大会")').first();
-      if (await competitionsTab.isVisible()) {
-        await competitionsTab.click();
-        await page.waitForLoadState("networkidle");
-        await page.waitForTimeout(1000);
-      }
-    }
+  /**
+   * TC-SCHED-006: 一括登録の画面を開いて戻る (管理者ビュー)
+   * 一括登録はタブではなく、予定タブの上に重ねて開く画面。
+   */
+  test("TC-SCHED-006: 一括登録の画面を開いて予定タブへ戻る", async ({ page }) => {
+    await openTeam(page, team.teamId, { admin: true, tab: "schedule" });
 
-    // ステップ2: エントリーボタンを探す
-    const entryButton = page.locator('button:has-text("エントリー")').first();
-    const hasEntryButton = await entryButton.isVisible().catch(() => false);
+    await page.getByTestId("team-schedule-bulk-register").click();
+    await expect(subScreen(page, "bulkRegister")).toBeVisible({ timeout: 15_000 });
+    // 重ねた画面ではタブを隠す
+    await expect(page.getByTestId("team-tab-schedule")).toHaveCount(0);
 
-    if (!hasEntryButton) {
-      console.log("エントリーボタンが見つからないため、テストをスキップします");
-      // 大会一覧が表示されていることを確認
-      const competitionsHeader = page.locator("text=チーム大会");
-      await expect(competitionsHeader).toBeVisible();
-      return;
-    }
-
-    // ステップ3: エントリーボタンをクリック
-    await entryButton.click();
-
-    // ステップ4: モーダルが開くことを確認
-    await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
-    const modal = page.locator('[role="dialog"]');
-    await expect(modal).toBeVisible();
-
-    // ステップ5: モーダル内にエントリー関連のコンテンツがあることを確認
-    const modalContent = await modal.textContent();
-    expect(
-      modalContent?.includes("エントリー") ||
-        modalContent?.includes("種目") ||
-        modalContent?.includes("大会"),
-    ).toBeTruthy();
-
-    // ステップ6: モーダルを閉じる
-    const closeButton = modal
-      .locator(
-        'button:has-text("閉じる"), button:has-text("キャンセル"), button[aria-label="閉じる"]',
-      )
-      .first();
-    if (await closeButton.isVisible()) {
-      await closeButton.click();
-      await page.waitForSelector('[role="dialog"]', { state: "hidden", timeout: 5000 });
-    }
+    await page.getByTestId("team-sub-screen-back").click();
+    await expect(subScreen(page, "bulkRegister")).toHaveCount(0);
+    await expectActiveTab(page, "schedule");
   });
 });
