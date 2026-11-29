@@ -102,7 +102,9 @@
       "iosEventUpdateFailed": "Failed to update event",
       "iosEventDeleteFailed": "Failed to delete event",
       "defaultPracticeTitle": "Practice",
-      "defaultCompetitionTitle": "Competition"
+      "defaultCompetitionTitle": "Competition",
+      "accountCheckOfflineTitle": "Couldn't check your account",
+      "accountCheckOfflineMessage": "Please try again where you have a connection. The app continues automatically once you're back online."
     },
     "premiumBadge": {
       "upgradeAction": "Upgrade"
@@ -732,7 +734,8 @@
     },
     "success": {
       "emailConfirmTitle": "Confirmation email sent",
-      "emailConfirmation": "We sent a confirmation email to your address. Click the link in the email to complete your registration."
+      "emailConfirmation": "We sent a confirmation email to your address. Click the link in the email to complete your registration.",
+      "emailConfirmationApp": "We sent a confirmation email to your address. After you open the link in the email to confirm, come back to the app and log in."
     },
     "backToLogin": "Back to login",
     "crossLink": {

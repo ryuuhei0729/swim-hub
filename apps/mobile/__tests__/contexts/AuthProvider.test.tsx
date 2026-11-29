@@ -18,6 +18,8 @@
  *         オンボーディングへ送らない (端末キャッシュを使い、電波が戻ったら問い合わせ直す)
  * [AP-11] 保護者アカウントの判定 — is_guardian_account RPC の結果で決め、圏外では端末の値を使う
  * [AP-12] ログアウト — 保護者アカウントはこの端末だけログアウトする (共有アカウントのため)
+ * [AP-13] RevenueCat — 保護者でないと分かってからログインする。保護者はログインしない
+ * [AP-14] 新規登録 — 確認メールの戻り先は web の /api/auth/callback (custom scheme にしない)
  */
 
 import React from "react";
@@ -67,6 +69,10 @@ const mocks = vi.hoisted(() => ({
     }),
   ),
   signOut: vi.fn(async () => ({ error: null })),
+  signUp: vi.fn(async () => ({
+    data: { user: { id: "new-user", identities: [{ id: "i-1" }] }, session: null },
+    error: null,
+  })),
   initRevenueCat: vi.fn(),
   loginRevenueCat: vi.fn(),
   logoutRevenueCat: vi.fn(),
@@ -88,6 +94,7 @@ vi.mock("@/lib/supabase", () => ({
       refreshSession: mocks.refreshSession,
       onAuthStateChange: mocks.onAuthStateChange,
       signOut: mocks.signOut,
+      signUp: mocks.signUp,
     },
     from: mocks.fromFn,
     rpc: mocks.rpcFn,
@@ -643,15 +650,25 @@ describe("[AP-10] オンボーディング状態 — 通信できないとき", 
 
 /** isGuardian を表示するコンポーネント */
 const GuardianDisplay: React.FC = () => {
-  const { isGuardian } = useAuth();
-  return <span data-testid="guardian">{String(isGuardian)}</span>;
+  const { isGuardian, guardianCheckOffline } = useAuth();
+  return (
+    <>
+      <span data-testid="guardian">{String(isGuardian)}</span>
+      <span data-testid="guardian-offline">{String(guardianCheckOffline)}</span>
+    </>
+  );
 };
 
-/** 端末に覚えている「保護者かどうか」を差し替える ("1" / "0" / null) */
-function setupCachedGuardian(value: "1" | "0" | null) {
-  vi.mocked(AsyncStorage.getItem).mockImplementation(async (key: string) =>
-    key === "is-guardian:user-1" ? value : null,
-  );
+/**
+ * 端末に覚えている「保護者かどうか」を差し替える ("1" / "0" / null)。
+ * onboarding はこの端末で覚えているオンボーディング完了 (既定は覚えていない)
+ */
+function setupCachedGuardian(value: "1" | "0" | null, onboarding: "1" | "0" | null = null) {
+  vi.mocked(AsyncStorage.getItem).mockImplementation(async (key: string) => {
+    if (key === "is-guardian:user-1") return value;
+    if (key === "onboarding-completed:user-1") return onboarding;
+    return null;
+  });
 }
 
 describe("[AP-11] 保護者アカウントの判定", () => {
@@ -694,14 +711,16 @@ describe("[AP-11] 保護者アカウントの判定", () => {
     await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("true"));
   });
 
-  it("圏外で覚えている値も無ければ通常扱いにし、電波が戻ったら問い合わせ直す", async () => {
+  it("圏外で覚えている値も無ければ、通常版を出さずに確認できないことを伝え、電波が戻ったら問い合わせ直す", async () => {
     setupCachedGuardian(null);
     mocks.rpcFn
       .mockResolvedValueOnce({ data: null, error: NETWORK_FAILURE })
       .mockResolvedValue({ data: true, error: null });
 
     renderWithAuth(<GuardianDisplay />);
-    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
+    // 以前は通常扱い (false) にしていたため、初回起動が圏外の保護者に通常版が出ていた
+    await waitFor(() => expect(screen.getByTestId("guardian-offline").textContent).toBe("true"));
+    expect(screen.getByTestId("guardian").textContent).toBe("null");
 
     await act(async () => {
       onlineManager.setOnline(false);
@@ -709,6 +728,17 @@ describe("[AP-11] 保護者アカウントの判定", () => {
     });
 
     await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("true"));
+    expect(screen.getByTestId("guardian-offline").textContent).toBe("false");
+  });
+
+  it("圏外で保護者の値は覚えていなくても、この端末でオンボーディングを済ませていれば通常扱い (圏外でも使える)", async () => {
+    setupCachedGuardian(null, "1");
+    mocks.rpcFn.mockResolvedValue({ data: null, error: NETWORK_FAILURE });
+
+    renderWithAuth(<GuardianDisplay />);
+
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
+    expect(screen.getByTestId("guardian-offline").textContent).toBe("false");
   });
 
   it("通信以外の失敗 (RPC が無い等) は通常扱い", async () => {
@@ -775,5 +805,71 @@ describe("[AP-12] ログアウト", () => {
 
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
     expect(mocks.signOut).toHaveBeenCalledWith(undefined);
+  });
+});
+
+// --------------------------------------------------------------------------
+// [AP-13] RevenueCat
+// --------------------------------------------------------------------------
+
+describe("[AP-13] RevenueCat へのログイン", () => {
+  beforeEach(() => {
+    onlineManager.setOnline(true);
+    mocks.rpcFn.mockReset();
+    mocks.loginRevenueCat.mockClear();
+    mocks.logoutRevenueCat.mockClear();
+    setupImmediateInitialSession();
+    setupSingleResult({ data: { onboarding_completed: true }, error: null });
+    setupCachedGuardian(null);
+  });
+
+  it("保護者でないと分かったらログインする", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: false, error: null });
+    renderWithAuth(<GuardianDisplay />);
+
+    await waitFor(() => expect(mocks.loginRevenueCat).toHaveBeenCalledWith("user-1"));
+  });
+
+  it("保護者アカウント (共有の ID) ではログインしない", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: true, error: null });
+    renderWithAuth(<GuardianDisplay />);
+
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("true"));
+    expect(mocks.loginRevenueCat).not.toHaveBeenCalled();
+  });
+});
+
+// --------------------------------------------------------------------------
+// [AP-14] 新規登録の確認メールの戻り先
+// --------------------------------------------------------------------------
+
+const SignUpButton: React.FC = () => {
+  const { signUp } = useAuth();
+  return (
+    <button type="button" onClick={() => void signUp("new@example.com", "Test1234!", "新規", 0)}>
+      signup
+    </button>
+  );
+};
+
+describe("[AP-14] 新規登録", () => {
+  beforeEach(() => {
+    mocks.signUp.mockClear();
+    setupImmediateInitialSession(null);
+  });
+
+  it("確認メールの戻り先は web の /api/auth/callback (swimhub:// に token_hash を載せない)", async () => {
+    renderWithAuth(<SignUpButton />);
+
+    await act(async () => {
+      screen.getByText("signup").click();
+    });
+
+    await waitFor(() => expect(mocks.signUp).toHaveBeenCalledTimes(1));
+    const [args] = mocks.signUp.mock.calls[0] as unknown as [
+      { options: { emailRedirectTo: string } },
+    ];
+    expect(args.options.emailRedirectTo).toMatch(/^https?:\/\/[^/]+\/api\/auth\/callback$/);
+    expect(args.options.emailRedirectTo).not.toContain("swimhub://");
   });
 });

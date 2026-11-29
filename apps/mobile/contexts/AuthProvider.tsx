@@ -23,7 +23,6 @@ import i18n from "@/i18n";
 import { saveLastLoginMethod } from "@/lib/lastLoginMethod";
 import { loadCachedIsGuardian, saveCachedIsGuardian } from "@/lib/guardianCache";
 import {
-  getRedirectUri,
   extractTokensFromUrl,
   oauthSessionGuard,
   consumeCalendarConnectPending,
@@ -42,6 +41,8 @@ import { env } from "@/lib/env";
  * Mobile 固有の AuthState 拡張
  * onboardingCompleted: null = 取得中, false = 未完了, true = 完了
  * isGuardian: null = 取得中, true = 保護者アカウント (保護者版の画面を出す), false = 通常
+ * guardianCheckOffline: 圏外で保護者かどうかを確定できず、通常版も出せない (isGuardian は null のまま)。
+ *   画面は「確認できませんでした・再試行」を出す。電波が戻ると自動で問い合わせ直す
  *
  * TODO: packages/shared/types/auth.ts の AuthState に onboardingCompleted が追加されたら
  *       このローカル拡張を削除し、共通型を参照するように変更すること。
@@ -49,11 +50,15 @@ import { env } from "@/lib/env";
 type MobileAuthState = AuthState & {
   onboardingCompleted: boolean | null;
   isGuardian: boolean | null;
+  guardianCheckOffline: boolean;
 };
 
 type MobileAuthContextType = AuthContextType & {
   onboardingCompleted: boolean | null;
   isGuardian: boolean | null;
+  guardianCheckOffline: boolean;
+  /** 保護者かどうかの確認をやり直す (guardianCheckOffline の画面の「再試行」) */
+  retryGuardianCheck: () => void;
   updateOnboardingCompleted: (value: boolean) => Promise<{ error: Error | null }>;
   getAccessToken: () => Promise<string | null>;
 };
@@ -105,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     subscription: null,
     onboardingCompleted: null,
     isGuardian: null,
+    guardianCheckOffline: false,
   });
 
   // signOut (依存なしの useCallback) から今の値を読むための ref
@@ -294,7 +300,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             gender: gender ?? 0,
             birthday: birthday || null,
           },
-          emailRedirectTo: getRedirectUri(),
+          // 確認メールの戻り先は web の /api/auth/callback (パスワード再設定・メール変更と同じ。#65)。
+          // custom scheme (swimhub://) に token_hash を載せると、Android では同じスキームを
+          // 登録した別のアプリに横取りされうる (token_hash はそれだけで verifyOtp に使える)。
+          // 確認はブラウザで完了するので、アプリには戻ってログインしてもらう
+          emailRedirectTo: `${env.webApiUrl}/api/auth/callback`,
         },
       });
 
@@ -579,8 +589,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   /**
    * 保護者アカウントかどうかを決める (resolveOnboardingCompleted と同じ流れ)。
-   * 通信で失敗したときは覚えている値を使い、覚えていなければ通常扱いにして電波が戻ったら
-   * 問い合わせ直す。通信以外の失敗 (RPC が無い等) は通常扱い。
+   * 通信で失敗したときは覚えている値を使い、電波が戻ったら問い合わせ直す。
+   * 覚えている値が無いときは、この端末でオンボーディングの完了を覚えていれば通常扱いにする
+   * (保護者はオンボーディングをしない = この端末で通常の画面を使ってきた人)。それも無ければ
+   * 通常版を出さずに待ち (isGuardian は null のまま)、「確認できませんでした」を出す。
+   * 以前は通常扱いにしていたため、初回起動が圏外の保護者に通常版の画面が出ていた。
+   * 通信以外の失敗 (RPC が無い等) は通常扱い。
    * どの場合も書き込みは DB 側で拒否されるので、ここは画面の出し分けだけを決める。
    */
   const resolveIsGuardian = useCallback(
@@ -593,6 +607,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
 
+      const applyNetworkFallback = async () => {
+        const fallback =
+          cached ?? ((await loadCachedOnboardingCompleted(userId)) === true ? false : null);
+        if (!isCurrent()) return;
+        guardianRevalidateUserIdRef.current = userId;
+        setAuthState((prev) => ({
+          ...prev,
+          isGuardian: fallback,
+          guardianCheckOffline: fallback === null,
+        }));
+      };
+
       if (!supabase) return;
       try {
         const { data, error } = await supabase.rpc("is_guardian_account");
@@ -600,37 +626,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!error) {
           const isGuardian = data === true;
           guardianRevalidateUserIdRef.current = null;
-          setAuthState((prev) => ({ ...prev, isGuardian }));
+          setAuthState((prev) => ({ ...prev, isGuardian, guardianCheckOffline: false }));
           void saveCachedIsGuardian(userId, isGuardian);
           return;
         }
         if (isNetworkError(error)) {
-          guardianRevalidateUserIdRef.current = userId;
-          setAuthState((prev) => ({ ...prev, isGuardian: cached ?? false }));
+          await applyNetworkFallback();
           return;
         }
         console.error("is_guardian_account failed:", error);
       } catch (err) {
         if (!isCurrent()) return;
         if (isNetworkError(err)) {
-          guardianRevalidateUserIdRef.current = userId;
-          setAuthState((prev) => ({ ...prev, isGuardian: cached ?? false }));
+          await applyNetworkFallback();
           return;
         }
         console.error("is_guardian_account failed:", err);
       }
       guardianRevalidateUserIdRef.current = null;
-      setAuthState((prev) => ({ ...prev, isGuardian: cached ?? false }));
+      setAuthState((prev) => ({
+        ...prev,
+        isGuardian: cached ?? false,
+        guardianCheckOffline: false,
+      }));
     },
     [],
   );
 
-  // user が変わったらサブスクリプション + オンボーディング状態を取得 & RevenueCat にログイン
+  // user が変わったらサブスクリプション + オンボーディング状態 + 保護者かどうかを取得
   useEffect(() => {
     if (authState.user) {
       const userId = authState.user.id;
       let isCurrent = true;
-      loginRevenueCat(userId);
       fetchSubscription(userId).then((sub) => {
         if (sub !== null) {
           setAuthState((prev) => ({ ...prev, subscription: sub }));
@@ -649,12 +676,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       subscription: null,
       onboardingCompleted: null,
       isGuardian: null,
+      guardianCheckOffline: false,
     }));
     return undefined;
   }, [authState.user, fetchSubscription, resolveOnboardingCompleted, resolveIsGuardian]);
 
-  // 圏外で確定できなかったオンボーディング状態を、電波が戻ったときに問い合わせ直す
+  // RevenueCat には、保護者でないと分かってからログインする。保護者アカウントは複数の保護者が
+  // 同じ ID を共有するので、ログインすると各端末 (それぞれの Apple ID / Google アカウント) の
+  // 購入がこの ID に寄ってしまいうる。課金の画面も保護者版には無い
   const currentUserId = authState.user?.id ?? null;
+  const resolvedIsGuardian = authState.isGuardian;
+  useEffect(() => {
+    if (!currentUserId) return;
+    if (resolvedIsGuardian === false) {
+      void loginRevenueCat(currentUserId);
+    } else if (resolvedIsGuardian === true) {
+      // 以前の版で保護者のままログインしていた場合に備えて、匿名に戻しておく
+      void logoutRevenueCat();
+    }
+  }, [currentUserId, resolvedIsGuardian]);
+
+  // 「確認できませんでした」の画面の「再試行」
+  const currentUserIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    currentUserIdRef.current = currentUserId;
+  }, [currentUserId]);
+  const retryGuardianCheck = useCallback(() => {
+    const userId = currentUserIdRef.current;
+    if (!userId) return;
+    void resolveIsGuardian(userId, () => currentUserIdRef.current === userId);
+  }, [resolveIsGuardian]);
+
+  // 圏外で確定できなかったオンボーディング状態を、電波が戻ったときに問い合わせ直す
   useEffect(() => {
     if (!currentUserId) return undefined;
     let isCurrent = true;
@@ -686,6 +739,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         subscription: null,
         onboardingCompleted: null,
         isGuardian: null,
+        guardianCheckOffline: false,
       });
       return;
     }
@@ -1007,6 +1061,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated: !!authState.user,
     updateOnboardingCompleted,
     getAccessToken,
+    retryGuardianCheck,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

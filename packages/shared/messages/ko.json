@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "이벤트 업데이트에 실패했습니다",
       "iosEventDeleteFailed": "이벤트 삭제에 실패했습니다",
       "defaultPracticeTitle": "연습",
-      "defaultCompetitionTitle": "대회"
+      "defaultCompetitionTitle": "대회",
+      "accountCheckOfflineTitle": "계정을 확인할 수 없습니다",
+      "accountCheckOfflineMessage": "통신이 가능한 곳에서 다시 시도해 주세요. 연결되면 자동으로 계속됩니다."
     },
     "premiumBadge": {
       "upgradeAction": "업그레이드하기"
@@ -735,7 +737,8 @@
     },
     "success": {
       "emailConfirmTitle": "확인 메일 전송",
-      "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요."
+      "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요.",
+      "emailConfirmationApp": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일의 링크를 열어 확인을 마친 후 앱으로 돌아와 로그인해 주세요."
     },
     "backToLogin": "로그인 화면으로 돌아가기",
     "crossLink": {

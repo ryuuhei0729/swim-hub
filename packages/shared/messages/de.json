@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "Termin konnte nicht aktualisiert werden",
       "iosEventDeleteFailed": "Termin konnte nicht gelöscht werden",
       "defaultPracticeTitle": "Training",
-      "defaultCompetitionTitle": "Wettkampf"
+      "defaultCompetitionTitle": "Wettkampf",
+      "accountCheckOfflineTitle": "Konto konnte nicht überprüft werden",
+      "accountCheckOfflineMessage": "Bitte versuche es erneut, wenn du eine Verbindung hast. Die App macht automatisch weiter, sobald du wieder online bist."
     },
     "premiumBadge": {
       "upgradeAction": "Upgraden"
@@ -735,7 +737,8 @@
     },
     "success": {
       "emailConfirmTitle": "Bestätigungs-E-Mail gesendet",
-      "emailConfirmation": "Wir haben eine Bestätigungs-E-Mail an Ihre Adresse gesendet. Klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen."
+      "emailConfirmation": "Wir haben eine Bestätigungs-E-Mail an Ihre Adresse gesendet. Klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen.",
+      "emailConfirmationApp": "Wir haben dir eine Bestätigungs-E-Mail gesendet. Öffne den Link in der E-Mail und melde dich nach der Bestätigung wieder in der App an."
     },
     "backToLogin": "Zurück zur Anmeldung",
     "crossLink": {

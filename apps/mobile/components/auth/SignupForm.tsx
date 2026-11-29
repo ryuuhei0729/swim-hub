@@ -164,7 +164,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
       if (error) {
         setError(formatSignupError(t, error));
       } else {
-        setMessage(t("auth.success.emailConfirmation"));
+        setMessage(t("auth.success.emailConfirmationApp"));
         onSuccess?.();
       }
     } catch {
