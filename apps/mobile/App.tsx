@@ -24,7 +24,12 @@ import { MilestoneAchievementPrompter } from "./components/goals/MilestoneAchiev
 import { supabase } from "./lib/supabase";
 import { env } from "./lib/env";
 import { configureMilestoneJudgment } from "@apps/shared/api/goals";
-import { configureNetworkErrorMessage } from "@apps/shared/utils/userFacingError";
+import {
+  configureNetworkErrorMessage,
+  configurePlanLimitErrorMessage,
+} from "@apps/shared/utils/userFacingError";
+import { FREE_PLAN_LIMITS } from "@apps/shared/constants/premium";
+import i18n from "@/i18n";
 import { getNetworkErrorMessage } from "./lib/networkErrorMessage";
 
 // ChakraPetch_700Bold is used for the brand wordmark on the welcome/onboarding screens.
@@ -46,6 +51,13 @@ configureMilestoneJudgment({ autoAchieve: false });
 // 保存失敗などのエラー表示 (toUserFacingMessage) で、圏外・タイムアウトが原因のときは
 // 「保存に失敗しました」ではなく「通信できませんでした」系の文言を出す
 configureNetworkErrorMessage((error) => getNetworkErrorMessage(error));
+
+// DB のトリガが Free の件数上限で保存を拒否したときは、画面の上限と同じ文言を出す
+configurePlanLimitErrorMessage((kind) =>
+  kind === "practice_times"
+    ? i18n.t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+    : i18n.t("forms.premium.splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD }),
+);
 
 /**
  * Supabase未初期化時のエラー画面
