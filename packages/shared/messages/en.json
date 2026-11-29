@@ -1366,7 +1366,8 @@
       "cancel": "Cancel",
       "submitUpdating": "Updating...",
       "submit": "Update",
-      "bioTooLong": "Bio must be {max} characters or fewer"
+      "bioTooLong": "Bio must be {max} characters or fewer",
+      "imageDeleteFailed": "Your profile was updated, but the image could not be removed."
     },
     "avatarUpload": {
       "loginRequired": "Login required",
@@ -1375,7 +1376,9 @@
       "deleteImageFailed": "Failed to delete image",
       "uploadImageFailed": "Failed to upload image",
       "profileImageAlt": "Profile image",
-      "deleteAvatarAriaLabel": "Delete avatar"
+      "deleteAvatarAriaLabel": "Delete avatar",
+      "changeAvatarAriaLabel": "Choose a profile image",
+      "pendingRemovalNote": "The image will be removed when you press Update."
     },
     "passwordChange": {
       "title": "Change Password",

@@ -1369,7 +1369,8 @@
       "cancel": "キャンセル",
       "submitUpdating": "更新中...",
       "submit": "更新",
-      "bioTooLong": "自己紹介は{max}文字以内で入力してください"
+      "bioTooLong": "自己紹介は{max}文字以内で入力してください",
+      "imageDeleteFailed": "プロフィールは更新しましたが、画像の削除に失敗しました"
     },
     "avatarUpload": {
       "loginRequired": "ログインが必要です",
@@ -1378,7 +1379,9 @@
       "deleteImageFailed": "画像の削除に失敗しました",
       "uploadImageFailed": "画像のアップロードに失敗しました",
       "profileImageAlt": "プロフィール画像",
-      "deleteAvatarAriaLabel": "アバターを削除"
+      "deleteAvatarAriaLabel": "アバターを削除",
+      "changeAvatarAriaLabel": "プロフィール画像を選ぶ",
+      "pendingRemovalNote": "「更新」を押すと画像が削除されます"
     },
     "passwordChange": {
       "title": "パスワード変更",

@@ -1369,7 +1369,8 @@
       "cancel": "Abbrechen",
       "submitUpdating": "Wird aktualisiert...",
       "submit": "Aktualisieren",
-      "bioTooLong": "Die Beschreibung darf höchstens {max} Zeichen lang sein"
+      "bioTooLong": "Die Beschreibung darf höchstens {max} Zeichen lang sein",
+      "imageDeleteFailed": "Das Profil wurde aktualisiert, aber das Bild konnte nicht entfernt werden."
     },
     "avatarUpload": {
       "loginRequired": "Anmeldung erforderlich",
@@ -1378,7 +1379,9 @@
       "deleteImageFailed": "Bild konnte nicht gelöscht werden",
       "uploadImageFailed": "Bild konnte nicht hochgeladen werden",
       "profileImageAlt": "Profilbild",
-      "deleteAvatarAriaLabel": "Avatar löschen"
+      "deleteAvatarAriaLabel": "Avatar löschen",
+      "changeAvatarAriaLabel": "Profilbild auswählen",
+      "pendingRemovalNote": "Das Bild wird beim Klick auf „Aktualisieren“ entfernt."
     },
     "passwordChange": {
       "title": "Passwort ändern",

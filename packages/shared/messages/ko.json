@@ -1369,7 +1369,8 @@
       "cancel": "취소",
       "submitUpdating": "업데이트 중...",
       "submit": "업데이트",
-      "bioTooLong": "자기소개는 {max}자 이내로 입력해 주세요"
+      "bioTooLong": "자기소개는 {max}자 이내로 입력해 주세요",
+      "imageDeleteFailed": "프로필은 업데이트되었지만 이미지 삭제에 실패했습니다"
     },
     "avatarUpload": {
       "loginRequired": "로그인이 필요합니다",
@@ -1378,7 +1379,9 @@
       "deleteImageFailed": "이미지 삭제에 실패했습니다",
       "uploadImageFailed": "이미지 업로드에 실패했습니다",
       "profileImageAlt": "프로필 이미지",
-      "deleteAvatarAriaLabel": "아바타 삭제"
+      "deleteAvatarAriaLabel": "아바타 삭제",
+      "changeAvatarAriaLabel": "프로필 이미지 선택",
+      "pendingRemovalNote": "「업데이트」를 누르면 이미지가 삭제됩니다"
     },
     "passwordChange": {
       "title": "비밀번호 변경",
