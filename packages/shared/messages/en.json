@@ -1854,7 +1854,12 @@
       "errorVideoAssignFailed": "{name}: Failed to assign to team ({status})",
       "errorVideoGenericFailed": "{name}: An error occurred during video upload",
       "errorVideoNoThumbnail": "{name}: Could not attach video because the thumbnail could not be generated",
-      "videoPartialFailureSaved": "The records were saved, but some videos could not be attached:\n{errors}"
+      "videoPartialFailureSaved": "The records were saved, but some videos could not be attached:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "Delete all records for this event?",
+        "message": "Saving with nothing entered deletes every record already saved for this event in this competition (including splits). This can't be undone.",
+        "confirmButton": "Delete all and save"
+      }
     },
     "entries": {
       "pageTitle": "Team Competition Entries",

@@ -1857,7 +1857,12 @@
       "errorVideoAssignFailed": "{name}: チーム割り当てに失敗しました ({status})",
       "errorVideoGenericFailed": "{name}: 動画アップロード中にエラーが発生しました",
       "errorVideoNoThumbnail": "{name}: サムネイルを生成できなかったため動画を添付できませんでした",
-      "videoPartialFailureSaved": "記録は保存されましたが、一部の動画を添付できませんでした:\n{errors}"
+      "videoPartialFailureSaved": "記録は保存されましたが、一部の動画を添付できませんでした:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "この種目の記録をすべて削除しますか？",
+        "message": "入力が0件のまま保存すると、この大会のこの種目に登録済みの記録 (スプリットを含む) がすべて削除されます。元に戻せません。",
+        "confirmButton": "すべて削除して保存"
+      }
     },
     "entries": {
       "pageTitle": "チーム大会エントリー",

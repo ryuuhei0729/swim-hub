@@ -1857,7 +1857,12 @@
       "errorVideoAssignFailed": "{name}: Zuweisung zum Team fehlgeschlagen ({status})",
       "errorVideoGenericFailed": "{name}: Beim Hochladen des Videos ist ein Fehler aufgetreten",
       "errorVideoNoThumbnail": "{name}: Das Video konnte nicht angehängt werden, da kein Vorschaubild erstellt werden konnte",
-      "videoPartialFailureSaved": "Die Einträge wurden gespeichert, aber einige Videos konnten nicht angehängt werden:\n{errors}"
+      "videoPartialFailureSaved": "Die Einträge wurden gespeichert, aber einige Videos konnten nicht angehängt werden:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "Alle Zeiten dieser Disziplin löschen?",
+        "message": "Wenn du ohne Eingaben speicherst, werden alle bereits gespeicherten Zeiten dieser Disziplin in diesem Wettkampf (einschließlich Zwischenzeiten) gelöscht. Das kann nicht rückgängig gemacht werden.",
+        "confirmButton": "Alle löschen und speichern"
+      }
     },
     "entries": {
       "pageTitle": "Team-Wettkampfmeldungen",

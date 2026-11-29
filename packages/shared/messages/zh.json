@@ -1857,7 +1857,12 @@
       "errorVideoAssignFailed": "{name}：团队分配失败（{status}）",
       "errorVideoGenericFailed": "{name}：视频上传过程中发生错误",
       "errorVideoNoThumbnail": "{name}：由于无法生成缩略图，未能附加视频",
-      "videoPartialFailureSaved": "记录已保存，但部分视频未能附加：\n{errors}"
+      "videoPartialFailureSaved": "记录已保存，但部分视频未能附加：\n{errors}",
+      "deleteAllConfirm": {
+        "title": "要删除该项目的所有记录吗？",
+        "message": "在未输入任何内容的情况下保存，将删除本次比赛该项目中已登记的所有记录（包括分段成绩）。此操作无法撤销。",
+        "confirmButton": "全部删除并保存"
+      }
     },
     "entries": {
       "pageTitle": "团队比赛报名",
