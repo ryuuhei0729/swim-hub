@@ -4,6 +4,7 @@
 #
 #   bash supabase/tests/fixtures/isolated-db/setup_db.sh
 #   PGPASSWORD=postgres psql -h 127.0.0.1 -p 54399 -U postgres -d postgres -tA -f supabase/tests/20_weekly_usage_report.test.sql
+#   PGPORT=54399 bash supabase/tests/fixtures/run_pgtap.sh   # 全部まとめて流す (CI と同じ判定)
 # テストはホストの psql -f で流す。docker exec の標準入力で流すと、09 番の `\ir ../migrations/...` が
 # 解決できずに偽の赤になる。
 #
