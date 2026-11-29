@@ -910,6 +910,7 @@
       "competitionNotFound": "Wettkampf nicht gefunden",
       "deleteFailed": "Löschen fehlgeschlagen",
       "deletePracticeConfirmTitle": "Löschen bestätigen",
+      "deleteRecordConfirmTitle": "Löschen bestätigen",
       "deletePracticeConfirmMessage": "Möchten Sie diesen Trainingseintrag löschen?\nDieser Vorgang kann nicht rückgängig gemacht werden.",
       "deleteMenuConfirmMessage": "Möchten Sie dieses Trainingsmenü löschen?\nDieser Vorgang kann nicht rückgängig gemacht werden.",
       "deleteRecordConfirmMessage": "Möchten Sie diesen Wettkampfeintrag löschen?\nDieser Vorgang kann nicht rückgängig gemacht werden.",
@@ -1840,7 +1841,8 @@
         "relayAllTimes": "Bitte geben Sie für Staffeldisziplinen die Zeiten aller Schwimmer ein",
         "cumulativeTimeInverted": "Die kumulierten Zeiten sind in falscher Reihenfolge. Die kumulierte Zeit des {current}. Schwimmers muss größer sein als die des {prev}. Schwimmers.",
         "relaySplitBeforeLegStart": "Die Zwischenzeit bei {distance}m ist ungültig. Bitte geben Sie einen Wert größer als die kumulierte Zeit zu Beginn des {leg}. Schwimmers ein.",
-        "atLeastOneRecord": "Bitte geben Sie mindestens ein Ergebnis ein"
+        "atLeastOneRecord": "Bitte geben Sie mindestens ein Ergebnis ein",
+        "reactionTimeOutOfRange": "Bitte geben Sie eine Reaktionszeit zwischen {min} und {max} Sekunden ein"
       },
       "error": {
         "saveFailed": "Beim Speichern ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut."
@@ -3564,7 +3566,14 @@
       "relayTimeReversed": "Die kumulierten Zeiten sind vertauscht. Die kumulierte Zeit von Schwimmer {next} muss größer als die von Schwimmer {prev} sein.",
       "noRecordsError": "Bitte geben Sie mindestens ein Ergebnis ein",
       "saveFailed": "Beim Speichern ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
-      "adminBadge": "Administrator"
+      "adminBadge": "Administrator",
+      "readOnlyHeader": "Nicht bearbeitbare Ergebnisse",
+      "readOnlyNotice": "Diese Ergebnisse gehören Mitgliedern, die das Team verlassen haben. Sie können hier weder bearbeitet noch gelöscht werden und ändern sich beim Speichern nicht.",
+      "savedButton": "Gespeichert",
+      "savedReturning": "Gespeichert. Zurück zur Disziplinliste…",
+      "deleteAllConfirmTitle": "Ergebnisse dieser Disziplin löschen",
+      "deleteAllConfirmMessage": "Beim Speichern {n, plural, one {wird # Ergebnis} other {werden alle # Ergebnisse}} dieser Disziplin gelöscht. Fortfahren?\nDies kann nicht rückgängig gemacht werden.",
+      "deleteAllConfirmButton": "Löschen und speichern"
     },
     "recordList": {
       "pageTitle": "Disziplin auswählen",
@@ -3572,7 +3581,10 @@
       "filledCountRelay": "{n} Teams",
       "emptyLabel": "Nicht eingegeben",
       "entryCountLabel": "({n} Meldungen)",
-      "backToList": "Zurück zu den Disziplinen"
+      "backToList": "Zurück zu den Disziplinen",
+      "filledSwimmers": "{n, plural, one {# Schwimmer} other {# Schwimmer}}",
+      "filledTeams": "{n, plural, one {# Team} other {# Teams}}",
+      "entryCount": "({n, plural, one {# Meldung} other {# Meldungen}})"
     },
     "practiceForm": {
       "title": "Training hinzufügen",
@@ -4518,7 +4530,8 @@
       "cancel": "Abbrechen",
       "helpTitle": "Tipps zur Zeiteingabe",
       "helpBodyBasic": "Trennen Sie die Zahlen mit einem beliebigen Zeichen, das keine Ziffer ist (. - : usw.). Punkte allein genügen, sodass Sie alles über den Ziffernblock eingeben können. Beispiele: „1.23.4“ → 1:23.4, „2.00.00“ → 2:00.00, „31-2“ → 31.2, „1m12s3“ → 1:12.3.",
-      "helpBody": "Trennen Sie die Zahlen mit einem beliebigen Zeichen, das keine Ziffer ist (. - : usw.). Punkte allein genügen, sodass Sie alles über den Ziffernblock eingeben können. Beispiele: „1.23.4“ → 1:23.4, „2.00.00“ → 2:00.00, „31-2“ → 31.2, „1m12s3“ → 1:12.3.\n\nAb der 2. Wiederholung ist beim Öffnen der Zelle die Zehnerstelle der vorherigen Wiederholung (bei über 1 Minute auch die Minuten) bereits eingetragen. Geben Sie nur die restlichen Ziffern ein, der Dezimalpunkt wird automatisch gesetzt (z. B. beginnt die Zelle bei der vorherigen Zeit „33.2“ mit „3“, und „45“ ergibt „34.5“). Mit einem Trennzeichen wie in „3-2“ wird weiterhin die Zehnerstelle übernommen und „33.2“ erkannt. Um neu zu beginnen, löschen Sie die übernommenen Ziffern mit der Rücktaste."
+      "helpBody": "Trennen Sie die Zahlen mit einem beliebigen Zeichen, das keine Ziffer ist (. - : usw.). Punkte allein genügen, sodass Sie alles über den Ziffernblock eingeben können. Beispiele: „1.23.4“ → 1:23.4, „2.00.00“ → 2:00.00, „31-2“ → 31.2, „1m12s3“ → 1:12.3.\n\nWenn Sie in einer Zelle „33-2“ eingeben, genügt in der nächsten „3-2“ und es wird automatisch zu „33.2“ ergänzt (Übernahme der Zehnerstelle). Das Leeren einer Zelle setzt die Übernahme zurück.",
+      "helpBodyMask": "Trennen Sie die Zahlen mit einem beliebigen Zeichen, das keine Ziffer ist (. - : usw.). Punkte allein genügen, sodass Sie alles über den Ziffernblock eingeben können. Beispiele: „1.23.4“ → 1:23.4, „2.00.00“ → 2:00.00, „31-2“ → 31.2, „1m12s3“ → 1:12.3.\n\nAb der 2. Wiederholung ist beim Öffnen der Zelle die Zehnerstelle der vorherigen Wiederholung (bei über 1 Minute auch die Minuten) bereits eingetragen. Geben Sie nur die restlichen Ziffern ein, der Dezimalpunkt wird automatisch gesetzt (z. B. beginnt die Zelle bei der vorherigen Zeit „33.2“ mit „3“, und „45“ ergibt „34.5“). Mit einem Trennzeichen wie in „3-2“ wird weiterhin die Zehnerstelle übernommen und „33.2“ erkannt. Sie können die Zeit auch wie gewohnt vollständig eingeben, z. B. „33.2“ oder „1.05.3“; sie wird genau so übernommen (sobald Sie eine Ziffer, die nicht mehr passt, oder einen „.“ eingeben, werden die vorausgefüllten Ziffern verworfen). Die vorausgefüllten Ziffern lassen sich auch mit der Rücktaste löschen."
     },
     "record": {
       "title_create": "Ergebnis hinzufügen",

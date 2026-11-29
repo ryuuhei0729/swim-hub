@@ -910,6 +910,7 @@
       "competitionNotFound": "未找到比赛信息",
       "deleteFailed": "删除失败",
       "deletePracticeConfirmTitle": "确认删除",
+      "deleteRecordConfirmTitle": "确认删除",
       "deletePracticeConfirmMessage": "确定删除该训练记录吗？\n此操作无法撤销。",
       "deleteMenuConfirmMessage": "确定删除该训练菜单吗？\n此操作无法撤销。",
       "deleteRecordConfirmMessage": "确定删除该比赛记录吗？\n此操作无法撤销。",
@@ -1840,7 +1841,8 @@
         "relayAllTimes": "接力项目请输入所有泳者的成绩",
         "cumulativeTimeInverted": "累计成绩出现倒挂。第{current}棒的累计成绩需大于第{prev}棒。",
         "relaySplitBeforeLegStart": "{distance}m处的分段成绩不正确。请输入大于第{leg}棒起点累计成绩的数值。",
-        "atLeastOneRecord": "请至少输入一条成绩"
+        "atLeastOneRecord": "请至少输入一条成绩",
+        "reactionTimeOutOfRange": "请在 {min}～{max} 秒范围内输入反应时间"
       },
       "error": {
         "saveFailed": "保存时发生错误。请重试。"
@@ -3564,7 +3566,14 @@
       "relayTimeReversed": "累计成绩出现倒置。第{next}棒选手的累计成绩应输入大于第{prev}棒选手的值。",
       "noRecordsError": "请至少输入一条记录",
       "saveFailed": "保存时发生错误。请重试。",
-      "adminBadge": "管理员"
+      "adminBadge": "管理员",
+      "readOnlyHeader": "无法编辑的成绩",
+      "readOnlyNotice": "这些是已退出团队的成员的成绩。在此无法编辑或删除，保存后也不会改变。",
+      "savedButton": "已保存",
+      "savedReturning": "已保存。正在返回项目列表…",
+      "deleteAllConfirmTitle": "删除该项目的成绩",
+      "deleteAllConfirmMessage": "保存后，该项目的 {n} 条成绩将全部删除。确定吗？\n此操作无法撤销。",
+      "deleteAllConfirmButton": "删除并保存"
     },
     "recordList": {
       "pageTitle": "选择项目",
@@ -3572,7 +3581,10 @@
       "filledCountRelay": "{n}队",
       "emptyLabel": "未输入",
       "entryCountLabel": "（{n}人报名）",
-      "backToList": "返回项目列表"
+      "backToList": "返回项目列表",
+      "filledSwimmers": "{n}人",
+      "filledTeams": "{n}队",
+      "entryCount": "（{n}人报名）"
     },
     "practiceForm": {
       "title": "添加训练记录",
@@ -4518,7 +4530,8 @@
       "cancel": "取消",
       "helpTitle": "成绩输入技巧",
       "helpBodyBasic": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。",
-      "helpBody": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。\n\n从第2趟开始，打开输入框时会预先填入上一趟的十位数字（超过1分钟时也包括分钟）。只需输入剩余数字，小数点会自动填入（例如：上一趟为“33.2”时，输入框以“3”开头，输入“45”即为“34.5”）。输入“3-2”这样的分隔符时，仍会沿用十位数字并识别为“33.2”。如需重新输入，请用退格键删除预填的数字。"
+      "helpBody": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。\n\n在前一格输入“33-2”后，下一格只需输入“3-2”即可自动补全为“33.2”（沿用十位数字）。清空该格后将不再沿用。",
+      "helpBodyMask": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。\n\n从第2趟开始，打开输入框时会预先填入上一趟的十位数字（超过1分钟时也包括分钟）。只需输入剩余数字，小数点会自动填入（例如：上一趟为“33.2”时，输入框以“3”开头，输入“45”即为“34.5”）。输入“3-2”这样的分隔符时，仍会沿用十位数字并识别为“33.2”。也可以像以前一样完整输入“33.2”“1.05.3”，会按输入的内容记录（一旦输入放不下的数字或“.”，就不再使用预填的数字）。也可以用退格键删除预填的数字。"
     },
     "record": {
       "title_create": "添加记录",
