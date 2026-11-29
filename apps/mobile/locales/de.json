@@ -1,7 +1,7 @@
 {
   "CFBundleDisplayName": "SwimHub",
-  "NSCameraUsageDescription": "Kamerazugriff wird benötigt, um Ihr Profilbild aufzunehmen.",
-  "NSPhotoLibraryUsageDescription": "Zugriff auf die Fotobibliothek wird benötigt, um Ihr Profilbild auszuwählen.",
+  "NSCameraUsageDescription": "Kamerazugriff wird benötigt, um Profilbilder sowie Fotos und Videos von Trainings und Wettkämpfen aufzunehmen und Zeitprotokolle zu fotografieren, damit die Zeiten eingelesen werden können.",
+  "NSPhotoLibraryUsageDescription": "Zugriff auf die Fotobibliothek wird benötigt, um Profilbilder, Fotos und Videos von Trainings und Wettkämpfen sowie Bilder von Zeitprotokollen zum Einlesen der Zeiten auszuwählen.",
   "NSCalendarsUsageDescription": "Wird verwendet, um Ihre Trainings und Wettkämpfe mit Ihrem Kalender zu synchronisieren.",
   "NSCalendarsWriteOnlyAccessUsageDescription": "Wird verwendet, um Ihre Trainings und Wettkämpfe zu Ihrem Kalender hinzuzufügen.",
   "NSCalendarsFullAccessUsageDescription": "Wird verwendet, um Ihre Trainings und Wettkämpfe mit Ihrem Kalender zu synchronisieren.",

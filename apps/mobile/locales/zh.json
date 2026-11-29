@@ -1,7 +1,7 @@
 {
   "CFBundleDisplayName": "SwimHub",
-  "NSCameraUsageDescription": "需要访问相机以拍摄个人头像。",
-  "NSPhotoLibraryUsageDescription": "需要访问照片图库以选择个人头像。",
+  "NSCameraUsageDescription": "需要访问相机，用于拍摄个人头像、训练和比赛的照片与视频，以及拍摄成绩表以读取时间。",
+  "NSPhotoLibraryUsageDescription": "需要访问照片图库，用于选择个人头像、训练和比赛的照片与视频，以及从成绩表图片中读取时间。",
   "NSCalendarsUsageDescription": "用于将练习和比赛日程同步到日历。",
   "NSCalendarsWriteOnlyAccessUsageDescription": "用于将练习和比赛日程添加到日历。",
   "NSCalendarsFullAccessUsageDescription": "用于将练习和比赛日程同步到日历。",
