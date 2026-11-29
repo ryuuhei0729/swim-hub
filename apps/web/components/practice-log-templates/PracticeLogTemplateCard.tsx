@@ -167,11 +167,12 @@ export function PracticeLogTemplateCard({
           </p>
           <p>
             {template.style} {template.swim_category}
-            {template.circle && (
+            {/* circle は 0 (未設定の旧データ) のことがあるので、&& ではなく三項で 0 を描画しない */}
+            {template.circle ? (
               <span className="ml-2">
                 {tBase("circleFormat", { circle: formatCircle(template.circle) })}
               </span>
-            )}
+            ) : null}
           </p>
           {template.note && <p className="text-gray-500 truncate">{template.note}</p>}
         </div>

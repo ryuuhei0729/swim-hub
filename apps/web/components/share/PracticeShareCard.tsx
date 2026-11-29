@@ -88,9 +88,9 @@ export const PracticeShareCard = forwardRef<HTMLDivElement, PracticeShareCardPro
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-xs">
                         {item.category}
                       </span>
-                      {item.circle && (
+                      {item.circle ? (
                         <span className="text-slate-500 text-sm">@{formatCircle(item.circle)}</span>
-                      )}
+                      ) : null}
                     </div>
                     {item.tags && item.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-2">

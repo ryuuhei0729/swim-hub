@@ -506,8 +506,9 @@ describe("[V-04] signup エラー時はメール確認ボックスが表示さ�
 
     await waitFor(() => {
       expect(document.querySelector(".bg-green-50")).toBeNull();
-      // auth.supabaseErrors.userAlreadyRegistered (このメールアドレスは既に登録されています)
-      expect(screen.getByText("supabaseErrors.userAlreadyRegistered")).toBeTruthy();
+      // auth.supabaseErrors.userAlreadyRegisteredWithHint
+      // (登録済みであることと、ログイン・Google / Apple で登録した場合の案内)
+      expect(screen.getByText("supabaseErrors.userAlreadyRegisteredWithHint")).toBeTruthy();
     });
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   XMarkIcon,
@@ -18,6 +18,7 @@ import {
   type MemberTimesRow,
   type PracticeMenuGroup,
   type PracticeTimesDetail,
+  type PracticeTimesTag,
 } from "@apps/shared/utils/teamPracticeTimes";
 import { useTranslations } from "next-intl";
 import { TEAM_VIEW_QUERY_OPTIONS, teamDetailKeys } from "@/hooks/queries/teamDetailKeys";
@@ -31,6 +32,30 @@ const getTextColor = (backgroundColor: string) => {
   const brightness = (r * 299 + g * 587 + b * 114) / 1000;
   return brightness > 128 ? "#000000" : "#FFFFFF";
 };
+
+/** 色が未設定 (NULL) のタグに使う色 (mobile の TeamPracticeTimesModal と同じ) */
+const DEFAULT_TAG_COLOR = "#E5E7EB";
+
+/** その行の持ち主の個人タグ。本人と管理者にだけ渡ってくる (shared の buildMemberTimesRow) */
+function MemberTags({ tags }: { tags: PracticeTimesTag[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <div className="mt-0.5 flex flex-wrap gap-1" data-testid="practice-times-row-tags">
+      {tags.map((tag) => {
+        const background = tag.color || DEFAULT_TAG_COLOR;
+        return (
+          <span
+            key={tag.id}
+            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
+            style={{ backgroundColor: background, color: getTextColor(background) }}
+          >
+            {tag.name}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
 
 /** サークル (秒) を 1'30" の形にする */
 function formatCircle(circle: number | null): string | null {
@@ -46,6 +71,11 @@ interface TeamPracticeDetailModalProps {
   practiceId: string;
   /** 見出し (日付 + 練習名)。末尾に「のタイム」を付けて表示する */
   heading: string;
+  /**
+   * 見ている人がこのチームの管理者 (管理者ビュー) か。管理者には全員の個人メモ・個人タグを出し、
+   * それ以外 (一般メンバー・保護者) には自分の行のものだけを出す。
+   */
+  isAdmin?: boolean;
 }
 
 /**
@@ -120,6 +150,7 @@ function MemberRow({
         {subParts.length > 0 && (
           <div className="truncate text-xs text-gray-400">{subParts.join(" · ")}</div>
         )}
+        <MemberTags tags={member.tags} />
       </div>
       <div className="text-right">
         {hasTimes && <div className="text-[10px] leading-none text-gray-400">{t("averageLabel")}</div>}
@@ -225,20 +256,6 @@ function MenuGroupCard({
         </span>
       </div>
 
-      {group.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {group.tags.map((tag) => (
-            <span
-              key={tag.id}
-              className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-              style={{ backgroundColor: tag.color, color: getTextColor(tag.color) }}
-            >
-              {tag.name}
-            </span>
-          ))}
-        </div>
-      )}
-
       <div className="overflow-hidden rounded-lg border border-emerald-100 bg-white">
         {group.members.map((member) => (
           <MemberRow
@@ -264,6 +281,7 @@ export default function TeamPracticeDetailModal({
   onClose,
   practiceId,
   heading,
+  isAdmin = false,
 }: TeamPracticeDetailModalProps) {
   const { supabase, user } = useAuth();
   const t = useTranslations("teams.practiceTimes");
@@ -307,17 +325,50 @@ export default function TeamPracticeDetailModal({
   }, [fetchError]);
 
   const unknownUser = t("unknownUser");
+  const viewerId = user?.id;
   const menuGroups = useMemo(
-    () => buildPracticeMenuGroups(practice?.practice_logs ?? [], unknownUser),
-    [practice, unknownUser],
+    () =>
+      buildPracticeMenuGroups(practice?.practice_logs ?? [], unknownUser, {
+        userId: viewerId,
+        isAdmin,
+      }),
+    [practice, unknownUser, viewerId, isAdmin],
   );
+
+  // Esc で閉じる
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      // 日本語入力の変換中の Esc は変換の取り消しなので閉じない (BaseModal と同じ)
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleBackdropKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onClose();
+    }
+  };
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-70 overflow-y-auto">
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="fixed inset-0 bg-black/40 transition-opacity" onClick={onClose} />
+        <div
+          className="fixed inset-0 bg-black/40 transition-opacity"
+          onClick={onClose}
+          onKeyDown={handleBackdropKeyDown}
+          role="button"
+          tabIndex={0}
+          // × ボタン (common.close) と同じ名前にすると、読み上げで「閉じる」が 2 つ並ぶので分ける
+          aria-label={tCommon("aria.closeByOverlay")}
+          data-testid="practice-times-backdrop"
+        />
 
         <div
           role="dialog"
@@ -349,8 +400,17 @@ export default function TeamPracticeDetailModal({
             )}
 
             {error && (
-              <div className="text-center py-8">
+              <div className="text-center py-8 space-y-3">
                 <div className="text-sm text-red-600">{error}</div>
+                <button
+                  type="button"
+                  onClick={() => void practiceQuery.refetch()}
+                  disabled={practiceQuery.isFetching}
+                  className="rounded-md border border-gray-300 bg-white px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  data-testid="practice-times-retry"
+                >
+                  {tCommon("retry")}
+                </button>
               </div>
             )}
 

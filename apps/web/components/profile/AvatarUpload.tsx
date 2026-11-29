@@ -29,6 +29,12 @@ interface AvatarUploadProps {
    * 指定しないときは従来どおりトリミング確定時にアップロードし onAvatarChange を呼ぶ。
    */
   onPendingFileChange?: (file: File | null) => void;
+  /**
+   * 指定すると、保存済みの画像を削除しても (確認のあと) すぐにはサーバーから消さず、表示だけ
+   * 消してこのコールバックに true を渡す。新しい画像を選び直したら false を渡す。
+   * 削除の反映は呼び出し元が「保存」を押したときに行う (キャンセルすれば画像は元のまま)。
+   */
+  onPendingRemoveChange?: (removed: boolean) => void;
 }
 
 export default function AvatarUpload({
@@ -38,12 +44,16 @@ export default function AvatarUpload({
   disabled = false,
   sizeClassName = "h-40 w-40",
   onPendingFileChange,
+  onPendingRemoveChange,
 }: AvatarUploadProps) {
   const t = useTranslations("mypage.avatarUpload");
   const tUpload = useTranslations("common.upload");
   const tCommon = useTranslations("common");
   const { user } = useAuth();
   const deferUpload = onPendingFileChange !== undefined;
+  const deferRemove = onPendingRemoveChange !== undefined;
+  // 保存前に「削除」を選んだ (deferRemove のときだけ使う)。表示だけ消しておく
+  const [pendingRemoval, setPendingRemoval] = useState(false);
   // 保存前のトリミング済み画像のプレビュー (deferUpload のときだけ使う)
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
@@ -166,6 +176,11 @@ export default function AvatarUpload({
       setError(null);
       setPendingPreviewUrl(URL.createObjectURL(croppedFile));
       onPendingFileChange?.(croppedFile);
+      // 新しい画像を選び直したら、保存前の削除は取り消す (アップロード時に古い画像は消える)
+      if (pendingRemoval) {
+        setPendingRemoval(false);
+        onPendingRemoveChange?.(false);
+      }
       releaseSelectedImage();
       return;
     }
@@ -215,7 +230,26 @@ export default function AvatarUpload({
     }
   };
 
-  const displayedAvatarUrl = pendingPreviewUrl ?? resolvedAvatarUrl;
+  const handleAvatarKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handleClick();
+    }
+  };
+
+  const confirmRemove = () => {
+    setShowRemoveConfirm(false);
+    if (deferRemove) {
+      // 「保存」を押すまではサーバーから消さない
+      setPendingRemoval(true);
+      onPendingRemoveChange?.(true);
+      return;
+    }
+    void handleRemoveAvatar();
+  };
+
+  const displayedAvatarUrl = pendingPreviewUrl ?? (pendingRemoval ? null : resolvedAvatarUrl);
+  const hasSavedAvatar = !!currentAvatarUrl && !pendingRemoval;
 
   return (
     <div className="relative flex flex-col items-center">
@@ -228,6 +262,12 @@ export default function AvatarUpload({
           transition-opacity duration-200
         `}
         onClick={handleClick}
+        onKeyDown={handleAvatarKeyDown}
+        role="button"
+        tabIndex={disabled || isUploading ? -1 : 0}
+        aria-disabled={disabled || isUploading}
+        aria-label={t("changeAvatarAriaLabel")}
+        data-testid="avatar-upload-trigger"
       >
         {displayedAvatarUrl ? (
           <img
@@ -256,7 +296,7 @@ export default function AvatarUpload({
         )}
 
         {/* 削除ボタン (保存前の選択があればその取り消し。保存済みの画像は確認してから削除する) */}
-        {(pendingPreviewUrl || currentAvatarUrl) && !isUploading && !disabled && (
+        {(pendingPreviewUrl || hasSavedAvatar) && !isUploading && !disabled && (
           <button
             type="button"
             onClick={(e) => {
@@ -274,6 +314,12 @@ export default function AvatarUpload({
           </button>
         )}
       </div>
+
+      {pendingRemoval && !pendingPreviewUrl && (
+        <div className="mt-2 text-xs text-gray-500 text-center" data-testid="avatar-pending-removal">
+          {t("pendingRemovalNote")}
+        </div>
+      )}
 
       {/* エラー表示 */}
       {error && <div className="mt-2 text-sm text-red-600 text-center">{error}</div>}
@@ -302,10 +348,7 @@ export default function AvatarUpload({
       {/* 削除確認 (mobile の AvatarUpload と同じ) */}
       <ConfirmDialog
         isOpen={showRemoveConfirm}
-        onConfirm={() => {
-          setShowRemoveConfirm(false);
-          void handleRemoveAvatar();
-        }}
+        onConfirm={confirmRemove}
         onCancel={() => setShowRemoveConfirm(false)}
         title={tUpload("removeConfirmTitle")}
         message={tUpload("avatarRemoveConfirm")}

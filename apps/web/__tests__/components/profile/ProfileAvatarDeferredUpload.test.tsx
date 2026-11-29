@@ -4,6 +4,9 @@
  * - 削除ボタンは確認を出し、キャンセルなら何も送らない (mobile の AvatarUpload と同じ)
  * - プロフィール編集では、トリミングを確定してもアップロードせずプレビューだけ差し替え、
  *   「更新」を押したときにアップロードして反映する。キャンセルならアップロードしない (mobile の ProfileEditModal と同じ)
+ * - 保存済みの画像の削除も「更新」まで遅らせる (修正前はその場でサーバーから消え、キャンセルしても戻らなかった)
+ * - 「更新」では名前などを先に保存し、画像はそのあとに反映する (修正前は画像が先で、名前などの保存に
+ *   失敗すると画像だけ変わり、元に戻せなかった)
  */
 
 import React from "react";
@@ -127,7 +130,7 @@ describe("ProfileEditModal — 画像は「更新」でアップロードする"
     expect(onAvatarChange).not.toHaveBeenCalled();
   });
 
-  it("「更新」でアップロードし、返ったパスを反映してからプロフィールを更新する", async () => {
+  it("「更新」でプロフィールを保存してから、アップロードして返ったパスを反映する", async () => {
     const user = userEvent.setup();
     const calls: string[] = [];
     const onAvatarChange = vi.fn(async (path: string | null) => {
@@ -153,10 +156,33 @@ describe("ProfileEditModal — 画像は「更新」でアップロードする"
     await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/storage/profile");
-    expect(calls).toEqual(["avatar:user-1/new.jpg", "profile"]);
+    expect(calls).toEqual(["profile", "avatar:user-1/new.jpg"]);
   });
 
-  it("アップロードに失敗したらエラーを出し、プロフィールも更新しない", async () => {
+  it("名前などの保存に失敗したら、画像はアップロードも反映もしない", async () => {
+    const user = userEvent.setup();
+    const onAvatarChange = vi.fn();
+    const onUpdate = vi.fn().mockRejectedValue(new Error("db"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <ProfileEditModal
+        isOpen
+        onClose={vi.fn()}
+        profile={profile}
+        onUpdate={onUpdate}
+        onAvatarChange={onAvatarChange}
+      />,
+    );
+
+    await pickAndCrop(user);
+    await user.click(screen.getByRole("button", { name: "更新" }));
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onAvatarChange).not.toHaveBeenCalled();
+  });
+
+  it("アップロードに失敗したらエラーを出し、画像は反映しない (モーダルは開いたまま)", async () => {
     const user = userEvent.setup();
     const onAvatarChange = vi.fn();
     const onUpdate = vi.fn();
@@ -177,6 +203,90 @@ describe("ProfileEditModal — 画像は「更新」でアップロードする"
 
     expect(await screen.findByText("画像のアップロードに失敗しました")).toBeInTheDocument();
     expect(onAvatarChange).not.toHaveBeenCalled();
-    expect(onUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProfileEditModal — 保存済みの画像の削除は「更新」まで反映しない", () => {
+  const profile = { name: "太郎", profile_image_path: "user-1/a.jpg" };
+
+  async function removeSaved(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByLabelText("アバターを削除"));
+    await user.click(screen.getByRole("button", { name: "削除" }));
+  }
+
+  it("確認で「削除」を選んでも、サーバーには送らず表示だけ消える。キャンセルなら何も反映しない", async () => {
+    const user = userEvent.setup();
+    const onAvatarChange = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ProfileEditModal
+        isOpen
+        onClose={onClose}
+        profile={profile}
+        onUpdate={vi.fn().mockResolvedValue(undefined)}
+        onAvatarChange={onAvatarChange}
+      />,
+    );
+
+    await removeSaved(user);
+    expect(screen.queryByAltText("プロフィール画像")).not.toBeInTheDocument();
+    expect(screen.getByTestId("avatar-pending-removal")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onAvatarChange).not.toHaveBeenCalled();
+  });
+
+  it("「更新」でプロフィールを保存してから画像を削除し、onAvatarChange(null)", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    const onAvatarChange = vi.fn(async (path: string | null) => {
+      calls.push(`avatar:${path}`);
+    });
+    const onUpdate = vi.fn(async () => {
+      calls.push("profile");
+    });
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ success: true }) });
+    render(
+      <ProfileEditModal
+        isOpen
+        onClose={vi.fn()}
+        profile={profile}
+        onUpdate={onUpdate}
+        onAvatarChange={onAvatarChange}
+      />,
+    );
+
+    await removeSaved(user);
+    await user.click(screen.getByRole("button", { name: "更新" }));
+
+    await waitFor(() => expect(onAvatarChange).toHaveBeenCalledWith(null));
+    expect(fetchMock).toHaveBeenCalledWith("/api/storage/profile", { method: "DELETE" });
+    expect(calls).toEqual(["profile", "avatar:null"]);
+  });
+
+  it("削除を選んだあとに新しい画像を選んだら、削除はせずに新しい画像をアップロードする", async () => {
+    const user = userEvent.setup();
+    const onAvatarChange = vi.fn();
+    fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ path: "user-1/new.jpg" }) });
+    render(
+      <ProfileEditModal
+        isOpen
+        onClose={vi.fn()}
+        profile={profile}
+        onUpdate={vi.fn().mockResolvedValue(undefined)}
+        onAvatarChange={onAvatarChange}
+      />,
+    );
+
+    await removeSaved(user);
+    await pickAndCrop(user);
+    await user.click(screen.getByRole("button", { name: "更新" }));
+
+    await waitFor(() => expect(onAvatarChange).toHaveBeenCalledWith("user-1/new.jpg"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "POST" });
   });
 });

@@ -221,7 +221,7 @@ describe("useUnsavedChangesWarning", () => {
         }),
       );
 
-      expect(historyPushStateSpy).toHaveBeenCalledWith(null, "", window.location.href);
+      expect(historyPushStateSpy).toHaveBeenCalledWith({ __swimhubUnsavedGuard: true }, "", window.location.href);
     });
   });
 
@@ -260,7 +260,7 @@ describe("useUnsavedChangesWarning", () => {
         window.dispatchEvent(new PopStateEvent("popstate"));
       });
 
-      expect(historyPushStateSpy).toHaveBeenCalledWith(null, "", window.location.href);
+      expect(historyPushStateSpy).toHaveBeenCalledWith({ __swimhubUnsavedGuard: true }, "", window.location.href);
     });
   });
 

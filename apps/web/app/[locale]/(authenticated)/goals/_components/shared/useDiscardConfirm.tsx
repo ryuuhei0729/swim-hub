@@ -2,7 +2,30 @@
 
 import React, { useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { format } from "date-fns";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import type { NewCompetitionInput } from "../forms/GoalForm";
+
+/**
+ * 目標フォームの「大会」部分を、破棄確認の比較用の値にする。
+ * 「新しい大会」に切り替えただけで何も入力していない (初期値のまま) ときは、開いた時点の
+ * 大会 (pristineCompetitionId) を選んだままとみなす。切り替えただけで閉じても確認を出さない (#90)。
+ */
+export function goalCompetitionForDiscard(
+  mode: "existing" | "new",
+  selectedCompetitionId: string,
+  newCompetition: NewCompetitionInput,
+  pristineCompetitionId: string,
+): { existing: string } | { new: NewCompetitionInput } {
+  if (mode === "existing") return { existing: selectedCompetitionId };
+  const untouched =
+    !newCompetition.title.trim() &&
+    !newCompetition.endDate &&
+    !newCompetition.place.trim() &&
+    newCompetition.poolType === 0 &&
+    newCompetition.date === format(new Date(), "yyyy-MM-dd");
+  return untouched ? { existing: pristineCompetitionId } : { new: newCompetition };
+}
 
 /**
  * 目標・マイルストーンのフォームを入力途中で閉じるときの破棄確認

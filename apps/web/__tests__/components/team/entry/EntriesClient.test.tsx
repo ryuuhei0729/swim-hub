@@ -252,7 +252,7 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
     "入力途中にヘッダーの戻るボタンを押すと破棄の確認が出て、「戻る」を選んだときだけ遷移する " +
       "(swimhub-tasks#70: mobile TeamEntryBulkFormScreen の usePreventRemove と同じく、" +
       "入力途中のエントリーが確認なしに失われないこと)",
-    () => {
+    async () => {
       const existingEntries: ExistingEntryDisplay[] = [
         { id: "entry-X", user_id: "user-1", style_id: 3, entry_time: 60.5, note: null, targetUserName: "選手A" },
       ];
@@ -271,7 +271,8 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
       // もう一度戻るを押して「戻る」を選ぶと遷移する
       fireEvent.click(screen.getByRole("button", { name: "record.backButton" }));
       fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
-      expect(mocks.push).toHaveBeenCalledTimes(1);
+      // 破棄して閉じる移動は、目印の履歴を取り除いた後 (popstate を待つ) なので待つ
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1), { timeout: 3000 });
       expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
     },
   );

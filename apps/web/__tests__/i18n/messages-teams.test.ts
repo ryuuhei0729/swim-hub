@@ -360,9 +360,9 @@ describe("[V-C2C1-01] teams namespace の必須キー確認", () => {
     // TeamPractices.tsx
     // --------------------------------------------------------
     "teams.practices.addButton",
-    "teams.practices.card.detailButton",
-    "teams.practices.card.manageButton",
-    "teams.practices.card.noLogs",
+    "teams.practices.card.editButton",
+    "teams.practices.card.deleteButton",
+    "teams.practices.card.viewTimesAriaLabel",
 
     // --------------------------------------------------------
     // TeamPracticeDetailModal.tsx

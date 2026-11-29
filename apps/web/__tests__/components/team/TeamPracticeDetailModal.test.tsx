@@ -26,8 +26,11 @@ vi.mock("@/contexts/AuthProvider", () => ({
 
 import TeamPracticeDetailModal from "@/components/team/TeamPracticeDetailModal";
 
-function setData(data: unknown, error: { message: string } | null = null) {
+/** responses を順に返す (最後の 1 つは使い回す)。再試行のテストで 1 回目だけ失敗させるため */
+function setData(data: unknown, error: { message: string } | null = null, ...rest: Array<{ data: unknown; error: { message: string } | null }>) {
   mocks.orderCalls = [];
+  const responses = [{ data, error }, ...rest];
+  let calls = 0;
   const builder = {
     select: () => builder,
     eq: () => builder,
@@ -35,7 +38,7 @@ function setData(data: unknown, error: { message: string } | null = null) {
       mocks.orderCalls.push(args);
       return builder;
     },
-    single: () => Promise.resolve({ data, error }),
+    single: () => Promise.resolve(responses[Math.min(calls++, responses.length - 1)]),
   };
   mocks.supabase = { from: () => builder };
 }
@@ -74,9 +77,15 @@ function practice(logs: unknown[]) {
   return { id: "p-1", date: "2026-11-27", title: "朝練", place: "市民プール", note: null, practice_logs: logs };
 }
 
-function renderModal() {
+function renderModal({ isAdmin = false, onClose = vi.fn() }: { isAdmin?: boolean; onClose?: () => void } = {}) {
   return renderWithI18n(
-    <TeamPracticeDetailModal isOpen onClose={vi.fn()} practiceId="p-1" heading="11月27日(金) 朝練" />,
+    <TeamPracticeDetailModal
+      isOpen
+      onClose={onClose}
+      practiceId="p-1"
+      heading="11月27日(金) 朝練"
+      isAdmin={isAdmin}
+    />,
   );
 }
 
@@ -169,5 +178,93 @@ describe("TeamPracticeDetailModal — タイム一覧", () => {
     renderModal();
 
     expect(await screen.findByText("練習タイムの取得に失敗しました")).toBeInTheDocument();
+  });
+
+  describe("個人メモ・個人タグの表示範囲", () => {
+    const tag = (id: string, name: string, owner: string, color: string | null = "#FDE68A") => ({
+      practice_tag_id: id,
+      practice_tags: { id, name, color, user_id: owner },
+    });
+    const data = () =>
+      practice([
+        log("l-me", "me", "自分", [[1, 1, 60]], {
+          note: "自分のメモ",
+          practice_log_tags: [tag("t-me", "自分のタグ", "me")],
+        }),
+        log("l-other", "u-2", "他人", [[1, 1, 61]], {
+          note: "他人の体調メモ",
+          // 色が未設定 (NULL) のタグがあっても落ちない
+          practice_log_tags: [tag("t-other", "他人のタグ", "u-2", null)],
+        }),
+      ]);
+    const openRow = (logId: string) =>
+      fireEvent.click(within(screen.getByTestId(`practice-times-row-${logId}`)).getByRole("button"));
+
+    it("一般メンバー・保護者には、自分の行のメモとタグだけを出す", async () => {
+      setData(data());
+      renderModal({ isAdmin: false });
+
+      await screen.findByText("他人");
+      openRow("l-me");
+      openRow("l-other");
+      expect(screen.getByText("自分のメモ")).toBeInTheDocument();
+      expect(screen.getByText("自分のタグ")).toBeInTheDocument();
+      expect(screen.queryByText("他人の体調メモ")).not.toBeInTheDocument();
+      expect(screen.queryByText("他人のタグ")).not.toBeInTheDocument();
+    });
+
+    it("管理者には全員の行のメモとタグを、それぞれの行に出す (色が NULL のタグは既定色)", async () => {
+      setData(data());
+      renderModal({ isAdmin: true });
+
+      await screen.findByText("他人");
+      openRow("l-other");
+      expect(screen.getByText("他人の体調メモ")).toBeInTheDocument();
+      const otherTag = within(screen.getByTestId("practice-times-row-l-other")).getByText("他人のタグ");
+      expect(otherTag).toHaveStyle({ backgroundColor: "#E5E7EB" });
+      // タグは行ごとに出す (他人のタグが自分の行に出ない)
+      expect(
+        within(screen.getByTestId("practice-times-row-l-me")).queryByText("他人のタグ"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("閉じる操作と再試行", () => {
+    it("Esc で閉じる (変換中の Esc では閉じない)", async () => {
+      setData(practice([]));
+      const onClose = vi.fn();
+      renderModal({ onClose });
+
+      await screen.findByText("まだ記録がありません");
+      // 日本語入力の変換中の Esc では閉じない
+      fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+      fireEvent.keyDown(document, { key: "Escape", keyCode: 229 });
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("背景はボタンとして読み上げられ、Enter / Space でも閉じる", async () => {
+      setData(practice([]));
+      const onClose = vi.fn();
+      renderModal({ onClose });
+
+      const backdrop = screen.getByTestId("practice-times-backdrop");
+      expect(backdrop).toHaveAttribute("role", "button");
+      expect(backdrop).toHaveAttribute("tabindex", "0");
+      expect(backdrop).toHaveAccessibleName("背景を押して閉じる");
+      fireEvent.keyDown(backdrop, { key: "Enter" });
+      fireEvent.keyDown(backdrop, { key: " " });
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it("読み込みに失敗したら再試行のボタンを出し、押すと取り直す", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      setData(null, { message: "network" }, { data: practice([]), error: null });
+      renderModal();
+
+      fireEvent.click(await screen.findByTestId("practice-times-retry"));
+      expect(await screen.findByText("まだ記録がありません")).toBeInTheDocument();
+    });
   });
 });

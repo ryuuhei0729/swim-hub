@@ -16,25 +16,88 @@ describe("PracticeAPI", () => {
     api = new PracticeAPI(mockClient);
   });
 
+  /**
+   * getPractices / countPractices 用のフェイク。
+   * .is("team_id", null) が付いたクエリを「自分の個人練習 (own)」、.or(...) が付いたクエリを
+   * 「自分のログがある練習 (logged)」として、それぞれに用意した結果を返す。
+   * 呼ばれた絞り込みも記録する。
+   */
+  function mockScopedPracticeQueries(result: {
+    own?: { data?: unknown[] | null; count?: number | null; error?: unknown };
+    logged?: { data?: unknown[] | null; count?: number | null; error?: unknown };
+  }) {
+    const calls: Array<{ scope?: "own" | "logged"; select?: string; ops: Array<[string, ...unknown[]]> }> = [];
+    mockClient.from = vi.fn(() => {
+      const call: (typeof calls)[number] = { ops: [] };
+      calls.push(call);
+      const chain: Record<string, unknown> = {};
+      const record =
+        (name: string) =>
+        (...args: unknown[]) => {
+          call.ops.push([name, ...args]);
+          if (name === "select") call.select = args[0] as string;
+          if (name === "is" && args[0] === "team_id") call.scope = "own";
+          if (name === "or") call.scope = "logged";
+          return chain;
+        };
+      for (const name of ["select", "eq", "is", "or", "gte", "lte", "order", "range"]) {
+        chain[name] = record(name);
+      }
+      chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
+        const r = (call.scope === "logged" ? result.logged : result.own) ?? {};
+        return Promise.resolve({ data: r.data ?? [], count: r.count ?? 0, error: r.error ?? null }).then(
+          resolve,
+          reject,
+        );
+      };
+      return chain;
+    }) as unknown as typeof mockClient.from;
+    return calls;
+  }
+
   describe("練習記録取得", () => {
-    it("認証済みユーザーのとき練習記録一覧を取得できる", async () => {
-      const mockPractice = createMockPractice();
-      mockClient.from = vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        gte: vi.fn().mockReturnThis(),
-        lte: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({
-          data: [mockPractice],
-          error: null,
-        }),
-      })) as unknown as typeof mockClient.from;
+    it("自分の個人練習と、自分のログがある練習を日付の降順にまとめて返す", async () => {
+      const personal = createMockPractice({ id: "p-personal", date: "2025-01-10" });
+      const teamWithMyLog = createMockPractice({ id: "p-team", date: "2025-01-20", team_id: "t-1" });
+      const calls = mockScopedPracticeQueries({ own: { data: [personal] }, logged: { data: [teamWithMyLog] } });
 
       const result = await api.getPractices("2025-01-01", "2025-01-31");
 
       expect(mockClient.auth.getUser).toHaveBeenCalled();
       expect(mockClient.from).toHaveBeenCalledWith("practices");
-      expect(result).toEqual([mockPractice]);
+      expect(result.map((p) => p.id)).toEqual(["p-team", "p-personal"]);
+
+      const own = calls.find((c) => c.scope === "own")!;
+      const logged = calls.find((c) => c.scope === "logged")!;
+      // own: team_id NULL かつ作成者が自分。ログ 0 件でも出す (inner にしない)
+      expect(own.ops).toContainEqual(["eq", "user_id", "test-user-id"]);
+      expect(own.select).not.toContain("practice_logs!inner");
+      // logged: 自分のログがある練習だけ (!inner)、own と重ならないように除く
+      expect(logged.select).toContain("practice_logs!inner");
+      expect(logged.ops).toContainEqual([
+        "or",
+        "team_id.not.is.null,user_id.is.null,user_id.neq.test-user-id",
+      ]);
+      // どちらも、埋め込むログは自分のものだけ
+      for (const c of [own, logged]) {
+        expect(c.ops).toContainEqual(["eq", "practice_logs.user_id", "test-user-id"]);
+        // 「作成者が自分」だけで絞っていない (修正前は .eq("user_id", 自分) だけだった)
+      }
+      expect(logged.ops).not.toContainEqual(["eq", "user_id", "test-user-id"]);
+    });
+
+    it("limit / offset は 2 つの結果をマージしてから切り出す", async () => {
+      const mk = (id: string, date: string) => createMockPractice({ id, date });
+      const calls = mockScopedPracticeQueries({
+        own: { data: [mk("a", "2025-01-30"), mk("c", "2025-01-10")] },
+        logged: { data: [mk("b", "2025-01-20"), mk("d", "2025-01-05")] },
+      });
+
+      const page2 = await api.getPractices("2025-01-01", "2025-01-31", 2, 2);
+
+      expect(page2.map((p) => p.id)).toEqual(["c", "d"]);
+      // どちらのクエリも先頭から offset + limit 件まで取る
+      for (const c of calls) expect(c.ops).toContainEqual(["range", 0, 3]);
     });
 
     it("認証されていないときエラーになる", async () => {
@@ -46,16 +109,7 @@ describe("PracticeAPI", () => {
 
     it("クエリが失敗したときエラーが発生する", async () => {
       const error = new Error("Database error");
-      mockClient.from = vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        gte: vi.fn().mockReturnThis(),
-        lte: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({
-          data: null,
-          error,
-        }),
-      })) as unknown as typeof mockClient.from;
+      mockScopedPracticeQueries({ logged: { data: null, error } });
 
       await expect(api.getPractices("2025-01-01", "2025-01-31")).rejects.toThrow("Database error");
     });
@@ -432,21 +486,16 @@ describe("PracticeAPI", () => {
   });
 
   describe("練習記録件数取得", () => {
-    it("期間内の練習記録件数を取得できる", async () => {
-      mockClient.from = vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        gte: vi.fn().mockReturnThis(),
-        lte: vi.fn().mockResolvedValue({
-          count: 5,
-          error: null,
-        }),
-      })) as unknown as typeof mockClient.from;
+    it("自分の個人練習と、自分のログがある練習 (重ならない 2 つ) の件数を足す", async () => {
+      const calls = mockScopedPracticeQueries({ own: { count: 3 }, logged: { count: 2 } });
 
       const result = await api.countPractices("2025-01-01", "2025-01-31");
 
       expect(mockClient.from).toHaveBeenCalledWith("practices");
       expect(result).toBe(5);
+      const own = calls.find((c) => c.scope === "own")!;
+      // 埋め込みの無い select には practice_logs の絞り込みを付けない (PostgREST がエラーにする)
+      expect(own.ops.some(([name, col]) => name === "eq" && col === "practice_logs.user_id")).toBe(false);
     });
 
     it("認証されていないときエラーになる", async () => {
@@ -459,15 +508,7 @@ describe("PracticeAPI", () => {
     });
 
     it("countがnullの場合は0を返す", async () => {
-      mockClient.from = vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        gte: vi.fn().mockReturnThis(),
-        lte: vi.fn().mockResolvedValue({
-          count: null,
-          error: null,
-        }),
-      })) as unknown as typeof mockClient.from;
+      mockScopedPracticeQueries({ own: { count: null }, logged: { count: null } });
 
       const result = await api.countPractices("2025-01-01", "2025-01-31");
 
@@ -531,60 +572,30 @@ describe("PracticeAPI", () => {
   });
 
   describe("練習記録取得（limit/offset付き）", () => {
-    it("limitを指定して取得できる", async () => {
-      const mockPractices = [createMockPractice()];
-      const builder = {
-        select: vi.fn(),
-        eq: vi.fn(),
-        gte: vi.fn(),
-        lte: vi.fn(),
-        order: vi.fn(),
-        limit: vi.fn(),
-        then: vi.fn(),
-      };
-      builder.select.mockReturnValue(builder);
-      builder.eq.mockReturnValue(builder);
-      builder.gte.mockReturnValue(builder);
-      builder.lte.mockReturnValue(builder);
-      builder.order.mockReturnValue(builder);
-      builder.limit.mockReturnValue(builder);
-      builder.then.mockImplementation((onFulfilled: (value: unknown) => unknown) =>
-        Promise.resolve({ data: mockPractices, error: null }).then(onFulfilled),
-      );
-      mockClient.from = vi.fn().mockReturnValue(builder) as unknown as typeof mockClient.from;
+    it("limit だけを指定したときは、マージ後の先頭から limit 件を返す", async () => {
+      const mk = (id: string, date: string) => createMockPractice({ id, date });
+      const calls = mockScopedPracticeQueries({
+        own: { data: [mk("a", "2025-01-30"), mk("b", "2025-01-29")] },
+        logged: { data: [mk("c", "2025-01-31")] },
+      });
 
-      const result = await api.getPractices("2025-01-01", "2025-01-31", 10);
+      const result = await api.getPractices("2025-01-01", "2025-01-31", 2);
 
-      expect(builder.limit).toHaveBeenCalledWith(10);
-      expect(result).toEqual(mockPractices);
+      expect(result.map((p) => p.id)).toEqual(["c", "a"]);
+      for (const c of calls) expect(c.ops).toContainEqual(["range", 0, 1]);
     });
 
-    it("limit/offsetを指定して取得できる", async () => {
-      const mockPractices = [createMockPractice()];
-      const builder = {
-        select: vi.fn(),
-        eq: vi.fn(),
-        gte: vi.fn(),
-        lte: vi.fn(),
-        order: vi.fn(),
-        range: vi.fn(),
-        then: vi.fn(),
-      };
-      builder.select.mockReturnValue(builder);
-      builder.eq.mockReturnValue(builder);
-      builder.gte.mockReturnValue(builder);
-      builder.lte.mockReturnValue(builder);
-      builder.order.mockReturnValue(builder);
-      builder.range.mockReturnValue(builder);
-      builder.then.mockImplementation((onFulfilled: (value: unknown) => unknown) =>
-        Promise.resolve({ data: mockPractices, error: null }).then(onFulfilled),
-      );
-      mockClient.from = vi.fn().mockReturnValue(builder) as unknown as typeof mockClient.from;
+    it("同じ日付の練習は id 順に並べる (ページの境目で重複・欠落しないように)", async () => {
+      const mk = (id: string) => createMockPractice({ id, date: "2025-01-15" });
+      const calls = mockScopedPracticeQueries({
+        own: { data: [mk("p2"), mk("p4")] },
+        logged: { data: [mk("p1"), mk("p3")] },
+      });
 
-      const result = await api.getPractices("2025-01-01", "2025-01-31", 10, 20);
+      const result = await api.getPractices("2025-01-01", "2025-01-31", 10, 0);
 
-      expect(builder.range).toHaveBeenCalledWith(20, 29);
-      expect(result).toEqual(mockPractices);
+      expect(result.map((p) => p.id)).toEqual(["p1", "p2", "p3", "p4"]);
+      for (const c of calls) expect(c.ops).toContainEqual(["order", "id", { ascending: true }]);
     });
   });
 

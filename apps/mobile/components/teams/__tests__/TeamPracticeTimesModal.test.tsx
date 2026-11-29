@@ -94,9 +94,15 @@ function rowWrap(logId: string): HTMLElement {
   return el.parentElement;
 }
 
-function renderModal() {
+function renderModal(isAdmin = false) {
   return render(
-    <TeamPracticeTimesModal visible onClose={vi.fn()} practiceId="p-1" heading="11/27(金) 朝練" />,
+    <TeamPracticeTimesModal
+      visible
+      onClose={vi.fn()}
+      practiceId="p-1"
+      heading="11/27(金) 朝練"
+      isAdmin={isAdmin}
+    />,
     { wrapper: createQueryWrapper() },
   );
 }
@@ -214,5 +220,74 @@ describe("TeamPracticeTimesModal", () => {
 
     await screen.findByText("練習タイムの取得に失敗しました");
     expect(screen.queryByText("読み込み中...")).toBeNull();
+  });
+
+  it("取得に失敗したら再試行のボタンを出し、押すと取り直す", async () => {
+    let calls = 0;
+    const ok = makeSupabaseMock({ data: practice([]), error: null });
+    const failing = makeSupabaseMock({ data: null, error: { message: "network" } });
+    mocks.supabase = {
+      from: (table: string) => {
+        calls += 1;
+        return (calls === 1 ? failing : ok).supabase.from(table);
+      },
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderModal();
+
+    await screen.findByText("練習タイムの取得に失敗しました");
+    fireEvent.click(screen.getByText("再試行"));
+
+    await screen.findByText("まだ記録がありません");
+    expect(calls).toBe(2);
+  });
+
+  describe("個人メモ・個人タグ", () => {
+    const tag = (id: string, name: string, owner: string, color: string | null = "#FDE68A") => ({
+      practice_tag_id: id,
+      practice_tags: { id, name, color, user_id: owner },
+    });
+    const data = () =>
+      practice([
+        log("l-me", "me", "自分", [[1, 1, 60]], {
+          note: "自分のメモ",
+          practice_log_tags: [tag("t-me", "自分のタグ", "me", null)],
+        }),
+        log("l-other", "u-2", "他人", [[1, 1, 61]], {
+          note: "他人の体調メモ",
+          practice_log_tags: [tag("t-other", "他人のタグ", "u-2"), tag("t-me2", "混ざった自分のタグ", "me")],
+        }),
+      ]);
+
+    it("一般メンバー・保護者には、自分の行のメモとタグだけを出す (色が未設定のタグも落ちない)", async () => {
+      mocks.user = { id: "me" };
+      mocks.supabase = makeSupabaseMock({ data: data(), error: null }).supabase;
+      renderModal(false);
+
+      await screen.findByText("自分");
+      expect(screen.getByText("自分のタグ")).toBeDefined();
+      expect(screen.queryByText("他人のタグ")).toBeNull();
+      expect(screen.queryByText("混ざった自分のタグ")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /自分/ }));
+      fireEvent.click(screen.getByRole("button", { name: /他人/ }));
+      expect(screen.getByText("自分のメモ")).toBeDefined();
+      expect(screen.queryByText("他人の体調メモ")).toBeNull();
+    });
+
+    it("管理者には全員の行のメモと、それぞれの持ち主のタグを出す", async () => {
+      mocks.user = { id: "coach" };
+      mocks.supabase = makeSupabaseMock({ data: data(), error: null }).supabase;
+      renderModal(true);
+
+      await screen.findByText("他人");
+      expect(screen.getByText("自分のタグ")).toBeDefined();
+      expect(screen.getByText("他人のタグ")).toBeDefined();
+      // ログの持ち主でない人のタグは、管理者にも出さない
+      expect(screen.queryByText("混ざった自分のタグ")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /他人/ }));
+      expect(screen.getByText("他人の体調メモ")).toBeDefined();
+    });
   });
 });

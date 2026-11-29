@@ -72,7 +72,8 @@ export default function RecordDetailModal({
       : baseSplitTimes;
 
   // 大会に紐付かない記録は大会日が無いため、登録日時 (created_at) を記録日として扱う
-  // (一覧の日付・並び替え、RecordAPI.getPreviousBestTime の一括登録の比較と同じ基準)
+  // (一覧の日付・並び替えと同じ基準)。比べる範囲は getPreviousBestCutoff: 登録した日 (日本時間) の
+  // 大会記録までと、それより前に登録した大会に紐付かない記録
   const recordDate = record.created_at || null;
 
   // 共有: 前回ベストを取って記録シェアカードを開く (日付詳細 CompetitionDetails の

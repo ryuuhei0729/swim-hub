@@ -138,7 +138,7 @@ export function PracticeDetails({
 
   const practiceLogs = practice.practiceLogs || [];
   // 一覧カードから開いたとき(targetLogId 指定)は押したメニュー1件だけを出す。
-  // シェアは従来どおり練習全体(practiceLogs)を対象にする
+  // シェアも見えているメニュー(visibleLogs)だけを対象にする (見えていないメニューを共有しない)
   const visibleLogs = targetLogId
     ? practiceLogs.filter((log) => log.id === targetLogId)
     : practiceLogs;
@@ -300,7 +300,7 @@ export function PracticeDetails({
                   <div className="absolute top-1 right-1 sm:top-3 sm:right-3 flex items-center space-x-0.5 sm:space-x-2">
                     <button
                       onClick={() => {
-                        const menuItems: PracticeMenuItem[] = practiceLogs.map((log) => ({
+                        const menuItems: PracticeMenuItem[] = visibleLogs.map((log) => ({
                           style: log.style,
                           category: log.swim_category || "Swim",
                           distance: log.distance,
@@ -319,12 +319,12 @@ export function PracticeDetails({
                           })),
                         }));
 
-                        const totalDistance = practiceLogs.reduce(
+                        const totalDistance = visibleLogs.reduce(
                           (sum, log) => sum + log.distance * log.repCount * log.setCount,
                           0,
                         );
 
-                        const totalSets = practiceLogs.reduce(
+                        const totalSets = visibleLogs.reduce(
                           (sum, log) => sum + (log.setCount || 0),
                           0,
                         );

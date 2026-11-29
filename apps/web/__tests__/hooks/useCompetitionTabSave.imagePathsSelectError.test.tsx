@@ -139,12 +139,22 @@ function createFakeSupabase(imagePathsResponse: { data: { image_paths: string[] 
     },
     update: (payload: Record<string, unknown>) => {
       calls.push({ table, method: "update", args: [payload] });
-      return {
+      // 実装は .update().eq("id").eq("image_paths", 読んだ値) | .is("image_paths", null).select("id")
+      // で「読んだ値と一致する行だけ」を更新し、返った行数で成否を見る。ここでは常に 1 行更新できたことにする
+      const chain = {
         eq: (...eqArgs: unknown[]) => {
           calls.push({ table, method: "update.eq", args: eqArgs });
-          return Promise.resolve({ data: null, error: null });
+          return chain;
         },
+        is: (...isArgs: unknown[]) => {
+          calls.push({ table, method: "update.is", args: isArgs });
+          return chain;
+        },
+        select: () => Promise.resolve({ data: [{ id: "row" }], error: null }),
+        then: (onFulfilled?: (v: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: null }).then(onFulfilled),
       };
+      return chain;
     },
     delete: () => ({
       eq: (...eqArgs: unknown[]) => {
@@ -259,10 +269,9 @@ describe("useCompetitionTabSave — issue #48: image_paths SELECT の error 未�
   );
 
   it(
-    "[W-48-2] 同ケースで、アップロード済み画像が deleteCompetitionImage でロールバックされる",
+    "[W-48-2] 同ケースでは、image_paths を確かめられないのでアップロード自体をしない (消し残すファイルも無い)",
     async () => {
       const { result } = setup({ data: null, error: new Error("RLS denied") });
-      mocks.uploadCompetitionImage.mockResolvedValue("competitions/comp-1/rollback-target.jpg");
 
       await act(async () => {
         await result.current(
@@ -272,8 +281,9 @@ describe("useCompetitionTabSave — issue #48: image_paths SELECT の error 未�
         ).catch(() => {});
       });
 
-      expect(mocks.deleteCompetitionImage).toHaveBeenCalledTimes(1);
-      expect(mocks.deleteCompetitionImage).toHaveBeenCalledWith("competitions/comp-1/rollback-target.jpg");
+      // 保存後の枚数を確かめるために、アップロードより前に image_paths を読む。読めなければそこで止める
+      expect(mocks.uploadCompetitionImage).not.toHaveBeenCalled();
+      expect(mocks.deleteCompetitionImage).not.toHaveBeenCalled();
     },
   );
 

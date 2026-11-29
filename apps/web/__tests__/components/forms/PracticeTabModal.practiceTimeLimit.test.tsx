@@ -10,16 +10,30 @@
  * 戻り値の menus だけをテストデータに差し替える (他の振る舞いは実物のまま)。
  */
 
-import { renderWithI18n as render, screen } from "../../utils/render";
+import { renderWithI18n as render, screen, waitFor } from "../../utils/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PracticeMenu } from "@/components/forms/practice-log/types";
 
 const mocks = vi.hoisted(() => ({
   menus: null as PracticeMenu[] | null,
+  /** 編集モードで DB から読み込む既存ログ (practice_logs の行) */
+  savedLogs: [] as Array<Record<string, unknown>>,
 }));
 
+/** practice_logs の取得 (select → eq → order) にだけ答える */
+const fakeSupabase = {
+  from: () => {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => Promise.resolve({ data: mocks.savedLogs, error: null }),
+    };
+    return chain;
+  },
+};
+
 vi.mock("@/contexts", () => ({
-  useAuth: () => ({ subscription: null, supabase: {} }),
+  useAuth: () => ({ subscription: null, supabase: fakeSupabase }),
 }));
 
 vi.mock("@swim-hub/shared/hooks", () => ({
@@ -63,7 +77,7 @@ function makeMenu(id: string, timeCount: number): PracticeMenu {
   };
 }
 
-function renderModal() {
+function renderModal(editingPracticeId: string | null = null) {
   return render(
     <PracticeTabModal
       isOpen={true}
@@ -71,7 +85,7 @@ function renderModal() {
       onSave={vi.fn()}
       selectedDate={new Date("2099-01-01")}
       editingData={null}
-      editingPracticeId={null}
+      editingPracticeId={editingPracticeId}
       availableTags={[]}
       setAvailableTags={vi.fn()}
       isLoading={false}
@@ -83,6 +97,7 @@ function renderModal() {
 describe("PracticeTabModal 練習タイム上限 (Free プラン)", () => {
   beforeEach(() => {
     mocks.menus = null;
+    mocks.savedLogs = [];
   });
 
   it("10件ずつのメニューが2つ (合計20件) でも、各メニューが18件以内なら保存できる", () => {
@@ -115,4 +130,66 @@ describe("PracticeTabModal 練習タイム上限 (Free プラン)", () => {
       expect(message.textContent).toContain("18");
     },
   );
+
+  it("上限の理由に「1メニューあたり」が入り、超えたメニューはロケールの並べ方で列挙される", () => {
+    mocks.menus = [makeMenu("m1", 19), makeMenu("m2", 3), makeMenu("m3", 20)];
+    renderModal();
+
+    const message = screen.getByTestId("practice-time-limit-message");
+    expect(message.textContent).toContain("1メニューあたり");
+    // 区切りは固定の「・」ではなく Intl.ListFormat (ja は「、」)
+    expect(message.textContent).toContain("メニュー 1、メニュー 3");
+    expect(message.textContent).not.toContain("・");
+  });
+
+  describe("Premium の期間に上限を超えて保存した練習 (Free に戻った後の編集)", () => {
+    const PRACTICE_ID = "11111111-1111-4111-8111-111111111111";
+    const LOG_ID = "22222222-2222-4222-8222-222222222222";
+    const savedRow = (timeCount: number) => ({
+      id: LOG_ID,
+      style: "Fr",
+      swim_category: "Swim",
+      distance: 50,
+      rep_count: timeCount,
+      set_count: 1,
+      circle: 60,
+      note: "",
+      video_path: null,
+      video_thumbnail_path: null,
+      practice_log_tags: [],
+      practice_times: Array.from({ length: timeCount }, (_, i) => ({
+        set_number: 1,
+        rep_number: i + 1,
+        time: 30 + i,
+      })),
+    });
+
+    it("保存済みの25件のままなら、タイトルなどを直して保存できる", async () => {
+      mocks.savedLogs = [savedRow(25)];
+      mocks.menus = [makeMenu(LOG_ID, 25)];
+      renderModal(PRACTICE_ID);
+
+      await waitFor(() => expect(screen.getByTestId("practice-tab-modal-save")).not.toBeDisabled());
+      expect(screen.queryByTestId("practice-time-limit-message")).toBeNull();
+    });
+
+    it("保存済みの件数より増やす (26件) と保存できない", async () => {
+      mocks.savedLogs = [savedRow(25)];
+      mocks.menus = [makeMenu(LOG_ID, 26)];
+      renderModal(PRACTICE_ID);
+
+      expect(await screen.findByTestId("practice-time-limit-message")).toBeVisible();
+      expect(screen.getByTestId("practice-tab-modal-save")).toBeDisabled();
+    });
+
+    it("新しく足したメニューは、既存の超過分に関係なく18件まで", async () => {
+      mocks.savedLogs = [savedRow(25)];
+      mocks.menus = [makeMenu(LOG_ID, 25), makeMenu("new-menu", 19)];
+      renderModal(PRACTICE_ID);
+
+      const message = await screen.findByTestId("practice-time-limit-message");
+      expect(message.textContent).toContain("メニュー 2");
+      expect(message.textContent).not.toContain("メニュー 1");
+    });
+  });
 });

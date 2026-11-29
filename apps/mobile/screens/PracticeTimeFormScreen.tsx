@@ -21,8 +21,11 @@ import { usePracticeTimeStore } from "@/stores/practiceTimeStore";
 import { useAuth } from "@/contexts/AuthProvider";
 import { PremiumBadge } from "@/components/shared/PremiumBadge";
 import { WaPointsInfoTooltip } from "@/components/ui/WaPointsInfoTooltip";
-import { checkIsPremium } from "@swim-hub/shared/utils/premium";
-import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
+import {
+  checkIsPremium,
+  countEnteredPracticeTimes,
+  getPracticeTimeAllowance,
+} from "@swim-hub/shared/utils/premium";
 import type { MainStackParamList } from "@/navigation/types";
 import type { TimeEntry } from "@apps/shared/types/ui";
 import { formatTime } from "@/utils/formatters";
@@ -68,7 +71,14 @@ export const PracticeTimeFormScreen: React.FC = () => {
   const { subscription } = useAuth();
   const isPremium = checkIsPremium(subscription);
   const totalTimes = setCount * repCount;
-  const practiceTimeLimitExceeded = !isPremium && totalTimes > FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
+  // 上限は「1メニューあたりの入力済みの件数」で数える (web の PracticeTabModal と同じ shared の判定)。
+  // マスの位置では数えないので、途中を空けて後ろのマスに入れてもよい。
+  // 開いた時点で上限を超えている (Premium の期間に保存した) メニューは、その件数までは入力できる。
+  const practiceTimeAllowance = useMemo(
+    () => getPracticeTimeAllowance(countEnteredPracticeTimes(initialTimes), isPremium),
+    [initialTimes, isPremium],
+  );
+  const practiceTimeLimitExceeded = totalTimes > practiceTimeAllowance;
   const { t } = useTranslation();
   // Android の Edge-to-Edge 強制下ではシステムナビゲーションバー(3ボタン)の領域まで
   // 描画されるため、ScrollView 最下部の保存ボタンがナビゲーションバーの背後に隠れる。
@@ -325,6 +335,9 @@ export const PracticeTimeFormScreen: React.FC = () => {
     return Math.min(...validTimes.map((t) => t.time));
   };
 
+  // 入力済みの件数が上限に達したら、空のマスには入力させない (入力済みのマスは直す・消すことができる)
+  const isPracticeTimeLimitReached = countEnteredPracticeTimes(times) >= practiceTimeAllowance;
+
   // 保存処理
   const handleSave = () => {
     // フォーカス中のセルは blur イベントと保存ボタンの押下が競合し、
@@ -408,8 +421,8 @@ export const PracticeTimeFormScreen: React.FC = () => {
                   const globalIndex = (setNumber - 1) * repCount + repIndex;
                   const isLastInput = globalIndex === setCount * repCount - 1;
 
-                  // Free ユーザーは 18 個目までしか入力できない
-                  const isDisabledByLimit = !isPremium && globalIndex >= FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
+                  // Free ユーザーは入力済みが上限 (18件) に達したら、空のマスには入力できない
+                  const isDisabledByLimit = isPracticeTimeLimitReached && timeEntry.time <= 0;
 
                   // 1本目のみ従来通りの自由入力 (分単位や "." を含む手入力に対応)。
                   // 2本目以降は直前の本の十の位を引き継ぐクイック入力 (masked input)

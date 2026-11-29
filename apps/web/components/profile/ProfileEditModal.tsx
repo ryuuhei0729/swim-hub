@@ -29,6 +29,7 @@ export default function ProfileEditModal({
   onAvatarChange,
 }: ProfileEditModalProps) {
   const t = useTranslations("mypage.profileEdit");
+  const tCommon = useTranslations("common");
   const [formData, setFormData] = useState({
     name: "",
     birthday: "",
@@ -40,11 +41,16 @@ export default function ProfileEditModal({
   // トリミング済みでまだアップロードしていない画像。「更新」を押したときにアップロードする
   // (キャンセル・閉じたときは捨てるので、プロフィール画像は元のまま。mobile と同じ)
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  // 保存済みの画像の削除も「更新」を押したときに反映する (キャンセルすれば元のまま)
+  const [pendingAvatarRemoval, setPendingAvatarRemoval] = useState(false);
   const bioTooLong = formData.bio.length > BIO_MAX_LENGTH;
 
   // 閉じたら保存前の画像の選択は捨てる (開き直したときに前回の選択を持ち越さない)
   useEffect(() => {
-    if (!isOpen) setPendingAvatarFile(null);
+    if (!isOpen) {
+      setPendingAvatarFile(null);
+      setPendingAvatarRemoval(false);
+    }
   }, [isOpen]);
 
   // プロフィールが変更されたときにフォームデータを更新
@@ -86,7 +92,15 @@ export default function ProfileEditModal({
         setError(t("updating"));
       }, TIMEOUT);
       try {
-        // 選んだ画像がある場合は先にアップロードして反映する
+        // 名前などを先に保存し、画像はそのあとに反映する。画像を先に反映すると、名前などの
+        // 保存に失敗したときに画像だけ変わってしまい元に戻せない (アップロード時に古い画像は消える)
+        await onUpdate({
+          name: formData.name.trim(),
+          birthday,
+          gender: formData.gender,
+          bio: formData.bio.trim() || null,
+        });
+
         if (pendingAvatarFile) {
           let path: string;
           try {
@@ -105,14 +119,21 @@ export default function ProfileEditModal({
           }
           await onAvatarChange(path);
           setPendingAvatarFile(null);
+        } else if (pendingAvatarRemoval) {
+          try {
+            const response = await fetch("/api/storage/profile", { method: "DELETE" });
+            if (!response.ok) {
+              const data = (await response.json()) as { error?: string };
+              throw new Error(data.error || t("imageDeleteFailed"));
+            }
+          } catch (deleteError) {
+            console.error("画像削除エラー:", deleteError);
+            setError(toUserFacingMessage(deleteError, t("imageDeleteFailed")));
+            return;
+          }
+          await onAvatarChange(null);
+          setPendingAvatarRemoval(false);
         }
-
-        await onUpdate({
-          name: formData.name.trim(),
-          birthday,
-          gender: formData.gender,
-          bio: formData.bio.trim() || null,
-        });
         // 成功時は即時にモーダルを閉じる
         onClose();
       } finally {
@@ -150,7 +171,19 @@ export default function ProfileEditModal({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       {/* オーバーレイ */}
-      <div className="fixed inset-0 bg-black/40 transition-opacity" onClick={handleClose} />
+      <div
+        className="fixed inset-0 bg-black/40 transition-opacity"
+        onClick={handleClose}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            handleClose();
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label={tCommon("aria.closeByOverlay")}
+      />
 
       {/* モーダル */}
       <div className="flex min-h-full items-center justify-center p-0 sm:p-4">
@@ -187,6 +220,7 @@ export default function ProfileEditModal({
                   userName={(formData.name || profile.name) ?? ""}
                   onAvatarChange={onAvatarChange}
                   onPendingFileChange={setPendingAvatarFile}
+                  onPendingRemoveChange={setPendingAvatarRemoval}
                   disabled={isUpdating}
                 />
               </div>

@@ -23,6 +23,7 @@ import {
   type MemberTimesRow,
   type PracticeMenuGroup,
   type PracticeTimesDetail,
+  type PracticeTimesTag,
 } from "@apps/shared/utils/teamPracticeTimes";
 import { MemberAvatar } from "./MemberAvatar";
 
@@ -32,9 +33,36 @@ interface TeamPracticeTimesModalProps {
   practiceId: string;
   /** シート上部に出す見出し (日付 + 練習名)。末尾に「のタイム」を付けて表示する */
   heading: string;
+  /**
+   * 見ている人がこのチームの管理者 (管理者ビュー) か。管理者には全員の個人メモ・個人タグを出し、
+   * それ以外 (一般メンバー・保護者) には自分の行のものだけを出す。
+   */
+  isAdmin?: boolean;
 }
 
 const AVATAR_SIZE = 28;
+
+/** 色が未設定 (NULL) のタグに使う色 */
+const DEFAULT_TAG_COLOR = "#E5E7EB";
+
+/** その行の持ち主の個人タグ。本人と管理者にだけ渡ってくる (shared の buildMemberTimesRow) */
+function MemberTags({ tags }: { tags: PracticeTimesTag[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <View style={styles.tagsRow} testID="practice-times-row-tags">
+      {tags.map((tag) => {
+        const background = tag.color || DEFAULT_TAG_COLOR;
+        return (
+          <View key={tag.id} style={[styles.tag, { backgroundColor: background }]}>
+            <Text style={[styles.tagText, { color: getTextColorForBackground(background) }]}>
+              {tag.name}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 /** 1 行に並べるタイムの数。横幅いっぱいを 4 等分する */
 const TIMES_PER_ROW = 4;
@@ -122,6 +150,7 @@ function MemberRow({
             {subParts.join(" · ")}
           </Text>
         )}
+        <MemberTags tags={member.tags} />
       </View>
       <View style={styles.memberAverageBlock}>
         {hasTimes && (
@@ -225,21 +254,6 @@ function MenuGroupCard({
         </Text>
       </View>
 
-      {group.tags.length > 0 && (
-        <View style={styles.tagsRow}>
-          {group.tags.map((tag) => {
-            const background = tag.color || "#E5E7EB";
-            return (
-              <View key={tag.id} style={[styles.tag, { backgroundColor: background }]}>
-                <Text style={[styles.tagText, { color: getTextColorForBackground(background) }]}>
-                  {tag.name}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-      )}
-
       <View style={styles.membersTable}>
         {group.members.map((member) => (
           <MemberRow
@@ -264,6 +278,7 @@ export function TeamPracticeTimesModal({
   onClose,
   practiceId,
   heading,
+  isAdmin = false,
 }: TeamPracticeTimesModalProps) {
   const { supabase, user } = useAuth();
   const { t } = useTranslation();
@@ -306,7 +321,8 @@ export function TeamPracticeTimesModal({
               practice_tags (
                 id,
                 name,
-                color
+                color,
+                user_id
               )
             ),
             users!practice_logs_user_id_fkey (
@@ -334,9 +350,14 @@ export function TeamPracticeTimesModal({
   const { isLoading: loading, isFailed } = getCachedQueryStatus(practiceQuery);
   const unknownUser = t("teams.practiceTimes.unknownUser");
 
+  const viewerId = user?.id;
   const menuGroups = useMemo(
-    () => buildPracticeMenuGroups(practice?.practice_logs ?? [], unknownUser),
-    [practice, unknownUser],
+    () =>
+      buildPracticeMenuGroups(practice?.practice_logs ?? [], unknownUser, {
+        userId: viewerId,
+        isAdmin,
+      }),
+    [practice, unknownUser, viewerId, isAdmin],
   );
 
   return (
@@ -381,6 +402,16 @@ export function TeamPracticeTimesModal({
           <View style={styles.centerBlock}>
             <Feather name="alert-circle" size={32} color="#DC2626" />
             <Text style={styles.errorText}>{t("teams.practiceTimes.loadError")}</Text>
+            <Pressable
+              style={styles.retryButton}
+              onPress={() => void practiceQuery.refetch()}
+              disabled={practiceQuery.isFetching}
+              accessibilityRole="button"
+              testID="practice-times-retry"
+            >
+              <Feather name="refresh-cw" size={14} color="#2563EB" />
+              <Text style={styles.retryButtonText}>{t("common.retry")}</Text>
+            </Pressable>
           </View>
         )}
 
@@ -472,6 +503,23 @@ const styles = StyleSheet.create({
     color: "#DC2626",
     textAlign: "center",
   },
+  retryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#FFFFFF",
+  },
+  retryButtonText: {
+    color: "#2563EB",
+    fontSize: 14,
+    fontWeight: "600",
+  },
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -521,6 +569,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 4,
+    marginTop: 2,
   },
   tag: {
     paddingHorizontal: 8,

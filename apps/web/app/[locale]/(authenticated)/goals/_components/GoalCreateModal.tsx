@@ -10,7 +10,7 @@ import { useTeamsQuery } from "@apps/shared/hooks/queries/teams";
 import type { Style, Competition } from "@apps/shared/types";
 import { format } from "date-fns";
 import GoalForm, { type NewCompetitionInput } from "./forms/GoalForm";
-import { useDiscardConfirm } from "./shared/useDiscardConfirm";
+import { goalCompetitionForDiscard, useDiscardConfirm } from "./shared/useDiscardConfirm";
 
 interface GoalCreateModalProps {
   isOpen: boolean;
@@ -62,9 +62,12 @@ export default function GoalCreateModal({
   // 入力途中で閉じるときの破棄確認 (開いた時点の値と比べる)
   const discard = useDiscardConfirm(() => handleClose());
   const formValues = {
-    competitionMode,
-    selectedCompetitionId: competitionMode === "existing" ? selectedCompetitionId : "",
-    newCompetition: competitionMode === "new" ? newCompetition : null,
+    competition: goalCompetitionForDiscard(
+      competitionMode,
+      selectedCompetitionId,
+      newCompetition,
+      initialCompetitionId ?? "",
+    ),
     styleId,
     targetTime: targetTime && targetTime > 0 ? targetTime : null,
   };
@@ -79,9 +82,7 @@ export default function GoalCreateModal({
     }
     if (initialStyleId) setStyleId(String(initialStyleId));
     markPristine({
-      competitionMode: "existing",
-      selectedCompetitionId: initialCompetitionId ?? "",
-      newCompetition: null,
+      competition: { existing: initialCompetitionId ?? "" },
       styleId: initialStyleId ? String(initialStyleId) : "",
       targetTime: null,
     });

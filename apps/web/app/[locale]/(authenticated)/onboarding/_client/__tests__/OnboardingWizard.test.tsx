@@ -45,10 +45,17 @@ const render = (ui: ReactElement) =>
 // クラッシュする (前スプリントで6ファイル分発生したのと同じパターン)。
 // 26ファイルで確立済みのパターンに合わせ "@/i18n/navigation" をモックする。
 const mockRouterPush = vi.fn();
+const mockRouterReplace = vi.fn();
+/**
+ * 遷移先 (push と replace の両方)。入力途中は離脱確認の目印の履歴があるので、完了後の移動は
+ * その目印を置き換える router.replace になる (useUnsavedChangesWarning の navigateAfterSave)
+ */
+const navigations = () =>
+  [...mockRouterPush.mock.calls, ...mockRouterReplace.mock.calls].map((call) => call[0]);
 vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({
     push: mockRouterPush,
-    replace: vi.fn(),
+    replace: mockRouterReplace,
     prefetch: vi.fn(),
   }),
 }));
@@ -299,11 +306,11 @@ describe("OnboardingWizard", () => {
         });
 
         await waitFor(() => {
-          expect(mockRouterPush).toHaveBeenCalledTimes(1);
+          expect(navigations()).toHaveLength(1);
         });
-        expect(mockRouterPush).toHaveBeenCalledWith("/dashboard");
+        expect(navigations()).toEqual(["/dashboard"]);
         // locale が手動で埋め込まれていないこと (二重 prefix 退行の検出)
-        expect(mockRouterPush).not.toHaveBeenCalledWith("/ja/dashboard");
+        expect(navigations()).not.toContain("/ja/dashboard");
       },
     );
   });
@@ -357,7 +364,7 @@ describe("OnboardingWizard", () => {
         expect(screen.queryByText(/row-level security policy/)).not.toBeInTheDocument();
 
         // エラー時は /dashboard への遷移が発生しない
-        expect(mockRouterPush).not.toHaveBeenCalled();
+        expect(navigations()).toEqual([]);
       },
     );
 
@@ -375,7 +382,7 @@ describe("OnboardingWizard", () => {
 
         const alert = await screen.findByRole("alert");
         expect(alert).toHaveTextContent("テスト用の翻訳済みメッセージ");
-        expect(mockRouterPush).not.toHaveBeenCalled();
+        expect(navigations()).toEqual([]);
       },
     );
 
@@ -392,7 +399,7 @@ describe("OnboardingWizard", () => {
       await user.click(screen.getByRole("button", { name: /スキップして始める/ }));
 
       await waitFor(() => {
-        expect(mockRouterPush).toHaveBeenCalledWith("/dashboard");
+        expect(navigations()).toContain("/dashboard");
       });
     });
   });

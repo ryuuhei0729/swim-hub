@@ -21,6 +21,7 @@ import { routing } from "@/i18n/routing";
 import { SITE_URL } from "@/lib/constants";
 import { safeJsonLd } from "@/lib/seo";
 import QueryProvider from "@/providers/QueryProvider";
+import PlanLimitErrorMessageConfig from "@/components/PlanLimitErrorMessageConfig";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -232,6 +233,7 @@ export default async function LocaleLayout({
           />
         ))}
         <NextIntlClientProvider key={locale} locale={locale} messages={messages}>
+          <PlanLimitErrorMessageConfig />
           <QueryProvider>
             <AuthProvider>
               <KeyboardScrollProvider>{children}</KeyboardScrollProvider>

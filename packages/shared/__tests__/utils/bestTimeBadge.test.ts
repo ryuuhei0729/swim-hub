@@ -23,8 +23,8 @@ function candidates(partial: Partial<ListBestCandidates> = {}): ListBestCandidat
 }
 
 describe("normalizeRecordDateForBulkComparison", () => {
-  it("YYYY-MM-DD を当日 00:00:00.000Z に拡張する", () => {
-    expect(normalizeRecordDateForBulkComparison("2025-03-01")).toBe("2025-03-01T00:00:00.000Z");
+  it("YYYY-MM-DD をその日の日本時間 0:00 に拡張する (UTC の 0:00 にすると日本時間 0〜9 時の登録が前日扱いになる)", () => {
+    expect(normalizeRecordDateForBulkComparison("2025-03-01")).toBe("2025-03-01T00:00:00.000+09:00");
   });
 
   it("ISO タイムスタンプはそのまま返す", () => {
@@ -59,19 +59,38 @@ describe("computeListPreviousBest", () => {
     expect(computeListPreviousBest(cand, "record-1", "2025-03-01")).toBeNull();
   });
 
-  it("recordDate が ISO タイムスタンプのとき大会側は日付部分で比較し一括側はミリ秒で比較する", () => {
+  it("大会に紐付かない記録 (タイムスタンプ) は、同じ日 (日本時間) の大会記録も比較に含め、一括側はミリ秒で比較する", () => {
     const cand = candidates({
       competitionRows: [
-        // PostgREST の date キャストと同じく同日 (2025-03-01) は除外される
+        // 同じ日の大会 (その日の夜に大会に紐付けず登録した記録より前とみなす)
         { id: "c1", time: 55.0, date: "2025-03-01" },
+        // 翌日の大会は含めない
+        { id: "c2", time: 50.0, date: "2025-03-02" },
       ],
       bulkRows: [
-        // タイムスタンプ比較では 10:00 より前なので候補に含まれる
         { id: "b1", time: 57.0, created_at: "2025-03-01T09:59:59.000Z" },
+        { id: "b2", time: 40.0, created_at: "2025-03-01T10:00:01.000Z" }, // 後から登録
       ],
     });
 
-    expect(computeListPreviousBest(cand, "record-1", "2025-03-01T10:00:00.000Z")).toBe(57.0);
+    expect(computeListPreviousBest(cand, "record-1", "2025-03-01T10:00:00.000Z")).toBe(55.0);
+  });
+
+  it("日本時間 0〜9 時に登録した記録の日は日本時間の暦日 (UTC では前日でも当日扱い)", () => {
+    // 2025-03-01T16:30Z = 日本時間 3/2 1:30
+    const cand = candidates({ competitionRows: [{ id: "c1", time: 55.0, date: "2025-03-02" }] });
+    expect(computeListPreviousBest(cand, "record-1", "2025-03-01T16:30:00.000Z")).toBe(55.0);
+  });
+
+  it("大会記録 (YYYY-MM-DD) は同じ日の大会を含めず、その日の日本時間 0:00 より前に登録した一括登録を含める", () => {
+    const cand = candidates({
+      competitionRows: [{ id: "c1", time: 50.0, date: "2025-03-01" }],
+      bulkRows: [
+        { id: "b1", time: 57.0, created_at: "2025-02-28T14:59:59.000Z" }, // 日本時間 2/28 23:59
+        { id: "b2", time: 52.0, created_at: "2025-02-28T15:00:00.000Z" }, // 日本時間 3/1 0:00
+      ],
+    });
+    expect(computeListPreviousBest(cand, "record-1", "2025-03-01")).toBe(57.0);
   });
 
   it("候補が空のとき null（その時点で初記録）を返す", () => {
