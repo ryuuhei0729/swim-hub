@@ -354,7 +354,7 @@ export function buildStyleEntriesFromExisting(
         id: record.id,
         memberUserId: record.user_id,
         // users を読めない (チームを抜けたメンバーなど) ときは空。表示側が翻訳した文言に置き換える
-        memberName: record.users?.name || "",
+      memberName: record.users?.name || "",
         time: record.time,
         timeDisplayValue: cumAtIdx > 0 ? formatTimeBest(cumAtIdx) : "",
         reactionTime: record.reaction_time?.toString() || "",
@@ -416,7 +416,7 @@ export function buildStyleEntriesFromExisting(
       id: record.id,
       memberUserId: record.user_id,
       // users を読めない (チームを抜けたメンバーなど) ときは空。表示側が翻訳した文言に置き換える
-        memberName: record.users?.name || "",
+      memberName: record.users?.name || "",
       time: record.time,
       timeDisplayValue: formatTimeBest(record.time),
       reactionTime: record.reaction_time?.toString() || "",
