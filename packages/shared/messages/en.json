@@ -774,7 +774,8 @@
       "description": "Parent accounts can only be used in the SwimHub app. Please log in from the SwimHub app on your smartphone.",
       "openAppStore": "Get the app on the App Store",
       "logout": "Log out",
-      "logoutFailed": "Failed to log out. Please try again."
+      "logoutFailed": "Failed to log out. Please try again.",
+      "googlePlayComingSoon": "The Android (Google Play) app is coming soon. Until then, please use the iPhone app."
     }
   },
   "pricing": {

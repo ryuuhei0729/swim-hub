@@ -777,7 +777,8 @@
       "description": "Elternkonten können nur in der SwimHub-App verwendet werden. Bitte melde dich in der SwimHub-App auf deinem Smartphone an.",
       "openAppStore": "App im App Store laden",
       "logout": "Abmelden",
-      "logoutFailed": "Abmelden fehlgeschlagen. Bitte versuche es erneut."
+      "logoutFailed": "Abmelden fehlgeschlagen. Bitte versuche es erneut.",
+      "googlePlayComingSoon": "Die Android-App (Google Play) folgt in Kürze. Bis dahin nutze bitte die iPhone-App."
     }
   },
   "pricing": {

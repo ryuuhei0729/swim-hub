@@ -777,7 +777,8 @@
       "description": "保護者アカウントは SwimHub アプリ専用です。スマートフォンの SwimHub アプリからログインしてください。",
       "openAppStore": "App Store でアプリを入手",
       "logout": "ログアウト",
-      "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。"
+      "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。",
+      "googlePlayComingSoon": "Android（Google Play）版は準備中です。公開までは iPhone のアプリをご利用ください。"
     }
   },
   "pricing": {
