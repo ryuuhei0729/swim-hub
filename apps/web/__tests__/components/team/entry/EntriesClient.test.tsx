@@ -199,8 +199,6 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
       });
       expect(mocks.deleteBulkEntries).not.toHaveBeenCalled();
       expect(mocks.createBulkEntries).not.toHaveBeenCalled();
-      // 保存後の移動は目印の履歴を片付けた後に起きる。待たずに終えると、その移動が次のテストに入り込む
-      await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1), { timeout: 3000 });
     },
   );
 
@@ -223,12 +221,9 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
       fireEvent.click(screen.getByRole("button", { name: "saveButton" }));
       fireEvent.click(await screen.findByRole("button", { name: "confirmButton" }));
 
-      await waitFor(
-        () => {
-          expect(mocks.push).toHaveBeenCalledTimes(1);
-        },
-        { timeout: 3000 },
-      );
+      await waitFor(() => {
+        expect(mocks.push).toHaveBeenCalledTimes(1);
+      });
       expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
     },
   );
@@ -276,8 +271,8 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
       // もう一度戻るを押して「戻る」を選ぶと遷移する
       fireEvent.click(screen.getByRole("button", { name: "record.backButton" }));
       fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
-      // 移動は目印の履歴を片付けた後 (useUnsavedChangesWarning の releaseHistoryGuard) なので待つ
-      await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
+      // 破棄して閉じる移動は、目印の履歴を取り除いた後 (popstate を待つ) なので待つ
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1), { timeout: 3000 });
       expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
     },
   );
@@ -299,12 +294,9 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
       fireEvent.click(screen.getByRole("button", { name: "saveButton" }));
       fireEvent.click(await screen.findByRole("button", { name: "confirmButton" }));
 
-      await waitFor(
-        () => {
-          expect(mocks.push).toHaveBeenCalledTimes(1);
-        },
-        { timeout: 3000 },
-      );
+      await waitFor(() => {
+        expect(mocks.push).toHaveBeenCalledTimes(1);
+      });
       expect(mocks.push).toHaveBeenCalledWith("/teams/team-1?tab=competitions");
       expect(mocks.push).not.toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
     },

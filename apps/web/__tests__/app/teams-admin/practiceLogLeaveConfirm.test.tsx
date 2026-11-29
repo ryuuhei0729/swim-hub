@@ -131,8 +131,8 @@ describe("PracticeLogClient 離脱確認 (web)", () => {
     fireEvent.click(screen.getByTestId("team-practice-log-cancel-button"));
     fireEvent.click(within(dialog()!).getByRole("button", { name: "confirmBack" }));
 
-    // 移動は目印の履歴を片付けた後 (useUnsavedChangesWarning の releaseHistoryGuard) なので待つ
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
+    // 破棄して閉じる移動は、目印の履歴を取り除いた後 (popstate を待つ) なので待つ
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1), { timeout: 3000 });
     expect(mocks.push).toHaveBeenCalledWith(PRACTICES_PATH);
   });
 

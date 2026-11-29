@@ -25,12 +25,20 @@ interface UseUnsavedChangesWarningReturn {
   /** 確認ダイアログで「キャンセル」を選択した時のハンドラ */
   handleCancelClose: () => void;
   /**
-   * 離脱確認のために積んだ目印の履歴を取り除き、取り除き終わったら解決する。
-   * 保存してから別のページへ移るときは、router.push の前にこれを待つ
-   * (待たずに移ると目印の履歴が間に残り、移った先からブラウザバックするとこのページが2回続く)。
-   * 目印の上にいなければすぐ解決する
+   * 保存してから別のページへ移るときに、router.push の代わりに使う。
+   * 離脱確認のために積んだ目印の履歴の上にいるときは router.replace でその目印を移動先に
+   * 置き換え、いないときは router.push で移る。router.push のままだと目印の履歴が間に残り、
+   * 移った先からブラウザバックするとこのページが2回続く (#70)。
+   * history.back() のような非同期の操作はしないので、移動を打ち消すことは無い
    */
-  releaseHistoryGuard: () => Promise<void>;
+  navigateAfterSave: (router: SaveNavigationRouter, href: string) => void;
+}
+
+/** navigateAfterSave に渡すルーター (next/navigation・@/i18n/navigation の useRouter) */
+export interface SaveNavigationRouter {
+  push: (href: string) => void;
+  /** テストのモックなどで無いときは push で移る */
+  replace?: (href: string) => void;
 }
 
 /**
@@ -77,6 +85,17 @@ function pushGuardEntry() {
   window.history.pushState({ [GUARD_STATE_KEY]: true }, "", window.location.href);
 }
 
+/**
+ * 破棄して閉じるときに目印の履歴を取り除く history.back() の popstate を待つ上限。
+ * 同じ文書の中で戻る操作なので popstate は必ず届くが、極端に遅いときに止まらないようにする
+ */
+const GUARD_REMOVAL_TIMEOUT_MS = 2000;
+/**
+ * 離れる途中 (leavingRef) のまま移動が終わらずにこの画面が残ったときに、離脱確認
+ * (beforeunload) を元に戻すまでの時間
+ */
+const LEAVING_RESET_MS = 2000;
+
 function isOnGuardEntry(): boolean {
   const state = window.history.state as Record<string, unknown> | null;
   return !!state && state[GUARD_STATE_KEY] === true;
@@ -95,6 +114,24 @@ export function useUnsavedChangesWarning({
   // 離脱確認 (beforeunload) まで重ねて出さないために使う
   const leavingRef = useRef(false);
   const pushedRef = useRef(false);
+  const leavingTimerRef = useRef<number | null>(null);
+
+  /** 離れる途中にする。移動が終わらずにこの画面が残ったら、少し待って戻す */
+  const markLeaving = useCallback(() => {
+    leavingRef.current = true;
+    if (leavingTimerRef.current !== null) window.clearTimeout(leavingTimerRef.current);
+    leavingTimerRef.current = window.setTimeout(() => {
+      leavingRef.current = false;
+      leavingTimerRef.current = null;
+    }, LEAVING_RESET_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (leavingTimerRef.current !== null) window.clearTimeout(leavingTimerRef.current);
+    },
+    [],
+  );
 
   // モーダルが閉じた時にリセット
   useEffect(() => {
@@ -140,7 +177,11 @@ export function useUnsavedChangesWarning({
     };
   }, [isOpen, hasUnsavedChanges, isSubmitted]);
 
-  const releaseHistoryGuard = useCallback((): Promise<void> => {
+  /**
+   * 破棄して閉じるとき用: 目印の履歴の上にいれば history.back() で取り除き、popstate を待って解決する
+   * (届かなければ GUARD_REMOVAL_TIMEOUT_MS で進める)。目印の上にいなければすぐ解決する
+   */
+  const removeGuardEntry = useCallback((): Promise<void> => {
     pushedRef.current = false;
     if (typeof window === "undefined" || !isOnGuardEntry()) return Promise.resolve();
     return new Promise<void>((resolve) => {
@@ -150,23 +191,33 @@ export function useUnsavedChangesWarning({
         done = true;
         window.removeEventListener("popstate", finish);
         window.clearTimeout(timer);
+        ignorePopStateRef.current = false;
         resolve();
       };
-      // popstate が来ない環境でも止まらないよう、少し待ったら進める
-      const timer = window.setTimeout(finish, 200);
+      const timer = window.setTimeout(finish, GUARD_REMOVAL_TIMEOUT_MS);
       window.addEventListener("popstate", finish);
       // この戻る操作を、ブラウザバックの確認として扱わない
       ignorePopStateRef.current = true;
-      leavingRef.current = true;
+      markLeaving();
       window.history.back();
     });
+  }, [markLeaving]);
+
+  const navigateAfterSave = useCallback((router: SaveNavigationRouter, href: string) => {
+    const onGuard = typeof window !== "undefined" && isOnGuardEntry();
+    pushedRef.current = false;
+    if (onGuard && typeof router.replace === "function") {
+      router.replace(href);
+    } else {
+      router.push(href);
+    }
   }, []);
 
   // 変更を元に戻して未保存の変更が無くなったら、積んだ目印の履歴を取り除く。
   // 残すと、次のブラウザバックが同じ URL に戻るだけになり空振りする (#70)。
   // まだ目印の上にいるときだけ戻る (別のページへ移った後に戻ると、その移動を打ち消してしまう)。
   // 保存して離れる (isSubmitted) ときは、呼び出し側の画面遷移と競合するので触らない
-  // (呼び出し側が router.push の前に releaseHistoryGuard を待つ)
+  // (呼び出し側が router.push の代わりに navigateAfterSave を使い、目印を移動先で置き換える)
   useEffect(() => {
     if (!isOpen || hasUnsavedChanges || isSubmitted || !pushedRef.current) return;
     pushedRef.current = false;
@@ -197,20 +248,20 @@ export function useUnsavedChangesWarning({
       // 閉じて留まる (フラグも立てないので、以後の離脱確認はそのまま効く)
       if (window.history.length >= 3) {
         ignorePopStateRef.current = true;
-        leavingRef.current = true;
+        markLeaving();
         window.history.go(-2);
       }
     } else if (onClose) {
       // 破棄して閉じる: 目印の履歴を取り除いてから閉じる (onClose はたいてい別のページへ移るので、
       // 先に取り除かないと移った先からのブラウザバックでこのページが2回続く)
       if (isOnGuardEntry()) {
-        void releaseHistoryGuard().then(onClose);
+        void removeGuardEntry().then(onClose);
       } else {
         pushedRef.current = false;
         onClose();
       }
     }
-  }, [confirmContext, onClose, releaseHistoryGuard]);
+  }, [confirmContext, onClose, removeGuardEntry, markLeaving]);
 
   // 確認ダイアログで「キャンセル」を選択
   const handleCancelClose = useCallback(() => {
@@ -223,7 +274,7 @@ export function useUnsavedChangesWarning({
     handleClose,
     handleConfirmClose,
     handleCancelClose,
-    releaseHistoryGuard,
+    navigateAfterSave,
   };
 }
 

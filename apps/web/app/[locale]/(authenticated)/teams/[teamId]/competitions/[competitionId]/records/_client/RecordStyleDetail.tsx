@@ -312,7 +312,7 @@ export default function RecordStyleDetail({
     handleClose: requestLeave,
     handleConfirmClose: confirmLeave,
     handleCancelClose: cancelLeave,
-    releaseHistoryGuard,
+    navigateAfterSave,
   } = useUnsavedChangesWarning({
     isOpen: true,
     hasUnsavedChanges,
@@ -1264,8 +1264,7 @@ export default function RecordStyleDetail({
       // 保存できたら種目一覧へ戻る (mobile と同じ)。一覧はサーバーで描画し直すので、
       // カードの入力済み件数は保存後の内容になる
       setIsSaved(true);
-      await releaseHistoryGuard();
-      router.push(listPath);
+      navigateAfterSave(router, listPath);
     } catch (err) {
       console.error("チーム大会記録作成エラー:", err);
       alert(tRecords("error.saveFailed"));

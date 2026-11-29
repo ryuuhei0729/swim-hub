@@ -94,7 +94,7 @@ export default function OnboardingWizard({ initialProfile }: OnboardingWizardPro
     confirmContext,
     handleConfirmClose,
     handleCancelClose,
-    releaseHistoryGuard,
+    navigateAfterSave,
   } = useUnsavedChangesWarning({
       isOpen: true,
       hasUnsavedChanges,
@@ -140,8 +140,7 @@ export default function OnboardingWizard({ initialProfile }: OnboardingWizardPro
     try {
       const { error } = await updateProfile({ onboarding_completed: true });
       if (error) throw new Error(error.message ?? "完了処理に失敗しました");
-      await releaseHistoryGuard();
-      router.push("/dashboard");
+      navigateAfterSave(router, "/dashboard");
     } catch (err) {
       // 失敗時は離脱警告を再度有効化
       setIsSubmitted(false);
@@ -150,7 +149,7 @@ export default function OnboardingWizard({ initialProfile }: OnboardingWizardPro
     }
     // 成功時は router.push で unmount されるため setCompleting(false) は不要。
     // 遷移中に「準備中...」表示が残る方が自然。
-  }, [updateProfile, router, t, releaseHistoryGuard]);
+  }, [updateProfile, router, t, navigateAfterSave]);
 
   return (
     <div className="bg-white rounded-xl shadow-lg p-4 sm:p-8 space-y-5 sm:space-y-8">

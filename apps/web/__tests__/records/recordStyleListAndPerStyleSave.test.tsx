@@ -312,9 +312,10 @@ describe("RecordClient — 未保存のまま種目一覧へ戻るときの確�
     expect(mocks.push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
 
-    // 移動は目印の履歴を片付けた後 (useUnsavedChangesWarning の releaseHistoryGuard) なので待つ
-    await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records"),
+    // 破棄して閉じる移動は、目印の履歴を取り除いた後 (popstate を待つ) なので待つ
+    await waitFor(
+      () => expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records"),
+      { timeout: 3000 },
     );
   });
 

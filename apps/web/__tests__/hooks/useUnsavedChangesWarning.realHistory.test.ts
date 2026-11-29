@@ -128,34 +128,42 @@ describe("useUnsavedChangesWarning (実際の履歴)", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/before"));
   });
 
-  it("保存後: releaseHistoryGuard を待ってから移れば、移った先からの戻るでダミーを挟まない", async () => {
+  it("保存後の navigateAfterSave: 目印の上にいれば router.replace で目印を移動先に置き換える (履歴は増えない)", () => {
     const { result, rerender } = renderHook(
       ({ submitted }: { submitted: boolean }) =>
         useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: true, isSubmitted: submitted }),
       { initialProps: { submitted: false } },
     );
     rerender({ submitted: true });
-
-    await act(async () => {
-      await result.current.releaseHistoryGuard();
-    });
-    expect(window.history.state).not.toMatchObject({ __swimhubUnsavedGuard: true });
-    window.history.pushState(null, "", "/list");
+    const lengthOnGuard = window.history.length;
+    // Next.js の router.replace / push と同じく、いまの履歴を置き換える / 積む
+    const router = {
+      push: vi.fn((href: string) => window.history.pushState(null, "", href)),
+      replace: vi.fn((href: string) => window.history.replaceState(null, "", href)),
+    };
 
     act(() => {
-      window.history.back();
+      result.current.navigateAfterSave(router, "/list");
     });
-    await waitFor(() => expect(window.location.pathname).toBe("/page"));
-    expect(window.history.state).not.toMatchObject({ __swimhubUnsavedGuard: true });
+
+    expect(router.replace).toHaveBeenCalledWith("/list");
+    expect(router.push).not.toHaveBeenCalled();
+    // 目印 (/page の複製) が /list に置き換わっただけで、履歴の長さは同じ。同期で終わる
+    expect(window.location.pathname).toBe("/list");
+    expect(window.history.length).toBe(lengthOnGuard);
   });
 
-  it("releaseHistoryGuard は目印の上にいなければ何もせずに解決する", async () => {
+  it("navigateAfterSave は、目印の上にいなければ router.push で移る", () => {
     const { result } = renderHook(() =>
-      useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: false, isSubmitted: false }),
+      useUnsavedChangesWarning({ isOpen: true, hasUnsavedChanges: false, isSubmitted: true }),
     );
-    await act(async () => {
-      await result.current.releaseHistoryGuard();
+    const router = { push: vi.fn(), replace: vi.fn() };
+
+    act(() => {
+      result.current.navigateAfterSave(router, "/list");
     });
-    expect(window.location.pathname).toBe("/page");
+
+    expect(router.push).toHaveBeenCalledWith("/list");
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
