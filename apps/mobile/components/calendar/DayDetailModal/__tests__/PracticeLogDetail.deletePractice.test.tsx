@@ -136,6 +136,27 @@ describe("PracticeLogDetail (practice/team_practice) 練習削除ボタンの te
     expect(onDeletePractice).toHaveBeenCalledWith("practice-personal-1");
   });
 
+  it("練習タブでメニュー1件から開いたとき (targetLogId) は、見えていない他のメニューまで消す練習の削除を出さない (#59)", () => {
+    const onDeletePractice = vi.fn();
+    const item = makeItem("practice", "practice-personal-1");
+    render(
+      <PracticeLogDetail
+        item={item}
+        title="title"
+        color="#10B981"
+        typeLabel="練習"
+        isPractice
+        practiceId={item.id}
+        targetLogId="log-1"
+        onClose={vi.fn()}
+        onDeletePractice={onDeletePractice}
+      />,
+    );
+
+    // メニューは取得前 (queryData: null) なので、ゴミ箱が出るなら見出しの練習削除だけ
+    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
+  });
+
   it("[V-M-P03] type=record では record 専用の削除ボタンが描画され、押下で onDeleteRecord は呼ばれるが onDeletePractice は呼ばれない", () => {
     const onDeletePractice = vi.fn();
     const onDeleteRecord = vi.fn();
