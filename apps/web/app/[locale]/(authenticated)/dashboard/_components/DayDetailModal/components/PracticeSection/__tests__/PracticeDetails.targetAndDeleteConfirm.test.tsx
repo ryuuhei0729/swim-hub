@@ -72,6 +72,8 @@ vi.mock("@/contexts", () => ({
 
 // シェアカードは画像の生成が重いので、渡された内容だけを残す
 const shared = vi.hoisted(() => ({ data: null as null | { menuItems: unknown[]; totalDistance: number } }));
+/** 代入で null に絞り込まれないよう、関数経由で読む */
+const sharedData = () => shared.data;
 vi.mock("@/components/share/ShareCardModal", () => ({
   ShareCardModal: ({ data }: { data: { menuItems: unknown[]; totalDistance: number } }) => {
     shared.data = data;
@@ -159,8 +161,8 @@ describe("PracticeDetails - 1件表示のシェア", () => {
     await user.click(await screen.findByTestId("share-practice-log-button"));
 
     await waitFor(() => expect(screen.getByTestId("share-card-modal")).toBeInTheDocument());
-    expect(shared.data?.menuItems).toHaveLength(1);
-    expect(shared.data?.totalDistance).toBe(50 * 4);
+    expect(sharedData()?.menuItems).toHaveLength(1);
+    expect(sharedData()?.totalDistance).toBe(50 * 4);
   });
 
   it("全メニューを出しているとき (ダッシュボードの日別詳細) は練習全体を共有する", async () => {
@@ -172,7 +174,7 @@ describe("PracticeDetails - 1件表示のシェア", () => {
     await user.click(firstShare!);
 
     await waitFor(() => expect(screen.getByTestId("share-card-modal")).toBeInTheDocument());
-    expect(shared.data?.menuItems).toHaveLength(2);
-    expect(shared.data?.totalDistance).toBe(100 * 4 + 50 * 4);
+    expect(sharedData()?.menuItems).toHaveLength(2);
+    expect(sharedData()?.totalDistance).toBe(100 * 4 + 50 * 4);
   });
 });
