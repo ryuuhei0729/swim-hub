@@ -25,7 +25,7 @@ import {
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
@@ -41,7 +41,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -125,7 +125,6 @@ function renderRecordClient(overrides: Partial<RecordClientProps> = {}) {
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={members}
       existingRecords={MIXED_RECORDS}
       styles={STYLES}
@@ -139,6 +138,7 @@ function renderRecordClient(overrides: Partial<RecordClientProps> = {}) {
 beforeEach(() => {
   fake = buildRecordSaveSupabaseMock();
   mocks.push.mockClear();
+  mocks.replace.mockClear();
 });
 
 describe("RecordClient — 種目一覧 (selection なし)", () => {
@@ -151,19 +151,19 @@ describe("RecordClient — 種目一覧 (selection なし)", () => {
     });
 
     const free50 = screen.getByTestId("record-style-card-2");
-    expect(free50.textContent).toContain('recordList.filledCountIndividual::{"n":2}');
+    expect(free50.textContent).toContain('recordList.filledSwimmers::{"n":2}');
 
     // 平泳ぎ50m: タイム入力済みは三郎の1名。エントリーは2名 (四郎はエントリー由来の未入力行)
     const breast50 = screen.getByTestId("record-style-card-9");
-    expect(breast50.textContent).toContain('recordList.filledCountIndividual::{"n":1}');
-    expect(breast50.textContent).toContain('recordList.entryCountLabel::{"n":2}');
+    expect(breast50.textContent).toContain('recordList.filledSwimmers::{"n":1}');
+    expect(breast50.textContent).toContain('recordList.entryCount::{"n":2}');
 
     // 記録の無い種目は「未入力」
     expect(screen.getByTestId("record-style-card-1").textContent).toContain("recordList.emptyLabel");
 
     // リレーは組 (チーム) の数を出す
     expect(screen.getByTestId("record-relay-card-relay_4x50_free").textContent).toContain(
-      'recordList.filledCountRelay::{"n":1}',
+      'recordList.filledTeams::{"n":1}',
     );
     expect(screen.getByTestId("record-relay-card-relay_4x100_medley").textContent).toContain(
       "recordList.emptyLabel",
@@ -171,6 +171,18 @@ describe("RecordClient — 種目一覧 (selection なし)", () => {
 
     // 入力欄・保存ボタンは一覧には無い (種目を選んでから入力する)
     expect(screen.queryByRole("button", { name: "record.saveButton" })).toBeNull();
+  });
+
+  it("リレーのカードの種目名は入力画面の見出しと同じ表記 (buildRelayEvents の「50m×4 …」)。「200m…」と組み立てない", () => {
+    const { unmount } = renderRecordClient();
+    const card = screen.getByTestId("record-relay-card-relay_4x50_free");
+    // useTranslations のモックはキーを返すので、表記は「50m×4 freeRelaySuffix」になる
+    expect(card.textContent).toContain("50m×4 freeRelaySuffix");
+    expect(card.textContent).not.toContain("200m");
+    unmount();
+
+    renderRecordClient({ selection: { kind: "relay", relayEventId: "relay_4x50_free" } });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("50m×4 freeRelaySuffix");
   });
 
   it("長水路の大会では、記録の無い 25m 種目と 4x25m リレーを隠す (記録がある 25m 種目は出す)", () => {
@@ -221,7 +233,7 @@ describe("RecordClient — 種目ごとの保存", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     const updatedIds = fake.updateCalls
@@ -241,7 +253,7 @@ describe("RecordClient — 種目ごとの保存", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     const updatedIds = fake.updateCalls
@@ -276,7 +288,7 @@ describe("RecordClient — 種目ごとの保存", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
     expect(alertSpy).not.toHaveBeenCalled();
     alertSpy.mockRestore();
@@ -294,7 +306,9 @@ describe("RecordClient — 種目ごとの保存", () => {
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith("error.saveFailed");
     });
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });
 });
@@ -309,10 +323,12 @@ describe("RecordClient — 未保存のまま種目一覧へ戻るときの確�
     fireEvent.click(screen.getByRole("button", { name: "recordList.backToList" }));
 
     // まだ遷移しない (確認ダイアログを出す)
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
 
-    expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+    expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
   });
 
   it("確認で「編集を続ける」を選ぶと、入力したまま留まる", () => {
@@ -324,7 +340,9 @@ describe("RecordClient — 未保存のまま種目一覧へ戻るときの確�
     fireEvent.click(screen.getByRole("button", { name: "record.cancelButton" }));
     fireEvent.click(screen.getByRole("button", { name: "cancel" }));
 
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
     expect((screen.getByPlaceholderText("timePlaceholder") as HTMLInputElement).value).toBe("34.50");
   });
 });

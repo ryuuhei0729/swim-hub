@@ -277,6 +277,7 @@ describe("[V-CD-02] forms 必須キー存在チェック", () => {
     "forms.timeInput.cancel",
     "forms.timeInput.helpTitle",
     "forms.timeInput.helpBody",
+    "forms.timeInput.helpBodyMask",
 
     // --------------------------------------------------------
     // forms.record (record/RecordForm + RecordBasicInfo + RecordSetItem)

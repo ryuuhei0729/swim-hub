@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "@/i18n/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { createAuthenticatedServerClient } from "@/lib/supabase-server-auth";
@@ -12,6 +13,7 @@ import type { BestTime } from "@apps/shared/types/ui";
 import { compareMembersByBirthday } from "@apps/shared/utils/memberSort";
 import { GUARDIAN_ROLE } from "@apps/shared/types";
 import type { RecordEventSelection } from "../_client/recordEventSelection";
+import { toRelayLegRecordIds } from "../_client/buildStyleEntries";
 
 interface RecordDataLoaderProps {
   teamId: string;
@@ -107,6 +109,7 @@ export default async function RecordDataLoader({
     recordsResult,
     stylesResult,
     entriesResult,
+    relayRecordsResult,
   ] = await Promise.all([
       // 現在ユーザーのメンバーシップを取得（admin権限チェック）
       supabase
@@ -221,6 +224,24 @@ export default async function RecordDataLoader({
         .eq("competition_id", competitionId)
         .eq("team_id", teamId)
         .order("created_at", { ascending: true }),
+
+      // リレーの組 (relay_records) と、各レグが指す records.id。入力画面でリレーの組を
+      // 見分けるのに使う (records の created_at の並びだけに頼らない)。
+      // relay_records は生成済みの DB 型に無いので、shared の TeamRelayRecordsAPI と同じく
+      // 型の無いクライアントとして呼ぶ
+      (supabase as unknown as SupabaseClient)
+        .from("relay_records")
+        .select(
+          `
+        id,
+        relay_record_legs (
+          record_id,
+          leg_index
+        )
+      `,
+        )
+        .eq("competition_id", competitionId)
+        .eq("team_id", teamId),
     ]);
 
   // エラーチェック
@@ -253,6 +274,11 @@ export default async function RecordDataLoader({
   // entries は admin に全メンバー分の閲覧が RLS で許可済み（取得失敗時は
   // 初期反映を諦めて空配列にフォールバックし、記録入力自体はブロックしない）
   const entries = (entriesResult.data || []) as unknown as EntryWithUser[];
+  // 取得に失敗したら、従来どおり created_at の並びだけでリレーを見分ける (入力はブロックしない)
+  if (relayRecordsResult.error) {
+    console.error("リレー記録の紐付けの取得に失敗しました:", relayRecordsResult.error);
+  }
+  const relayLegRecordIds = toRelayLegRecordIds(relayRecordsResult.data);
 
   // ベストタイム参照バッジ用に、メンバー全員分を1クエリで取得する
   // (メンバーごとに getBestTimes を呼ぶと N+1 になる)。
@@ -283,9 +309,9 @@ export default async function RecordDataLoader({
       teamId={teamId}
       competitionId={competitionId}
       competition={competition}
-      teamName={competition.team?.name || t("teamFallback")}
       members={members}
       existingRecords={records}
+      relayLegRecordIds={relayLegRecordIds}
       styles={styles}
       entries={entries}
       bestTimesByUser={bestTimesByUser}

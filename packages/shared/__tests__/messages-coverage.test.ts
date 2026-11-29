@@ -59,7 +59,10 @@ function messagesFor(
  * 同じ変数を繰り返すため、出現回数ではなく「どの変数を使うか」で比べる。
  */
 function placeholderVars(value: string): string[] {
-  return [...new Set([...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string))].sort();
+  // 単純な {n} に加えて、ICU の複数形・選択 ({n, plural, one {...} other {...}}) の引数も数える
+  // (de / en は件数の単複を出し分けるため複数形を使い、ja / ko / zh は {n} のまま)
+  const pattern = /\{(\w+)(?:\}|\s*,\s*(?:plural|select|selectordinal)\s*,)/g;
+  return [...new Set([...value.matchAll(pattern)].map((m) => m[1] as string))].sort();
 }
 
 function getValue(obj: Record<string, unknown>, dottedKey: string): unknown {

@@ -42,7 +42,7 @@ vi.mock("@/components/video/TeamVideoUploader", () => ({
 }));
 
 vi.mock("@/i18n/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 
 vi.mock("next-intl", async (importOriginal) => {
@@ -56,7 +56,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -98,7 +98,6 @@ function renderRecordClient(existingRecords: Parameters<typeof RecordClient>[0][
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={members}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
@@ -113,6 +112,7 @@ describe("RecordClient — 非泳者回帰テスト (R4)", () => {
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   it("[V-11-01] 「メンバーを選択」モーダルの候補一覧には泳者のみが表示される", () => {

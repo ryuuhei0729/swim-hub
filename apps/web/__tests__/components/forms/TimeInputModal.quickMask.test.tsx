@@ -150,4 +150,185 @@ describe("TimeInputModal - 2本目以降のクイック入力 (マスク入力)"
 
     expect(cell(2).value).toBe("");
   });
+
+  describe("いつもどおり全部の桁を打っても、打ったとおりの値になる (シードは捨てる)", () => {
+    it("前の本が 33.2 のセルで「33.2」と打つと 33.2 (以前は 33.3)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("33.2");
+      expect(cell(2).value).toBe("33.2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 33.2]);
+    });
+
+    it("前の本が 1:05.3 のセルで「1.05.3」と打つと 1:05.3 (以前は 1:01.0)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      await user.keyboard("1.05.3{Enter}");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, 65.3]);
+    });
+
+    it("前の本が 58.5 のセルで「605」と打つと 60.5 (以前は 56.0)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("58.5{Enter}");
+      await user.keyboard("605");
+      expect(cell(2).value).toBe("60.5");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([58.5, 60.5]);
+    });
+
+    it("全選択して「33.21」を貼り付けると 33.21 (以前は 33.2)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      expect(cell(2).value).toBe("3");
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.paste("33.21");
+      await user.keyboard("{Enter}");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 33.21]);
+    });
+
+    // 「.」の後を打たずに離れたとき、自由入力としてそのまま読むと 332 秒 (5:32.0) / 254 秒
+    // (4:14.0) になる。「.」を打つ前の表示 (33.2 / 25.4) と同じ値で確定する
+    it.each([
+      ["332.", 33.2, "5:32.0"],
+      ["254.", 25.4, "4:14.0"],
+    ])("前の本が 33.2 のセルで「%s」と打って離れると、%s で確定する (%s にならない)", async (keys, expected) => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard(keys);
+      expect(cell(2).value).toBe(keys);
+
+      // 保存ボタンを押すと 2本目から離れて確定する
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, expected]);
+    });
+
+    it("「332.1」のように「.」の後まで打てば、そのとおり 332.1 秒 (5:32.1)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("332.1");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 332.1]);
+    });
+
+    // 貼り付けは1回の change で自由入力に切り替わるので、前のセルの分 (1分) が引き継ぎに
+    // 残っている。それを足すと 1:33.2 / 1:25.4 / 1:33.21 になっていた
+    it.each([
+      ["332.", 33.2],
+      ["254.", 25.4],
+      ["33.21", 33.21],
+    ])("前の本が 1:05.3 のセルに、全選択して「%s」を貼り付けると %s (分を足さない)", async (pasted, expected) => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      expect(cell(2).value).toBe("1.0");
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.paste(pasted);
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, expected]);
+    });
+
+    // あふれたセルを Backspace で戻して区切り文字の入力に書き換えたら、普通のセルと同じく
+    // 十の位を引き継ぐ (あふれたセルの扱いが残っていると 3.2 秒になっていた)
+    it("前の本が 33.2 のセルで「3321」と打ってから「3」まで消して「-2」と打つと 33.2", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("3321");
+      expect(cell(2).value).toBe("33.21");
+      await user.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
+      expect(cell(2).value).toBe("3");
+      await user.keyboard("-2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 33.2]);
+    });
+
+    it("前の本が 33.2 のセルで、あふれた値を確定したあと全選択して「3-2」と打ち直すと 33.2", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("33.2{Enter}");
+      await user.keyboard("3321{Enter}");
+      await user.click(cell(2));
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.keyboard("3-2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([33.2, 33.2]);
+    });
+
+    it("前の本が 1:05.3 のセルに「33.21」を貼り付けてから Backspace で「33.2」に直すと 33.2 (分を足さない)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      cell(2).setSelectionRange(0, cell(2).value.length);
+      await user.paste("33.21");
+      await user.keyboard("{Backspace}");
+      expect(cell(2).value).toBe("33.2");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, 33.2]);
+    });
+
+    it("前の本が 1:05.3 のセルで「58」と打てば、分を引き継いで 1:05.8 (引き継ぎを使う入力は変わらない)", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      await user.keyboard("58");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, 65.8]);
+    });
+
+    it("Backspace で分の区切りまで消すと分も消え、残った数字が十の位に化けない", async () => {
+      const user = userEvent.setup();
+      const { cell, onSubmit } = renderModal(2);
+
+      await user.click(cell(1));
+      await user.keyboard("1.05.3{Enter}");
+      expect(cell(2).value).toBe("1.0");
+      await user.keyboard("{Backspace}{Backspace}");
+      expect(cell(2).value).toBe("");
+      await user.keyboard("1.12.4{Enter}");
+
+      await user.click(screen.getByTestId("save-times-button"));
+      expect(submittedTimes(onSubmit)).toEqual([65.3, 72.4]);
+    });
+  });
 });

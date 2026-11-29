@@ -30,7 +30,7 @@ import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/comp
 import { selectionOfFirstEvent } from "../utils/recordEventSelection";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
   return {
@@ -42,7 +42,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -106,7 +106,6 @@ function renderRecordClient() {
       teamId="team-heron"
       competitionId="comp-heron"
       competition={baseCompetition}
-      teamName="サギ"
       members={members}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
@@ -123,6 +122,7 @@ function clickSave() {
 
 beforeEach(() => {
   mocks.push.mockClear();
+  mocks.replace.mockClear();
 });
 
 describe("[新High] 0行 UPDATE 検知時の INSERT フォールバック (web)", () => {
@@ -136,7 +136,7 @@ describe("[新High] 0行 UPDATE 検知時の INSERT フォールバック (web)"
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-heron/competitions/comp-heron/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-heron/competitions/comp-heron/records"),
     );
 
     const recordUpdates = fake.updateCalls.filter((c) => c.table === "records");
@@ -158,7 +158,7 @@ describe("[新High] 0行 UPDATE 検知時の INSERT フォールバック (web)"
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-heron/competitions/comp-heron/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-heron/competitions/comp-heron/records"),
     );
 
     expect(fake.updateCalls.filter((c) => c.table === "records")).toHaveLength(1);

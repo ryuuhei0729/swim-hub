@@ -22,7 +22,7 @@ import {
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
@@ -35,7 +35,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -91,7 +91,6 @@ function renderRecordClient(
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={activeMembers}
       existingRecords={[]}
       styles={[STYLE_FREE_50, STYLE_BREAST_50]}
@@ -154,6 +153,7 @@ const THREE_EXISTING_ROWS = [
 beforeEach(() => {
   fake = buildRecordSaveSupabaseMock();
   mocks.push.mockClear();
+  mocks.replace.mockClear();
 });
 
 describe("[V-01w] 保存の差分適用 (upsert化) スコープ封じ込め", () => {
@@ -168,7 +168,7 @@ describe("[V-01w] 保存の差分適用 (upsert化) スコープ封じ込め", (
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     const deleteIns = fake.inCalls.filter((c) => c.table === "records" && c.op === "delete");
@@ -186,7 +186,7 @@ describe("[V-01w] 保存の差分適用 (upsert化) スコープ封じ込め", (
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     const recordUpdates = fake.updateCalls.filter((c) => c.table === "records");
@@ -206,7 +206,7 @@ describe("[V-01w] 保存の差分適用 (upsert化) スコープ封じ込め", (
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     const recordUpdates = fake.updateCalls.filter((c) => c.table === "records");
@@ -239,7 +239,7 @@ describe("[V-01w] 保存の差分適用 (upsert化) スコープ封じ込め", (
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     const recordUpdates = fake.updateCalls.filter((c) => c.table === "records");
@@ -257,7 +257,7 @@ describe("[V-01w] 保存の差分適用 (upsert化) スコープ封じ込め", (
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     // RecordDataLoader が team_id/competition_id で絞り込んだ existingRecords

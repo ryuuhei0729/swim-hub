@@ -65,8 +65,8 @@ vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
 // モックする必要は無い。2つ目の describe (実際に render する方) では本物を使う。
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
   return {
@@ -208,6 +208,7 @@ describe("[V-03w] 編集保存での id / 動画列保持", () => {
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   async function renderAndSave() {
@@ -219,7 +220,6 @@ describe("[V-03w] 編集保存での id / 動画列保持", () => {
         teamId="team-1"
         competitionId="comp-1"
         competition={baseCompetition}
-        teamName="テストチーム"
         members={activeMembers}
         existingRecords={[
           {
@@ -251,7 +251,7 @@ describe("[V-03w] 編集保存での id / 動画列保持", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
   }
 
