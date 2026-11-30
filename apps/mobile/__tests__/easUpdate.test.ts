@@ -3,30 +3,29 @@
 // =============================================================================
 //
 // EAS Update (OTA) の設定を検証する。
-// - app.config.js: 素の eas update は EAS_BUILD_PLATFORM を設定せずに設定を評価する。そのとき
-//   計算される runtimeVersion が、各プラットフォームのビルドに埋め込まれる値と一致すること
-//   (一致しないとそのプラットフォームにアップデートが届かない)。
-// - scripts/eas-update.js: プラットフォームごとに EAS_BUILD_PLATFORM を設定して公開し、
-//   OTA の manifest の version がビルドと一致すること。公開先の channel・EAS の environment・
-//   eas.json の env の決め方。
+// - app.config.js / fingerprint.config.js: runtimeVersion は fingerprint で決まり、この設定の評価結果も
+//   材料に入る。Android だけ version を EAS_BUILD_PLATFORM で変えているが、手元の eas build は
+//   それを設定せずに、ビルド機は設定して計算し、違うとビルドが止まる。そこで version を材料から外し、
+//   version 以外の設定が EAS_BUILD_PLATFORM で変わらないことを確かめる。
+// - scripts/eas-update.js: プラットフォームごとに EAS_BUILD_PLATFORM を設定して公開すること
+//   (OTA の manifest の version をビルドと同じにする)。
+//   公開先の channel・EAS の environment・eas.json の env の決め方。
 //
 // ミューテーション確認方法:
-// - app.config.js の ios/android.runtimeVersion を消して runtimeVersion: { policy: "appVersion" }
-//   に替えると、runtimeVersion の android の1件が赤になる
-// - buildUpdateCommand の env から EAS_BUILD_PLATFORM を消すと、version の android の1件と
+// - fingerprint.config.js から ExpoConfigVersions を外すと、sourceSkips の1件が赤になる
+// - buildUpdateCommand の env から EAS_BUILD_PLATFORM を消すと、設定の一致の android の1件と
 //   buildUpdateCommand の2件が赤になる
 
-import { Updates } from "expo/config-plugins";
 import type { ExpoConfig } from "expo/config";
-import path from "path";
+import { SourceSkips } from "expo/fingerprint";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import createConfig from "../app.config.js";
 import appJson from "../app.json";
 import easJson from "../eas.json";
+import fingerprintConfig from "../fingerprint.config.js";
 import { buildUpdateCommand, parseArgs, resolveUpdateTarget } from "../scripts/eas-update.js";
 
-const APP_ROOT = path.resolve(__dirname, "..");
 const PLATFORMS = ["ios", "android"] as const;
 
 function configWithBuildPlatform(platform: string | undefined): ExpoConfig {
@@ -40,30 +39,38 @@ afterEach(() => {
 });
 
 describe("app.config.js の EAS Update 設定", () => {
-  it.each(PLATFORMS)(
-    "%s: 素の eas update 時の runtimeVersion がビルド時の値 (そのビルドの version) と一致する",
-    async (platform) => {
-      const buildConfig = configWithBuildPlatform(platform);
-      const buildRuntime = await Updates.getRuntimeVersionNullableAsync(APP_ROOT, buildConfig, platform);
-      const updateConfig = configWithBuildPlatform(undefined);
-      const updateRuntime = await Updates.getRuntimeVersionNullableAsync(
-        APP_ROOT,
-        updateConfig,
-        platform,
-      );
+  it("runtimeVersion は fingerprint で決め、プラットフォームごとの上書きを置かない", () => {
+    const config = configWithBuildPlatform(undefined);
+    expect(config.runtimeVersion).toEqual({ policy: "fingerprint" });
+    expect(config.ios?.runtimeVersion).toBeUndefined();
+    expect(config.android?.runtimeVersion).toBeUndefined();
+  });
 
-      expect(buildRuntime).toBe(buildConfig.version);
-      expect(updateRuntime).toBe(buildRuntime);
+  it("fingerprint の材料から version を外し、既定の除外 (package.json の一部の scripts) も残す", () => {
+    for (const skip of [
+      SourceSkips.ExpoConfigVersions,
+      SourceSkips.PackageJsonAndroidAndIosScriptsIfNotContainRun,
+    ]) {
+      expect(fingerprintConfig.sourceSkips & skip).toBe(skip);
+    }
+  });
+
+  it.each(PLATFORMS)(
+    "%s: EAS_BUILD_PLATFORM の有無で version 以外の設定 (fingerprint の材料) が変わらない",
+    (platform) => {
+      const withPlatform = configWithBuildPlatform(platform);
+      const withoutPlatform = configWithBuildPlatform(undefined);
+      expect({ ...withoutPlatform, version: undefined }).toEqual({ ...withPlatform, version: undefined });
     },
   );
 
   it.each(PLATFORMS)(
-    "%s: スクリプト経由の OTA の manifest の version がビルドの version と一致する",
+    "%s: スクリプト経由で公開するときの設定 (manifest の version など) がビルド時の設定と一致する",
     (platform) => {
       const target = resolveUpdateTarget(easJson, "production", platform);
       const { env } = buildUpdateCommand(target, platform, {}, []);
-      expect(configWithBuildPlatform(env.EAS_BUILD_PLATFORM).version).toBe(
-        configWithBuildPlatform(platform).version,
+      expect(configWithBuildPlatform(env.EAS_BUILD_PLATFORM)).toEqual(
+        configWithBuildPlatform(platform),
       );
     },
   );

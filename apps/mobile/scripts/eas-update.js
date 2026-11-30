@@ -8,12 +8,18 @@
  * - EAS_BUILD_PLATFORM を設定せずに app.config.js を評価する。Android だけ version を
  *   変えているため、そのままでは Android の OTA の manifest に iOS の version が入る
  *   (OTA 起動時の Constants.expoConfig.version が変わる)。プラットフォームごとに
- *   EAS_BUILD_PLATFORM を設定して別々に公開する。
+ *   EAS_BUILD_PLATFORM を設定して別々に公開する。runtimeVersion (fingerprint) は
+ *   version を材料から外しているので、これには左右されない (fingerprint.config.js)。
  * - eas.json の build.<profile>.env を読まない。OTA の JS はこのマシンでバンドルされ、
  *   EXPO_PUBLIC_* はその時点の環境変数から埋め込まれるので、ここで渡す。シェルにある
  *   EXPO_PUBLIC_* はビルドには入らないので外す。
  *   --environment を付けると eas update が EAS の環境変数 (Plain text・Sensitive) を取得し、
  *   EXPO_NO_DOTENV=1 で .env* の読み込みを止める (.env.local のローカル接続先が混ざらない)。
+ *
+ * このスクリプトは install しない。公開の前に pnpm install --frozen-lockfile で node_modules を
+ * lockfile に揃えること。runtimeVersion は手元の node_modules のネイティブモジュールから
+ * 計算されるので、ずれていると、どのビルドとも合わない runtimeVersion に公開され、
+ * エラー無しで誰にも届かない。
  *
  * プロファイルの解決 (extends と ios/android 配下の上書き) と environment の決め方は
  * eas-cli 18.7.0 に合わせている (@expo/eas-json の build/build/resolver.js と

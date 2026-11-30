@@ -107,13 +107,19 @@ JS だけの修正は、ストア審査を通さずに配信できます。届�
 - `pnpm ota:production --platform android --message "..."` - 片方だけ公開し直す
 - `pnpm ota:preview --message "..."` - preview チャンネルに公開する
 
-`eas update` を直接実行しないでください。eas.json のビルド用の `env` が入らず、`.env.local` の値がバンドルに埋め込まれることがあります (`scripts/eas-update.js` の冒頭コメント参照)。
+- 公開の前に `pnpm install --frozen-lockfile` で node_modules を lockfile に揃えてください。runtimeVersion は手元の node_modules から計算されるので、ずれていると、どのビルドとも合わない runtimeVersion に公開され、エラー無しで誰にも届きません
+- `eas update` を直接実行しないでください。eas.json のビルド用の `env` が入らず、`.env.local` の値がバンドルに埋め込まれることがあります (`scripts/eas-update.js` の冒頭コメント参照)
 
-**ネイティブを変えたら版を上げる**: OTA は runtimeVersion が同じビルドにだけ届きます。runtimeVersion は iOS が app.json の `version`、Android が app.config.js の `ANDROID_VERSION` です。次を含むストアリリースでは、そのプラットフォームの版を必ず上げてください。上げないと、同じ版の古いビルドにも新しい JS が届き、ネイティブ側が足りずにクラッシュします。
+**どのビルドに届くか**: OTA は runtimeVersion が同じビルドにだけ届きます。runtimeVersion は fingerprint (ネイティブ側に関わるファイルや設定のハッシュ) で自動的に決まるので、手で管理するものはありません。
 
-- ネイティブモジュールの追加・更新 (`npx expo install` で入るものを含む)
-- app.json の `plugins`・権限・`./plugins/*` の変更
-- Expo SDK の更新
+- 届く: `.ts`・`.tsx` などアプリの JS だけを変えた場合。出ているビルドに OTA が届きます
+- 届かない (新しいビルドが要る): runtimeVersion が変わる変更を含む場合。そのコードから出す OTA は新しくビルドしたアプリにだけ届き、古いアプリには届きません。例:
+  - ネイティブモジュールの追加・更新、Expo SDK の更新
+  - app.json の設定 (`plugins`・権限など。`version` は除く)・`./plugins/*`・eas.json
+  - package.json の scripts、`.gitignore`、アイコン・スプラッシュの画像
+- 上は例です。迷ったら、変更の前後で `npx expo-updates runtimeversion:resolve --platform ios --workflow managed` (android も同様) の値を比べてください
+
+**ビルド番号とバージョン**: ビルド番号 (iOS の buildNumber・Android の versionCode) は EAS が production ビルドのたびに自動で上げます。表示バージョン (iOS は app.json の `version`、Android は app.config.js の `ANDROID_VERSION`) は手で上げます。バージョンは runtimeVersion の材料から外している (`fingerprint.config.js`) ので、上げても OTA の届き方は変わりません。
 
 ## 技術スタック
 
