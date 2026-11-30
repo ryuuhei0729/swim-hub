@@ -451,13 +451,12 @@ export const PracticeTabFormScreen: React.FC = () => {
             });
           });
 
-          // チーム練習には他のメンバーのログも付く。自分のログだけを読み込み、保存の差分も
-          // 自分のログだけを対象にする (他人のログを更新・削除しない。swimhub-tasks#140)。
-          // 個人練習のログは持ち主のものなので絞らない。
+          // 自分のログだけを読み込み、保存の差分も自分のログだけを対象にする (他人のログを更新・削除しない)。
+          // チーム練習には他のメンバーのログが付く (swimhub-tasks#140)。個人練習でも、チーム削除で
+          // 個人練習になった元チーム練習には他のメンバーのログが残っていて、DB はそれを書き換えさせない
+          // (20261202000001_security_fixes_membership_practice_logs)。web の PracticeTabModal と同じ。
           const allLogs = practiceWithLogs.practice_logs ?? [];
-          const logs = practiceWithLogs.team_id
-            ? allLogs.filter((log) => log.user_id === user?.id)
-            : allLogs;
+          const logs = allLogs.filter((log) => log.user_id === user?.id);
           if (logs.length === 0) {
             // ログなし: 空ドラフト1件
             const emptyMenus = [createDefaultMenu()];

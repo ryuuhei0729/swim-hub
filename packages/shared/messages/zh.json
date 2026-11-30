@@ -1159,6 +1159,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "该训练中所有成员的记录也会一起被删除。",
+    "deleteWithOtherMembersLogsConfirm": "该训练中还有其他成员的 {count} 条记录。删除训练后，这些记录也会一起被删除。确定删除吗？",
     "errorPage": {
       "title": "发生错误",
       "description": "加载训练记录页面时发生问题。",

@@ -33,6 +33,7 @@ import { teamKeys, practiceKeys } from "@apps/shared/hooks/queries/keys";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
+import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { formatTime } from "@/utils/formatters";
 import { parseTime } from "@apps/shared/utils/time";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
@@ -159,6 +160,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
   const isPremium = checkIsPremium(subscription);
+  // メンバー1人・1メニューあたりのタイムの上限。上限は入力者 (管理者) のプランで決まり、
+  // 代理入力でも Free なら PRACTICE_TIMES_PER_LOG まで (DB の enforce_free_practice_times_limit と同じ)
+  const maxTimesPerMember = isPremium ? Infinity : FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
   const { parseInput, resetContext } = useQuickTimeInput();
 
   // メンバー一覧（権限判定にも使用）
@@ -263,7 +267,18 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     const menuGroups = new Map<string, PracticeMenu>();
     for (const log of logs) {
       const category: SwimCategory = log.swim_category || "Swim";
-      const key = `${log.style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      const baseKey = `${log.style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
+      // 2件目を別のメニューにする (web の PracticeLogClient と同じ)。1つにまとめるとタイムが連結されて
+      // 1件のログとして保存し直され、Free の件数上限 (1ログ18件) を超えて保存できなくなる
+      let key = baseKey;
+      for (
+        let occurrence = 1;
+        menuGroups.get(key)?.targetUserIds.includes(log.user_id);
+        occurrence++
+      ) {
+        key = `${baseKey}#${occurrence}`;
+      }
       if (!menuGroups.has(key)) {
         const tags =
           log.practice_log_tags
@@ -510,6 +525,16 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // 入力済みのメニューがあれば「上書き」か「後ろに追加」かを選んでもらう
   const handleScanApply = (drafts: ScanMenuDraft[]) => {
     if (drafts.length === 0) return;
+    // Free の入力者は、メンバー1人・1メニューあたり上限までにする (超えた分は入れず、その場で知らせる)
+    let truncated = false;
+    const limitTimes = <T extends { time: number }>(times: T[]): T[] => {
+      if (!Number.isFinite(maxTimesPerMember)) return times;
+      const filled = times.filter((time) => time.time > 0);
+      if (filled.length <= maxTimesPerMember) return times;
+      truncated = true;
+      const keep = new Set(filled.slice(0, maxTimesPerMember));
+      return times.filter((time) => time.time <= 0 || keep.has(time));
+    };
     const scannedMenus: PracticeMenu[] = drafts.map((d) => ({
       id: genId(),
       style: d.style,
@@ -525,11 +550,17 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
       times: Object.fromEntries(
         d.members.map((m) => [
           m.userId,
-          m.times.map((time) => ({ ...time, displayValue: formatTime(time.time) })),
+          limitTimes(m.times).map((time) => ({ ...time, displayValue: formatTime(time.time) })),
         ]),
       ),
       videoAssets: {},
     }));
+    if (truncated) {
+      Alert.alert(
+        t("common.error"),
+        t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember }),
+      );
+    }
     const overwrite = () => {
       setMenus(scannedMenus);
       setActiveMenuIndex(0);
@@ -585,6 +616,25 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     // 入力中の time はコンテキスト非依存の parseTime で仮に同期しておき、
     // クイック入力 (「2.4」→ 直前の十の位を引き継いで 32.40) の解釈は確定時の parseInput で行う。
     // 確定せずに保存した場合は handleSubmit 側でフォーカス中のセルを確定し直す。
+    // Free の入力者で、そのメンバーのこのメニューのタイムが上限に達しているときは、
+    // 空のマスに新しく入れようとした時点で止めて知らせる (保存してから DB に止められるより前に)。
+    // 既に入っているマスの書き換えは止めない
+    if (rawValue.trim() && Number.isFinite(maxTimesPerMember)) {
+      const menu = menus.find((m) => m.id === menuId);
+      const entries = menu?.times[userId] ?? [];
+      const isFilled = (e: MemberTimeEntry) => e.time > 0 || e.displayValue.trim() !== "";
+      const current = entries.find((e) => e.setNumber === setNumber && e.repNumber === repNumber);
+      const otherFilled = entries.filter(
+        (e) => !(e.setNumber === setNumber && e.repNumber === repNumber) && isFilled(e),
+      ).length;
+      if (!(current && isFilled(current)) && otherFilled >= maxTimesPerMember) {
+        Alert.alert(
+          t("common.error"),
+          `${getMemberName(userId)}: ${t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember })}`,
+        );
+        return;
+      }
+    }
     if (!rawValue.trim()) resetContext();
     const { time, displayValue } = commit
       ? parseInput(rawValue)
@@ -767,7 +817,14 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           // r.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
           // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
           console.error("練習ログ保存エラー:", r.error);
-          Alert.alert(t("common.error"), t("teamsAdmin.practiceLog.errorSave"));
+          // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
+          const isLimitError = typeof r.error === "string" && r.error.includes("PREMIUM_REQUIRED");
+          Alert.alert(
+            t("common.error"),
+            isLimitError
+              ? t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+              : t("teamsAdmin.practiceLog.errorSave"),
+          );
           setSaving(false);
           return;
         }

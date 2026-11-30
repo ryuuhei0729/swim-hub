@@ -1,5 +1,6 @@
 "use client";
 
+import { PracticeAPI } from "@apps/shared/api/practices";
 import React, { useState, useMemo, useLayoutEffect, useTransition } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { CalendarDaysIcon } from "@heroicons/react/24/outline";
@@ -502,6 +503,18 @@ export default function PracticeClient({
   const handleDeletePractice = async () => {
     if (!selectedPractice) return;
     try {
+      // チーム削除で個人練習になった元チーム練習には、他のメンバーの記録が残っていることがある。
+      // 練習を消すとそれらも一緒に消えるので、そのときだけもう一度確かめる
+      // (件数を取れなかったときは、確認済みの通常の削除として進める。mobile と同じ)
+      const otherLogsCount = await new PracticeAPI(supabase)
+        .countOtherUsersPracticeLogs(selectedPractice.id)
+        .catch((countError: unknown) => {
+          console.warn("他のメンバーの記録の件数の取得エラー:", countError);
+          return 0;
+        });
+      if (otherLogsCount > 0 && !window.confirm(t("deleteWithOtherMembersLogsConfirm", { count: otherLogsCount }))) {
+        return;
+      }
       await deletePracticeMutation.mutateAsync(selectedPractice.id);
       handleCloseDetailModal();
       await refetch();
