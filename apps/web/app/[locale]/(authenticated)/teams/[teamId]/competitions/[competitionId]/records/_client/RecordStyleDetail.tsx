@@ -32,6 +32,7 @@ import {
   getRelayLegBoundaries,
   isRelayingForLeg,
   type LabelledRelayEventDef,
+  type RelayEventId,
 } from "./relayEvents";
 import { TeamRelayRecordsAPI } from "@apps/shared/api/teams/relayRecords";
 import type { MemberRecord, StyleEntry, SplitTimeEntry } from "./buildStyleEntries";
@@ -74,6 +75,37 @@ const TeamVideoUploader = dynamic(
 );
 
 const RELAY_FREE_PLAN_MAX_SPLITS = FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD * 4;
+
+/**
+ * リレーの各レグに入る、ゴール (レグの境界) を除いたスプリットの数。
+ * 保存時 (saveStyleRecords) はリレーのスプリットをレグの区間ごとに各レグの記録へ分け、
+ * レグの境界 = そのレグのゴールは保存しない。DB の上限 (enforce_free_split_times_limit) は
+ * 記録1件ごとに数えるので、Free の入力者はレグごとに SPLIT_TIMES_PER_RECORD 件までになる
+ */
+function countRelaySplitsPerLeg(relayEventId: RelayEventId, splits: SplitTimeEntry[]): number[] {
+  const boundaries = getRelayLegBoundaries(relayEventId);
+  return boundaries.map((high, legIdx) => {
+    const low = legIdx === 0 ? 0 : (boundaries[legIdx - 1] ?? 0);
+    return splits.filter((st) => st.distance > low && st.distance < high).length;
+  });
+}
+
+/**
+ * Free の上限 (レグごと) を超えているレグの番号 (0 始まり)。
+ * baseline は読み込んだ時点のレグごとの件数。Premium の期間に入れた既存のデータは DB の免除で
+ * 保存し直せるので、読み込んだ時点の件数までは超えていても止めない (増やしたときだけ止める)
+ */
+function relayLegsOverFreeLimit(
+  relayEventId: RelayEventId,
+  splits: SplitTimeEntry[],
+  baseline?: readonly number[],
+): number[] {
+  return countRelaySplitsPerLeg(relayEventId, splits).flatMap((count, legIdx) =>
+    count > Math.max(FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD, baseline?.[legIdx] ?? 0)
+      ? [legIdx]
+      : [],
+  );
+}
 
 /** リレーの組 (1チームぶん) を空の状態で作る。4レグ + レグ境界のスプリット欄 */
 function buildEmptyRelayEntry(
@@ -175,6 +207,7 @@ export default function RecordStyleDetail({
   // 参考ラベル「エントリータイム:」は mobile (RecordLogFormScreen 等) と同じ
   // forms.recordLog.entryTimeLabel を再利用する (同義キーを増やさない)
   const tRecordLog = useTranslations("forms.recordLog");
+  const tPremium = useTranslations("forms.premium");
   const { supabase, subscription } = useAuth();
   const invalidateRankings = useInvalidateTeamRankings();
   // チーム画面のキャッシュ (大会一覧・記録一覧モーダル・ベストタイム表) を落とすため。
@@ -315,6 +348,29 @@ export default function RecordStyleDetail({
   });
 
   const [entries, setEntries] = useState<StyleEntry[]>(initialState.entries);
+  // 読み込んだ時点の、リレーの組ごと・レグごとのスプリットの件数 (Free の上限の基準。relayLegsOverFreeLimit)
+  const [relaySplitBaseline] = useState<ReadonlyMap<string, readonly number[]>>(
+    () =>
+      new Map(
+        initialState.entries.flatMap((entry) =>
+          entry.relayEventId
+            ? [[entry.id, countRelaySplitsPerLeg(entry.relayEventId, entry.relaySplitTimes ?? [])]]
+            : [],
+        ),
+      ),
+  );
+  // Free の入力者で、どれかのリレーのレグがスプリットの上限を超えているか (超えている間は保存できない)
+  const relayOverFreeLimit =
+    !isPremium &&
+    entries.some(
+      (entry) =>
+        !!entry.relayEventId &&
+        relayLegsOverFreeLimit(
+          entry.relayEventId,
+          entry.relaySplitTimes ?? [],
+          relaySplitBaseline.get(entry.id),
+        ).length > 0,
+    );
   const [saving, setSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   /** 保存すると種目の記録が全部消える (確認待ち)。値は消える件数 */
@@ -861,10 +917,22 @@ export default function RecordStyleDetail({
         if (newSplits.length === 0) return entry;
 
         if (!isPremium) {
-          const current = currentSplits.length;
-          const max = RELAY_FREE_PLAN_MAX_SPLITS - current;
-          if (max <= 0) return entry;
-          newSplits = newSplits.slice(0, max);
+          // Free の入力者は、リレー全体の上限に加えて、レグごとの上限 (ゴールを除いて
+          // SPLIT_TIMES_PER_RECORD 件) に収まる分だけを足す
+          const relayEventId = entry.relayEventId;
+          const accepted: SplitTimeEntry[] = [];
+          for (const split of newSplits) {
+            if (currentSplits.length + accepted.length >= RELAY_FREE_PLAN_MAX_SPLITS) break;
+            const candidate = [...currentSplits, ...accepted, split];
+            if (
+              relayLegsOverFreeLimit(relayEventId, candidate, relaySplitBaseline.get(entry.id))
+                .length === 0
+            ) {
+              accepted.push(split);
+            }
+          }
+          if (accepted.length === 0) return entry;
+          newSplits = accepted;
         }
 
         return { ...entry, relaySplitTimes: [...currentSplits, ...newSplits] };
@@ -1345,7 +1413,13 @@ export default function RecordStyleDetail({
       router.replace(listPath);
     } catch (err) {
       console.error("チーム大会記録作成エラー:", err);
-      alert(tRecords("error.saveFailed"));
+      // DB の Free の件数上限 (enforce_free_split_times_limit) に止められた場合は、上限の案内を出す
+      const message = err instanceof Error ? err.message : String(err);
+      alert(
+        message.includes("PREMIUM_REQUIRED")
+          ? tPremium("splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD })
+          : tRecords("error.saveFailed"),
+      );
     } finally {
       if (!succeeded) {
         savingRef.current = false;
@@ -1661,6 +1735,27 @@ export default function RecordStyleDetail({
                         </Button>
                       </div>
                     </div>
+                    {!isPremium &&
+                      entry.relayEventId &&
+                      relayLegsOverFreeLimit(
+                        entry.relayEventId,
+                        entry.relaySplitTimes ?? [],
+                        relaySplitBaseline.get(entry.id),
+                      ).map(
+                        (legIdx) => (
+                          <p
+                            key={`relay-split-limit-${legIdx}`}
+                            role="alert"
+                            className="mb-2 text-xs text-red-600"
+                            data-testid={`relay-split-limit-error-${legIdx}`}
+                          >
+                            {tRecords("relayLegShort", { num: legIdx + 1 })}:{" "}
+                            {tPremium("splitTimeLimit", {
+                              limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD,
+                            })}
+                          </p>
+                        ),
+                      )}
                     {(entry.relaySplitTimes ?? []).length > 0 && (
                       <div className="space-y-2">
                         {[...(entry.relaySplitTimes ?? [])]
@@ -2144,7 +2239,7 @@ export default function RecordStyleDetail({
             </Button>
             <Button
               type="submit"
-              disabled={saving || isSaved}
+              disabled={saving || isSaved || relayOverFreeLimit}
               className="bg-blue-600 hover:bg-blue-700"
             >
               {isSaved

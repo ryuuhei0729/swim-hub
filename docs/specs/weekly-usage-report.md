@@ -84,6 +84,7 @@ pg_cron (毎週金曜 22:00 UTC = 土曜 07:00 JST)
 | `team.attendance` | 出欠回答 | `team_attendance` で `status IS NOT NULL` かつ `updated_at` が週内のもの。出欠の行は、チームの練習・大会を作った時点でトリガ (`create_attendance_for_team_practice/competition`) が全員分を status NULL で作り、回答すると UPDATE されて `updated_at` が更新される (`update_team_attendance_updated_at`)。created_at で数えると回答ではなく自動作成の行を数えてしまう。回答後にメモだけ編集しても再計上されるのは制限として受け入れる |
 | `team.announcements` | お知らせ投稿 | `announcements` |
 | `team.groups` | グループ作成 | `team_groups` |
+| `team.record_feedbacks` | 記録へのフィードバック | `record_feedbacks` (20261202000012 で追加) |
 
 ### 5. 目標
 | キー | 表示名 | 定義 |
@@ -92,6 +93,7 @@ pg_cron (毎週金曜 22:00 UTC = 土曜 07:00 JST)
 | `goal.achieved` | 目標達成 | `goals.achieved_at` が週内 |
 | `goal.milestones_created.<type>` | マイルストーン設定 (種類別) | `milestones` を `type` で group by。type は固定で列挙せず、動的に出す |
 | `goal.milestones_achieved` | マイルストーン達成 | `milestones.achieved_at` が週内 |
+| `goal.focus_points_created` | フォーカスポイント登録 | `focus_points.created_at` (20261202000012 で追加) |
 
 ### 6. 課金 (3アプリ共通)
 `user_subscriptions` には状態遷移の履歴が無い。そこで毎週、有料契約の行のスナップショットを `user_subscription_snapshots` に保存し、前週のスナップショットとの差分を取る。
@@ -153,7 +155,7 @@ Timer の利用はサーバーに記録されていない (IndexedDB のみ。`a
 ### 集計しないもの (除外リスト)
 - 関連テーブル: `practice_log_tags`, `team_group_memberships`, `user_team_calendar_colors`, `milestone_achievements`
 - マスタ: `styles`, `race_pace_models`
-- システム用: `processed_webhook_events`, `contact_rate_limit_daily_usage`, `user_secrets` (秘密の値), `weekly_usage_reports`, `user_subscription_snapshots`
+- システム用: `processed_webhook_events`, `contact_rate_limit_daily_usage`, `user_secrets` (秘密の値), `weekly_usage_reports`, `user_subscription_snapshots`, `practice_log_time_limit_exemptions`, `record_split_limit_exemptions` (Free の上限の免除リスト。service_role 専用)
 - 課金で別扱い: `user_subscriptions`
 
 ### 未分類テーブル

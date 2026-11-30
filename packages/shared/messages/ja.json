@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "イベントの更新に失敗しました",
       "iosEventDeleteFailed": "イベントの削除に失敗しました",
       "defaultPracticeTitle": "練習",
-      "defaultCompetitionTitle": "大会"
+      "defaultCompetitionTitle": "大会",
+      "accountCheckOfflineTitle": "アカウントを確認できませんでした",
+      "accountCheckOfflineMessage": "通信できる場所で、もう一度お試しください。つながると自動で続きます。"
     },
     "premiumBadge": {
       "upgradeAction": "アップグレードする"
@@ -648,7 +650,8 @@
       "passwordUppercase": "パスワードに大文字を含めてください。",
       "passwordDigit": "パスワードに数字を含めてください。",
       "passwordSymbol": "パスワードに記号を含めてください。",
-      "passwordMismatch": "パスワードが一致しません。"
+      "passwordMismatch": "パスワードが一致しません。",
+      "birthdayInvalid": "生年月日を正しく入力してください（未入力のままでも登録できます）"
     },
     "passwordRequirements": {
       "title": "パスワード要件",
@@ -734,7 +737,8 @@
     },
     "success": {
       "emailConfirmTitle": "確認メール送信",
-      "emailConfirmation": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。"
+      "emailConfirmation": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。",
+      "emailConfirmationApp": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクを開いて確認が済んだら、アプリに戻ってログインしてください。"
     },
     "backToLogin": "ログイン画面に戻る",
     "crossLink": {
@@ -773,7 +777,8 @@
       "description": "保護者アカウントは SwimHub アプリ専用です。スマートフォンの SwimHub アプリからログインしてください。",
       "openAppStore": "App Store でアプリを入手",
       "logout": "ログアウト",
-      "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。"
+      "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。",
+      "googlePlayComingSoon": "Android（Google Play）版は準備中です。公開までは iPhone のアプリをご利用ください。"
     }
   },
   "pricing": {
@@ -1160,6 +1165,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "この練習に付いているメンバー全員の記録も、一緒に削除されます。",
+    "deleteWithOtherMembersLogsConfirm": "この練習には、他のメンバーの記録が{count}件残っています。練習を削除すると、それらの記録も一緒に削除されます。削除しますか？",
     "errorPage": {
       "title": "エラーが発生しました",
       "description": "練習記録ページの読み込み中に問題が発生しました。",
@@ -1854,7 +1861,12 @@
       "errorVideoAssignFailed": "{name}: チーム割り当てに失敗しました ({status})",
       "errorVideoGenericFailed": "{name}: 動画アップロード中にエラーが発生しました",
       "errorVideoNoThumbnail": "{name}: サムネイルを生成できなかったため動画を添付できませんでした",
-      "videoPartialFailureSaved": "記録は保存されましたが、一部の動画を添付できませんでした:\n{errors}"
+      "videoPartialFailureSaved": "記録は保存されましたが、一部の動画を添付できませんでした:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "この種目の記録をすべて削除しますか？",
+        "message": "入力が0件のまま保存すると、この大会のこの種目に登録済みの記録 (スプリットを含む) がすべて削除されます。元に戻せません。",
+        "confirmButton": "すべて削除して保存"
+      }
     },
     "entries": {
       "pageTitle": "チーム大会エントリー",
@@ -1932,7 +1944,8 @@
       "managedByWebTitle": "Web で契約中です",
       "managedByWebMessage": "このプランは Web（swim-hub.app）で契約しています。プランの変更・解約は Web の設定画面から行ってください。",
       "termsLink": "利用規約",
-      "privacyLink": "プライバシーポリシー"
+      "privacyLink": "プライバシーポリシー",
+      "updatePaymentOnWebMessage": "このプランは Web（swim-hub.app）で契約しています。お支払い方法の更新は Web の設定 > プランから行ってください。"
     },
     "header": {
       "title": "設定",
@@ -2013,7 +2026,8 @@
         "authFailed": "Google認証に失敗しました。再度お試しください。",
         "disconnectFailed": "連携解除に失敗しました。",
         "syncSettingFailed": "設定の更新に失敗しました。",
-        "bulkSyncFailed": "一括同期に失敗しました。"
+        "bulkSyncFailed": "一括同期に失敗しました。",
+        "disconnectCleanupFailed": "連携は解除しましたが、一部の後片付けに失敗しました。再度連携したあとに予定が正しく同期されない場合は「既存データを同期」をお試しください。"
       }
     },
     "iosCalendar": {
@@ -3924,7 +3938,11 @@
       },
       "analyzing": {
         "message": "画像を解析しています...",
-        "cancelButton": "キャンセル"
+        "cancelButton": "キャンセル",
+        "cancelConfirmTitle": "解析をキャンセルしますか？",
+        "cancelConfirmMessage": "解析はサーバーで続くため、キャンセルしても今日の無料の利用回数は使われます。",
+        "cancelConfirmButton": "キャンセルする",
+        "continueButton": "解析を続ける"
       },
       "results": {
         "sectionTitle": "解析結果",

@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
+import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import BaseModal from "@/components/ui/BaseModal";
 import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -86,7 +87,8 @@ function isGeminiScanResult(obj: unknown): obj is GeminiScanResult {
 
 export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrScanModalProps) {
   const t = useTranslations("teamsAdmin");
-  const { supabase } = useAuth();
+  const { supabase, subscription } = useAuth();
+  const isPremium = checkIsPremium(subscription);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cancelledRef = useRef<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -111,11 +113,22 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+
+  // 解析を中断して画像の選択に戻る
+  const abortAnalyze = useCallback(() => {
+    setShowCancelConfirm(false);
+    cancelledRef.current = true;
+    abortControllerRef.current?.abort();
+    setStep("upload");
+    setError(null);
+  }, []);
 
   // リセット
   const resetModal = useCallback(() => {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
     setStep("upload");
+    setShowCancelConfirm(false);
     setImageFile(null);
     setImagePreview(null);
     setError(null);
@@ -193,6 +206,8 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    // 前回の解析中に開いたキャンセル確認が、確認中に解析が終わって残っている場合に備えて閉じる
+    setShowCancelConfirm(false);
     setStep("analyzing");
     setError(null);
 
@@ -436,10 +451,10 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
           type="button"
           variant="secondary"
           onClick={() => {
-            cancelledRef.current = true;
-            abortControllerRef.current?.abort();
-            setStep("upload");
-            setError(null);
+            // 解析はサーバー (scan-timesheet) で最後まで続き、成功すれば無料プランの1日の枠を使う
+            // (クライアントの中断では枠が戻らない)。無料プランでは、それを伝えてからキャンセルする (#66)
+            if (isPremium) abortAnalyze();
+            else setShowCancelConfirm(true);
           }}
         >
           {t("ocr.analyzing.cancelButton")}
@@ -651,6 +666,17 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
       {step === "results" && renderResultsStep()}
 
       {/* 未割り当て破棄確認ダイアログ */}
+      <ConfirmDialog
+        isOpen={showCancelConfirm && step === "analyzing"}
+        onConfirm={abortAnalyze}
+        onCancel={() => setShowCancelConfirm(false)}
+        title={t("ocr.analyzing.cancelConfirmTitle")}
+        message={t("ocr.analyzing.cancelConfirmMessage")}
+        confirmLabel={t("ocr.analyzing.cancelConfirmButton")}
+        cancelLabel={t("ocr.analyzing.continueButton")}
+        variant="warning"
+        initialFocus="cancel"
+      />
       <ConfirmDialog
         isOpen={showDiscardConfirm}
         onConfirm={handleConfirmDiscard}

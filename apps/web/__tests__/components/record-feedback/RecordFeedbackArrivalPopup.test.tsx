@@ -168,6 +168,21 @@ describe("RecordFeedbackArrivalPopup", () => {
     expect(mocks.push).toHaveBeenCalledWith("/competition?recordId=rec-1&competitionId=comp-1");
   });
 
+  it("「記録画面へ」で開いた FB は、既読になる前にダッシュボードへ戻っても出し直さない。他の FB は出す (#92)", () => {
+    mocks.reducedMotion = true;
+    mocks.unread = [makeUnread(), makeUnread({ id: "fb-2", record_id: "rec-2" })];
+    const first = renderWithI18n(<RecordFeedbackArrivalPopup />);
+    fireEvent.click(screen.getAllByTestId("record-feedback-popup-go")[0]!);
+    first.unmount();
+
+    // まだ既読になっておらず、キャッシュの未読に fb-1 が残ったまま戻ってきた
+    renderWithI18n(<RecordFeedbackArrivalPopup />);
+    const goButtons = screen.getAllByTestId("record-feedback-popup-go");
+    expect(goButtons).toHaveLength(1);
+    fireEvent.click(goButtons[0]!);
+    expect(mocks.push).toHaveBeenLastCalledWith("/competition?recordId=rec-2&competitionId=comp-1");
+  });
+
   it("enabled=false の間は出さない", () => {
     mocks.reducedMotion = true;
     mocks.unread = [makeUnread()];
