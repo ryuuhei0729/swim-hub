@@ -39,7 +39,7 @@ vi.mock("@/components/video/TeamVideoUploader", () => ({
 }));
 
 vi.mock("@/i18n/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 
 vi.mock("next-intl", async (importOriginal) => {
@@ -53,7 +53,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -113,7 +113,6 @@ function renderRecordClient() {
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={members}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
@@ -128,6 +127,7 @@ describe("RecordClient — selectedUserIds の参照安定化 [WV-19]", () => {
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   it(

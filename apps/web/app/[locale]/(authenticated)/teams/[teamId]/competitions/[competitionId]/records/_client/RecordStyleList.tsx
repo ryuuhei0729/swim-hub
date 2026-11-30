@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { SwimStyle } from "@apps/shared/types";
 import type { RelayKind } from "@apps/shared/types/relayRecord";
 import type { StyleEntry, StyleLookup } from "./buildStyleEntries";
+import type { LabelledRelayEventDef } from "./relayEvents";
 import type { RecordEventSelection } from "./recordEventSelection";
 import {
   buildIndividualStyleCards,
@@ -44,6 +45,8 @@ interface RecordStyleListProps<S extends StyleLookup> {
   entryUserCountByStyleId: ReadonlyMap<number, number>;
   /** 個人種目のカード見出し (翻訳済みの「距離+泳法」) */
   styleLabel: (style: S) => string;
+  /** リレー種目の見出し (翻訳済み)。入力画面の見出しと同じ表記にする */
+  relayEvents: readonly LabelledRelayEventDef[];
   onSelect: (selection: RecordEventSelection) => void;
 }
 
@@ -58,10 +61,10 @@ export default function RecordStyleList<S extends StyleLookup>({
   poolType,
   entryUserCountByStyleId,
   styleLabel,
+  relayEvents,
   onSelect,
 }: RecordStyleListProps<S>) {
   const t = useTranslations("teams");
-  const tRecords = useTranslations("competition.records");
 
   const individualGroups = useMemo(
     () =>
@@ -106,14 +109,14 @@ export default function RecordStyleList<S extends StyleLookup>({
                   </span>
                   {card.filledCount > 0 ? (
                     <span className="mt-1 text-xs font-semibold text-blue-600">
-                      {t("recordList.filledCountIndividual", { n: card.filledCount })}
+                      {t("recordList.filledSwimmers", { n: card.filledCount })}
                     </span>
                   ) : (
                     <span className="mt-1 text-xs text-gray-400">{t("recordList.emptyLabel")}</span>
                   )}
                   {card.entryCount > 0 && (
                     <span className="mt-0.5 text-[11px] text-gray-500">
-                      {t("recordList.entryCountLabel", { n: card.entryCount })}
+                      {t("recordList.entryCount", { n: card.entryCount })}
                     </span>
                   )}
                 </button>
@@ -129,12 +132,12 @@ export default function RecordStyleList<S extends StyleLookup>({
           {relayGroups.map((group) => (
             <div key={group[0]?.relayKind} className={GROUP_GRID_CLASS}>
               {group.map((card) => {
-                // 個人種目の「距離+種目名」に揃える (例: 200mフリーリレー)
-                const totalDistance = card.legDistance * card.legCount;
+                // 入力画面の見出し (shared の buildRelayEvents。例: 50m×4 フリーリレー) と
+                // 同じ表記にする。以前は「200mフリーリレー」と組み立てていて画面ごとに表記が
+                // 違い、en / de では区切りが無く「200mFree Relay」になっていた
                 const label =
-                  card.relayKind === "medley"
-                    ? `${totalDistance}m${tRecords("medleyRelaySuffix")}`
-                    : `${totalDistance}m${tRecords("freeRelaySuffix")}`;
+                  relayEvents.find((relay) => relay.id === card.relayEventId)?.label ??
+                  card.relayEventId;
                 return (
                   <button
                     key={card.relayEventId}
@@ -146,7 +149,7 @@ export default function RecordStyleList<S extends StyleLookup>({
                     <span className="text-sm font-semibold text-gray-900">{label}</span>
                     {card.groupCount > 0 ? (
                       <span className="mt-1 text-xs font-semibold text-blue-600">
-                        {t("recordList.filledCountRelay", { n: card.groupCount })}
+                        {t("recordList.filledTeams", { n: card.groupCount })}
                       </span>
                     ) : (
                       <span className="mt-1 text-xs text-gray-400">

@@ -705,7 +705,7 @@ export function CompetitionDetails({
           if (recordId) onDeleteRecord?.(recordId);
         }}
         onCancel={closeDeleteRecordConfirm}
-        title={t("mobile.deletePracticeConfirmTitle")}
+        title={t("mobile.deleteRecordConfirmTitle")}
         message={t("mobile.deleteRecordConfirmMessage")}
         confirmLabel={t("mobile.deleteButton")}
         cancelLabel={tCommon("cancel")}

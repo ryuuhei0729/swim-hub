@@ -171,7 +171,6 @@ function renderRecordClient(
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={members}
       existingRecords={existingRecords}
       styles={STYLES}
