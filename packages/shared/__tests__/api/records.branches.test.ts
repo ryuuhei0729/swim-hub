@@ -453,7 +453,7 @@ describe("RecordAPI.getPreviousBestTime", () => {
     expect(mock.client.from).not.toHaveBeenCalled();
   });
 
-  it("大会記録は competition.date、一括登録は当日 00:00Z に正規化した created_at で比較する", async () => {
+  it("大会記録は competition.date (前日まで)、一括登録は日本時間の当日 0:00 より前の created_at で比較する", async () => {
     const { mock, api } = setup();
     mock.queueTable("records", [{ data: [] }, { data: [] }]);
 
@@ -470,7 +470,7 @@ describe("RecordAPI.getPreviousBestTime", () => {
 
     const bulk = mock.getBuilder("records", 1);
     expect(bulk.is).toHaveBeenCalledWith("competition_id", null);
-    expect(bulk.lt).toHaveBeenCalledWith("created_at", "2026-04-10T00:00:00.000Z");
+    expect(bulk.lt).toHaveBeenCalledWith("created_at", "2026-04-10T00:00:00.000+09:00");
   });
 
   it.each([
