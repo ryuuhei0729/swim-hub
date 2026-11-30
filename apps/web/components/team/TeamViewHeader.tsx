@@ -59,6 +59,11 @@ export interface TeamViewHeaderProps {
   badgeCounts?: Record<string, number>;
   /** 他のチームの未対応件数の合計。チーム名の横に出す (mobile の TeamDetailView と同じ) */
   otherTeamsBadgeCount?: number;
+  /**
+   * このチームの、もう一方のビューでしか対応できない件数。表示切替スイッチの横に出す
+   * (管理者ビューなら自分の出欠の未回答、利用者ビューなら承認待ち)
+   */
+  otherViewBadgeCount?: number;
 }
 
 /**
@@ -81,6 +86,7 @@ export default function TeamViewHeader({
   onOpenSettings,
   badgeCounts = {},
   otherTeamsBadgeCount = 0,
+  otherViewBadgeCount = 0,
 }: TeamViewHeaderProps) {
   const t = useTranslations("teams");
   const router = useRouter();
@@ -195,12 +201,26 @@ export default function TeamViewHeader({
                 <div className="max-h-72 overflow-y-auto py-1">
                   {approvedTeams.map((membership) => {
                     const selected = membership.team_id === teamId;
+                    const optionName = membership.teams?.name || t("mobile.fallbackTeamName");
+                    const optionBadge = badgeCounts[membership.team_id] ?? 0;
                     return (
                       <button
                         key={membership.team_id}
                         type="button"
                         role="menuitemradio"
                         aria-checked={selected}
+                        // 件数があるときは「チーム名 (管理者)（未対応 N件）」と読み上げる
+                        aria-label={
+                          optionBadge > 0
+                            ? t("mobile.tabBadgeAria", {
+                                name:
+                                  membership.role === "admin"
+                                    ? `${optionName} ${t("badge.admin")}`
+                                    : optionName,
+                                count: optionBadge,
+                              })
+                            : undefined
+                        }
                         onClick={() => openTeam(membership)}
                         className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors ${
                           selected
@@ -209,29 +229,19 @@ export default function TeamViewHeader({
                         }`}
                         data-testid={`team-switcher-option-${membership.team_id}`}
                       >
-                        <span className="flex-1 truncate">
-                          {membership.teams?.name ||
-                            t("mobile.fallbackTeamName")}
-                        </span>
+                        <span className="flex-1 truncate">{optionName}</span>
                         {membership.role === "admin" && (
                           <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-normal text-gray-600">
                             {t("badge.admin")}
                           </span>
                         )}
-                        {(badgeCounts[membership.team_id] ?? 0) > 0 && (
+                        {optionBadge > 0 && (
                           <span
                             className="shrink-0 inline-flex items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold leading-none text-white"
                             data-testid={`team-switcher-badge-${membership.team_id}`}
+                            aria-hidden="true"
                           >
-                            <span aria-hidden="true">
-                              {formatBadgeCount(badgeCounts[membership.team_id] ?? 0)}
-                            </span>
-                            <span className="sr-only">
-                              {t("mobile.tabBadgeAria", {
-                                name: "",
-                                count: badgeCounts[membership.team_id] ?? 0,
-                              })}
-                            </span>
+                            {formatBadgeCount(optionBadge)}
                           </span>
                         )}
                         {selected && (
@@ -349,6 +359,23 @@ export default function TeamViewHeader({
               <span className="text-xs sm:text-sm text-gray-700">
                 {viewLabel}
               </span>
+              {otherViewBadgeCount > 0 && (
+                <span
+                  className="inline-flex shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold leading-none text-white"
+                  data-testid="team-admin-view-toggle-badge"
+                >
+                  <span aria-hidden="true">{formatBadgeCount(otherViewBadgeCount)}</span>
+                  <span className="sr-only">
+                    {isAdminView
+                      ? t("mobile.adminToggle.unansweredInUserViewAria", {
+                          count: otherViewBadgeCount,
+                        })
+                      : t("mobile.adminToggle.pendingInAdminViewAria", {
+                          count: otherViewBadgeCount,
+                        })}
+                  </span>
+                </span>
+              )}
               <button
                 type="button"
                 role="switch"

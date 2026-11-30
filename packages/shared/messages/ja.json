@@ -2750,7 +2750,10 @@
         "submitCompetition": "大会{count}",
         "confirmTitle": "この内容で登録しますか？",
         "confirmSubmit": "{count}件を登録する",
-        "registeredToast": "{count}件を登録しました"
+        "registeredToast": "{count}件を登録しました",
+        "dayAriaExistingPractice": "{date}（登録済みの練習あり）",
+        "dayAriaExistingCompetition": "{date}（登録済みの大会あり）",
+        "dayAriaExistingBoth": "{date}（登録済みの練習・大会あり）"
       },
       "statusApproved": "承認済み",
       "statusRejected": "拒否",
@@ -2876,7 +2879,9 @@
         "admin": "管理者",
         "user": "利用者",
         "switchedToAdmin": "管理者ビューに切り替えました",
-        "switchedToUser": "利用者ビューに切り替えました"
+        "switchedToUser": "利用者ビューに切り替えました",
+        "unansweredInUserViewAria": "利用者ビューに未回答の出欠 {count}件",
+        "pendingInAdminViewAria": "管理者ビューに承認待ちのメンバー {count}人"
       },
       "guardian": {
         "badge": "保護者版",
@@ -3001,7 +3006,8 @@
         "emptyCompetitions": "今後の大会はありません",
         "fetchFailed": "予定の取得に失敗しました",
         "emptyPastPractices": "過去の練習はありません",
-        "emptyPastCompetitions": "過去の大会はありません"
+        "emptyPastCompetitions": "過去の大会はありません",
+        "loadMoreFailed": "続きの読み込みに失敗しました。もう一度お試しください"
       },
       "others": {
         "rankingsTitle": "ランキング",
@@ -3041,7 +3047,8 @@
         "noteEditAria": "{title} の備考を入力"
       },
       "tabBadgeAria": "{name}（未対応 {count}件）",
-      "otherTeamsBadgeAria": "他のチームに未対応 {count}件"
+      "otherTeamsBadgeAria": "他のチームに未対応 {count}件",
+      "pendingStillPending": "まだ承認されていません。管理者が承認すると、チームの画面を開けるようになります。"
     },
     "page": {
       "title": "マイチーム",
@@ -3460,7 +3467,8 @@
       "absent": "欠席",
       "late": "遅刻",
       "early": "早退",
-      "unknown": "未回答"
+      "unknown": "未回答",
+      "answered": "回答済み"
     },
     "attendanceStatusModal": {
       "title": "出欠ステータス",
@@ -3986,7 +3994,9 @@
         "competition": "大会",
         "practice": "練習"
       },
-      "eventDetailAriaLabel": "{date} {title}の詳細を表示"
+      "eventDetailAriaLabel": "{date} {title}の詳細を表示",
+      "dismissError": "閉じる",
+      "retry": "再試行"
     },
     "groupManagement": {
       "title": "グループ管理",
@@ -4081,7 +4091,9 @@
       "statusClosed": "締切",
       "competitionLabel": "（大会）",
       "openButton": "受付中にする",
-      "closedButton": "締切にする"
+      "closedButton": "締切にする",
+      "confirmOpen": "選んだ {count}件の出欠の受付を開始しますか？",
+      "confirmClose": "選んだ {count}件の出欠の受付を締め切りますか？"
     },
     "attendanceStatus": {
       "loading": "読み込み中...",

@@ -2750,7 +2750,10 @@
         "submitCompetition": "대회 {count}",
         "confirmTitle": "이 내용으로 등록하시겠습니까?",
         "confirmSubmit": "{count}건 등록",
-        "registeredToast": "{count}건을 등록했습니다"
+        "registeredToast": "{count}건을 등록했습니다",
+        "dayAriaExistingPractice": "{date} (등록된 연습 있음)",
+        "dayAriaExistingCompetition": "{date} (등록된 대회 있음)",
+        "dayAriaExistingBoth": "{date} (등록된 연습·대회 있음)"
       },
       "statusApproved": "승인됨",
       "statusRejected": "거부",
@@ -2876,7 +2879,9 @@
         "admin": "관리자",
         "user": "멤버",
         "switchedToAdmin": "관리자 보기로 전환했습니다",
-        "switchedToUser": "멤버 보기로 전환했습니다"
+        "switchedToUser": "멤버 보기로 전환했습니다",
+        "unansweredInUserViewAria": "멤버 보기에 미응답 출결 {count}건",
+        "pendingInAdminViewAria": "관리자 보기에 승인 대기 멤버 {count}명"
       },
       "guardian": {
         "badge": "보호자용",
@@ -3001,7 +3006,8 @@
         "emptyCompetitions": "예정된 대회가 없습니다",
         "fetchFailed": "일정을 불러오지 못했습니다",
         "emptyPastPractices": "지난 연습이 없습니다",
-        "emptyPastCompetitions": "지난 대회가 없습니다"
+        "emptyPastCompetitions": "지난 대회가 없습니다",
+        "loadMoreFailed": "더 불러오지 못했습니다. 다시 시도해 주세요"
       },
       "others": {
         "rankingsTitle": "랭킹",
@@ -3041,7 +3047,8 @@
         "noteEditAria": "{title}의 비고 입력"
       },
       "tabBadgeAria": "{name} (미처리 {count}건)",
-      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건"
+      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건",
+      "pendingStillPending": "아직 승인되지 않았습니다. 관리자가 승인하면 팀 화면을 열 수 있습니다."
     },
     "page": {
       "title": "내 팀",
@@ -3460,7 +3467,8 @@
       "absent": "결석",
       "late": "지각",
       "early": "조퇴",
-      "unknown": "미응답"
+      "unknown": "미응답",
+      "answered": "응답 완료"
     },
     "attendanceStatusModal": {
       "title": "출결 상태",
@@ -3986,7 +3994,9 @@
         "competition": "대회",
         "practice": "연습"
       },
-      "eventDetailAriaLabel": "{date} {title} 상세 보기"
+      "eventDetailAriaLabel": "{date} {title} 상세 보기",
+      "dismissError": "닫기",
+      "retry": "다시 시도"
     },
     "groupManagement": {
       "title": "그룹 관리",
@@ -4081,7 +4091,9 @@
       "statusClosed": "마감",
       "competitionLabel": "(대회)",
       "openButton": "접수 중으로 변경",
-      "closedButton": "마감으로 변경"
+      "closedButton": "마감으로 변경",
+      "confirmOpen": "선택한 {count}건의 출결 접수를 시작하시겠습니까?",
+      "confirmClose": "선택한 {count}건의 출결 접수를 마감하시겠습니까?"
     },
     "attendanceStatus": {
       "loading": "불러오는 중...",

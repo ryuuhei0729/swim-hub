@@ -55,9 +55,9 @@ interface TeamDetailClientProps {
   onTabChange: (tab: TeamTabType) => void;
   /** タブの上に重ねる画面 (ランキング・目標・一括登録) を開く */
   onOpenSubScreen: (screen: TeamSubScreen) => void;
-  /** 出欠タブのバッジ (このチームの出欠の未回答数) */
+  /** 出欠タブのバッジ (このチームの出欠の未回答数。利用者ビューのときだけ渡す) */
   attendanceBadgeCount?: number;
-  /** メンバータブのバッジ (承認待ち数。自分が管理者のときだけ数える) */
+  /** メンバータブのバッジ (承認待ち数。管理者ビューのときだけ渡す) */
   pendingBadgeCount?: number;
   /** 予定タブで詳細を開く練習・大会 (URL の `?practice=` / `?competition=`) */
   scheduleLink?: TeamScheduleLink | null;
@@ -106,7 +106,7 @@ export default function TeamDetailClient({
   useTeamTabPrefetch(teamId, activeTab, isAdminView ? "admin" : "member", isMember);
 
   // タブのバッジ (出欠の未回答・承認待ち) は TeamPageClient が useTeamBadgeCounts で数えて渡す。
-  // 承認待ちは mobile と同じく、管理者なら表示中のビューに関係なく出す (swimhub-tasks #73)。
+  // 表示中のビューで対応できるものだけが渡ってくる (未回答は利用者ビュー、承認待ちは管理者ビュー)。
   // 承認・却下では invalidateTeamMemberQueries が teamKeys.pendingMembers ごと落とすので数え直される
 
   const renderMembersTab = () => (

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { addMonths, format, isValid, parseISO, startOfMonth, subMonths } from "date-fns";
 import { CheckCircleIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
@@ -11,7 +11,7 @@ import {
   useTeamCompetitionsQuery,
   useTeamPracticesQuery,
 } from "@apps/shared/hooks/queries/teams";
-import { teamKeys } from "@apps/shared/hooks/queries/keys";
+import { notificationKeys, teamKeys } from "@apps/shared/hooks/queries/keys";
 import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import {
@@ -28,18 +28,19 @@ import {
   toggleDate,
   toggleWeekdayInMonth,
   type CompetitionDraft,
-  type PracticeFields,
 } from "@apps/shared/utils/bulkRegisterCalendar";
 import BulkRegisterCalendar from "./BulkRegisterCalendar";
 import CompetitionDraftModal from "./CompetitionDraftModal";
 import PracticePerDayModal from "./PracticePerDayModal";
 import BulkRegisterConfirmModal from "./BulkRegisterConfirmModal";
+import {
+  hasCalendarBulkRegisterInput,
+  useCalendarBulkRegisterDraftField,
+} from "@/stores/team/bulkRegisterDraftStore";
 
 interface CalendarBulkRegisterFormProps {
   teamId: string;
 }
-
-type Mode = "practice" | "competition";
 
 let draftSeq = 0;
 const newDraftId = () => `draft-${Date.now()}-${++draftSeq}`;
@@ -55,6 +56,8 @@ const inputClass =
  * - 大会: カレンダーで初日をクリック → モーダルで日数・大会名などを入力。複数日は帯で表示。
  * - 登録済みの練習・大会は点で示し、大会と同じ日・期間が重なる大会には注意を出す。
  * 練習と大会の入力はタブを切り替えても残り、登録ボタンで両方まとめて登録する。
+ * 入力中の内容はチームごとにメモリ上のストアに持つので、入力方式のタブ (ファイル取込・手動入力) へ
+ * 切り替えても・一括登録の画面を閉じても残る。再読み込み・タブを閉じるときはブラウザの確認を出す。
  */
 export default function CalendarBulkRegisterForm({ teamId }: CalendarBulkRegisterFormProps) {
   const t = useTranslations("teams.mobile.bulkRegister");
@@ -74,17 +77,21 @@ export default function CalendarBulkRegisterForm({ teamId }: CalendarBulkRegiste
     [existingPractices, existingCompetitions],
   );
 
-  const [mode, setMode] = useState<Mode>("practice");
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  // 入力中の内容 (チームごとにストアに持つ。画面を離れても消えない)
+  const [mode, setMode] = useCalendarBulkRegisterDraftField(teamId, "mode");
+  const [month, setMonth] = useCalendarBulkRegisterDraftField(teamId, "month");
 
   // 練習
-  const [selectedDates, setSelectedDates] = useState<string[]>([]);
-  const [common, setCommon] = useState<PracticeFields>(EMPTY_PRACTICE_FIELDS);
-  const [overrides, setOverrides] = useState<Record<string, PracticeFields>>({});
+  const [selectedDates, setSelectedDates] = useCalendarBulkRegisterDraftField(
+    teamId,
+    "selectedDates",
+  );
+  const [common, setCommon] = useCalendarBulkRegisterDraftField(teamId, "common");
+  const [overrides, setOverrides] = useCalendarBulkRegisterDraftField(teamId, "overrides");
   const [isPerDayOpen, setIsPerDayOpen] = useState(false);
 
   // 大会
-  const [drafts, setDrafts] = useState<CompetitionDraft[]>([]);
+  const [drafts, setDrafts] = useCalendarBulkRegisterDraftField(teamId, "drafts");
   const [compModal, setCompModal] = useState<{ draft: CompetitionDraft; isEditing: boolean } | null>(
     null,
   );
@@ -100,6 +107,25 @@ export default function CalendarBulkRegisterForm({ teamId }: CalendarBulkRegiste
     [selectedDates, common, overrides, drafts],
   );
   const total = input.practices.length + input.competitions.length;
+
+  // 登録していない入力があれば、再読み込み・タブを閉じるときにブラウザの確認を出す
+  const hasInput = hasCalendarBulkRegisterInput({
+    mode,
+    month,
+    selectedDates,
+    common,
+    overrides,
+    drafts,
+  });
+  useEffect(() => {
+    if (!hasInput) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasInput]);
 
   const isCompetitionDay = useCallback(
     (date: string) => !!existing[date]?.competition || !!findDraftCovering(drafts, date),
@@ -203,6 +229,8 @@ export default function CalendarBulkRegisterForm({ teamId }: CalendarBulkRegiste
         if (queryClient) {
           void queryClient.invalidateQueries({ queryKey: teamKeys.practices(teamId) });
           void queryClient.invalidateQueries({ queryKey: teamKeys.competitions(teamId) });
+          // 新しい予定の分だけ出欠の未回答が増えるので、バッジ・お知らせを数え直す (swimhub-tasks #73)
+          void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
         }
       }
       if (result.errors.length > 0) {

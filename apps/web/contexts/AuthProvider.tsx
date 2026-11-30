@@ -223,6 +223,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           useCommonFormStore,
           useAttendanceTabStore,
           useModalStore,
+          useTeamViewStore,
+          useBulkRegisterDraftStore,
         } = await import("@/stores");
 
         useProfileStore.getState().reset();
@@ -235,6 +237,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         useCommonFormStore.getState().reset();
         useAttendanceTabStore.getState().reset();
         useModalStore.getState().reset();
+        // 最後に開いたチーム・チームごとのビューとタブ。残すと次のユーザーで set したときに
+        // 前のユーザーの値が localStorage へ書き戻される
+        useTeamViewStore.getState().reset();
+        // 一括登録のカレンダーで入力中の内容 (メモリ上だけ)
+        useBulkRegisterDraftStore.getState().reset();
       } catch (error) {
         if (process.env.NODE_ENV !== "production") {
           console.warn("ストアのリセットに失敗:", error);
