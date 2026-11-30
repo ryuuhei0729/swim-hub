@@ -6,6 +6,7 @@
 //   [TD-1]     チーム詳細は stack に積む画面 (旧 TeamDetail) ではなく、チームタブの中に出す。
 //              TeamDetail が stack に再登録されていないこと
 //   [TD-2]     チームタブから開く画面 (チーム設定・お知らせ・ランキング・メンバーの目標) の登録とタイトル
+//   [TD-3]     メンバーの目標の詳細 (TeamMemberGoalDetail) の登録と、見出し = メンバー名
 //
 // ■ テスト方針
 //   MainStack 全体を実描画すると 20 近い画面が起動するため、画面はすべて null
@@ -48,6 +49,9 @@ vi.mock("@/screens/TeamSettingsScreen", () => ({ TeamSettingsScreen: () => null 
 vi.mock("@/screens/TeamAnnouncementsScreen", () => ({ TeamAnnouncementsScreen: () => null }));
 vi.mock("@/screens/TeamRankingsScreen", () => ({ TeamRankingsScreen: () => null }));
 vi.mock("@/screens/TeamMemberGoalsScreen", () => ({ TeamMemberGoalsScreen: () => null }));
+// メンバーの目標の詳細 (一覧で押したメンバーを開く)。未モックだと実物が AuthProvider 経由で
+// expo-modules-core (CodedError 未モック) に到達して落ちる
+vi.mock("@/screens/TeamMemberGoalDetailScreen", () => ({ TeamMemberGoalDetailScreen: () => null }));
 vi.mock("@/screens/AccountPlanScreen", () => ({ AccountPlanScreen: () => null }));
 vi.mock("@/screens/AccountCalendarScreen", () => ({ AccountCalendarScreen: () => null }));
 vi.mock("@/screens/AccountSecurityScreen", () => ({ AccountSecurityScreen: () => null }));
@@ -109,6 +113,29 @@ describe("MainStack — 登録された画面", () => {
       const registered = stackMocks.screens.filter((s) => s.name === name);
       expect(registered, name).toHaveLength(1);
       expect((registered[0]!.options as { title?: string }).title).toBe(title);
+    }
+  });
+
+  it("[TD-3] メンバーの目標の詳細 (TeamMemberGoalDetail) が1つ登録され、見出しは route.params.memberName", () => {
+    // 旧タブの W2「選択中のメンバー名を結果の上に固定表示」の移り先。名前は画面の見出しに出す
+    const registered = stackMocks.screens.filter((s) => s.name === "TeamMemberGoalDetail");
+    expect(registered).toHaveLength(1);
+    const options = registered[0]!.options as (a: {
+      route: { params: { teamId: string; memberId: string; memberName: string } };
+    }) => { title?: string; headerShown?: boolean };
+    expect(typeof options).toBe("function");
+    const resolved = options({
+      route: { params: { teamId: "t1", memberId: "u-alice", memberName: "Alice" } },
+    });
+    expect(resolved.title).toBe("Alice");
+    // 他の画面と同じヘッダーの基本設定を引き継いでいる (一覧の TeamMemberGoals と同じ見た目)
+    const listOptions = stackMocks.screens.find((s) => s.name === "TeamMemberGoals")!.options as Record<
+      string,
+      unknown
+    >;
+    for (const [key, value] of Object.entries(listOptions)) {
+      if (key === "title") continue;
+      expect((resolved as Record<string, unknown>)[key], key).toEqual(value);
     }
   });
 

@@ -8,7 +8,7 @@
 import React, { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import type { MemberGoalsSummary } from "./memberGoalsSummary";
+import type { MemberGoalsSummary } from "@apps/shared/utils/teamMemberGoalSummary";
 
 export interface MemberGoalsListItem {
   userId: string;

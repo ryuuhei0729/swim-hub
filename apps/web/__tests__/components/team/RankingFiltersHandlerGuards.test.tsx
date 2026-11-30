@@ -214,7 +214,7 @@ describe("RankingFilters: そのモードの選択肢集合しか描かない (�
  *    渡していなかった) が Reviewer のレビューまで生き残った理由がこれで、
  *    片方だけに通すともう片方の同型の退行を見逃す。
  *    対になる mobile 側: `apps/mobile/components/teams/rankings/__tests__/
- *    RankingFilterSheet.test.tsx` の同名 describe。
+ *    RankingFilterBar.test.tsx` の同名 describe (旧 RankingFilterSheet.test.tsx)。
  *
  * 「押しても何も起きないピル」を作らないための判定で、
  * `getRankingDistanceChoices(groups, choice.selection, state.poolType).length > 0`

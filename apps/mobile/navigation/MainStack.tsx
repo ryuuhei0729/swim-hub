@@ -20,6 +20,7 @@ import { TeamSettingsScreen } from "@/screens/TeamSettingsScreen";
 import { TeamAnnouncementsScreen } from "@/screens/TeamAnnouncementsScreen";
 import { TeamRankingsScreen } from "@/screens/TeamRankingsScreen";
 import { TeamMemberGoalsScreen } from "@/screens/TeamMemberGoalsScreen";
+import { TeamMemberGoalDetailScreen } from "@/screens/TeamMemberGoalDetailScreen";
 import { AccountPlanScreen } from "@/screens/AccountPlanScreen";
 import { AccountCalendarScreen } from "@/screens/AccountCalendarScreen";
 import { AccountSecurityScreen } from "@/screens/AccountSecurityScreen";
@@ -203,6 +204,14 @@ export const MainStack: React.FC = () => {
           ...baseHeaderOptions,
           title: t("navigation.mobile.titles.teamMemberGoals"),
         }}
+      />
+      <Stack.Screen
+        name="TeamMemberGoalDetail"
+        component={TeamMemberGoalDetailScreen}
+        options={({ route }) => ({
+          ...baseHeaderOptions,
+          title: route.params.memberName,
+        })}
       />
       <Stack.Screen
         name="AccountPlan"
