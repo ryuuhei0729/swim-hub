@@ -8,6 +8,7 @@ import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { calcCumulativeTimes } from "@apps/shared/utils/relayEvents";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import type { TeamRelayRankingRow } from "@apps/shared/types";
+import { RankBadge } from "./RankingTable";
 
 interface RelayRankingTableProps {
   rows: readonly TeamRelayRankingRow[];
@@ -88,8 +89,13 @@ export default function RelayRankingTable({ rows }: RelayRankingTableProps) {
             <th className={`${HEADER_CLASS} text-left w-12`}>{tWaPoints("rankLabel")}</th>
             <th className={`${HEADER_CLASS} text-left`}>{t("relay.col.event")}</th>
             <th className={`${HEADER_CLASS} text-right`}>{t("relay.col.time")}</th>
-            <th className={`${HEADER_CLASS} text-left`}>{t("relay.col.competition")}</th>
-            <th className={`${HEADER_CLASS} text-left`}>{t("relay.col.date")}</th>
+            {/* 大会・日付の列はスマホ幅では出さず、種目の下に1行で添える (個人種目の表と同じ) */}
+            <th className={`${HEADER_CLASS} hidden text-left sm:table-cell`}>
+              {t("relay.col.competition")}
+            </th>
+            <th className={`${HEADER_CLASS} hidden text-left sm:table-cell`}>
+              {t("relay.col.date")}
+            </th>
             <th className={`${HEADER_CLASS} text-right w-10`}>
               <span className="sr-only">{t("relay.col.legs")}</span>
             </th>
@@ -101,6 +107,20 @@ export default function RelayRankingTable({ rows }: RelayRankingTableProps) {
             // 通算タイムはレグの区間タイムから導出する (配列順に完全に依存するので、
             // API 境界の toRankingLegs が legIndex 昇順を確定させている)
             const cumulatives = calcCumulativeTimes(row.legs.map((leg) => leg.legTime));
+            // 大会に紐づかないリレー記録の文言は `common.none` (mobile と同じキー)。
+            // ここに "-" 等をハードコードすると同じ行が web と mobile で違う表示になる。
+            // ⚠️ 現状 competitionTitle が null になる行は存在しない
+            // (根拠は TeamRelayRankingRecord.competitionId の docstring)。
+            // 「大会に紐づかないリレー記録の直接入力」の予約として残している
+            const competitionLabel = row.competitionTitle ?? tCommon("none");
+            // 大会に紐づかない記録は competitionDate が null なので作成日時に
+            // フォールバックする。両方 null のときは formatDate が "-" を返す。
+            // ⚠️ 現状このフォールバックを通る行は存在しない (同上の予約)
+            const dateLabel = formatDate(
+              row.competitionDate ?? row.relayCreatedAt,
+              "numeric",
+              locale as SupportedLocale,
+            );
 
             return (
               <React.Fragment key={row.relayRecordId}>
@@ -108,30 +128,24 @@ export default function RelayRankingTable({ rows }: RelayRankingTableProps) {
                   className="border-b border-gray-100"
                   data-testid={`team-relay-rankings-row-${row.relayRecordId}`}
                 >
-                  <td className="py-2 px-2 font-semibold text-gray-700">{row.rank}</td>
-                  <td className="py-2 px-2 text-gray-900 whitespace-nowrap">{eventLabel(row)}</td>
+                  <td className="py-2 px-2">
+                    <RankBadge rank={row.rank} />
+                  </td>
+                  <td className="py-2 px-2 text-gray-900">
+                    <span className="block whitespace-nowrap">{eventLabel(row)}</span>
+                    {/* スマホ幅だけ: 大会・日付を種目の下に添える (sm 以上は右の列に出す) */}
+                    <span className="mt-0.5 block max-w-40 truncate text-xs text-gray-500 sm:hidden">
+                      {competitionLabel} · {dateLabel}
+                    </span>
+                  </td>
                   <td className="py-2 px-2 text-right font-bold text-blue-700 tabular-nums">
                     {formatTimeBest(row.totalTime)}
                   </td>
-                  <td className="py-2 px-2 text-gray-700">
-                    {/* 大会に紐づかないリレー記録の文言は `common.none` (mobile と同じキー)。
-                        ここに "-" 等をハードコードすると同じ行が web と mobile で違う表示になる。
-                        ⚠️ 現状 competitionTitle が null になる行は存在しない
-                        (根拠は TeamRelayRankingRecord.competitionId の docstring)。
-                        「大会に紐づかないリレー記録の直接入力」の予約として残している */}
-                    <span className="line-clamp-2 wrap-break-word">
-                      {row.competitionTitle ?? tCommon("none")}
-                    </span>
+                  <td className="hidden py-2 px-2 text-gray-700 sm:table-cell">
+                    <span className="line-clamp-2 wrap-break-word">{competitionLabel}</span>
                   </td>
-                  <td className="py-2 px-2 text-gray-500 whitespace-nowrap">
-                    {/* 大会に紐づかない記録は competitionDate が null なので作成日時に
-                        フォールバックする。両方 null のときは formatDate が "-" を返す。
-                        ⚠️ 現状このフォールバックを通る行は存在しない (同上の予約) */}
-                    {formatDate(
-                      row.competitionDate ?? row.relayCreatedAt,
-                      "numeric",
-                      locale as SupportedLocale,
-                    )}
+                  <td className="hidden py-2 px-2 text-gray-500 whitespace-nowrap sm:table-cell">
+                    {dateLabel}
                   </td>
                   <td className="py-2 px-2 text-right">
                     <button
@@ -196,15 +210,14 @@ export default function RelayRankingTable({ rows }: RelayRankingTableProps) {
                                       退会した泳者は名前が無いので代替文言を出す
                                       (空文字にしない)
 
-                                      `xl:max-w-40` + `title` は個人種目版
+                                      `max-w-40 sm:max-w-64` + `title` は個人種目版
                                       (`./RankingTable.tsx` のメンバー列) と同じ理由・
                                       同じ値。このサブ表は親の `overflow-x-auto` を
                                       共有しているので、長い氏名を放置すると
                                       **親の「大会/日付/ラップ」列まで押し出す**
-                                      (実測: 49文字級で親表の必要幅 796px、
-                                       `xl` の右カラム 444〜572px では 6 列が隠れた)。 */}
+                                      (実測: 49文字級で親表の必要幅 796px)。 */}
                                     <span
-                                      className="block truncate xl:max-w-40"
+                                      className="block truncate max-w-40 sm:max-w-64"
                                       title={swimmerLabel}
                                     >
                                       {swimmerLabel}

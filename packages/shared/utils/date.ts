@@ -37,7 +37,11 @@ export type DateStyle =
   | "longWithWeekday"
   | "longPadded"
   | "numeric"
-  | "yearMonth";
+  | "yearMonth"
+  /** 日の数字だけ (日付ブロックの大きな数字。例: 12) */
+  | "dayNumber"
+  /** 曜日の短い表記だけ (日付ブロックの数字の下。例: 木 / Thu) */
+  | "weekdayShort";
 
 const DATE_PATTERNS: Record<DateStyle, Record<SupportedLocale, string>> = {
   iso: { ja: "yyyy-MM-dd", en: "yyyy-MM-dd", zh: "yyyy-MM-dd", ko: "yyyy-MM-dd", de: "yyyy-MM-dd" },
@@ -73,6 +77,8 @@ const DATE_PATTERNS: Record<DateStyle, Record<SupportedLocale, string>> = {
   },
   numeric: { ja: "yyyy/MM/dd", en: "yyyy/MM/dd", zh: "yyyy/MM/dd", ko: "yyyy/MM/dd", de: "dd.MM.yyyy" },
   yearMonth: { ja: "yyyy年M月", en: "MMMM yyyy", zh: "yyyy年M月", ko: "yyyy년 M월", de: "MMMM yyyy" },
+  dayNumber: { ja: "d", en: "d", zh: "d", ko: "d", de: "d" },
+  weekdayShort: { ja: "E", en: "EEE", zh: "EEE", ko: "EEE", de: "EEE" },
 };
 
 /**

@@ -29,6 +29,13 @@ const TeamBulkRegister = dynamic(() => import("./TeamBulkRegister"), {
   loading: TabLoadingSkeleton,
 });
 
+/**
+ * 自分の見出しの左に「戻る」を置く画面。これらは中身のカードに大きな見出し
+ * (「チーム記録ランキング」「メンバーの目標」) を持つので、上の「← 戻る 〇〇」の帯を出すと
+ * 見出しが二重になる。帯は出さず、onBack を渡して見出しの左に戻るボタンを置かせる
+ */
+const SELF_HEADED_SCREENS: readonly TeamSubScreen[] = ["rankings", "goals"];
+
 /** 画面の見出し (`teams` 名前空間。一括登録だけ `teamsAdmin` なので別に扱う) */
 const TITLE_KEYS = {
   announcements: "mobile.headerAnnouncements",
@@ -99,9 +106,9 @@ export default function TeamSubScreenView({
           />
         );
       case "rankings":
-        return <TeamRankings teamId={teamId} />;
+        return <TeamRankings teamId={teamId} onBack={onBack} />;
       case "goals":
-        return <TeamMemberGoals teamId={teamId} />;
+        return <TeamMemberGoals teamId={teamId} onBack={onBack} />;
       case "bulkRegister":
         return <TeamBulkRegister teamId={teamId} isAdmin={isAdminView} />;
       default:
@@ -111,18 +118,20 @@ export default function TeamSubScreenView({
 
   return (
     <div data-testid={`team-sub-screen-${screen}`}>
-      <div className="bg-white rounded-lg shadow mb-4 flex items-center gap-2 px-2 py-2 sm:px-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          data-testid="team-sub-screen-back"
-        >
-          <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
-          {tCommon("back")}
-        </button>
-        <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">{title}</h2>
-      </div>
+      {!SELF_HEADED_SCREENS.includes(screen) && (
+        <div className="bg-white rounded-lg shadow mb-4 flex items-center gap-2 px-2 py-2 sm:px-4">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            data-testid="team-sub-screen-back"
+          >
+            <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
+            {tCommon("back")}
+          </button>
+          <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">{title}</h2>
+        </div>
+      )}
       <div className="bg-white rounded-lg shadow">{renderContent()}</div>
     </div>
   );

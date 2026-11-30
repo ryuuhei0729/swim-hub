@@ -2594,6 +2594,14 @@
       "activeCount": "Working on {count}",
       "masteredTitle": "Mastered ({count})",
       "masteredOn": "Mastered on {date}"
+    },
+    "list": {
+      "searchPlaceholder": "Search by name",
+      "noMatch": "No matching members",
+      "noGoal": "Not set",
+      "goalCount": "{count} goals",
+      "loadFailed": "Failed to load",
+      "backToList": "Back to members"
     }
   },
   "teams": {
@@ -3017,7 +3025,8 @@
         "fetchFailed": "Failed to load the schedule",
         "emptyPastPractices": "No past practices",
         "emptyPastCompetitions": "No past competitions",
-        "loadMoreFailed": "Couldn't load more. Please try again"
+        "loadMoreFailed": "Couldn't load more. Please try again",
+        "moreActions": "More actions"
       },
       "others": {
         "rankingsTitle": "Rankings",
@@ -3215,7 +3224,8 @@
         "gender": "Gender",
         "scope": "Scope",
         "period": "Period",
-        "aggregation": "Aggregation"
+        "aggregation": "Aggregation",
+        "more": "More filters"
       },
       "gender": {
         "male": "Men",
@@ -3298,7 +3308,8 @@
           "noRecordsBody": "Rankings appear here once relay results are entered for a competition."
         },
         "error": "Failed to load relay rankings"
-      }
+      },
+      "conditionHeading": "{gender} {distance} {event} ({pool})"
     },
     "memberDetail": {
       "hook": {

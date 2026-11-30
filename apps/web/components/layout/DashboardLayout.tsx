@@ -67,10 +67,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           動かせないので「はみ出しは到達不能」がより厳密になる。実測: 全13幅で
           scrollLeft=9999 を代入しても 0)。
 
-          最初の消費者は apps/web/components/team/rankings/RankingSplitLayout.tsx。
-          ⚠️ `xl:overflow-x-clip` を外して `hidden` だけに戻すと、そちらの
-          `xl:sticky` は**エラーも出さずに効かなくなる**。戻す場合は
-          RankingSplitLayout の `xl:sticky xl:top-20` も同時に外すこと。 */}
+          最初の消費者だったランキングの左右2カラム (RankingSplitLayout) は、絞り込みを
+          上・結果を下に並べる形に変えて削除した。
+          ⚠️ `xl:overflow-x-clip` を外して `hidden` だけに戻すと、ページのスクロールに張り付く
+          `sticky` を中で使ったとき**エラーも出さずに効かなくなる**ので、戻す場合はその点を確かめること。 */}
       <div className="pt-16 lg:pl-64 overflow-x-hidden xl:overflow-x-clip">
         <main className="min-h-screen">
           <div className="max-w-7xl mx-auto py-4 sm:py-6 px-0 sm:px-4 lg:px-8">{children}</div>

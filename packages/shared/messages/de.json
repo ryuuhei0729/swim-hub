@@ -2597,6 +2597,14 @@
       "activeCount": "In Arbeit: {count}",
       "masteredTitle": "Verinnerlicht ({count})",
       "masteredOn": "Verinnerlicht am {date}"
+    },
+    "list": {
+      "searchPlaceholder": "Nach Namen suchen",
+      "noMatch": "Keine passenden Mitglieder",
+      "noGoal": "Nicht festgelegt",
+      "goalCount": "{count} Ziele",
+      "loadFailed": "Laden fehlgeschlagen",
+      "backToList": "Zurück zur Mitgliederliste"
     }
   },
   "teams": {
@@ -3020,7 +3028,8 @@
         "fetchFailed": "Termine konnten nicht geladen werden",
         "emptyPastPractices": "Keine vergangenen Trainings",
         "emptyPastCompetitions": "Keine vergangenen Wettkämpfe",
-        "loadMoreFailed": "Weitere Einträge konnten nicht geladen werden. Bitte versuchen Sie es erneut"
+        "loadMoreFailed": "Weitere Einträge konnten nicht geladen werden. Bitte versuchen Sie es erneut",
+        "moreActions": "Weitere Aktionen"
       },
       "others": {
         "rankingsTitle": "Ranglisten",
@@ -3221,7 +3230,8 @@
         "gender": "Geschlecht",
         "scope": "Umfang",
         "period": "Zeitraum",
-        "aggregation": "Auswertung"
+        "aggregation": "Auswertung",
+        "more": "Weitere Filter"
       },
       "gender": {
         "male": "Männer",
@@ -3304,7 +3314,8 @@
           "noRecordsBody": "Sobald eine Staffel bei der Ergebniseingabe eines Wettkampfs gespeichert wird, erscheint hier die Rangliste."
         },
         "error": "Staffelranglisten konnten nicht geladen werden"
-      }
+      },
+      "conditionHeading": "{gender} {distance} {event} ({pool})"
     },
     "memberDetail": {
       "hook": {

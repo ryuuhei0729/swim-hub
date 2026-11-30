@@ -2597,6 +2597,14 @@
       "activeCount": "练习中 {count}",
       "masteredTitle": "已掌握（{count}）",
       "masteredOn": "{date} 已掌握"
+    },
+    "list": {
+      "searchPlaceholder": "按姓名搜索",
+      "noMatch": "没有符合条件的成员",
+      "noGoal": "未设置",
+      "goalCount": "目标 {count} 个",
+      "loadFailed": "获取失败",
+      "backToList": "返回成员列表"
     }
   },
   "teams": {
@@ -3020,7 +3028,8 @@
         "fetchFailed": "日程加载失败",
         "emptyPastPractices": "暂无过去的训练",
         "emptyPastCompetitions": "暂无过去的比赛",
-        "loadMoreFailed": "加载更多失败，请重试"
+        "loadMoreFailed": "加载更多失败，请重试",
+        "moreActions": "更多操作"
       },
       "others": {
         "rankingsTitle": "排名",
@@ -3221,7 +3230,8 @@
         "gender": "性别",
         "scope": "范围",
         "period": "期间",
-        "aggregation": "统计方式"
+        "aggregation": "统计方式",
+        "more": "更多条件"
       },
       "gender": {
         "male": "男子",
@@ -3304,7 +3314,8 @@
           "noRecordsBody": "在比赛成绩录入中登记接力项目后，这里将显示排行榜。"
         },
         "error": "获取接力排行榜失败"
-      }
+      },
+      "conditionHeading": "{gender} {distance} {event}（{pool}）"
     },
     "memberDetail": {
       "hook": {

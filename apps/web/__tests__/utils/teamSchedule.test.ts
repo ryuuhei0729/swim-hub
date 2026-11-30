@@ -2,7 +2,11 @@
  * 予定タブの並べ方 (buildScheduleItems)。mobile の utils/teamSchedule.ts と同じ並び (swimhub-tasks #72)
  */
 import { describe, it, expect } from "vitest";
-import { buildScheduleItems, getScheduleToday } from "@/utils/teamSchedule";
+import {
+  buildScheduleItems,
+  getScheduleToday,
+  groupScheduleItemsByMonth,
+} from "@/utils/teamSchedule";
 import type { TeamPractice } from "@/hooks/queries/teamPracticeQueries";
 import type { TeamCompetition } from "@/hooks/queries/teamCompetitionQueries";
 
@@ -73,5 +77,58 @@ describe("buildScheduleItems", () => {
 describe("getScheduleToday", () => {
   it("端末のローカル日付を yyyy-MM-dd で返す", () => {
     expect(getScheduleToday(new Date(2026, 10, 28, 23, 59))).toBe("2026-11-28");
+  });
+});
+
+describe("groupScheduleItemsByMonth (予定タブの月見出し)", () => {
+  const months = (sections: ReturnType<typeof groupScheduleItemsByMonth>) =>
+    sections.map((section) => [section.month, section.items.map((item) => item.key)]);
+
+  it("今後 (近い順): 月が変わるところで区切り、練習と大会が混ざった月も1つの見出しにまとめる", () => {
+    const items = buildScheduleItems({
+      practices: [practice("p1", "2099-03-01"), practice("p2", "2099-04-02")],
+      competitions: [competition("c1", "2099-03-20")],
+      kind: "all",
+      showPast: false,
+    });
+    expect(months(groupScheduleItemsByMonth(items))).toEqual([
+      ["2099-03", ["p-p1", "c-c1"]],
+      ["2099-04", ["p-p2"]],
+    ]);
+  });
+
+  it("過去 (新しい順): 見出しも新しい月から並ぶ。年をまたいでも月ごとに分かれる", () => {
+    const items = buildScheduleItems({
+      practices: [practice("p1", "2026-11-25"), practice("p2", "2025-11-03")],
+      competitions: [competition("c1", "2026-11-18"), competition("c2", "2026-01-10")],
+      kind: "all",
+      showPast: true,
+    });
+    expect(months(groupScheduleItemsByMonth(items))).toEqual([
+      ["2026-11", ["p-p1", "c-c1"]],
+      ["2026-01", ["c-c2"]],
+      ["2025-11", ["p-p2"]],
+    ]);
+  });
+
+  it("「もっと見る」で同じ月の続きが増えても、その月の見出しは1つのまま", () => {
+    const firstPage = buildScheduleItems({
+      practices: [practice("p1", "2026-11-25")],
+      competitions: [],
+      kind: "practices",
+      showPast: true,
+    });
+    const afterMore = buildScheduleItems({
+      practices: [practice("p1", "2026-11-25"), practice("p2", "2026-11-03")],
+      competitions: [],
+      kind: "practices",
+      showPast: true,
+    });
+    expect(months(groupScheduleItemsByMonth(firstPage))).toEqual([["2026-11", ["p-p1"]]]);
+    expect(months(groupScheduleItemsByMonth(afterMore))).toEqual([["2026-11", ["p-p1", "p-p2"]]]);
+  });
+
+  it("空なら見出しも無い", () => {
+    expect(groupScheduleItemsByMonth([])).toEqual([]);
   });
 });

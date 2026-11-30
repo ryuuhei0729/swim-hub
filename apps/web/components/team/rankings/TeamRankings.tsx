@@ -14,7 +14,10 @@ import { TEAM_RANKING_FETCH_LIMIT } from "@apps/shared/api/teams/rankings";
 import { styleKeys } from "@apps/shared/hooks/queries/keys";
 import { useTeamHasAnyRecordQuery, useTeamRankingsQuery } from "@apps/shared/hooks/queries/teams";
 import { assignCompetitionRanks } from "@apps/shared/utils/ranking";
-import { buildRankingStyleGroups } from "@apps/shared/utils/rankingStyleAxis";
+import {
+  buildRankingStyleGroups,
+  type RankingStyleGroup,
+} from "@apps/shared/utils/rankingStyleAxis";
 import {
   buildDefaultRankingFilterState,
   shouldShowFiscalYearNote,
@@ -24,13 +27,16 @@ import {
 } from "@apps/shared/utils/rankingEventAxis";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import RankingFilters from "./RankingFilters";
-import RankingSplitLayout from "./RankingSplitLayout";
+import { useRankingConditionLabel } from "./useRankingConditionLabel";
 import RankingTable from "./RankingTable";
 import TeamRelayRankings from "./TeamRelayRankings";
 import WaPointsCompareLauncher from "./WaPointsCompareLauncher";
+import SubScreenBackButton from "../SubScreenBackButton";
 
 interface TeamRankingsProps {
   teamId: string;
+  /** 渡すと見出しの左に「戻る」を出す (チーム画面の「その他」から開いたとき) */
+  onBack?: () => void;
 }
 
 /** 1画面に出す行数。「さらに表示」はこの単位で増やす (サーバーへの追加リクエストは発生しない) */
@@ -62,7 +68,26 @@ const PAGE_SIZE = 50;
  * マスターの失敗でタブ全体を止めない (`buildDefaultRankingFilterState` が
  * リレーへフォールバックする)。個人種目が使えないことは通知で伝える。
  */
-export default function TeamRankings({ teamId }: TeamRankingsProps) {
+/** 結果の見出し。何で絞った結果かを表の直上に書く (絞り込みと結果が上下に離れているため) */
+function RankingConditionHeading({
+  groups,
+  state,
+}: {
+  groups: readonly RankingStyleGroup[];
+  state: RankingFilterState;
+}) {
+  const label = useRankingConditionLabel(groups, state);
+  return (
+    <h3
+      className="mb-2 border-t border-gray-100 pt-4 text-sm font-semibold text-gray-900 sm:text-base"
+      data-testid="team-rankings-condition-heading"
+    >
+      {label}
+    </h3>
+  );
+}
+
+export default function TeamRankings({ teamId, onBack }: TeamRankingsProps) {
   const t = useTranslations("teams.ranking");
   const { supabase } = useAuth();
 
@@ -237,9 +262,7 @@ export default function TeamRankings({ teamId }: TeamRankingsProps) {
   })();
 
   // 個人種目の結果側 (件数 / スコープ注意書き / 読み込み / エラー / 空状態 / 表 /
-  // 「さらに表示」)。**`xl` 以上では右カラム、`xl` 未満では絞り込みの下**に入る。
-  // 帯域で JSX を 2本持たない (片方だけ更新されて静かに乖離するため。切り替えは
-  // `RankingSplitLayout` の CSS だけが行う)。
+  // 「さらに表示」)。全帯域で絞り込みと見出しの下に全幅で入る。
   //
   // 件数は**結果の先頭 = 表の直上**。リレー (`./TeamRelayRankings.tsx`) と同じ位置に
   // 揃えてある。種目ラジオでモードが変わる構成になったので、カード見出しの右と
@@ -395,9 +418,18 @@ export default function TeamRankings({ teamId }: TeamRankingsProps) {
     <div className="bg-white rounded-lg shadow p-4 sm:p-6" data-testid="team-rankings">
       {/* 見出し行。「WAポイントで比較」はランキングの読み込み状態に関係なく
           常に同じ位置に出す (読み込み中に導線が消えないようにするため)。 */}
-      <div className="mb-4 flex items-start justify-between gap-2">
-        <h2 className="text-lg sm:text-xl font-semibold text-gray-900">{t("title")}</h2>
-        <WaPointsCompareLauncher teamId={teamId} />
+      {/* スマホ幅で見出しと「WAポイントで比較」が1行に入らないときは、見出しを折り返さず
+          ボタンのほうを次の行 (右寄せ) に回す */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          {onBack && <SubScreenBackButton onBack={onBack} />}
+          <h2 className="whitespace-nowrap text-lg sm:text-xl font-semibold text-gray-900">
+            {t("title")}
+          </h2>
+        </div>
+        <div className="ml-auto">
+          <WaPointsCompareLauncher teamId={teamId} />
+        </div>
       </div>
 
       {/* 個人種目が使えないことの通知。**リレーは使えることを文言で伝える**
@@ -427,32 +459,23 @@ export default function TeamRankings({ teamId }: TeamRankingsProps) {
         </div>
       )}
 
+      {/* 絞り込みは上、結果は下に全幅 (ユーザー指定の案A)。
+          以前は `xl` 以上で左右2カラム (RankingSplitLayout) にしていたが、左の絞り込みが
+          縦に長く結果の行数が少ないと右側が余白だらけになるため、全帯域で縦積みにした。
+          ⚠️ 結果カラムに `min-w-0` 相当の幅の制限は要らない (親のカードの幅そのまま)。
+          表の溢れは各表の `overflow-x-auto` に閉じ込める */}
       {stylesQuery.isPending || active === null ? (
-        // 左カラムに入れる絞り込みが無い / まだ確定していない2状態。
-        // 空の左半分と潰れた読み込み・エラーを並べても手がかりにならないので、
-        // ここだけ2カラムにせず**全幅**で `resultsContent` を出す。
-        //
-        //   - `stylesQuery.isPending`: `stylesQuery.data` が undefined なので
-        //     `styleGroups` は空。よって `active.state` はリレーの既定になっており
-        //     **まだユーザーの選択ではない**。リレー2択だけの絞り込みを出して
-        //     直後に個人種目へ切り替わると選択肢がちらつく。リレーの問い合わせも
-        //     ここでは起きない (TeamRelayRankings を mount しないため)
-        //   - `active === null`: 到達不能なガード (根拠は `isFilterStateBroken`)。
-        //     `resultsContent` 側がエラー + 再試行を出す
         resultsContent
       ) : (
-        <RankingSplitLayout
-          filters={
-            <RankingFilters groups={styleGroups} state={active.state} onChange={setSelectedState} />
-          }
-          results={
-            relayFilters ? (
-              <TeamRelayRankings teamId={teamId} filters={relayFilters} />
-            ) : (
-              resultsContent
-            )
-          }
-        />
+        <>
+          <RankingFilters groups={styleGroups} state={active.state} onChange={setSelectedState} />
+          <RankingConditionHeading groups={styleGroups} state={active.state} />
+          {relayFilters ? (
+            <TeamRelayRankings teamId={teamId} filters={relayFilters} />
+          ) : (
+            resultsContent
+          )}
+        </>
       )}
     </div>
   );

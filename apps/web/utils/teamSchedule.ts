@@ -88,3 +88,29 @@ export function buildScheduleItems({
   const cutoff = cutoffs.reduce((max, date) => (date > max ? date : max));
   return sorted.filter((item) => item.date >= cutoff);
 }
+
+export interface ScheduleMonthSection {
+  /** yyyy-MM */
+  month: string;
+  items: ScheduleItem[];
+}
+
+/**
+ * 並べ終わった予定を月ごとに区切る (予定タブの月見出し用)。
+ * 並びは変えず、隣と月が変わったところで区切るだけ。今後 (近い順) でも過去 (新しい順) でも
+ * そのまま使える。
+ */
+export function groupScheduleItemsByMonth(items: readonly ScheduleItem[]): ScheduleMonthSection[] {
+  const sections: ScheduleMonthSection[] = [];
+  for (const item of items) {
+    // 型は string だが、実データの異常 (null) でも落とさない (見出しは "-" になる)
+    const month = (item.date ?? "").slice(0, 7);
+    const last = sections[sections.length - 1];
+    if (last && last.month === month) {
+      last.items.push(item);
+    } else {
+      sections.push({ month, items: [item] });
+    }
+  }
+  return sections;
+}

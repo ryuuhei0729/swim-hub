@@ -18,7 +18,6 @@ import dynamic from "next/dynamic";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  CalendarDaysIcon,
   MapPinIcon,
   PencilSquareIcon,
   PlusIcon,
@@ -35,6 +34,7 @@ import { TeamPracticesAPI } from "@apps/shared/api/teams/practices";
 import { PracticeAPI } from "@apps/shared/api/practices";
 import DeleteConfirmModal from "@/components/ui/DeleteConfirmModal";
 import TeamPracticeDetailModal from "./TeamPracticeDetailModal";
+import ScheduleCard from "./schedule/ScheduleCard";
 import { usePracticeTabSave } from "@/hooks/usePracticeTabSave";
 import type { EditingData } from "@/stores/types";
 import { useQueryClient } from "@tanstack/react-query";
@@ -155,8 +155,8 @@ export function useTeamPracticeActions({
   const editImageRequestIdRef = useRef(0);
 
   // 管理者向け: 既存の練習記録を編集(PracticeBasicForm を editData 付きで開く)
-  const handleEditPractice = (e: React.MouseEvent, practice: TeamPractice) => {
-    e.stopPropagation();
+  // カードのクリックとの切り分けは呼び出し側 (「⋯」メニュー) が行う
+  const handleEditPractice = (practice: TeamPractice) => {
     const baseEditData = {
       id: practice.id,
       type: "practice",
@@ -260,8 +260,7 @@ export function useTeamPracticeActions({
   };
 
   // 管理者向け: 削除確認モーダルを開く
-  const handleRequestDelete = (e: React.MouseEvent, practiceId: string) => {
-    e.stopPropagation();
+  const handleRequestDelete = (practiceId: string) => {
     setPendingDeleteId(practiceId);
   };
 
@@ -392,113 +391,86 @@ export function useTeamPracticeActions({
     // 中のボタンは stopPropagation してカードのクリックと分ける
     const openTimes = () => handleOpenTimes(practice);
 
-    return (
-      <div
-        key={practice.id}
-        onClick={openTimes}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            openTimes();
-          }
+    // 管理者ビュー: 記録代理入力はカードに出し、編集・削除は「⋯」にしまう
+    // 利用者ビュー: この練習に自分のログを付ける (管理者ビューは「記録代理入力」から入力する)
+    const actions = isAdmin ? (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleOpenLogInput(practice.id);
         }}
-        tabIndex={0}
-        role="button"
-        aria-label={t("practices.card.viewTimesAriaLabel", { date: practiceDate })}
-        data-testid="team-practice-card"
-        className="w-full text-left border border-gray-200 rounded-lg p-4 transition-colors duration-200 cursor-pointer hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+        onKeyDown={(e) => e.stopPropagation()}
+        data-testid="team-practice-log-input-button"
+        className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors"
       >
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <div className="flex items-center space-x-2 mb-2">
-              <CalendarDaysIcon className="h-5 w-5 text-gray-400" />
-              <span className="text-lg font-medium text-gray-900">
-                {practiceDate}
-              </span>
-            </div>
+        <PencilSquareIcon className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+        {t("practices.card.recordBulkButton")}
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleOpenSelfLog(practice);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+        data-testid="team-practice-add-log-button"
+        className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"
+        aria-label={t("practices.card.addLogAriaLabel", {
+          date: practiceDate,
+        })}
+      >
+        <PlusIcon className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+        {t("practices.card.addLogButton")}
+      </button>
+    );
 
-            {practice.title && (
-              <div className="flex items-center space-x-2 mb-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {practice.title}
-                </span>
-              </div>
-            )}
-
-            {practice.place && (
-              <div className="flex items-center space-x-2 mb-1">
-                <MapPinIcon className="h-4 w-4 text-gray-400" />
-                <span className="text-sm text-gray-600">
-                  {practice.place}
-                </span>
-              </div>
-            )}
-
-            {practice.note && (
-              <p className="text-sm text-gray-600 mb-2">
-                {practice.note}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col items-end gap-2">
-            {isAdmin ? (
-              <div className="flex flex-wrap justify-end gap-1">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenLogInput(practice.id);
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  data-testid="team-practice-log-input-button"
-                  className="inline-flex items-center px-2 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors"
-                >
-                  <PencilSquareIcon className="h-3.5 w-3.5 mr-1" />
-                  {t("practices.card.recordBulkButton")}
-                </button>
-                <button
-                  onClick={(e) => handleEditPractice(e, practice)}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  data-testid="team-practice-edit-button"
-                  className="inline-flex items-center px-2 py-1 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                  aria-label={t("practices.card.editButton")}
-                >
-                  <PencilSquareIcon className="h-3.5 w-3.5 mr-1" />
-                  {t("practices.card.editButton")}
-                </button>
-                <button
-                  onClick={(e) => handleRequestDelete(e, practice.id)}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  data-testid="team-practice-delete-button"
-                  className="inline-flex items-center px-2 py-1 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-md transition-colors"
-                  aria-label={t("practices.card.deleteButton")}
-                >
-                  <TrashIcon className="h-3.5 w-3.5 mr-1" />
-                  {t("practices.card.deleteButton")}
-                </button>
-              </div>
-            ) : (
-              // この練習に自分のログを付ける (管理者ビューは「記録代理入力」から入力する)
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenSelfLog(practice);
-                }}
-                onKeyDown={(e) => e.stopPropagation()}
-                data-testid="team-practice-add-log-button"
-                className="inline-flex items-center px-2 py-1 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"
-                aria-label={t("practices.card.addLogAriaLabel", {
-                  date: practiceDate,
-                })}
-              >
-                <PlusIcon className="h-3.5 w-3.5 mr-1" />
-                {t("practices.card.addLogButton")}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+    return (
+      <ScheduleCard
+        key={practice.id}
+        kind="practice"
+        date={practice.date}
+        // タイトルの無い練習は「練習」と出す (日付は左の日付ブロックが受け持つ)。
+        // 絞り込みの「練習」(filterPractices) は en / de で複数形なので、mobile の
+        // TeamPracticeList と同じ単数形のキーを使う
+        title={practice.title || t("mobile.fallbackPractice")}
+        details={[
+          practice.place ? (
+            <span className="inline-flex items-center gap-1">
+              <MapPinIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+              {practice.place}
+            </span>
+          ) : null,
+        ]}
+        note={practice.note}
+        actions={actions}
+        menuItems={
+          isAdmin
+            ? [
+                {
+                  key: "edit",
+                  label: t("practices.card.editButton"),
+                  icon: PencilSquareIcon,
+                  onSelect: () => handleEditPractice(practice),
+                  testId: "team-practice-edit-button",
+                },
+                {
+                  key: "delete",
+                  label: t("practices.card.deleteButton"),
+                  icon: TrashIcon,
+                  tone: "danger",
+                  onSelect: () => handleRequestDelete(practice.id),
+                  testId: "team-practice-delete-button",
+                },
+              ]
+            : []
+        }
+        menuTestId="team-practice-menu-button"
+        onOpen={openTimes}
+        ariaLabel={t("practices.card.viewTimesAriaLabel", { date: practiceDate })}
+        testId="team-practice-card"
+      />
     );
   };
 

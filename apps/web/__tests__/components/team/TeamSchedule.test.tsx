@@ -12,6 +12,7 @@
 import React from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { within } from "@testing-library/react";
 import { renderWithI18n as render, screen } from "@/__tests__/helpers/teamQueryTestUtils";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -207,11 +208,40 @@ describe("TeamSchedule — ビューごとの操作", () => {
     await screen.findByText("練習A");
     expect(screen.queryByRole("button", { name: "自分のログを追加" })).not.toBeInTheDocument();
 
+    // 追加は「＋ 追加」1つにまとめ、練習 / 大会 / 一括登録をメニューで選ぶ
+    const addButton = screen.getByTestId("team-schedule-add");
+    expect(addButton).toHaveAttribute("aria-haspopup", "menu");
+    await user.click(addButton);
+    const menu = screen.getByRole("menu", { name: "追加する予定" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "練習を追加",
+      "大会を追加",
+      "一括登録",
+    ]);
     await user.click(screen.getByTestId("team-schedule-bulk-register"));
     expect(onOpenBulkRegister).toHaveBeenCalledTimes(1);
+    // 選んだらメニューは閉じる
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "練習記録追加" }));
+    await user.click(addButton);
+    await user.click(screen.getByRole("menuitem", { name: "練習を追加" }));
     expect(await screen.findByTestId("practice-basic-form")).toBeInTheDocument();
+  });
+
+  it("[S-6] 予定は月ごとの見出しで区切る (今後は近い順のまま)", async () => {
+    setup({
+      practices: [
+        practiceRow("p-a", "練習A", "2099-03-01"),
+        practiceRow("p-b", "練習B", "2099-03-20"),
+        practiceRow("p-c", "練習C", "2099-04-02"),
+      ],
+    });
+    render(<TeamSchedule teamId="team-1" />);
+    await screen.findByText("練習A");
+    expect(screen.getAllByTestId("team-schedule-month-heading").map((h) => h.textContent)).toEqual([
+      "2099年3月",
+      "2099年4月",
+    ]);
   });
 
   it("[S-5] 利用者ビューは上部に追加ボタンを出さず、練習カードに「記録追加」を出す", async () => {
@@ -219,8 +249,7 @@ describe("TeamSchedule — ビューごとの操作", () => {
     await screen.findByText("練習A");
     expect(screen.queryByRole("button", { name: "自分のログを追加" })).not.toBeInTheDocument();
     expect(screen.getAllByTestId("team-practice-add-log-button").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "練習記録追加" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "大会追加" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("team-schedule-add")).not.toBeInTheDocument();
     expect(screen.queryByTestId("team-schedule-bulk-register")).not.toBeInTheDocument();
   });
 });

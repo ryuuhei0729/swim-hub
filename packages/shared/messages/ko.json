@@ -2597,6 +2597,14 @@
       "activeCount": "진행 중 {count}",
       "masteredTitle": "몸에 익힘 ({count})",
       "masteredOn": "{date}에 몸에 익힘"
+    },
+    "list": {
+      "searchPlaceholder": "이름으로 검색",
+      "noMatch": "해당하는 멤버가 없습니다",
+      "noGoal": "미설정",
+      "goalCount": "목표 {count}개",
+      "loadFailed": "불러오기 실패",
+      "backToList": "멤버 목록으로"
     }
   },
   "teams": {
@@ -3020,7 +3028,8 @@
         "fetchFailed": "일정을 불러오지 못했습니다",
         "emptyPastPractices": "지난 연습이 없습니다",
         "emptyPastCompetitions": "지난 대회가 없습니다",
-        "loadMoreFailed": "더 불러오지 못했습니다. 다시 시도해 주세요"
+        "loadMoreFailed": "더 불러오지 못했습니다. 다시 시도해 주세요",
+        "moreActions": "더보기"
       },
       "others": {
         "rankingsTitle": "랭킹",
@@ -3221,7 +3230,8 @@
         "gender": "성별",
         "scope": "범위",
         "period": "기간",
-        "aggregation": "집계"
+        "aggregation": "집계",
+        "more": "상세 조건"
       },
       "gender": {
         "male": "남자",
@@ -3304,7 +3314,8 @@
           "noRecordsBody": "대회 기록 입력에서 계영 종목을 등록하면 여기에 랭킹이 표시됩니다."
         },
         "error": "계영 랭킹을 불러오지 못했습니다"
-      }
+      },
+      "conditionHeading": "{gender} {distance} {event} ({pool})"
     },
     "memberDetail": {
       "hook": {

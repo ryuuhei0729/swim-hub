@@ -197,6 +197,7 @@ describe("TeamPractices — 保存後に保存前の内容を出さない", () =
     const { mock, queryClient, user, pastKey } = await renderScheduleWithClosedPast();
 
     // 今日以降の練習を編集して保存。サーバー上では過去の練習も変わっている
+    await user.click(screen.getAllByTestId("team-practice-menu-button")[0]!);
     await user.click(screen.getAllByTestId("team-practice-edit-button")[0]!);
     mock.state.rows.practices = [
       schedulePracticeRow("p-up", "予定の練習", "2099-01-01"),
@@ -215,6 +216,8 @@ describe("TeamPractices — 保存後に保存前の内容を出さない", () =
 
   it("[W-1] 削除すると、表示していない過去の一覧のキャッシュは捨てる", async () => {
     const { mock, queryClient, user, pastKey } = await renderScheduleWithClosedPast();
+
+    await user.click(screen.getAllByTestId("team-practice-menu-button")[0]!);
 
     await user.click(screen.getAllByTestId("team-practice-delete-button")[0]!);
     mock.state.rows.practices = [schedulePracticeRow("p-past", "過去の練習", "2000-01-01")];

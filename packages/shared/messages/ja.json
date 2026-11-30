@@ -2597,6 +2597,14 @@
       "activeCount": "取り組み中 {count}",
       "masteredTitle": "身についた（{count}）",
       "masteredOn": "{date} に身についた"
+    },
+    "list": {
+      "searchPlaceholder": "名前で検索",
+      "noMatch": "該当するメンバーがいません",
+      "noGoal": "未設定",
+      "goalCount": "目標 {count}件",
+      "loadFailed": "取得失敗",
+      "backToList": "メンバー一覧に戻る"
     }
   },
   "teams": {
@@ -3020,7 +3028,8 @@
         "fetchFailed": "予定の取得に失敗しました",
         "emptyPastPractices": "過去の練習はありません",
         "emptyPastCompetitions": "過去の大会はありません",
-        "loadMoreFailed": "続きの読み込みに失敗しました。もう一度お試しください"
+        "loadMoreFailed": "続きの読み込みに失敗しました。もう一度お試しください",
+        "moreActions": "その他の操作"
       },
       "others": {
         "rankingsTitle": "ランキング",
@@ -3221,7 +3230,8 @@
         "gender": "性別",
         "scope": "対象",
         "period": "期間",
-        "aggregation": "集計"
+        "aggregation": "集計",
+        "more": "詳細条件"
       },
       "gender": {
         "male": "男子",
@@ -3304,7 +3314,8 @@
           "noRecordsBody": "大会の記録入力でリレー種目を登録すると、ここにランキングが表示されます。"
         },
         "error": "リレーランキングの取得に失敗しました"
-      }
+      },
+      "conditionHeading": "{gender} {distance} {event}（{pool}）"
     },
     "memberDetail": {
       "hook": {

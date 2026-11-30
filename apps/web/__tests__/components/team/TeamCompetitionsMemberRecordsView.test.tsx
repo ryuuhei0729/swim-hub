@@ -272,6 +272,8 @@ describe("TeamCompetitions (web) — 利用者ビューでも記録一覧を閲�
         expect.objectContaining({ isOpen: true }),
       );
 
+      expect(screen.queryByTestId("team-competition-menu-button")).not.toBeInTheDocument();
+
       expect(screen.queryByTestId("team-competition-edit-button")).not.toBeInTheDocument();
       expect(screen.queryByTestId("team-competition-delete-button")).not.toBeInTheDocument();
       expect(

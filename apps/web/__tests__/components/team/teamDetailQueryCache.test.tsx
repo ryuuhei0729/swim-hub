@@ -151,8 +151,10 @@ describe("TeamSchedule — タブを開き直したときのキャッシュ表�
     render(<TeamSchedule teamId="team-1" isAdmin={true} />, { queryClient });
     expect(await screen.findByText("朝練")).toBeInTheDocument();
 
-    const deleteButtons = await screen.findAllByTestId("team-practice-delete-button");
-    await user.click(deleteButtons[0]!);
+    // 削除は「⋯」メニューの中にある
+    const menuButtons = await screen.findAllByTestId("team-practice-menu-button");
+    await user.click(menuButtons[0]!);
+    await user.click(await screen.findByTestId("team-practice-delete-button"));
     // サーバー上で削除された状態を返す
     mock.state.rows.practices = [practiceRow("p-2", "夕練", "2099-07-21")];
     await user.click(await screen.findByTestId("confirm-delete-button"));

@@ -168,6 +168,14 @@ const RANKING_KEYS = [
   "teams.ranking.aggregation.allRaces",
   // 取得上限に達したことの明示 (`{limit}` 補間あり)
   "teams.ranking.truncatedNote",
+  // ---------------------------------------------------------------------------
+  // 絞り込みを上・結果を下に並べる形 (2026-11, 案A) で追加された 2 キー
+  //   - filter.more: 期間 / 対象 / 集計 をしまう「詳細条件」の見出し
+  //   - conditionHeading: 結果の直上に出す「何で絞った結果か」の見出し
+  //     ({gender} {distance} {event} {pool} の4変数。ラベルは絞り込みのピルと同じキーから引く)
+  // ---------------------------------------------------------------------------
+  "teams.ranking.filter.more",
+  "teams.ranking.conditionHeading",
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -254,7 +262,7 @@ const RELAY_KEYS = [
   "teams.ranking.relay.error",
 ] as const;
 
-/** `teams.ranking.*` 配下の全期待キー (個人種目 35 + リレー 27 = 62)。 */
+/** `teams.ranking.*` 配下の全期待キー (個人種目 37 + リレー 27 = 64)。 */
 const ALL_RANKING_KEYS = [...RANKING_KEYS, ...RELAY_KEYS] as const;
 
 /**
@@ -267,7 +275,7 @@ const TAB_LABEL_KEYS = [
 ] as const;
 
 describe("[V-R1] teams.ranking.* が 5 ロケールすべてに存在する", () => {
-  it.each(LOCALES)("%s.json に 個人種目 35 キーすべてが存在する", (locale) => {
+  it.each(LOCALES)("%s.json に 個人種目 37 キーすべてが存在する", (locale) => {
     const keys = new Set(flattenKeys(MESSAGES[locale]));
     const missing = RANKING_KEYS.filter((key) => !keys.has(key));
 
@@ -284,13 +292,13 @@ describe("[V-R1] teams.ranking.* が 5 ロケールすべてに存在する", ()
   it("期待キー一覧そのものに重複が無い (手書き配列の写し間違いを検出)", () => {
     expect(new Set(ALL_RANKING_KEYS).size).toBe(ALL_RANKING_KEYS.length);
     // 個人種目 34 + リレー 27。数を式ではなくリテラルで書いて配列と二重に固定する
-    expect(RANKING_KEYS.length).toBe(35);
+    expect(RANKING_KEYS.length).toBe(37);
     expect(RELAY_KEYS.length).toBe(27);
-    expect(ALL_RANKING_KEYS.length).toBe(62);
+    expect(ALL_RANKING_KEYS.length).toBe(64);
   });
 
   it.each(LOCALES)(
-    "%s.json の teams.ranking.* がちょうど 62 キー (余剰キー = 未使用の死んだ翻訳を検出)",
+    "%s.json の teams.ranking.* がちょうど 64 キー (余剰キー = 未使用の死んだ翻訳を検出)",
     (locale) => {
       const rankingKeys = flattenKeys(MESSAGES[locale]).filter((key) =>
         key.startsWith("teams.ranking."),
@@ -298,7 +306,7 @@ describe("[V-R1] teams.ranking.* が 5 ロケールすべてに存在する", ()
 
       // 「teams.ranking.title」も含めた総数。Contract で合意した 26 + 27 キーと
       // 厳密一致させる。**廃止4キーが残っていればここが余剰として落ちる**
-      // (第2弾で 53 → 61 → 62。追加9キーの内訳は RANKING_KEYS の末尾)
+      // (第2弾で 53 → 61 → 62、案A で 64。追加キーの内訳は RANKING_KEYS の末尾)
       expect(rankingKeys.sort()).toEqual([...ALL_RANKING_KEYS].sort());
     },
   );
@@ -367,6 +375,20 @@ describe("[V-R5] ICU プレースホルダーが 5 ロケールで対称", () =>
     return [...new Set(names)].sort();
   }
 
+  it.each(LOCALES)(
+    "%s.json の teams.ranking.conditionHeading が {gender} {distance} {event} {pool} だけを持つ",
+    (locale) => {
+      const value = String(getValue(MESSAGES[locale], "teams.ranking.conditionHeading") ?? "");
+      expect(extractPlaceholders(value), `${locale}: ${value}`).toEqual([
+        "distance",
+        "event",
+        "gender",
+        "pool",
+      ]);
+      expect(value).not.toMatch(/\{\{/);
+    },
+  );
+
   it.each(LOCALES)("%s.json の teams.ranking.resultCount が {count} を持つ", (locale) => {
     const value = String(getValue(MESSAGES[locale], "teams.ranking.resultCount") ?? "");
 
@@ -416,7 +438,7 @@ describe("[V-R5] ICU プレースホルダーが 5 ロケールで対称", () =>
     },
   );
 
-  it("teams.ranking.* のうち補間を持つキーが7つだけである (補間の付け忘れ・付け過ぎを検出)", () => {
+  it("teams.ranking.* のうち補間を持つキーが8つだけである (補間の付け忘れ・付け過ぎを検出)", () => {
     const withPlaceholder = ALL_RANKING_KEYS.filter((key) =>
       /\{[a-zA-Z]/.test(String(getValue(MESSAGES.ja, key) ?? "")),
     );
@@ -425,8 +447,10 @@ describe("[V-R5] ICU プレースホルダーが 5 ロケールで対称", () =>
     // ⚠️ `period.fiscalYearNote` は**補間を持たない** (「年度を選ぶと一括登録記録は
     //    含まれません」という固定文で、年度の値を埋め込まない)。ここに混ざったら
     //    説明文に年が入る形へ変わった = 別の設計になったということなので落とす
+    // 案A (2026-11) で結果の見出し `conditionHeading` ({gender} {distance} {event} {pool}) が増えた。
     expect([...withPlaceholder].sort()).toEqual(
       [
+        "teams.ranking.conditionHeading",
         "teams.ranking.period.fiscalYear",
         "teams.ranking.period.fiscalYearOrEarlier",
         "teams.ranking.relay.eventLabel",
