@@ -15,6 +15,7 @@ import { isNetInfoOnline } from "./hooks/useNetworkStatus";
 import { I18nProvider } from "./providers/I18nProvider";
 import { ToastProvider } from "./providers/ToastProvider";
 import { OfflineBanner } from "./components/layout/OfflineBanner";
+import { UpdateAvailableBanner } from "./components/layout/UpdateAvailableBanner";
 import { AuthStack } from "./navigation/AuthStack";
 import { MainStack } from "./navigation/MainStack";
 import { GuardianStack } from "./navigation/GuardianStack";
@@ -164,6 +165,8 @@ const AppNavigator: React.FC = () => {
   return (
     <View style={styles.container}>
       <OfflineBanner visible={isOffline} />
+      {/* ダウンロード済みの OTA があれば「再起動して更新」を案内する (開発中・updates 無効時は出ない) */}
+      <UpdateAvailableBanner atTop={!isOffline} />
       <NavigationContainer>
         {renderStack()}
         {isAuthenticated && onboardingCompleted && !showGuardian && <MilestoneAchievementPrompter />}
