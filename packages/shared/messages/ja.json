@@ -138,7 +138,8 @@
       "nextPage": "次のページ",
       "pageN": "ページ {page}",
       "switchLanguage": "言語を切り替える",
-      "modalOverlay": "モーダルの背景"
+      "modalOverlay": "モーダルの背景",
+      "closeByOverlay": "背景を押して閉じる"
     },
     "pagination": {
       "prev": "前へ",
@@ -718,7 +719,8 @@
       "googleSignInFailed": "Googleログインに失敗しました",
       "internalServerError": "サーバーエラーが発生しました。しばらくしてから再度お試しください",
       "serviceUnavailable": "サービスが一時的に利用できません。しばらくしてから再度お試しください",
-      "badGateway": "サーバーとの通信に問題が発生しました"
+      "badGateway": "サーバーとの通信に問題が発生しました",
+      "userAlreadyRegisteredWithHint": "このメールアドレスは既に登録されています。ログイン画面からログインしてください。Google または Apple で登録した場合は、そのボタンからログインできます"
     },
     "mobile": {
       "oauthUrlGenerationFailed": "OAuth URLの生成に失敗しました",
@@ -1098,7 +1100,8 @@
       "statusBefore": "受付前",
       "statusClosed": "受付終了",
       "statusAlert": "エントリーは{status}のため、エントリー登録はできません。記録入力に進みます。",
-      "dataLoadError": "データの取得に失敗しました。時間をおいて再度お試しください。"
+      "dataLoadError": "データの取得に失敗しました。時間をおいて再度お試しください。",
+      "imageLimitExceeded": "画像は{max}枚までです。枚数を減らしてから保存してください"
     },
     "notices": {
       "title": "お知らせ",
@@ -1374,7 +1377,8 @@
       "cancel": "キャンセル",
       "submitUpdating": "更新中...",
       "submit": "更新",
-      "bioTooLong": "自己紹介は{max}文字以内で入力してください"
+      "bioTooLong": "自己紹介は{max}文字以内で入力してください",
+      "imageDeleteFailed": "プロフィールは更新しましたが、画像の削除に失敗しました"
     },
     "avatarUpload": {
       "loginRequired": "ログインが必要です",
@@ -1383,7 +1387,9 @@
       "deleteImageFailed": "画像の削除に失敗しました",
       "uploadImageFailed": "画像のアップロードに失敗しました",
       "profileImageAlt": "プロフィール画像",
-      "deleteAvatarAriaLabel": "アバターを削除"
+      "deleteAvatarAriaLabel": "アバターを削除",
+      "changeAvatarAriaLabel": "プロフィール画像を選ぶ",
+      "pendingRemovalNote": "「更新」を押すと画像が削除されます"
     },
     "passwordChange": {
       "title": "パスワード変更",
@@ -1480,7 +1486,8 @@
       "compareMetricInfoAriaLabel": "比較指標とは",
       "compareMetricInfo": "WAポイント：World Aquatics（世界水泳連盟）の公式ポイント制度。世界記録を基準にした得点\n日本記録基準：日本記録に対する得点\n区分記録基準：学童・中学・高校・学生・一般の年代別記録に対する得点",
       "pointsInfoAriaLabel": "点数の算出方法",
-      "pointsInfo": "基準とする記録と同着で1000点になります。「1000×(基準タイム÷記録)³」で算出するため、種目やコースが異なっても比較できます。"
+      "pointsInfo": "基準とする記録と同着で1000点になります。「1000×(基準タイム÷記録)³」で算出するため、種目やコースが異なっても比較できます。",
+      "cellDetailAria": "{event} {time} の詳細を表示"
     },
     "error": {
       "title": "エラーが発生しました",
@@ -3124,12 +3131,6 @@
     "practices": {
       "addButton": "練習記録追加",
       "card": {
-        "detailButton": "詳細",
-        "manageButton": "管理",
-        "noLogs": "ログなし",
-        "editAriaLabel": "{date}の練習記録を編集",
-        "addAriaLabel": "{date}の練習記録を追加",
-        "viewAriaLabel": "{date}の練習記録を閲覧",
         "editButton": "編集",
         "deleteButton": "削除",
         "recordBulkButton": "記録代理入力",
@@ -3695,9 +3696,10 @@
       "noTime": "タイム未記録",
       "setLabel": "{set}セット",
       "setAverage": "平均 {time}",
-      "memo": "メモ",
       "unknownUser": "不明",
-      "rowAria": "{name} 平均 {time}"
+      "rowAria": "{name} 平均 {time}",
+      "memberCount_one": "{count}人",
+      "memberCount_other": "{count}人"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 記録一覧",
@@ -4785,7 +4787,8 @@
       "imageUpload": "画像の添付は Premium 会員限定です",
       "videoUpload": "動画の添付は Premium 会員限定です",
       "splitTimeLimit": "Freeプランでは{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます",
-      "practiceTimeLimit": "Freeプランでは{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます"
+      "practiceTimeLimit": "Freeプランでは1メニューあたり{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます",
+      "practiceTimeLimitPerMenu": "{menus}: Freeプランでは1メニューあたり{limit}個まで登録できます。Premiumにアップグレードすると無制限に登録できます"
     },
     "itemTabs": {
       "removeConfirmTitle": "{label}を削除しますか？",

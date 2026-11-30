@@ -210,7 +210,8 @@ export async function fetchTeamPracticeDetail<T>(
                 practice_tags (
                   id,
                   name,
-                  color
+                  color,
+                  user_id
                 )
               ),
               users!practice_logs_user_id_fkey (

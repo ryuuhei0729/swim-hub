@@ -50,7 +50,7 @@ describe("TeamTimeInputModal — Free の入力者のタイムの上限", () => 
     await user.type(cell(1, 3), "3");
     expect(cell(1, 3).value).toBe("");
     expect(screen.getByTestId("team-time-input-limit-error").textContent).toBe(
-      "太郎: Freeプランでは2個まで登録できます。Premiumにアップグレードすると無制限に登録できます",
+      "太郎: Freeプランでは1メニューあたり2個まで登録できます。Premiumにアップグレードすると無制限に登録できます",
     );
   });
 

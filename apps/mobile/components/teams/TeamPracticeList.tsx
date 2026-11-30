@@ -258,6 +258,7 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
       visible={timesModalPractice !== null}
       onClose={() => setTimesModalPractice(null)}
       practiceId={timesModalPractice.id}
+      isAdmin={isAdmin}
       heading={`${formatDate(timesModalPractice.date, "shortWithWeekday", dateLocale)} ${
         timesModalPractice.title || t("teams.mobile.fallbackPractice")
       }`}

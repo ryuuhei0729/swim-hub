@@ -138,7 +138,8 @@
       "nextPage": "下一页",
       "pageN": "第 {page} 页",
       "switchLanguage": "切换语言",
-      "modalOverlay": "弹窗背景"
+      "modalOverlay": "弹窗背景",
+      "closeByOverlay": "点击背景关闭"
     },
     "pagination": {
       "prev": "上一页",
@@ -718,7 +719,8 @@
       "googleSignInFailed": "Google 登录失败",
       "internalServerError": "服务器出错，请稍后重试",
       "serviceUnavailable": "服务暂时不可用，请稍后重试",
-      "badGateway": "与服务器通信时出现问题"
+      "badGateway": "与服务器通信时出现问题",
+      "userAlreadyRegisteredWithHint": "该邮箱地址已注册。请在登录页面登录。如果是通过 Google 或 Apple 注册的，请使用对应按钮登录。"
     },
     "mobile": {
       "oauthUrlGenerationFailed": "生成 OAuth URL 失败",
@@ -1098,7 +1100,8 @@
       "statusBefore": "报名未开始",
       "statusClosed": "报名已截止",
       "statusAlert": "报名{status}，无法进行报名登记。将进入成绩录入。",
-      "dataLoadError": "获取数据失败，请稍后重试。"
+      "dataLoadError": "获取数据失败，请稍后重试。",
+      "imageLimitExceeded": "最多可添加 {max} 张图片。请减少图片数量后再保存。"
     },
     "notices": {
       "title": "通知",
@@ -1374,7 +1377,8 @@
       "cancel": "取消",
       "submitUpdating": "更新中...",
       "submit": "更新",
-      "bioTooLong": "个人简介请控制在 {max} 字以内"
+      "bioTooLong": "个人简介请控制在 {max} 字以内",
+      "imageDeleteFailed": "资料已更新，但删除图片失败"
     },
     "avatarUpload": {
       "loginRequired": "需要登录",
@@ -1383,7 +1387,9 @@
       "deleteImageFailed": "图片删除失败",
       "uploadImageFailed": "图片上传失败",
       "profileImageAlt": "头像图片",
-      "deleteAvatarAriaLabel": "删除头像"
+      "deleteAvatarAriaLabel": "删除头像",
+      "changeAvatarAriaLabel": "选择头像",
+      "pendingRemovalNote": "点击“更新”后将删除图片"
     },
     "passwordChange": {
       "title": "修改密码",
@@ -1480,7 +1486,8 @@
       "compareMetricInfoAriaLabel": "什么是比较指标？",
       "compareMetricInfo": "WA积分：World Aquatics（世界水上运动联合会）的官方积分制度，以世界纪录为基准的得分\n日本纪录基准：相对日本纪录的得分\n年龄段纪录基准：相对小学·初中·高中·大学·成年各年龄段纪录的得分",
       "pointsInfoAriaLabel": "得分的计算方法",
-      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。"
+      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。",
+      "cellDetailAria": "查看 {event} {time} 的详情"
     },
     "error": {
       "title": "发生错误",
@@ -3124,12 +3131,6 @@
     "practices": {
       "addButton": "添加训练记录",
       "card": {
-        "detailButton": "详情",
-        "manageButton": "管理",
-        "noLogs": "无记录",
-        "editAriaLabel": "编辑{date}的训练记录",
-        "addAriaLabel": "添加{date}的训练记录",
-        "viewAriaLabel": "查看{date}的训练记录",
         "editButton": "编辑",
         "deleteButton": "删除",
         "recordBulkButton": "代为录入成绩",
@@ -3695,9 +3696,10 @@
       "noTime": "未记录时间",
       "setLabel": "第{set}组",
       "setAverage": "平均 {time}",
-      "memo": "备注",
       "unknownUser": "未知",
-      "rowAria": "{name} 平均 {time}"
+      "rowAria": "{name} 平均 {time}",
+      "memberCount_one": "{count}人",
+      "memberCount_other": "{count}人"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 记录列表",
@@ -4785,7 +4787,8 @@
       "imageUpload": "添加图片为 Premium 会员专属功能",
       "videoUpload": "添加视频为 Premium 会员专属功能",
       "splitTimeLimit": "Free 套餐最多可登记 {limit} 个。升级到 Premium 即可无限登记。",
-      "practiceTimeLimit": "Free 套餐最多可登记 {limit} 个。升级到 Premium 即可无限登记。"
+      "practiceTimeLimit": "Free 套餐每个菜单最多可登记 {limit} 个。升级到 Premium 即可无限登记。",
+      "practiceTimeLimitPerMenu": "{menus}：Free 套餐每个菜单最多可登记 {limit} 个。升级到 Premium 即可无限登记。"
     },
     "itemTabs": {
       "removeConfirmTitle": "确定要删除{label}吗？",

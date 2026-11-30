@@ -1410,6 +1410,7 @@ export default function RecordStyleDetail({
       // (押せると、同じフォーム行でもう一度保存が走り全員分が二重になる)
       succeeded = true;
       setIsSaved(true);
+      // replace は今の履歴を置き換えるので、離脱確認の目印の上にいれば目印ごと置き換わる (#70)
       router.replace(listPath);
     } catch (err) {
       console.error("チーム大会記録作成エラー:", err);

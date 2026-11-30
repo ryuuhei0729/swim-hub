@@ -9,6 +9,7 @@ import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { formatTimeShort, formatTimeAverage, parseTime } from "@apps/shared/utils/time";
 import { autoAssignMembers } from "@/utils/memberMatch";
+import { isTimesheetScanResult, resolveScanTime } from "@apps/shared/utils/timesheetScan";
 import { transformScanResultToMenus, type GeminiScanResult } from "@/utils/ocrTransform";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { CameraIcon, ArrowPathIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -60,30 +61,6 @@ type ModalStep = "upload" | "analyzing" | "results";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png"];
-
-function isGeminiScanResult(obj: unknown): obj is GeminiScanResult {
-  if (typeof obj !== "object" || obj === null) return false;
-  const o = obj as Record<string, unknown>;
-
-  // menu validation
-  if (typeof o.menu !== "object" || o.menu === null) return false;
-  const menu = o.menu as Record<string, unknown>;
-  if (typeof menu.distance !== "number") return false;
-  if (typeof menu.repCount !== "number") return false;
-  if (typeof menu.setCount !== "number") return false;
-
-  // swimmers validation
-  if (!Array.isArray(o.swimmers)) return false;
-  for (const s of o.swimmers) {
-    if (typeof s !== "object" || s === null) return false;
-    const swimmer = s as Record<string, unknown>;
-    if (typeof swimmer.no !== "number") return false;
-    if (typeof swimmer.name !== "string") return false;
-    if (!Array.isArray(swimmer.times)) return false;
-  }
-
-  return true;
-}
 
 export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrScanModalProps) {
   const t = useTranslations("teamsAdmin");
@@ -249,7 +226,7 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
         throw new Error(data.error);
       }
 
-      if (!isGeminiScanResult(data)) {
+      if (!isTimesheetScanResult(data)) {
         console.error("Invalid scan response shape:", data);
         throw new UserFacingError(t("ocr.errors.invalidFormat"));
       }
@@ -317,16 +294,7 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
   // 実際のタイム値を取得 (editedTimesがあればそちらを優先)
   const getTimeValue = useCallback(
     (swimmerNo: number, timeIndex: number): number | null => {
-      const key = `${swimmerNo}-${timeIndex}`;
-      if (key in editedTimes) {
-        const edited = editedTimes[key];
-        // `key in editedTimes` で存在確認済みだが、`in` は index signature を
-        // 絞り込まないため型上は undefined が残る。undefined ならスキャン結果側に
-        // フォールバックする (元の値を書き換えない安全側の挙動)
-        if (edited !== undefined) return edited;
-      }
-      const swimmer = scanResult?.swimmers.find((s) => s.no === swimmerNo);
-      return swimmer?.times[timeIndex] ?? null;
+      return scanResult ? resolveScanTime(scanResult, editedTimes, swimmerNo, timeIndex) : null;
     },
     [editedTimes, scanResult],
   );
@@ -480,11 +448,11 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
             <span>
               {t("ocr.results.repsLabel")} {menu.repCount} × {menu.setCount}
             </span>
-            {menu.circle && (
+            {menu.circle ? (
               <span>
                 {t("ocr.results.circleLabel")} {Math.floor(menu.circle / 60)}:{String(menu.circle % 60).padStart(2, "0")}
               </span>
-            )}
+            ) : null}
           </div>
           {menu.description && <p className="text-xs text-blue-600 mt-1">{menu.description}</p>}
         </div>

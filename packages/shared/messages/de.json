@@ -138,7 +138,8 @@
       "nextPage": "Nächste Seite",
       "pageN": "Seite {page}",
       "switchLanguage": "Sprache wechseln",
-      "modalOverlay": "Modal-Hintergrund"
+      "modalOverlay": "Modal-Hintergrund",
+      "closeByOverlay": "Durch Tippen auf den Hintergrund schließen"
     },
     "pagination": {
       "prev": "Zurück",
@@ -718,7 +719,8 @@
       "googleSignInFailed": "Anmeldung mit Google fehlgeschlagen",
       "internalServerError": "Ein Serverfehler ist aufgetreten. Bitte versuchen Sie es später erneut",
       "serviceUnavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut",
-      "badGateway": "Bei der Kommunikation mit dem Server ist ein Problem aufgetreten"
+      "badGateway": "Bei der Kommunikation mit dem Server ist ein Problem aufgetreten",
+      "userAlreadyRegisteredWithHint": "Diese E-Mail-Adresse ist bereits registriert. Bitte melden Sie sich über die Anmeldeseite an. Wenn Sie sich mit Google oder Apple registriert haben, melden Sie sich über die entsprechende Schaltfläche an."
     },
     "mobile": {
       "oauthUrlGenerationFailed": "Die OAuth-URL konnte nicht generiert werden",
@@ -1098,7 +1100,8 @@
       "statusBefore": "Noch nicht geöffnet",
       "statusClosed": "Geschlossen",
       "statusAlert": "Meldestatus: {status}. Eine Meldung ist nicht möglich, Sie gelangen zur Ergebniseingabe.",
-      "dataLoadError": "Daten konnten nicht abgerufen werden. Bitte versuchen Sie es später erneut."
+      "dataLoadError": "Daten konnten nicht abgerufen werden. Bitte versuchen Sie es später erneut.",
+      "imageLimitExceeded": "Es sind bis zu {max} Bilder möglich. Entfernen Sie einige Bilder und speichern Sie erneut."
     },
     "notices": {
       "title": "Neuigkeiten",
@@ -1374,7 +1377,8 @@
       "cancel": "Abbrechen",
       "submitUpdating": "Wird aktualisiert...",
       "submit": "Aktualisieren",
-      "bioTooLong": "Die Beschreibung darf höchstens {max} Zeichen lang sein"
+      "bioTooLong": "Die Beschreibung darf höchstens {max} Zeichen lang sein",
+      "imageDeleteFailed": "Das Profil wurde aktualisiert, aber das Bild konnte nicht entfernt werden."
     },
     "avatarUpload": {
       "loginRequired": "Anmeldung erforderlich",
@@ -1383,7 +1387,9 @@
       "deleteImageFailed": "Bild konnte nicht gelöscht werden",
       "uploadImageFailed": "Bild konnte nicht hochgeladen werden",
       "profileImageAlt": "Profilbild",
-      "deleteAvatarAriaLabel": "Avatar löschen"
+      "deleteAvatarAriaLabel": "Avatar löschen",
+      "changeAvatarAriaLabel": "Profilbild auswählen",
+      "pendingRemovalNote": "Das Bild wird beim Klick auf „Aktualisieren“ entfernt."
     },
     "passwordChange": {
       "title": "Passwort ändern",
@@ -1480,7 +1486,8 @@
       "compareMetricInfoAriaLabel": "Was ist der Vergleichsmaßstab?",
       "compareMetricInfo": "WA-Punkte: Offizielles Punktesystem von World Aquatics auf Basis der Weltrekorde\nJapanischer Rekord: Punktzahl im Verhältnis zum japanischen Rekord\nAlterskategorie-Rekord: Punktzahl im Verhältnis zu den Rekorden der Alterskategorien Grundschule, Mittelschule, Oberschule, Universität oder Allgemein",
       "pointsInfoAriaLabel": "Punkteberechnung",
-      "pointsInfo": "Ein Ergebnis gleich dem Referenzrekord ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind."
+      "pointsInfo": "Ein Ergebnis gleich dem Referenzrekord ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind.",
+      "cellDetailAria": "Details zu {event} {time} anzeigen"
     },
     "error": {
       "title": "Ein Fehler ist aufgetreten",
@@ -3124,12 +3131,6 @@
     "practices": {
       "addButton": "Training hinzufügen",
       "card": {
-        "detailButton": "Details",
-        "manageButton": "Verwalten",
-        "noLogs": "Keine Protokolle",
-        "editAriaLabel": "Trainingseintrag für {date} bearbeiten",
-        "addAriaLabel": "Trainingseintrag für {date} hinzufügen",
-        "viewAriaLabel": "Trainingseintrag für {date} anzeigen",
         "editButton": "Bearbeiten",
         "deleteButton": "Löschen",
         "recordBulkButton": "Ergebnisse stellvertretend eingeben",
@@ -3688,16 +3689,17 @@
       "loading": "Wird geladen...",
       "loadError": "Trainingszeiten konnten nicht geladen werden",
       "empty": "Noch keine Einträge",
-      "memberCount": "{count} Personen",
+      "memberCount": "{count, plural, one {{count} Person} other {{count} Personen}}",
       "averageLabel": "Ø",
       "fastest": "Bestzeit {time}",
       "recordedCount": "{recorded}/{total} Wdh.",
       "noTime": "Keine Zeiten erfasst",
       "setLabel": "Satz {set}",
       "setAverage": "Ø {time}",
-      "memo": "Notiz",
       "unknownUser": "Unbekannt",
-      "rowAria": "{name}, Durchschnitt {time}"
+      "rowAria": "{name}, Durchschnitt {time}",
+      "memberCount_one": "{count} Person",
+      "memberCount_other": "{count} Personen"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - Ergebnisse",
@@ -4785,7 +4787,8 @@
       "imageUpload": "Bildanhänge sind eine Premium-Funktion",
       "videoUpload": "Videoanhänge sind eine Premium-Funktion",
       "splitTimeLimit": "Der Free-Tarif erlaubt bis zu {limit} Einträge. Upgraden Sie auf Premium für unbegrenzte Einträge",
-      "practiceTimeLimit": "Der Free-Tarif erlaubt bis zu {limit} Einträge. Upgraden Sie auf Premium für unbegrenzte Einträge"
+      "practiceTimeLimit": "Der Free-Tarif erlaubt bis zu {limit} Einträge pro Menü. Upgraden Sie auf Premium für unbegrenzte Einträge",
+      "practiceTimeLimitPerMenu": "{menus}: Der Free-Tarif erlaubt bis zu {limit} Einträge pro Menü. Upgraden Sie auf Premium für unbegrenzte Einträge"
     },
     "itemTabs": {
       "removeConfirmTitle": "{label} löschen?",

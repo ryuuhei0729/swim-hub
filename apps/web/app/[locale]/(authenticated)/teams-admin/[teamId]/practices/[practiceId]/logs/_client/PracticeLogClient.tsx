@@ -814,7 +814,7 @@ export default function PracticeLogClient({
 
       // 成功時はリダイレクト (保存済みなので離脱確認は出さない)
       setIsSaved(true);
-      router.push(`/teams-admin/${teamId}?tab=practices`);
+      navigateAfterSave(router, `/teams-admin/${teamId}?tab=practices`);
     } catch (err) {
       console.error("チーム練習ログ作成エラー:", err);
       setSubmitError(t("practiceLog.errorSave"));
@@ -841,6 +841,7 @@ export default function PracticeLogClient({
     handleClose: requestLeave,
     handleConfirmClose: confirmLeave,
     handleCancelClose: cancelLeave,
+    navigateAfterSave,
   } = useUnsavedChangesWarning({
     isOpen: true,
     hasUnsavedChanges: JSON.stringify(menus) !== initialMenusJson,

@@ -135,7 +135,8 @@
       "nextPage": "Next page",
       "pageN": "Page {page}",
       "switchLanguage": "Switch language",
-      "modalOverlay": "Modal overlay"
+      "modalOverlay": "Modal overlay",
+      "closeByOverlay": "Close by tapping the background"
     },
     "pagination": {
       "prev": "Prev",
@@ -715,7 +716,8 @@
       "googleSignInFailed": "Sign in with Google failed",
       "internalServerError": "A server error occurred. Please try again later.",
       "serviceUnavailable": "Service temporarily unavailable. Please try again later.",
-      "badGateway": "There was a problem reaching the server"
+      "badGateway": "There was a problem reaching the server",
+      "userAlreadyRegisteredWithHint": "This email is already registered. Please sign in from the login screen. If you signed up with Google or Apple, use that button to sign in."
     },
     "mobile": {
       "oauthUrlGenerationFailed": "Failed to generate OAuth URL",
@@ -1095,7 +1097,8 @@
       "statusBefore": "not open yet",
       "statusClosed": "closed",
       "statusAlert": "Entries are {status}, so you can't register an entry. Opening result entry instead.",
-      "dataLoadError": "Failed to fetch data. Please try again after a moment."
+      "dataLoadError": "Failed to fetch data. Please try again after a moment.",
+      "imageLimitExceeded": "You can attach up to {max} images. Remove some images and save again."
     },
     "notices": {
       "title": "Updates",
@@ -1371,7 +1374,8 @@
       "cancel": "Cancel",
       "submitUpdating": "Updating...",
       "submit": "Update",
-      "bioTooLong": "Bio must be {max} characters or fewer"
+      "bioTooLong": "Bio must be {max} characters or fewer",
+      "imageDeleteFailed": "Your profile was updated, but the image could not be removed."
     },
     "avatarUpload": {
       "loginRequired": "Login required",
@@ -1380,7 +1384,9 @@
       "deleteImageFailed": "Failed to delete image",
       "uploadImageFailed": "Failed to upload image",
       "profileImageAlt": "Profile image",
-      "deleteAvatarAriaLabel": "Delete avatar"
+      "deleteAvatarAriaLabel": "Delete avatar",
+      "changeAvatarAriaLabel": "Choose a profile image",
+      "pendingRemovalNote": "The image will be removed when you press Update."
     },
     "passwordChange": {
       "title": "Change Password",
@@ -1477,7 +1483,8 @@
       "compareMetricInfoAriaLabel": "What are comparison metrics?",
       "compareMetricInfo": "WA Points: World Aquatics' official points system, scored against world records\nJapan Record Standard: score against Japan national records\nAge Category Standard: score against elementary, junior high, high school, university, or open age-group records",
       "pointsInfoAriaLabel": "How points are calculated",
-      "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses."
+      "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses.",
+      "cellDetailAria": "Show details for {event} {time}"
     },
     "error": {
       "title": "An error occurred",
@@ -3121,12 +3128,6 @@
     "practices": {
       "addButton": "Add Practice",
       "card": {
-        "detailButton": "Details",
-        "manageButton": "Manage",
-        "noLogs": "No logs",
-        "editAriaLabel": "Edit practice record for {date}",
-        "addAriaLabel": "Add practice record for {date}",
-        "viewAriaLabel": "View practice record for {date}",
         "editButton": "Edit",
         "deleteButton": "Delete",
         "recordBulkButton": "Enter records",
@@ -3685,16 +3686,17 @@
       "loading": "Loading...",
       "loadError": "Failed to load practice times",
       "empty": "No records yet",
-      "memberCount": "{count} people",
+      "memberCount": "{count, plural, one {{count} person} other {{count} people}}",
       "averageLabel": "Avg",
       "fastest": "Best {time}",
       "recordedCount": "{recorded}/{total} reps",
       "noTime": "No times recorded",
       "setLabel": "Set {set}",
       "setAverage": "Avg {time}",
-      "memo": "Note",
       "unknownUser": "Unknown",
-      "rowAria": "{name}, average {time}"
+      "rowAria": "{name}, average {time}",
+      "memberCount_one": "{count} person",
+      "memberCount_other": "{count} people"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - Records",
@@ -4782,7 +4784,8 @@
       "imageUpload": "Image attachments are a Premium feature",
       "videoUpload": "Video attachments are a Premium feature",
       "splitTimeLimit": "Free plan allows up to {limit} entries. Upgrade to Premium for unlimited entries.",
-      "practiceTimeLimit": "Free plan allows up to {limit} entries. Upgrade to Premium for unlimited entries."
+      "practiceTimeLimit": "Free plan allows up to {limit} entries per menu. Upgrade to Premium for unlimited entries.",
+      "practiceTimeLimitPerMenu": "{menus}: Free plan allows up to {limit} entries per menu. Upgrade to Premium for unlimited entries."
     },
     "itemTabs": {
       "removeConfirmTitle": "Delete {label}?",
