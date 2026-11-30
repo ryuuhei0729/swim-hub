@@ -37,7 +37,6 @@ import {
 import {
   effectiveAttendanceStatus,
   groupAttendanceByMonth,
-  isUnansweredOpen,
   type AttendanceListItem,
 } from "@/utils/teamAttendance";
 import { AttendanceRow } from "./AttendanceRow";
@@ -70,7 +69,6 @@ export function TeamAttendanceTab({ teamId, isAdminView }: TeamAttendanceTabProp
       })),
     [items, locale],
   );
-  const unansweredCount = useMemo(() => items.filter(isUnansweredOpen).length, [items]);
   // モーダル・メニューには一覧のキャッシュの最新の値を渡す (保存後の答えや受付状態が反映される)
   const openItem = useMemo(
     () => items.find((item) => item.event.id === openEventId) ?? null,
@@ -195,6 +193,9 @@ export function TeamAttendanceTab({ teamId, isAdminView }: TeamAttendanceTabProp
   );
 
   // ---- 一覧の上 ----------------------------------------------------------------
+  // 管理者表示だけ、まとめて変更の操作を出す。メンバー表示には何も出さない
+  // (未回答の件数はタブのバッジで分かるので、「受付中の出欠 / 未回答 N件」のカードは
+  // 2026-11-30 ユーザー指定で外した)
   const header = (
     <View style={styles.header}>
       {isAdminView ? (
@@ -256,16 +257,7 @@ export function TeamAttendanceTab({ teamId, isAdminView }: TeamAttendanceTabProp
             </Pressable>
           </View>
         )
-      ) : (
-        <View style={styles.summary}>
-          <Text style={styles.summaryTitle}>{t("teams.mobile.attendanceTab.summaryTitle")}</Text>
-          <Text style={[styles.summaryCount, unansweredCount === 0 && styles.summaryCountDone]}>
-            {unansweredCount > 0
-              ? t("teams.mobile.attendanceTab.unansweredCount", { count: unansweredCount })
-              : t("teams.mobile.attendanceTab.allAnswered")}
-          </Text>
-        </View>
-      )}
+      ) : null}
     </View>
   );
 
@@ -344,28 +336,6 @@ const styles = StyleSheet.create({
   header: {
     paddingTop: 4,
     gap: 8,
-  },
-  summary: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  summaryTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#111827",
-  },
-  summaryCount: {
-    marginTop: 2,
-    fontSize: 12,
-    color: "#B45309",
-    fontWeight: "600",
-  },
-  summaryCountDone: {
-    color: "#15803D",
   },
   adminToolbar: {
     flexDirection: "row",

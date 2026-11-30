@@ -176,8 +176,10 @@ describe("TeamAttendanceTab", () => {
 
   it("[AT-2] メンバー: 「＋備考」から備考を入力して保存できる (答えはそのまま)", async () => {
     const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView={false} />);
-    // 受付中で未回答の件数 (締切・過去・回答済みは数えない)。まとめて出席にするボタンは無い
-    expect(screen.getByText("未回答 3件")).toBeTruthy();
+    // 一覧の上の「受付中の出欠 / 未回答 N件」のカードは出さない (未回答の件数はタブのバッジで分かる)。
+    // まとめて出席にするボタンも無い
+    expect(screen.queryByText("受付中の出欠")).toBeNull();
+    expect(screen.queryByText(/^未回答 \d+件$/)).toBeNull();
     expect(container.querySelector('[testid="attendance-answer-all"]')).toBeNull();
 
     // 備考の無い行は「＋備考」、ある行は備考そのものを出す
