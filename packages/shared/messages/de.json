@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "Termin konnte nicht aktualisiert werden",
       "iosEventDeleteFailed": "Termin konnte nicht gelöscht werden",
       "defaultPracticeTitle": "Training",
-      "defaultCompetitionTitle": "Wettkampf"
+      "defaultCompetitionTitle": "Wettkampf",
+      "accountCheckOfflineTitle": "Konto konnte nicht überprüft werden",
+      "accountCheckOfflineMessage": "Bitte versuche es erneut, wenn du eine Verbindung hast. Die App macht automatisch weiter, sobald du wieder online bist."
     },
     "premiumBadge": {
       "upgradeAction": "Upgraden"
@@ -648,7 +650,8 @@
       "passwordUppercase": "Das Passwort muss einen Großbuchstaben enthalten.",
       "passwordDigit": "Das Passwort muss eine Zahl enthalten.",
       "passwordSymbol": "Das Passwort muss ein Sonderzeichen enthalten.",
-      "passwordMismatch": "Die Passwörter stimmen nicht überein."
+      "passwordMismatch": "Die Passwörter stimmen nicht überein.",
+      "birthdayInvalid": "Bitte gib ein gültiges Geburtsdatum ein (du kannst es auch leer lassen)."
     },
     "passwordRequirements": {
       "title": "Passwortanforderungen",
@@ -734,7 +737,8 @@
     },
     "success": {
       "emailConfirmTitle": "Bestätigungs-E-Mail gesendet",
-      "emailConfirmation": "Wir haben eine Bestätigungs-E-Mail an Ihre Adresse gesendet. Klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen."
+      "emailConfirmation": "Wir haben eine Bestätigungs-E-Mail an Ihre Adresse gesendet. Klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen.",
+      "emailConfirmationApp": "Wir haben dir eine Bestätigungs-E-Mail gesendet. Öffne den Link in der E-Mail und melde dich nach der Bestätigung wieder in der App an."
     },
     "backToLogin": "Zurück zur Anmeldung",
     "crossLink": {
@@ -773,7 +777,8 @@
       "description": "Elternkonten können nur in der SwimHub-App verwendet werden. Bitte melde dich in der SwimHub-App auf deinem Smartphone an.",
       "openAppStore": "App im App Store laden",
       "logout": "Abmelden",
-      "logoutFailed": "Abmelden fehlgeschlagen. Bitte versuche es erneut."
+      "logoutFailed": "Abmelden fehlgeschlagen. Bitte versuche es erneut.",
+      "googlePlayComingSoon": "Die Android-App (Google Play) folgt in Kürze. Bis dahin nutze bitte die iPhone-App."
     }
   },
   "pricing": {
@@ -1854,7 +1859,12 @@
       "errorVideoAssignFailed": "{name}: Zuweisung zum Team fehlgeschlagen ({status})",
       "errorVideoGenericFailed": "{name}: Beim Hochladen des Videos ist ein Fehler aufgetreten",
       "errorVideoNoThumbnail": "{name}: Das Video konnte nicht angehängt werden, da kein Vorschaubild erstellt werden konnte",
-      "videoPartialFailureSaved": "Die Einträge wurden gespeichert, aber einige Videos konnten nicht angehängt werden:\n{errors}"
+      "videoPartialFailureSaved": "Die Einträge wurden gespeichert, aber einige Videos konnten nicht angehängt werden:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "Alle Zeiten dieser Disziplin löschen?",
+        "message": "Wenn du ohne Eingaben speicherst, werden alle bereits gespeicherten Zeiten dieser Disziplin in diesem Wettkampf (einschließlich Zwischenzeiten) gelöscht. Das kann nicht rückgängig gemacht werden.",
+        "confirmButton": "Alle löschen und speichern"
+      }
     },
     "entries": {
       "pageTitle": "Team-Wettkampfmeldungen",
@@ -1932,7 +1942,8 @@
       "managedByWebTitle": "Im Web abonniert",
       "managedByWebMessage": "Dieser Plan wurde im Web (swim-hub.app) abgeschlossen. Um ihn zu ändern oder zu kündigen, öffnen Sie die Einstellungen im Web.",
       "termsLink": "Nutzungsbedingungen",
-      "privacyLink": "Datenschutzerklärung"
+      "privacyLink": "Datenschutzerklärung",
+      "updatePaymentOnWebMessage": "Dieser Plan wurde im Web (swim-hub.app) abgeschlossen. Die Zahlungsmethode kannst du im Web unter Einstellungen > Plan aktualisieren."
     },
     "header": {
       "title": "Einstellungen",
@@ -2013,7 +2024,8 @@
         "authFailed": "Google-Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.",
         "disconnectFailed": "Trennen der Verbindung fehlgeschlagen.",
         "syncSettingFailed": "Aktualisierung der Einstellungen fehlgeschlagen.",
-        "bulkSyncFailed": "Sammelsynchronisierung fehlgeschlagen."
+        "bulkSyncFailed": "Sammelsynchronisierung fehlgeschlagen.",
+        "disconnectCleanupFailed": "Die Verbindung wurde getrennt, aber ein Teil der Bereinigung ist fehlgeschlagen. Falls Termine nach erneutem Verbinden nicht richtig synchronisiert werden, versuche „Vorhandene Daten synchronisieren“."
       }
     },
     "iosCalendar": {
@@ -3913,7 +3925,11 @@
       },
       "analyzing": {
         "message": "Bild wird analysiert...",
-        "cancelButton": "Abbrechen"
+        "cancelButton": "Abbrechen",
+        "cancelConfirmTitle": "Analyse abbrechen?",
+        "cancelConfirmMessage": "Die Analyse läuft auf dem Server weiter. Auch wenn du abbrichst, wird die heutige kostenlose Nutzung verbraucht.",
+        "cancelConfirmButton": "Abbrechen",
+        "continueButton": "Weiter analysieren"
       },
       "results": {
         "sectionTitle": "Analyseergebnisse",

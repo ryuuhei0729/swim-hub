@@ -1256,7 +1256,8 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
   };
 
   // ---- 保存 ----
-  const handleSubmit = async () => {
+  // confirmedDeleteAll: 入力0件でこの種目の記録を全部消すことを確認済み (確認ダイアログから)
+  const handleSubmit = async (confirmedDeleteAll = false) => {
     if (saving || entries.length === 0 || !data) return;
     setSaving(true);
     try {
@@ -1274,6 +1275,7 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
         styles: data.styles,
         isPremium,
         getAccessToken,
+        confirmedDeleteAll,
       });
 
       // saveStyleRecords は DB 書き込み (records/split_times/relay_records) と
@@ -1318,6 +1320,22 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
 
       setIsSaved(true);
     } catch (err) {
+      if (err instanceof SaveStyleRecordsValidationError && err.code === "confirmDeleteAll") {
+        // 既存の記録がある種目を0件で保存しようとした = 全削除。確認してから保存し直す
+        Alert.alert(
+          t("competition.records.deleteAllConfirm.title"),
+          t("competition.records.deleteAllConfirm.message"),
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("competition.records.deleteAllConfirm.confirmButton"),
+              style: "destructive",
+              onPress: () => void handleSubmit(true),
+            },
+          ],
+        );
+        return;
+      }
       if (err instanceof SaveStyleRecordsValidationError) {
         Alert.alert(
           t("common.error"),
@@ -2048,7 +2066,8 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
         </Pressable>
         <Pressable
           style={[styles.saveButton, (saving || relayOverFreeLimit) && styles.disabledBtn]}
-          onPress={handleSubmit}
+          // 引数 (イベント) を confirmedDeleteAll に渡さない
+          onPress={() => void handleSubmit()}
           disabled={saving || relayOverFreeLimit}
         >
           {saving ? (

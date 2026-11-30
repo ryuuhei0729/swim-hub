@@ -14,7 +14,10 @@ import { format as formatDate } from "date-fns";
 import { useTranslation } from "react-i18next";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
-import { invalidateDayDetailsAfterDelete } from "@/hooks/dayDetailQueries";
+import {
+  invalidateDayDetailsAfterDelete,
+  refetchDayDetailEntriesAfterDelete,
+} from "@/hooks/dayDetailQueries";
 import { useUserQuery } from "@apps/shared/hooks/queries/user";
 import { useDeletePracticeMutation, usePracticesQuery } from "@apps/shared/hooks/queries/practices";
 import {
@@ -346,7 +349,8 @@ export function useDayDetailHandlers(
 
     if (teamId && status !== "open") {
       Alert.alert(
-        t("dashboard.entry.editEntry"),
+        // 「記録を追加」から来たときに「エントリーを編集」と出さない
+        purpose === "add" ? t("dashboard.entry.addRecord") : t("dashboard.entry.editEntry"),
         t("dashboard.mobile.entryNotOpenMessage", { status: statusLabel }),
       );
       return null;
@@ -398,6 +402,8 @@ export function useDayDetailHandlers(
             try {
               await new EntryAPI(supabase).deleteEntry(entryId);
               refetch();
+              // 同じ大会に他のエントリーが残ると一覧は変わらないので、詳細のエントリーを直接取り直す
+              void refetchDayDetailEntriesAfterDelete(queryClient);
             } catch (error) {
               console.error("削除エラー:", error);
               Alert.alert(

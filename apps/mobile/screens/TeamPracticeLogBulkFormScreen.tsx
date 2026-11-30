@@ -32,6 +32,7 @@ import {
 import { teamKeys, practiceKeys } from "@apps/shared/hooks/queries/keys";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
+import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { formatTime } from "@/utils/formatters";
@@ -267,7 +268,10 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     const menuGroups = new Map<string, PracticeMenu>();
     for (const log of logs) {
       const category: SwimCategory = log.swim_category || "Swim";
-      const baseKey = `${log.style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 古い小文字の値 ("fr") も泳法コードに揃える (PracticeTabFormScreen と同じ。#120)。
+      // 揃えないと泳法チップのどれにも一致せず、同じメニューが別のグループに分かれる
+      const style = toStyleCode(log.style) ?? log.style;
+      const baseKey = `${style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
       // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
       // 2件目を別のメニューにする (web の PracticeLogClient と同じ)。1つにまとめるとタイムが連結されて
       // 1件のログとして保存し直され、Free の件数上限 (1ログ18件) を超えて保存できなくなる
@@ -286,7 +290,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
             .filter((tag): tag is PracticeTag => tag != null) || [];
         menuGroups.set(key, {
           id: genId(),
-          style: log.style,
+          style,
           swimCategory: category,
           distance: log.distance,
           reps: log.rep_count,

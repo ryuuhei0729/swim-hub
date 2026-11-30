@@ -3,6 +3,8 @@
  *
  * - #83: エントリー1件ごとの削除ボタン (確認は onDeleteEntry 側) と大会画像の表示 (web の CompetitionWithEntry と同じ)
  * - #141: チーム大会には「チームの記録を見る」を出し、チーム画面の予定タブでその大会の詳細を開く
+ * - チーム大会のエントリー削除は、受付中 (実効の受付状況が open) のときだけ出す
+ *   (チームの大会エントリー一覧 TeamCompetitionEntryModal と同じ判定)
  */
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQuery as render } from "@/__tests__/helpers/testUtils";
@@ -42,12 +44,15 @@ const ENTRY_ROWS = [
   { id: "entry-b", style_id: 2, entry_time: null, note: null, style: { id: 2, name_jp: "50m自由形", style: "fr" } },
 ];
 
-function setupSupabase() {
+function setupSupabase(competition: { date?: string; entry_status?: string } = {}) {
   const supabase = {
     from: vi.fn((table: string) => {
       const result =
         table === "competitions"
-          ? { data: [{ image_paths: ["comp/1.jpg", "comp/2.jpg"] }], error: null }
+          ? {
+              data: [{ image_paths: ["comp/1.jpg", "comp/2.jpg"], ...competition }],
+              error: null,
+            }
           : { data: ENTRY_ROWS, error: null };
       const chain = {
         select: vi.fn(() => chain),
@@ -131,5 +136,42 @@ describe("EntryDetail エントリーの削除・大会画像・チームの記�
         openEvent: { kind: "competition", id: "comp-1" },
       },
     });
+  });
+
+  it("チーム大会で受付中なら、エントリーの削除ボタンを出す", async () => {
+    setupSupabase({ date: "2099-08-01", entry_status: "open" });
+    render(
+      <EntryDetail
+        competitionId="comp-1"
+        competitionName="テスト大会"
+        entries={[makeEntry()]}
+        isTeamCompetition
+        teamId="team-1"
+        onDeleteEntry={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId("icon-trash-2")).toHaveLength(2));
+  });
+
+  it.each([
+    ["受付終了", { date: "2099-08-01", entry_status: "closed" }],
+    ["受付前", { date: "2099-08-01", entry_status: "before" }],
+    ["大会日が過去 (entry_status は open のまま)", { date: "2020-08-01", entry_status: "open" }],
+  ])("チーム大会で%sなら、エントリーの削除ボタンを出さない", async (_label, competition) => {
+    setupSupabase(competition);
+    render(
+      <EntryDetail
+        competitionId="comp-1"
+        competitionName="テスト大会"
+        entries={[makeEntry()]}
+        isTeamCompetition
+        teamId="team-1"
+        onDeleteEntry={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText("100m自由形")).toBeTruthy());
+    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
   });
 });

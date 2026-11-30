@@ -3,6 +3,7 @@
 // =============================================================================
 //
 //   [GA-1] 「アプリでご利用ください」と説明・App Store へのリンク・ログアウトだけを出す
+//          App Store の URL は地域を固定しない。Android (Google Play) は準備中と伝える
 //   [GA-2] ログアウトはこのブラウザだけ (scope: "local")。終わったらログイン画面を読み直す
 //   [GA-3] ログアウトに失敗したら画面に知らせ、遷移しない
 // =============================================================================
@@ -38,8 +39,17 @@ describe("GuardianAppOnlyNotice", () => {
 
     expect(screen.getByRole("heading", { name: "アプリでご利用ください" })).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "App Store でアプリを入手" });
-    expect(link).toHaveAttribute("href", "https://apps.apple.com/us/app/swimhub/id6756808731/");
+    // 地域を固定しない (日本の利用者に US ストアを出さない)
+    expect(link).toHaveAttribute("href", "https://apps.apple.com/app/swimhub/id6756808731");
     expect(screen.getByRole("button", { name: "ログアウト" })).toBeInTheDocument();
+  });
+
+  it("Android (Google Play) の利用者にも入手先の状況を伝える (未リリースなので準備中)", () => {
+    render(<GuardianAppOnlyNotice />);
+
+    expect(screen.getByTestId("guardian-google-play-coming-soon")).toHaveTextContent(
+      "Android（Google Play）版は準備中です",
+    );
   });
 
   it("[GA-2] ログアウトはこのブラウザだけで行い、ログイン画面を読み直す", async () => {

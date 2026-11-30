@@ -448,6 +448,32 @@ describe("TeamPracticeLogBulkFormScreen [V-9] 種目チップの選択が保存�
       expect(log.style).toBe("Ba");
     }
   });
+
+  it("既存ログの泳法が古い小文字 (fr) でも、Fr のログと同じメニューにまとめ、Fr として保存する (#120)", async () => {
+    mocks.supabaseResponses.practice_logs = {
+      data: [
+        makeExistingLog({ id: "log-1", user_id: "member-1", style: "fr" }),
+        makeExistingLog({ id: "log-2", user_id: "member-2", style: "Fr" }),
+      ],
+      error: null,
+    };
+    const { container } = await renderScreenAndWaitForLoad();
+
+    // 1つのメニューにまとまる (メニューのタブが2つに分かれない)
+    expect(getRemoveTabButtons(container)).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("チーム練習ログを保存"));
+    });
+    await waitFor(() => {
+      expect(mocks.rpcCalls.length).toBeGreaterThan(0);
+    });
+    const args = mocks.rpcCalls[0]!.args as { p_logs_data: Array<{ style: string }> };
+    expect(args.p_logs_data).toHaveLength(2);
+    for (const log of args.p_logs_data) {
+      expect(log.style).toBe("Fr");
+    }
+  });
 });
 
 // =============================================================================
