@@ -15,8 +15,12 @@ export const View = ({
   string,
   unknown
 >) => {
-  // styleプロップを処理（配列の場合はマージ）
-  const processedStyle = Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style;
+  // styleプロップを処理（配列の場合はマージ）。
+  // 実機 RN は `style={cond && styles.x}` の false / null / "" を「スタイル無し」として受け付けるが、
+  // DOM の style に false を渡すと React が例外を投げる (モックの嘘)。falsy は undefined に倒す
+  const processedStyle = Array.isArray(style)
+    ? Object.assign({}, ...style.filter(Boolean))
+    : style || undefined;
   // 実機 RN の pointerEvents="none" は、この View 自身と配下をタッチ判定から除外する
   // (タッチはこの要素の背後にあるものへ素通りする)。jsdom の DOM には「タッチ判定」の
   // 概念自体が無く、pointerEvents を素通しの DOM 属性として描画するだけでは
@@ -44,8 +48,10 @@ export const Text = ({
   string,
   unknown
 >) => {
-  // styleプロップを処理（配列の場合はマージ）
-  const processedStyle = Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style;
+  // styleプロップを処理（配列の場合はマージ。falsy は View と同じく undefined に倒す）
+  const processedStyle = Array.isArray(style)
+    ? Object.assign({}, ...style.filter(Boolean))
+    : style || undefined;
   // numberOfLinesはDOM要素では無視（React Native専用プロップ）
   // DOM要素ではCSSのline-clampを使用するが、テストでは無視してOK
   return React.createElement("span", { ...props, style: processedStyle }, children);

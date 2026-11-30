@@ -6,7 +6,7 @@ import {
   canRelay,
   type StyleKey,
 } from "@/components/besttime/styleOptions";
-import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
+import { SwitchTrack, getSwitchItemStyles } from "@/components/ui/SegmentedSwitch";
 import type { Style } from "@apps/shared/types";
 
 interface StyleChipSelectorProps {
@@ -91,7 +91,8 @@ export const StyleChipSelector: React.FC<StyleChipSelectorProps> = ({
   return (
     <View style={sheet.container} testID={testID}>
       {/* 距離 */}
-      <ChipScrollRow>
+      <View style={disabled && sheet.disabled}>
+        <SwitchTrack scrollable>
         {distanceOptions.map((d) => {
           const isActive = raceDistance === d;
           return (
@@ -110,22 +111,20 @@ export const StyleChipSelector: React.FC<StyleChipSelectorProps> = ({
               }}
               accessibilityRole="button"
               accessibilityState={{ selected: isActive, disabled }}
-              style={[
-                sheet.chip,
-                isActive && sheet.chipSelected,
-                disabled && sheet.chipDisabled,
-              ]}
+              style={getSwitchItemStyles(isActive, "primary").item}
               testID={testID ? `${testID}-distance-${d}` : undefined}
             >
-              <Text style={[sheet.chipText, isActive && sheet.chipTextSelected]}>
+              <Text style={getSwitchItemStyles(isActive, "primary").text} numberOfLines={1}>
                 {d}m
               </Text>
             </Pressable>
           );
         })}
-      </ChipScrollRow>
+        </SwitchTrack>
+      </View>
       {/* 泳法 — ラベルは practice.styles 翻訳 */}
-      <ChipScrollRow>
+      <View style={disabled && sheet.disabled}>
+        <SwitchTrack scrollable>
         {codeKeysToShow.map((ck) => {
           const isActive = currentCodeKey === ck;
           return (
@@ -142,20 +141,17 @@ export const StyleChipSelector: React.FC<StyleChipSelectorProps> = ({
               }}
               accessibilityRole="button"
               accessibilityState={{ selected: isActive, disabled }}
-              style={[
-                sheet.chip,
-                isActive && sheet.chipSelected,
-                disabled && sheet.chipDisabled,
-              ]}
+              style={getSwitchItemStyles(isActive, "primary").item}
               testID={testID ? `${testID}-stroke-${ck}` : undefined}
             >
-              <Text style={[sheet.chipText, isActive && sheet.chipTextSelected]}>
+              <Text style={getSwitchItemStyles(isActive, "primary").text} numberOfLines={1}>
                 {t(`practice.styles.${ck}`)}
               </Text>
             </Pressable>
           );
         })}
-      </ChipScrollRow>
+        </SwitchTrack>
+      </View>
       {/* リレー (オンオフトグル) */}
       {showRelayToggle && (
         <View style={sheet.relayRow}>
@@ -176,29 +172,8 @@ const sheet = StyleSheet.create({
   container: {
     gap: 6,
   },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  chipSelected: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
-  },
-  chipDisabled: {
+  disabled: {
     opacity: 0.5,
-  },
-  chipText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: "#374151",
-  },
-  chipTextSelected: {
-    color: "#FFFFFF",
-    fontWeight: "600",
   },
   relayRow: {
     flexDirection: "row",

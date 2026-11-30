@@ -9,6 +9,11 @@ export interface ItemTabsProps {
   onSelect: (i: number) => void;
   /** タブ末尾の + で項目を追加。未指定の場合は + を表示しない */
   onAdd?: () => void;
+  /**
+   * + の右に出す文言 (例: 「メニューを追加」)。web の ItemTabs の addLabel と同じ。
+   * 読み上げ名にも使う。未指定なら + だけを出す
+   */
+  addLabel?: string;
   /** タブ内の × で項目を削除。未指定の場合は × を表示しない */
   onRemove?: (i: number) => void;
   /**
@@ -33,13 +38,15 @@ const ACCENT_GREEN_BG = "#D1FAE5";
  * Chrome 風フォルダタブ(サブタブ)コンポーネント。
  * 各セクション(エントリー/レースレコード/練習ログ)の内側で項目を切り替える。
  * タブ行はコンテンツパネルの上辺に密着し、アクティブタブはパネルと一体化する。
- * 各タブ右端に × 削除ボタン(onRemove 指定かつ count > 1 のとき)、末尾に + 追加ボタン。
+ * 各タブ右端に × 削除ボタン(onRemove 指定かつ count > 1 のとき)、末尾に + 追加ボタン
+ * (addLabel 指定時は「+ メニューを追加」のように文言つき)。
  */
 export function ItemTabs({
   count,
   activeIndex,
   onSelect,
   onAdd,
+  addLabel,
   onRemove,
   shouldConfirmRemove,
   label,
@@ -130,10 +137,15 @@ export function ItemTabs({
             onPress={onAdd}
             disabled={disabled}
             accessibilityRole="button"
-            accessibilityLabel="add item"
+            accessibilityLabel={addLabel ?? "add item"}
             testID="item-tab-add"
           >
-            <Feather name="plus" size={18} color={accentColor} />
+            <Feather name="plus" size={18} color={addLabel ? TAB_INACTIVE_TEXT : accentColor} />
+            {addLabel ? (
+              <Text style={styles.addButtonText} numberOfLines={1}>
+                {addLabel}
+              </Text>
+            ) : null}
           </Pressable>
         )}
       </ScrollView>
@@ -198,10 +210,18 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   addButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     marginLeft: 2,
     marginBottom: 4,
     padding: 6,
     borderRadius: 8,
+  },
+  addButtonText: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: TAB_INACTIVE_TEXT,
   },
   /** コンテンツパネル: 枠線+下角丸。アクティブタブの marginBottom:-1 がここに重なる */
   panel: {

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   FlatList,
   Alert,
   ActivityIndicator,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { format } from "date-fns";
 import { Feather } from "@expo/vector-icons";
@@ -27,6 +29,8 @@ import { cardSurface, colors } from "@/constants/theme";
 import { usePendingAction } from "@/hooks/usePendingAction";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { TeamPracticeTimesModal } from "./TeamPracticeTimesModal";
+import { EventDateBlock } from "./EventDateBlock";
+import { SheetActionButton, SheetActionRow, SheetAdminIcons } from "./TeamEventSheetActions";
 
 type NavigationProp = NativeStackNavigationProp<MainStackParamList>;
 
@@ -45,6 +49,8 @@ export const PracticeItem = React.memo(function PracticeItem({
   onOpenTimes,
   isDeleting,
   deleteDisabled,
+  showDateBlock = false,
+  style,
 }: {
   practice: Practice;
   isAdmin: boolean;
@@ -57,95 +63,127 @@ export const PracticeItem = React.memo(function PracticeItem({
   isDeleting: boolean;
   /** 削除ボタンを押せないか (いずれかの削除を実行中) */
   deleteDisabled: boolean;
+  /**
+   * 予定タブの形: 日付を出欠タブと同じく左端の「日・曜日」で出し、上の行には日付の代わりに
+   * 練習名を出す (月は一覧の月見出しで示す)。記録追加・編集・削除などの操作はカードに置かず、
+   * カードを押して開くタイム一覧シートから行う
+   */
+  showDateBlock?: boolean;
+  /** カードの面の上書き (予定タブで同じ月のカードをつなげるときの枠線・角丸) */
+  style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
   const dateLocale = useDateLocale();
+  const practiceTitle = practice.title || t("teams.mobile.fallbackPractice");
   // 保護者版 (閲覧専用) では記録の追加ボタンを出さない (カードを押してタイムを見るのは残す)
   const isGuardian = useIsGuardian();
 
+  // 保護者版 (閲覧専用) では出さない
+  const logButton = isGuardian ? null : (
+    <Pressable
+      style={styles.logButton}
+      onPress={() => onAddLog(practice)}
+      accessibilityRole="button"
+      accessibilityLabel={
+        isAdmin
+          ? t("teams.mobile.teamPracticeList.recordBulkButton")
+          : t("teams.mobile.teamPracticeList.addLog")
+      }
+    >
+      {/* admin の「記録代理入力」は代理入力(編集的操作)のままなので edit-2 を維持する。
+          非admin は「記録追加」という追加操作に変わったため plus に切り替える。 */}
+      <Feather name={isAdmin ? "edit-2" : "plus"} size={13} color="#059669" />
+      <Text style={styles.logButtonText}>
+        {isAdmin
+          ? t("teams.mobile.teamPracticeList.recordBulkButton")
+          : t("teams.mobile.teamPracticeList.addLog")}
+      </Text>
+    </Pressable>
+  );
+
   return (
-    <View style={styles.item}>
+    <View style={[styles.item, showDateBlock && styles.itemCompact, style]}>
       {/* 大会カード (TeamCompetitionList) と同じく、カードを押すとタイム一覧シートを開く。
           編集は鉛筆ボタンだけにする。カード全体は accessible={false} にして、
           中のボタン (編集/削除/記録) をスクリーンリーダーで個別に選べるようにし、
-          日付の行をシートを開く入口にする */}
-      <Pressable onPress={() => onOpenTimes(practice)} accessible={false}>
-        <View style={styles.itemHeader}>
-          <Pressable
-            style={styles.itemDateRow}
-            onPress={() => onOpenTimes(practice)}
-            accessibilityRole="button"
-            accessibilityLabel={t("teams.practiceTimes.openAria", {
-              title: practice.title || t("teams.mobile.fallbackPractice"),
-            })}
-          >
-            <Feather name="calendar" size={14} color="#6B7280" />
-            <Text style={styles.itemDate}>{formatDate(practice.date, "shortWithWeekday", dateLocale)}</Text>
-          </Pressable>
-          {isAdmin && (
-            <View style={styles.itemActions}>
-              <Pressable
-                style={styles.editButton}
-                onPress={() => onEdit(practice)}
-                accessibilityRole="button"
-                accessibilityLabel={t("common.edit")}
-              >
-                <Feather name="edit-2" size={14} color="#2563EB" />
-              </Pressable>
-              <Pressable
-                style={[styles.deleteButton, deleteDisabled && styles.deleteButtonDisabled]}
-                onPress={() => onDelete(practice)}
-                disabled={deleteDisabled}
-                accessibilityRole="button"
-                accessibilityLabel={t("common.delete")}
-                accessibilityState={{ disabled: deleteDisabled, busy: isDeleting }}
-              >
-                {isDeleting ? (
-                  <ActivityIndicator size="small" color="#EF4444" />
-                ) : (
-                  <Feather name="trash-2" size={14} color="#EF4444" />
-                )}
-              </Pressable>
-            </View>
-          )}
-        </View>
-        {/* 大会カード (TeamCompetitionList) と揃え、情報を左・ボタンを右に並べる */}
-        <View style={styles.itemBodyRow}>
-          <View style={styles.itemInfoColumn}>
-            {practice.title && (
-              <Text style={styles.itemTitle}>{practice.title}</Text>
-            )}
-            {practice.place && (
-              <View style={styles.itemRow}>
-                <Feather name="map-pin" size={12} color="#9CA3AF" />
-                <Text style={styles.itemPlace}>{practice.place}</Text>
+          日付の行 (予定タブでは練習名の行) をシートを開く入口にする */}
+      <Pressable
+        onPress={() => onOpenTimes(practice)}
+        accessible={false}
+        style={showDateBlock ? styles.itemWithDateBlock : undefined}
+      >
+        {showDateBlock && <EventDateBlock date={practice.date} readable />}
+        <View style={showDateBlock ? styles.itemMainColumn : undefined}>
+          <View style={[styles.itemHeader, showDateBlock && styles.itemHeaderCompact]}>
+            <Pressable
+              style={styles.itemDateRow}
+              onPress={() => onOpenTimes(practice)}
+              accessibilityRole="button"
+              accessibilityLabel={t("teams.practiceTimes.openAria", { title: practiceTitle })}
+            >
+              {showDateBlock ? (
+                <Text style={styles.itemHeaderTitle} numberOfLines={1}>
+                  {practiceTitle}
+                </Text>
+              ) : (
+                <>
+                  <Feather name="calendar" size={14} color="#6B7280" />
+                  <Text style={styles.itemDate}>
+                    {formatDate(practice.date, "shortWithWeekday", dateLocale)}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+            {isAdmin && !showDateBlock && (
+              <View style={styles.itemActions}>
+                <Pressable
+                  style={styles.editButton}
+                  onPress={() => onEdit(practice)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common.edit")}
+                >
+                  <Feather name="edit-2" size={14} color="#2563EB" />
+                </Pressable>
+                <Pressable
+                  style={[styles.deleteButton, deleteDisabled && styles.deleteButtonDisabled]}
+                  onPress={() => onDelete(practice)}
+                  disabled={deleteDisabled}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common.delete")}
+                  accessibilityState={{ disabled: deleteDisabled, busy: isDeleting }}
+                >
+                  {isDeleting ? (
+                    <ActivityIndicator size="small" color="#EF4444" />
+                  ) : (
+                    <Feather name="trash-2" size={14} color="#EF4444" />
+                  )}
+                </Pressable>
               </View>
             )}
-            {practice.note && (
-              <Text style={styles.itemNote} numberOfLines={2}>{practice.note}</Text>
-            )}
           </View>
-          {!isGuardian && (
-            <Pressable
-              style={styles.logButton}
-              onPress={() => onAddLog(practice)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isAdmin
-                  ? t("teams.mobile.teamPracticeList.recordBulkButton")
-                  : t("teams.mobile.teamPracticeList.addLog")
-              }
-            >
-              {/* admin の「記録代理入力」は代理入力(編集的操作)のままなので edit-2 を維持する。
-                  非admin は「記録追加」という追加操作に変わったため plus に切り替える。 */}
-              <Feather name={isAdmin ? "edit-2" : "plus"} size={13} color="#059669" />
-              <Text style={styles.logButtonText}>
-                {isAdmin
-                  ? t("teams.mobile.teamPracticeList.recordBulkButton")
-                  : t("teams.mobile.teamPracticeList.addLog")}
-              </Text>
-            </Pressable>
-          )}
+          {/* 大会カード (TeamCompetitionList) と揃え、情報を左・ボタンを右に並べる */}
+          <View style={styles.itemBodyRow}>
+            <View style={styles.itemInfoColumn}>
+              {!showDateBlock && practice.title && (
+                <Text style={styles.itemTitle}>{practice.title}</Text>
+              )}
+              {practice.place && (
+                <View style={[styles.itemRow, showDateBlock && styles.itemRowCompact]}>
+                  <Feather name="map-pin" size={12} color="#9CA3AF" />
+                  <Text style={styles.itemPlace}>{practice.place}</Text>
+                </View>
+              )}
+              {practice.note && (
+                <Text
+                  style={[styles.itemNote, showDateBlock && styles.itemNoteCompact]}
+                  numberOfLines={2}
+                >
+                  {practice.note}
+                </Text>
+              )}
+            </View>
+            {!showDateBlock && logButton}
+          </View>
         </View>
       </Pressable>
     </View>
@@ -161,7 +199,17 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
   const navigation = useNavigation<NavigationProp>();
   const { t } = useTranslation();
   const dateLocale = useDateLocale();
+  // 保護者版 (閲覧専用) ではシートに記録の追加・代理入力を出さない
+  const isGuardian = useIsGuardian();
+  // タイム一覧シート。閉じるときは visible だけ先に落とし、閉じ終わって (onClosed) から
+  // 練習を外す。シートの操作で別の画面へ移るときは、閉じ終わってから移る
+  // (モーダルを出したまま画面を積むと、モーダルが新しい画面の上に残るため)
   const [timesModalPractice, setTimesModalPractice] = useState<Practice | null>(null);
+  const [timesModalVisible, setTimesModalVisible] = useState(false);
+  const afterTimesClosedRef = useRef<(() => void) | null>(null);
+  // いまシートに出している練習 (削除の完了を待つ間に別の練習へ開き直された場合に、
+  // 後から開いたシートを閉じないための判定に使う)
+  const openTimesIdRef = useRef<string | null>(null);
 
   const deleteMutation = useDeleteTeamPracticeMutation(supabase);
 
@@ -213,7 +261,27 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
   }, [navigation, teamId, isAdmin]);
 
   const handleOpenTimes = useCallback((practice: Practice) => {
+    afterTimesClosedRef.current = null;
+    openTimesIdRef.current = practice.id;
     setTimesModalPractice(practice);
+    setTimesModalVisible(true);
+  }, []);
+
+  /**
+   * シートを閉じ、閉じ終わってから next を実行する。
+   * next なし (暗幕・戻る・×) では、閉じる途中の操作 (記録追加などを押した直後) を消さない
+   */
+  const closeTimesThen = useCallback((next?: () => void) => {
+    if (next) afterTimesClosedRef.current = next;
+    setTimesModalVisible(false);
+  }, []);
+
+  const handleTimesClosed = useCallback(() => {
+    openTimesIdRef.current = null;
+    setTimesModalPractice(null);
+    const next = afterTimesClosedRef.current;
+    afterTimesClosedRef.current = null;
+    next?.();
   }, []);
 
   // 低速回線で削除中に再度押されないよう、削除は同時に1件だけにする
@@ -224,7 +292,7 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
     isBusy: isDeleteBusy,
   } = usePendingAction();
 
-  const handleDelete = useCallback((practice: Practice) => {
+  const handleDelete = useCallback((practice: Practice, options?: { onDeleted?: () => void }) => {
     if (isDeleteBusy()) return;
     Alert.alert(
       t("teams.mobile.deleteConfirmTitle"),
@@ -239,6 +307,7 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
             void runDelete(practice.id, async () => {
               try {
                 await deleteMutation.mutateAsync({ id: practice.id, teamId });
+                options?.onDeleted?.();
               } catch (error) {
                 Alert.alert(
                   t("common.error"),
@@ -253,15 +322,76 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
     );
   }, [deleteMutation, teamId, t, runDelete, isDeleteBusy]);
 
+  // シートの操作。利用者: 自分の記録追加。管理者: 記録代理入力だけ (自分の記録の入力は出さない)
+  // と、見出しの編集・削除 (練習そのものの編集・削除は管理者だけ)。保護者には記録の操作を出さない
+  const sheetPractice = timesModalPractice;
+  let sheetActions: React.ReactNode = null;
+  if (sheetPractice && !isGuardian) {
+    sheetActions = (
+      <SheetActionRow>
+        {isAdmin ? (
+          <SheetActionButton
+            icon="edit-2"
+            label={t("teams.mobile.teamPracticeList.recordBulkButton")}
+            tone="green"
+            testID="practice-sheet-proxy-log"
+            onPress={() =>
+              closeTimesThen(() =>
+                navigation.navigate("TeamPracticeLogBulkForm", {
+                  practiceId: sheetPractice.id,
+                  teamId,
+                }),
+              )
+            }
+          />
+        ) : (
+          <SheetActionButton
+            icon="plus"
+            label={t("teams.mobile.teamPracticeList.addLog")}
+            tone="green"
+            testID="practice-sheet-add-log"
+            onPress={() =>
+              closeTimesThen(() =>
+                navigation.navigate("PracticeTabForm", {
+                  practiceId: sheetPractice.id,
+                  teamId,
+                  initialTab: "log",
+                }),
+              )
+            }
+          />
+        )}
+      </SheetActionRow>
+    );
+  }
+  const sheetAdminIcons =
+    sheetPractice && isAdmin ? (
+      <SheetAdminIcons
+        onEdit={() => closeTimesThen(() => handleEdit(sheetPractice))}
+        onDelete={() =>
+          handleDelete(sheetPractice, {
+            onDeleted: () => {
+              if (openTimesIdRef.current === sheetPractice.id) closeTimesThen();
+            },
+          })
+        }
+        isDeleting={deletingId === sheetPractice.id}
+        deleteDisabled={isDeletePending}
+      />
+    ) : null;
+
   const modals = timesModalPractice && (
     <TeamPracticeTimesModal
-      visible={timesModalPractice !== null}
-      onClose={() => setTimesModalPractice(null)}
+      visible={timesModalVisible}
+      onClose={() => closeTimesThen()}
+      onClosed={handleTimesClosed}
       practiceId={timesModalPractice.id}
       isAdmin={isAdmin}
       heading={`${formatDate(timesModalPractice.date, "shortWithWeekday", dateLocale)} ${
         timesModalPractice.title || t("teams.mobile.fallbackPractice")
       }`}
+      headerAccessory={sheetAdminIcons}
+      actions={sheetActions}
     />
   );
 
@@ -471,6 +601,36 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+    flexShrink: 1,
+  },
+  /** 予定タブ: 左に日付 (EventDateBlock)、中央にカードの中身、右にボタン。出欠タブの行と同じく上下中央に揃える */
+  itemWithDateBlock: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  /** 予定タブ: 出欠タブの行と同じく上下の余白を 10 にし、行の間を詰める */
+  itemCompact: {
+    paddingVertical: 10,
+  },
+  itemHeaderCompact: {
+    marginBottom: 1,
+  },
+  itemRowCompact: {
+    marginBottom: 0,
+  },
+  itemNoteCompact: {
+    marginTop: 1,
+  },
+  itemMainColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  /** 予定タブで、日付の代わりに上の行に出す練習名 */
+  itemHeaderTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#111827",
   },
   itemDate: {
     fontSize: 14,

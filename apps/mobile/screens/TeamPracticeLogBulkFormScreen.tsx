@@ -1019,6 +1019,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
               activeIndex={activeMenuIndex}
               onSelect={setActiveMenuIndex}
               onAdd={addMenu}
+              addLabel={t("forms.practiceLog.addMenu")}
               onRemove={(i) => {
                 const target = menus[i];
                 if (target) removeMenu(target.id);

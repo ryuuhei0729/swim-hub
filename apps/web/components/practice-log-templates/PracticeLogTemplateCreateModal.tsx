@@ -18,6 +18,8 @@ import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
 import { SelectChips, chipClass } from "@/components/forms/practice-log/components/SelectChips";
 import { SWIM_STYLES, SWIM_CATEGORIES, DISTANCE_PRESETS } from "@/components/forms/practice-log/types";
 import { cn } from "@/utils/cn";
+import { SEGMENTED_SWITCH_TRACK } from "@/components/ui/segmentedSwitchStyles";
+import { CUSTOM_DISTANCE_INPUT_CLASS } from "@/components/forms/practice-log/components/DistanceInput";
 
 interface PracticeLogTemplateCreateModalProps {
   isOpen: boolean;
@@ -297,35 +299,49 @@ export function PracticeLogTemplateCreateModal({
               <label className="block text-[10px] sm:text-sm font-medium text-gray-700 mb-0.5 sm:mb-2">
                 {t("distanceLabel")} <span className="text-red-500">*</span>
               </label>
-              <ChipScrollRow
-                className="gap-1.5 sm:gap-2"
-                data-testid="chiprow-template-distance-preset"
-              >
-                {DISTANCE_PRESETS.map((preset) => {
-                  const selected = !showCustomDistance && Number(distance) === preset;
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
-                        setShowCustomDistance(false);
-                        setDistance(preset);
-                      }}
-                      className={cn(chipClass(selected), "min-w-12")}
-                      aria-pressed={selected}
-                      data-testid={`template-distance-preset-${preset}`}
-                    >
-                      {preset}
-                    </button>
-                  );
-                })}
-                {showCustomDistance ? (
-                  // Critical 1: distance state に直接反映。空のまま送信 → required が確実に効く
-                  //
-                  // 高さ・padding の根拠: components/ui/Input.tsx の「16px ズーム防止 box サイズ根拠」参照。
-                  // 同じチップ行に並ぶ SelectChips (chipClass, h-8 sm:h-10) と高さを揃える必要が
-                  // あるため、箱の高さは変えず padding のみ py-0.5 sm:py-1.5 に縮小する
-                  // (h-9 等の非レスポンシブ高さにするとプリセットチップと数px ずれる)。
+              {/* 枠 (プリセット + 「その他」) と数値入力欄。入力欄は枠の外の右隣、狭ければ下 */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 max-w-full">
+                  <ChipScrollRow data-testid="chiprow-template-distance-preset">
+                    <div className={SEGMENTED_SWITCH_TRACK}>
+                      {DISTANCE_PRESETS.map((preset) => {
+                        const selected = !showCustomDistance && Number(distance) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setShowCustomDistance(false);
+                              setDistance(preset);
+                            }}
+                            className={cn(chipClass(selected), "min-w-12")}
+                            aria-pressed={selected}
+                            data-testid={`template-distance-preset-${preset}`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // すでに「その他」なら入力済みの値を消さない
+                          if (showCustomDistance) return;
+                          setDistance("");
+                          setShowCustomDistance(true);
+                        }}
+                        className={chipClass(showCustomDistance)}
+                        aria-pressed={showCustomDistance}
+                        data-testid="template-distance-other"
+                      >
+                        {tPM("distanceOther")}
+                      </button>
+                    </div>
+                  </ChipScrollRow>
+                </div>
+                {showCustomDistance && (
+                  // distance state に直接反映。空のまま送信 → required が確実に効く
+                  // 高さ・padding の根拠は CUSTOM_DISTANCE_INPUT_CLASS (DistanceInput.tsx) を参照
                   <input
                     type="number"
                     inputMode="numeric"
@@ -337,22 +353,10 @@ export function PracticeLogTemplateCreateModal({
                     autoFocus
                     aria-label={t("distanceLabel")}
                     data-testid="template-distance-custom"
-                    className="h-8 sm:h-10 w-20 px-3 py-0.5 sm:py-1.5 rounded-md border border-blue-600 bg-white text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    className={CUSTOM_DISTANCE_INPUT_CLASS}
                   />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDistance("");
-                      setShowCustomDistance(true);
-                    }}
-                    className={chipClass(false)}
-                    data-testid="template-distance-other"
-                  >
-                    {tPM("distanceOther")}
-                  </button>
                 )}
-              </ChipScrollRow>
+              </div>
             </div>
 
             {/* 本数 × セット数 — Critical 2: number | "" で保持 */}

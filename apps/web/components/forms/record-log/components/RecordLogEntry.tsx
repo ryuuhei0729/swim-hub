@@ -18,6 +18,13 @@ import GoalTargetBadge from "@/components/forms/GoalTargetBadge";
 import { getBestTimeForEntry } from "@/utils/bestTimeForEntry";
 import PremiumBadge from "@/components/ui/PremiumBadge";
 import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
+import { cn } from "@/utils/cn";
+import {
+  SEGMENTED_SWITCH_TRACK,
+  SEGMENTED_SWITCH_ITEM_BASE,
+  SEGMENTED_SWITCH_ITEM_SELECTED,
+  SEGMENTED_SWITCH_ITEM_UNSELECTED,
+} from "@/components/ui/segmentedSwitchStyles";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 
 const VideoUploader = dynamic(() => import("@/components/video/VideoUploader"), { ssr: false });
@@ -272,64 +279,64 @@ export default function RecordLogEntry({
         <div className="space-y-1.5" data-testid={`record-style-${sectionIndex}`}>
           {/* 距離 */}
           <ChipScrollRow
-            className="gap-1"
             // 容器の testid は chiprow- 接頭辞の別名前空間。チップ側 testid
             // (record-style-distance-{idx}-{d}) と先頭が異なるので、後から
             // [data-testid^="record-style-distance-1-"] を書かれても衝突しない
             data-testid={`chiprow-record-style-distance-${sectionIndex}`}
           >
-            {distanceOptions.map((d) => {
-              const isActive = raceDistance === d;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => {
-                    const id =
-                      findStyleIdByCodeKey(d, currentCodeKey ?? undefined) ??
-                      findStyleIdByCodeKey(d, codeKeyOrder.find((ck) => findStyleIdByCodeKey(d, ck)));
-                    if (id) onStyleChange(id);
-                  }}
-                  aria-pressed={isActive}
-                  className={`px-2.5 py-1 rounded-md border text-xs sm:text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isActive
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
-                  }`}
-                  data-testid={`record-style-distance-${sectionIndex}-${d}`}
-                >
-                  {d}m
-                </button>
-              );
-            })}
+            <div className={SEGMENTED_SWITCH_TRACK}>
+              {distanceOptions.map((d) => {
+                const isActive = raceDistance === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => {
+                      const id =
+                        findStyleIdByCodeKey(d, currentCodeKey ?? undefined) ??
+                        findStyleIdByCodeKey(d, codeKeyOrder.find((ck) => findStyleIdByCodeKey(d, ck)));
+                      if (id) onStyleChange(id);
+                    }}
+                    aria-pressed={isActive}
+                    className={cn(
+                      SEGMENTED_SWITCH_ITEM_BASE,
+                      "px-2.5 py-1 text-xs sm:text-sm",
+                      isActive ? SEGMENTED_SWITCH_ITEM_SELECTED : SEGMENTED_SWITCH_ITEM_UNSELECTED,
+                    )}
+                    data-testid={`record-style-distance-${sectionIndex}-${d}`}
+                  >
+                    {d}m
+                  </button>
+                );
+              })}
+            </div>
           </ChipScrollRow>
           {/* 泳法 — ラベルは practice.styles 翻訳 */}
-          <ChipScrollRow
-            className="gap-1"
-            data-testid={`chiprow-record-style-stroke-${sectionIndex}`}
-          >
-            {codeKeysForCurrentDistance.map((ck) => {
-              const isActive = currentCodeKey === ck;
-              return (
-                <button
-                  key={ck}
-                  type="button"
-                  onClick={() => {
-                    const id = findStyleIdByCodeKey(raceDistance, ck);
-                    if (id) onStyleChange(id);
-                  }}
-                  aria-pressed={isActive}
-                  className={`px-2.5 py-1 rounded-md border text-xs sm:text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    isActive
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
-                  }`}
-                  data-testid={`record-style-stroke-${sectionIndex}-${ck}`}
-                >
-                  {tStyles(ck)}
-                </button>
-              );
-            })}
+          <ChipScrollRow data-testid={`chiprow-record-style-stroke-${sectionIndex}`}>
+            <div className={SEGMENTED_SWITCH_TRACK}>
+              {codeKeysForCurrentDistance.map((ck) => {
+                const isActive = currentCodeKey === ck;
+                return (
+                  <button
+                    key={ck}
+                    type="button"
+                    onClick={() => {
+                      const id = findStyleIdByCodeKey(raceDistance, ck);
+                      if (id) onStyleChange(id);
+                    }}
+                    aria-pressed={isActive}
+                    className={cn(
+                      SEGMENTED_SWITCH_ITEM_BASE,
+                      "px-2.5 py-1 text-xs sm:text-sm",
+                      isActive ? SEGMENTED_SWITCH_ITEM_SELECTED : SEGMENTED_SWITCH_ITEM_UNSELECTED,
+                    )}
+                    data-testid={`record-style-stroke-${sectionIndex}-${ck}`}
+                  >
+                    {tStyles(ck)}
+                  </button>
+                );
+              })}
+            </div>
           </ChipScrollRow>
           {/* リレー (3行目: オンオフトグル) */}
           {canRelay && (

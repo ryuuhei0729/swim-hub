@@ -1601,6 +1601,7 @@ export const PracticeTabFormScreen: React.FC = () => {
                     activeIndex={activeMenuIndex}
                     onSelect={setActiveMenuIndex}
                     onAdd={canEditPracticeLogs ? addMenu : undefined}
+                    addLabel={t("forms.practiceLog.addMenu")}
                     onRemove={
                       canEditPracticeLogs
                         ? (i) => {

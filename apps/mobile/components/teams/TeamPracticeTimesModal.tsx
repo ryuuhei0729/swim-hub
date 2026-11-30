@@ -38,6 +38,12 @@ interface TeamPracticeTimesModalProps {
    * それ以外 (一般メンバー・保護者) には自分の行のものだけを出す。
    */
   isAdmin?: boolean;
+  /** 見出しの右 (閉じるボタンの左) に置くもの。管理者の編集・削除アイコン */
+  headerAccessory?: React.ReactNode;
+  /** 見出しの下に横に並べる操作ボタン (記録追加・代理入力・エントリーなど) */
+  actions?: React.ReactNode;
+  /** シートが閉じ終わったとき (SlideUpModal の onClosed)。閉じてから次の画面・シートを開くのに使う */
+  onClosed?: () => void;
 }
 
 const AVATAR_SIZE = 28;
@@ -279,6 +285,9 @@ export function TeamPracticeTimesModal({
   practiceId,
   heading,
   isAdmin = false,
+  headerAccessory,
+  actions,
+  onClosed,
 }: TeamPracticeTimesModalProps) {
   const { supabase, user } = useAuth();
   const { t } = useTranslation();
@@ -367,12 +376,14 @@ export function TeamPracticeTimesModal({
       backdropAccessibilityLabel={t("common.close")}
       overlayColor="rgba(0,0,0,0.4)"
       sheetStyle={styles.sheet}
+      onClosed={onClosed}
     >
       <View style={styles.header}>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {heading}
           {t("teams.practiceTimes.titleSuffix")}
         </Text>
+        {headerAccessory}
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
@@ -382,6 +393,8 @@ export function TeamPracticeTimesModal({
           <Feather name="x" size={22} color="#6B7280" />
         </Pressable>
       </View>
+
+      {actions}
 
       <ScrollView
         style={styles.scrollView}

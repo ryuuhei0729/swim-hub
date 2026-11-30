@@ -52,7 +52,7 @@ import {
   RELAY_RANKING_POOL_TYPE_VALUES,
 } from "@apps/shared/utils/relayRankingAxis";
 import { BottomSheet } from "@/components/history";
-import { SegmentedSwitch, type SwitchOption } from "./SegmentedSwitch";
+import { SegmentedSwitch, type SwitchOption } from "@/components/ui/SegmentedSwitch";
 import { rankingDistanceLabel, rankingPeriodLabel } from "./rankingLabels";
 
 export interface RankingFilterBarProps {
