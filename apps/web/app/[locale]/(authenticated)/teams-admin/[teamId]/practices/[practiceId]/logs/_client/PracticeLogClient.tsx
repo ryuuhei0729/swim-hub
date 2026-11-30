@@ -6,6 +6,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
+import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import Button from "@/components/ui/Button";
 import {
   ArrowLeftIcon,
@@ -156,6 +157,10 @@ export default function PracticeLogClient({
   // チーム画面のキャッシュ (練習一覧・練習詳細モーダル) を落とすため。Provider が無い環境では null
   const queryClient = useOptionalQueryClient();
   const isPremium = checkIsPremium(subscription);
+  const tPremium = useTranslations("forms.premium");
+  // メンバー1人・1メニューあたりのタイムの上限。上限は入力者 (管理者) のプランで決まり、
+  // 代理入力でも Free なら PRACTICE_TIMES_PER_LOG まで (DB の enforce_free_practice_times_limit と同じ)
+  const maxTimesPerMember = isPremium ? Infinity : FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
 
   const SWIM_STYLES = useMemo(
     () => [
@@ -276,7 +281,18 @@ export default function PracticeLogClient({
       // 小文字行が混在し得る。正規化せずグルーピングキーに使うと、本来同一メニューの
       // ログが "Fr"/"fr" で別グループに分裂し、対象メンバーが正しく1つにまとまらない。
       const normalizedStyle = toStyleCode(log.style) ?? log.style;
-      const key = `${normalizedStyle}-${log.swim_category || "Swim"}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      const baseKey = `${normalizedStyle}-${log.swim_category || "Swim"}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
+      // 2件目を別のメニューにする。1つにまとめると同じ (セット, 本) のタイムが重なり、
+      // タイム入力の表 (セット数×本数) に入り切らず、保存し直したときに消える
+      let key = baseKey;
+      for (
+        let occurrence = 1;
+        menuGroups.get(key)?.targetUserIds.includes(log.user_id);
+        occurrence++
+      ) {
+        key = `${baseKey}#${occurrence}`;
+      }
 
       if (!menuGroups.has(key)) {
         const tags =
@@ -531,11 +547,15 @@ export default function PracticeLogClient({
             distance: Number(menu.distance) || 100,
             circle: circleSeconds > 0 ? circleSeconds : null,
             note: menu.note || "",
-            practice_times: memberTimes.map((timeEntry) => ({
-              set_number: timeEntry.setNumber,
-              rep_number: timeEntry.repNumber,
-              time: timeEntry.time,
-            })),
+            // 入力のあるマスだけを送る (空のマスは time=0。送るとタイムの行として数えられ、
+            // Free の件数上限 (DB の enforce_free_practice_times_limit) に入力していないマスまで数えられる。mobile と同じ)
+            practice_times: memberTimes
+              .filter((timeEntry) => timeEntry.time > 0)
+              .map((timeEntry) => ({
+                set_number: timeEntry.setNumber,
+                rep_number: timeEntry.repNumber,
+                time: timeEntry.time,
+              })),
             tag_ids: menu.tags.map((tag) => tag.id),
           });
         }
@@ -570,7 +590,14 @@ export default function PracticeLogClient({
           // result.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
           // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
           console.error("練習ログ保存エラー:", result.error);
-          setSubmitError(t("practiceLog.errorSave"));
+          // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
+          const isLimitError =
+            typeof result.error === "string" && result.error.includes("PREMIUM_REQUIRED");
+          setSubmitError(
+            isLimitError
+              ? tPremium("practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+              : t("practiceLog.errorSave"),
+          );
           setSaving(false);
           return;
         }
@@ -826,7 +853,24 @@ export default function PracticeLogClient({
   };
 
   // OCR結果をフォームに反映
-  const handleOcrApply = (ocrMenus: PracticeMenu[]) => {
+  const handleOcrApply = (scannedMenus: PracticeMenu[]) => {
+    // Free の入力者は、メンバー1人・1メニューあたり上限までにする (超えた分は入れず、その場で知らせる)
+    let truncated = false;
+    const ocrMenus = Number.isFinite(maxTimesPerMember)
+      ? scannedMenus.map((menu) => ({
+          ...menu,
+          times: menu.times.map((entry) => {
+            const filled = entry.times.filter((te) => te.time > 0);
+            if (filled.length <= maxTimesPerMember) return entry;
+            truncated = true;
+            const keep = new Set(filled.slice(0, maxTimesPerMember));
+            return { ...entry, times: entry.times.filter((te) => te.time <= 0 || keep.has(te)) };
+          }),
+        }))
+      : scannedMenus;
+    if (truncated) {
+      window.alert(tPremium("practiceTimeLimit", { limit: maxTimesPerMember }));
+    }
     // 既存メニューが1件でデフォルト値のままの場合は上書き
     let isDefault = false;
     if (menus.length === 1) {
@@ -1425,6 +1469,7 @@ export default function PracticeLogClient({
           teamMembers={modalTeamMembers}
           menuNumber={menus.findIndex((m) => m.id === currentMenuId) + 1}
           initialTimes={modalInitialTimes}
+          maxTimesPerMember={maxTimesPerMember}
         />
       )}
 

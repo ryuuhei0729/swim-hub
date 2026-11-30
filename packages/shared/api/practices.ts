@@ -250,6 +250,28 @@ export class PracticeAPI {
   }
 
   /**
+   * この練習に付いている、他の人 (呼び出し元以外) の練習ログの件数。
+   * チーム削除で個人練習になった元チーム練習には、他のメンバーのログが残っている。
+   * 練習そのものを削除すると、それらも一緒に消える (FK の CASCADE) ので、削除の確認で知らせるのに使う。
+   * 練習の持ち主は RLS で自分の練習の全員のログを読める
+   */
+  async countOtherUsersPracticeLogs(practiceId: string): Promise<number> {
+    const {
+      data: { user },
+      error: authError,
+    } = await this.supabase.auth.getUser();
+    if (!user) throw authRequiredError(authError);
+
+    const { count, error } = await this.supabase
+      .from("practice_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("practice_id", practiceId)
+      .neq("user_id", user.id);
+    if (error) throw error;
+    return count ?? 0;
+  }
+
+  /**
    * 練習記録削除
    */
   async deletePractice(id: string): Promise<void> {

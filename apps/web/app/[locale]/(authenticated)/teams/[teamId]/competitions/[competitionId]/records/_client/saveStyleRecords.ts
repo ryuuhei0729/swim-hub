@@ -14,6 +14,16 @@
 // 書き込みの手順 (UPDATE の列・対象0件の UPDATE を INSERT に切り替える・ゴール地点の
 // split を保存しない・records が1件でも失敗したらリレー側を書かない) は、種目単位に
 // する前の一括保存 (RecordClient.handleSubmit) から変えていない。
+//
+// 保存し直しても二重登録しない (mobile の saveStyleRecords と同じ仕組み):
+//   - 画面は `createdRecordIds` (フォーム行 id → この画面で作成済みの records.id) を
+//     保存をまたいで持ち続ける。前回の保存が途中で失敗していても、作成できた行は次の
+//     保存で UPDATE になり (保存範囲にも入る)、フォームから外されていれば DELETE される
+//   - 新規行は `draftRecordIds` でクライアント側に決めた UUID で INSERT する。サーバーには
+//     届いたが応答だけ失われた INSERT は、次の保存で主キー重複 (23505 / records_pkey) に
+//     なるので、その行を今回の内容で UPDATE する
+//   - 削除は `.select("id")` で消えた行を確かめる。消えずに残っている行 (RLS で消せない)
+//     があれば保存失敗として知らせる (無言で「保存できた」にしない)
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -22,6 +32,13 @@ import {
 } from "@apps/shared/utils/relayRecordSave";
 import type { TeamRelayRecordsAPI } from "@apps/shared/api/teams/relayRecords";
 import { computeRecordSaveDiff } from "@apps/shared/utils/recordSaveDiff";
+import { isPrimaryKeyConflict } from "@apps/shared/utils/idempotentWrite";
+import {
+  REACTION_TIME_MAX,
+  REACTION_TIME_MIN,
+  isReactionTimeInRange,
+  parseReactionTimeInput,
+} from "@apps/shared/utils/reactionTime";
 import { formatTimeBest } from "@/utils/formatters";
 import {
   calcCumulativeTimes,
@@ -58,7 +75,14 @@ export type SaveStyleRecordsValidationCode =
   | "relayAllTimes"
   | "cumulativeTimeInverted"
   | "relaySplitBeforeLegStart"
-  | "atLeastOneRecord";
+  | "reactionTimeOutOfRange"
+  | "atLeastOneRecord"
+  /**
+   * 保存する行が0件で、この種目の既存の記録を全部消すことになる。入力の誤りではないので、
+   * 画面は確認ダイアログを出し、了承されたら `allowDeleteAll: true` で保存し直す
+   * (params.count = 消える記録の件数)
+   */
+  | "deleteAllNeedsConfirmation";
 
 /** 書き込む前に弾いた入力の問題。画面が code に対応する文言を出す */
 export class SaveStyleRecordsValidationError extends Error {
@@ -83,6 +107,24 @@ export interface SaveStyleRecordsParams {
   existingRecords: readonly ScopedExistingRecord[];
   memberGenderByUserId: ReadonlyMap<string, number>;
   styles: readonly StyleLookup[];
+  /**
+   * この画面で作成済みの records (フォーム行 id → records.id)。保存が途中で失敗しても
+   * 作成できた行はここに入り、次の保存では INSERT ではなく UPDATE (または DELETE) になる。
+   * 画面は保存をまたいで同じ Map を渡し続けること (この関数が書き換える)。
+   */
+  createdRecordIds?: Map<string, string>;
+  /**
+   * 新規行に割り当てた records.id (フォーム行 id → クライアントで決めた UUID)。
+   * 応答だけ失われた INSERT の再試行を主キー重複で見分けるために使う (この関数が書き換える)。
+   */
+  draftRecordIds?: Map<string, string>;
+  /** 新規 records.id の生成 (テスト差し替え用) */
+  generateRecordId?: () => string;
+  /**
+   * 保存する行が0件のとき、この種目の既存の記録を全部消してよい (確認ダイアログで了承済み)。
+   * false なら `deleteAllNeedsConfirmation` を throw して何も書き込まない。
+   */
+  allowDeleteAll?: boolean;
 }
 
 export interface SaveStyleRecordsResult {
@@ -105,19 +147,36 @@ interface ValidRecordRow {
   time: number;
   isRelaying: boolean;
   note: string;
-  reactionTime: string;
+  /** 検査済みの RT (秒、小数第2位)。未入力は null */
+  reactionTime: number | null;
   splitTimes: SplitTimeEntry[];
 }
 
-const parseReactionTime = (value: string): number | null =>
-  value && value.trim() !== "" ? parseFloat(value) : null;
+/**
+ * RT 入力欄の値 → DB へ書く値 (未入力は null)。範囲外・数値でない値は書き込む前に
+ * `reactionTimeOutOfRange` で弾く (mobile の RecordFormScreen と同じ shared の判定)。
+ * `<input type="number" min max>` は保存を止めないので、ここで検査しないと -5 や 9 が
+ * そのまま records.reaction_time / relay_record_legs.reaction_time に入る。
+ */
+const parseReactionTime = (value: string): number | null => {
+  if (!value || value.trim() === "") return null;
+  const parsed = parseReactionTimeInput(value);
+  if (parsed === null || !isReactionTimeInRange(parsed)) {
+    throw new SaveStyleRecordsValidationError("reactionTimeOutOfRange", {
+      min: REACTION_TIME_MIN,
+      max: REACTION_TIME_MAX,
+    });
+  }
+  // records.reaction_time は numeric(10,2)
+  return Math.round(parsed * 100) / 100;
+};
 
 /**
  * 「+」で足しただけで何も入力していないリレーの組 (泳者未選択かつ通算タイム未入力)。
  * 検証・保存の対象から外す (mobile の saveStyleRecords と同じ考え方)。外さないと、
  * 入力済みの1本目を保存しようとしただけで、触っていない2本目の relayFullTeam が出る。
  */
-const isUntouchedRelayGroup = (entry: StyleEntry): boolean =>
+export const isUntouchedRelayGroup = (entry: StyleEntry): boolean =>
   !!entry.relayEventId &&
   entry.memberRecords.every(
     (mr) => !mr.memberUserId && (mr.cumulativeTimeSeconds ?? 0) <= 0,
@@ -252,6 +311,8 @@ function buildSavePlan(
           });
       }
 
+      // 範囲外なら書き込む前に throw する (リレーのレグにも同じ値を使う)
+      const reactionTime = parseReactionTime(mr.reactionTime || "");
       validRecords.push({
         index: validRecords.length,
         id: mr.id,
@@ -261,7 +322,7 @@ function buildSavePlan(
         time: mr.time,
         isRelaying: mr.isRelaying,
         note: mr.note,
-        reactionTime: mr.reactionTime || "",
+        reactionTime,
         splitTimes,
       });
 
@@ -275,7 +336,7 @@ function buildSavePlan(
             userId: mr.memberUserId,
             styleId,
             legTime: mr.time,
-            reactionTime: parseReactionTime(mr.reactionTime),
+            reactionTime,
             validRecordIndex: validRecords.length - 1,
           });
         }
@@ -291,7 +352,8 @@ function buildSavePlan(
  *
  * - 入力の問題は `SaveStyleRecordsValidationError` を throw する (何も書き込まない)
  * - 既存行の削除に失敗したときは Error を throw する (続けると残りの書き込みと食い違う)
- * - それ以外の書き込み失敗は `hasError: true` で返す (書けた行はそのまま)
+ * - それ以外の書き込み失敗は `hasError: true` で返す (書けた行はそのまま)。書けた行は
+ *   `createdRecordIds` に入るので、同じ Map を渡して保存し直せば二重登録しない
  */
 export async function saveStyleRecords(
   params: SaveStyleRecordsParams,
@@ -306,18 +368,46 @@ export async function saveStyleRecords(
     existingRecords,
     memberGenderByUserId,
     styles,
+    createdRecordIds = new Map<string, string>(),
+    draftRecordIds = new Map<string, string>(),
+    generateRecordId = () => crypto.randomUUID(),
+    allowDeleteAll = false,
   } = params;
 
   const { validRecords, relayPlans } = buildSavePlan(entries, memberGenderByUserId);
+
+  // upsert: この種目の既存 records.id 集合と現在のフォーム行の差分を取り、
+  // INSERT / UPDATE / DELETE に振り分ける (判定は shared 側の1箇所で持つ)。
+  // この画面で前回までに作成できた行も「既存」に含める (保存し直しで再 INSERT しない)。
+  const effectiveExistingIds = new Set<string>([
+    ...existingRecords.map((r) => r.id),
+    ...createdRecordIds.values(),
+  ]);
+
+  // 保存する行が0件 = この種目の記録を全部消す保存。既存が無ければ入力漏れとして止め、
+  // 既存があれば確認を取ってから消す (種目単位の保存で「最後の1件」を消せるようにする)
   if (validRecords.length === 0) {
-    throw new SaveStyleRecordsValidationError("atLeastOneRecord");
+    if (effectiveExistingIds.size === 0) {
+      throw new SaveStyleRecordsValidationError("atLeastOneRecord");
+    }
+    if (!allowDeleteAll) {
+      throw new SaveStyleRecordsValidationError("deleteAllNeedsConfirmation", {
+        count: effectiveExistingIds.size,
+      });
+    }
   }
 
   let hasError = false;
 
-  // upsert: この種目の既存 records.id 集合と現在のフォーム行の差分を取り、
-  // INSERT / UPDATE / DELETE に振り分ける (判定は shared 側の1箇所で持つ)。
-  const existingRecordIds = new Set(existingRecords.map((r) => r.id));
+  // 作成済みの行は、その records.id を持つ既存行として扱う
+  const formRowIdByRecordId = new Map<string, string>();
+  for (const [formRowId, recordId] of createdRecordIds) {
+    formRowIdByRecordId.set(recordId, formRowId);
+  }
+  const indexedRows = validRecords.map((row) => {
+    const createdId = createdRecordIds.get(row.id);
+    return { row: createdId ? { ...row, id: createdId } : row, formRowId: row.id };
+  });
 
   // リレーのチーム記録を書く必要があるのはリレー種目だけ。個人種目の保存では
   // relay_records に一切触れない。
@@ -330,20 +420,31 @@ export async function saveStyleRecords(
   // is_relaying でフィルタしない: レグの一部 (第2〜4泳者) が他の経路で既に削除されて
   // record_id が NULL 化され、第1泳者 (is_relaying=false) だけが手がかりとして残っている
   // 場合でも解決できるようにするため (絞って得るものは無い)。
+  // 作成済みの行も含めて辿る: 前回の保存で relay_records の差し替えが途中で失敗して
+  // 新しい relay_records が残っていても、今回の差し替えで一緒に置き換わる。
   const isRelayEvent = entries.some((entry) => !!entry.relayEventId);
   const savableRelayPlans = relayPlans.filter((plan) => plan.legs.length > 0);
   const needsRelayWork =
-    isRelayEvent &&
-    (savableRelayPlans.length > 0 || existingRecords.some((record) => record.is_relaying));
+    isRelayEvent && (savableRelayPlans.length > 0 || effectiveExistingIds.size > 0);
   const relayRecordIds = needsRelayWork
-    ? await relayRecordsApi.resolveRelayRecordIdsForRecords(Array.from(existingRecordIds))
+    ? await relayRecordsApi.resolveRelayRecordIdsForRecords(Array.from(effectiveExistingIds))
     : new Set<string>();
 
-  const { toInsert, toUpdate, toDeleteIds } = computeRecordSaveDiff(
-    existingRecordIds,
-    validRecords,
-    (record) => record.id,
-  );
+  const diff = computeRecordSaveDiff(effectiveExistingIds, indexedRows, (item) => item.row.id);
+  const { toInsert, toUpdate } = diff;
+
+  // 応答だけ失われた INSERT の行 (draftRecordIds にあり、作成を確かめられていない) を、
+  // 利用者がフォームから外した (またはタイムを空にした) まま保存すると、サーバーに届いていた
+  // 行が DB に残ってしまう。その id も削除の対象に足す (届いていなければ0行で、エラーにしない)
+  const savingFormRowIds = new Set(validRecords.map((row) => row.id));
+  const orphanDraftIds: string[] = [];
+  for (const [formRowId, draftId] of draftRecordIds) {
+    if (createdRecordIds.has(formRowId) || savingFormRowIds.has(formRowId)) continue;
+    if (diff.toDeleteIds.includes(draftId)) continue;
+    orphanDraftIds.push(draftId);
+    formRowIdByRecordId.set(draftId, formRowId);
+  }
+  const toDeleteIds = [...diff.toDeleteIds, ...orphanDraftIds];
 
   // フォームから削除された既存行を削除する (split_times を先に消してから records を消す)
   if (toDeleteIds.length > 0) {
@@ -357,13 +458,45 @@ export async function saveStyleRecords(
       throw new Error("split_times の削除に失敗しました");
     }
 
-    const { error: deleteError } = await supabase
+    const { data: deletedRows, error: deleteError } = await supabase
       .from("records")
       .delete()
-      .in("id", toDeleteIds);
+      .in("id", toDeleteIds)
+      .select("id");
     if (deleteError) {
       console.error("既存のレコード削除エラー:", deleteError);
       throw new Error("records の削除に失敗しました");
+    }
+
+    // PostgREST は RLS で消せなかった行をエラーにせず0件として返す。消えていない行が
+    // まだ見えていれば (= 消せなかった)、保存失敗として知らせる。見えなければ別の
+    // セッションが先に消していたので問題ない。
+    const deletedIds = new Set(
+      ((deletedRows as Array<{ id: string }> | null) ?? []).map((row) => row.id),
+    );
+    const notDeletedIds = toDeleteIds.filter((id) => !deletedIds.has(id));
+    let remainingIds = new Set<string>();
+    if (notDeletedIds.length > 0) {
+      const { data: remaining, error: remainingError } = await supabase
+        .from("records")
+        .select("id")
+        .in("id", notDeletedIds);
+      remainingIds = remainingError
+        ? new Set(notDeletedIds)
+        : new Set(((remaining as Array<{ id: string }> | null) ?? []).map((row) => row.id));
+      if (remainingIds.size > 0) {
+        console.error("削除できなかった記録があります:", remainingError ?? [...remainingIds]);
+        hasError = true;
+      }
+    }
+
+    for (const deletedId of toDeleteIds) {
+      if (remainingIds.has(deletedId)) continue;
+      const formRowId = formRowIdByRecordId.get(deletedId);
+      if (formRowId) {
+        createdRecordIds.delete(formRowId);
+        draftRecordIds.delete(formRowId);
+      }
     }
   }
 
@@ -386,7 +519,7 @@ export async function saveStyleRecords(
     note: record.note || null,
     is_relaying: record.isRelaying,
     pool_type: poolType,
-    reaction_time: parseReactionTime(record.reactionTime),
+    reaction_time: record.reactionTime,
   });
 
   const persistableSplitTimes = (record: ValidRecordRow) => {
@@ -398,8 +531,86 @@ export async function saveStyleRecords(
     );
   };
 
+  /** その行の split_times を入れ替える (既存を消してから今回のものを入れる)。失敗したら false */
+  const replaceSplitTimes = async (recordId: string, record: ValidRecordRow): Promise<boolean> => {
+    const { error: splitDeleteError } = await supabase
+      .from("split_times")
+      .delete()
+      .eq("record_id", recordId);
+    if (splitDeleteError) {
+      console.error(`SplitTime削除エラー (${record.memberName}):`, splitDeleteError);
+      return false;
+    }
+    return insertSplitTimes(recordId, record);
+  };
+
+  const insertSplitTimes = async (recordId: string, record: ValidRecordRow): Promise<boolean> => {
+    const validSplitTimes = persistableSplitTimes(record);
+    if (validSplitTimes.length === 0) return true;
+    const { error: splitError } = await supabase.from("split_times").insert(
+      validSplitTimes.map((st) => ({
+        record_id: recordId,
+        distance: st.distance,
+        split_time: st.splitTime,
+      })),
+    );
+    if (splitError) {
+      console.error(`SplitTime作成エラー (${record.memberName}):`, splitError);
+      return false;
+    }
+    return true;
+  };
+
+  /**
+   * 新規行を、クライアントで決めた id で INSERT する (split_times も入れる)。
+   * 前回の INSERT がサーバーには届いていた (応答だけ失われた) 場合は主キー重複になるので、
+   * 同じ id の行を今回の内容で UPDATE し、split_times を入れ替える。
+   * records を書けなかったら null。split_times だけ失敗したら splitError: true。
+   */
+  const insertRecordWithSplits = async (
+    record: ValidRecordRow,
+    formRowId: string,
+  ): Promise<{ id: string; splitError: boolean } | null> => {
+    let draftId = draftRecordIds.get(formRowId);
+    if (!draftId) {
+      draftId = generateRecordId();
+      draftRecordIds.set(formRowId, draftId);
+    }
+    const payload = buildRecordPayload(record);
+    const { data: newRecord, error: recordError } = await supabase
+      .from("records")
+      .insert({ ...payload, id: draftId })
+      .select("id")
+      .single();
+
+    if (recordError && isPrimaryKeyConflict(recordError, "records")) {
+      const { data: updatedRows, error: updateError } = await supabase
+        .from("records")
+        .update(payload)
+        .eq("id", draftId)
+        .select("id");
+      const recovered = (updatedRows as Array<{ id: string }> | null)?.[0];
+      if (updateError || !recovered) {
+        console.error(`Record作成エラー (${record.memberName}):`, updateError ?? recordError);
+        return null;
+      }
+      return { id: recovered.id, splitError: !(await replaceSplitTimes(recovered.id, record)) };
+    }
+
+    if (recordError || !newRecord) {
+      console.error(`Record作成エラー (${record.memberName}):`, recordError);
+      return null;
+    }
+    return { id: newRecord.id, splitError: !(await insertSplitTimes(newRecord.id, record)) };
+  };
+
+  const markSaved = (index: number, formRowId: string, recordId: string) => {
+    insertedRecordIds[index] = recordId;
+    savedRecordIdByRowId.set(formRowId, recordId);
+  };
+
   // 既存行の更新
-  for (const record of toUpdate) {
+  for (const { row: record, formRowId } of toUpdate) {
     const { data: updatedRows, error: updateError } = await supabase
       .from("records")
       .update(buildRecordPayload(record))
@@ -415,7 +626,7 @@ export async function saveStyleRecords(
     // PostgREST は UPDATE の対象行が0件でもエラーを返さない。別セッションが保存の直前に
     // 同じ行を削除していた場合に入力が無言で消えないよう、INSERT に切り替える
     // (「データが消えるより重複が残る方を選ぶ」。TeamRelayRecordsAPI.replace() と同じ判断)。
-    let recordId = record.id;
+    // 作った行は createdRecordIds に入れるので、保存し直しても再 INSERT しない。
     if (updatedRows === null) {
       // error が無いのに data が null になるのは通常の挙動 (0行なら []) から外れた異常系
       console.error(
@@ -423,81 +634,31 @@ export async function saveStyleRecords(
       );
     }
     if (!updatedRows || updatedRows.length === 0) {
-      const { data: recreated, error: recreateError } = await supabase
-        .from("records")
-        .insert(buildRecordPayload(record))
-        .select("id")
-        .single();
-      if (recreateError || !recreated) {
-        console.error(`Record再作成エラー (${record.memberName}):`, recreateError);
+      const recreated = await insertRecordWithSplits(record, formRowId);
+      if (!recreated) {
         hasError = true;
         continue;
       }
-      recordId = recreated.id;
-    }
-
-    insertedRecordIds[record.index] = recordId;
-    savedRecordIdByRowId.set(record.id, recordId);
-
-    // split_times は行単位で入れ替える (既存を削除してから新しいものを挿入)
-    const { error: splitDeleteError } = await supabase
-      .from("split_times")
-      .delete()
-      .eq("record_id", recordId);
-    if (splitDeleteError) {
-      console.error(`SplitTime削除エラー (${record.memberName}):`, splitDeleteError);
-      hasError = true;
+      createdRecordIds.set(formRowId, recreated.id);
+      markSaved(record.index, formRowId, recreated.id);
+      if (recreated.splitError) hasError = true;
       continue;
     }
 
-    const validSplitTimes = persistableSplitTimes(record);
-    if (validSplitTimes.length > 0) {
-      const { error: splitError } = await supabase.from("split_times").insert(
-        validSplitTimes.map((st) => ({
-          record_id: recordId,
-          distance: st.distance,
-          split_time: st.splitTime,
-        })),
-      );
-      if (splitError) {
-        console.error(`SplitTime作成エラー (${record.memberName}):`, splitError);
-        hasError = true;
-      }
-    }
+    markSaved(record.index, formRowId, record.id);
+    if (!(await replaceSplitTimes(record.id, record))) hasError = true;
   }
 
   // 新規行の作成
-  for (const record of toInsert) {
-    const { data: newRecord, error: recordError } = await supabase
-      .from("records")
-      .insert(buildRecordPayload(record))
-      .select("id")
-      .single();
-
-    if (recordError) {
-      console.error(`Record作成エラー (${record.memberName}):`, recordError);
+  for (const { row: record, formRowId } of toInsert) {
+    const inserted = await insertRecordWithSplits(record, formRowId);
+    if (!inserted) {
       hasError = true;
       continue;
     }
-    if (!newRecord) continue;
-
-    insertedRecordIds[record.index] = newRecord.id;
-    savedRecordIdByRowId.set(record.id, newRecord.id);
-
-    const validSplitTimes = persistableSplitTimes(record);
-    if (validSplitTimes.length > 0) {
-      const { error: splitError } = await supabase.from("split_times").insert(
-        validSplitTimes.map((st) => ({
-          record_id: newRecord.id,
-          distance: st.distance,
-          split_time: st.splitTime,
-        })),
-      );
-      if (splitError) {
-        console.error(`SplitTime作成エラー (${record.memberName}):`, splitError);
-        hasError = true;
-      }
-    }
+    createdRecordIds.set(formRowId, inserted.id);
+    markSaved(record.index, formRowId, inserted.id);
+    if (inserted.splitError) hasError = true;
   }
 
   // リレーのチーム記録 (relay_records / relay_record_legs) を書く。
@@ -505,6 +666,8 @@ export async function saveStyleRecords(
   // ランキングの並び順そのものになる値で、一部のレグしか書けていない状態で書くと
   // 「実在しない記録に基づく順位」がエラーなしで出来上がる。書かなければ既存の行が
   // そのまま残る (過去に実際に泳がれた値なので嘘ではない)。
+  // ここで失敗しても、records は createdRecordIds で UPDATE に回るので、保存し直したときに
+  // レグが重複して「同じ泳者のチームが2組」にはならない。
   if (needsRelayWork && !hasError) {
     const { failed: relayWriteFailed } = await relayRecordsApi.replace(
       {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
@@ -32,6 +32,7 @@ import {
   getRelayLegBoundaries,
   isRelayingForLeg,
   type LabelledRelayEventDef,
+  type RelayEventId,
 } from "./relayEvents";
 import { TeamRelayRecordsAPI } from "@apps/shared/api/teams/relayRecords";
 import type { MemberRecord, StyleEntry, SplitTimeEntry } from "./buildStyleEntries";
@@ -50,6 +51,7 @@ import {
   type RecordEventSelection,
 } from "./recordEventSelection";
 import {
+  isUntouchedRelayGroup,
   saveStyleRecords,
   scopeExistingRecordsForEntries,
   SaveStyleRecordsValidationError,
@@ -73,6 +75,37 @@ const TeamVideoUploader = dynamic(
 );
 
 const RELAY_FREE_PLAN_MAX_SPLITS = FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD * 4;
+
+/**
+ * リレーの各レグに入る、ゴール (レグの境界) を除いたスプリットの数。
+ * 保存時 (saveStyleRecords) はリレーのスプリットをレグの区間ごとに各レグの記録へ分け、
+ * レグの境界 = そのレグのゴールは保存しない。DB の上限 (enforce_free_split_times_limit) は
+ * 記録1件ごとに数えるので、Free の入力者はレグごとに SPLIT_TIMES_PER_RECORD 件までになる
+ */
+function countRelaySplitsPerLeg(relayEventId: RelayEventId, splits: SplitTimeEntry[]): number[] {
+  const boundaries = getRelayLegBoundaries(relayEventId);
+  return boundaries.map((high, legIdx) => {
+    const low = legIdx === 0 ? 0 : (boundaries[legIdx - 1] ?? 0);
+    return splits.filter((st) => st.distance > low && st.distance < high).length;
+  });
+}
+
+/**
+ * Free の上限 (レグごと) を超えているレグの番号 (0 始まり)。
+ * baseline は読み込んだ時点のレグごとの件数。Premium の期間に入れた既存のデータは DB の免除で
+ * 保存し直せるので、読み込んだ時点の件数までは超えていても止めない (増やしたときだけ止める)
+ */
+function relayLegsOverFreeLimit(
+  relayEventId: RelayEventId,
+  splits: SplitTimeEntry[],
+  baseline?: readonly number[],
+): number[] {
+  return countRelaySplitsPerLeg(relayEventId, splits).flatMap((count, legIdx) =>
+    count > Math.max(FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD, baseline?.[legIdx] ?? 0)
+      ? [legIdx]
+      : [],
+  );
+}
 
 /** リレーの組 (1チームぶん) を空の状態で作る。4レグ + レグ境界のスプリット欄 */
 function buildEmptyRelayEntry(
@@ -174,6 +207,7 @@ export default function RecordStyleDetail({
   // 参考ラベル「エントリータイム:」は mobile (RecordLogFormScreen 等) と同じ
   // forms.recordLog.entryTimeLabel を再利用する (同義キーを増やさない)
   const tRecordLog = useTranslations("forms.recordLog");
+  const tPremium = useTranslations("forms.premium");
   const { supabase, subscription } = useAuth();
   const invalidateRankings = useInvalidateTeamRankings();
   // チーム画面のキャッシュ (大会一覧・記録一覧モーダル・ベストタイム表) を落とすため。
@@ -251,13 +285,42 @@ export default function RecordStyleDetail({
    * この種目の「組」の初期値と、保存範囲 (この種目の既存 records) を画面を開いた時点で
    * 固定する。保存範囲は入力の編集で変わってはいけないため state の初期化で1度だけ求める。
    * - 既存データに同じ種目の組が複数ある (リレーで複数チーム) 場合は全てを拾う
-   * - 1件も無ければ空の組を1つ用意する
+   * - チームを抜けたメンバー (members に居ない user_id) の記録は、入力フォームにも保存範囲
+   *   にも入れず、読み取り専用で出す。records の RLS は在籍メンバーの行しか UPDATE /
+   *   INSERT / DELETE させないので、フォームに入れると保存のたびに必ず失敗し (失敗した
+   *   保存をやり直すたびに他の行が増えていた)、外して保存しても消えずエラーも出なかった。
+   *   リレーは1人でも抜けていればその組全体を読み取り専用にする
+   * - 編集できる組が1件も無ければ空の組を1つ用意する
    */
   const [initialState] = useState(() => {
+    const activeUserIds = new Set(members.map((member) => member.user_id));
+    const existingRecordIds = new Set(existingRecords.map((record) => record.id));
+    const isInactiveRow = (mr: MemberRecord) =>
+      !!mr.memberUserId && !activeUserIds.has(mr.memberUserId);
     const matched = allStyleEntries.filter((entry) =>
       isEntryOfSelection(entry, selection),
     );
-    let initialEntries: StyleEntry[] = matched;
+    const readOnlyEntries: StyleEntry[] = [];
+    let initialEntries: StyleEntry[] = [];
+    for (const entry of matched) {
+      if (entry.relayEventId) {
+        if (entry.memberRecords.some(isInactiveRow)) readOnlyEntries.push(entry);
+        else initialEntries.push(entry);
+        continue;
+      }
+      // 読み取り専用で出すのは既存の records 由来の行だけ。エントリー由来の行 (記録がまだ
+      // 無く time=0) は、退会者なら入力の対象にも表示の対象にもしない (「名前 0.00」と出さない)
+      const inactiveRecords = entry.memberRecords.filter(
+        (mr) => isInactiveRow(mr) && existingRecordIds.has(mr.id),
+      );
+      if (inactiveRecords.length > 0) {
+        readOnlyEntries.push({ ...entry, memberRecords: inactiveRecords });
+      }
+      initialEntries.push({
+        ...entry,
+        memberRecords: entry.memberRecords.filter((mr) => !isInactiveRow(mr)),
+      });
+    }
     if (initialEntries.length === 0) {
       const emptyEntry: StyleEntry | null =
         selection.kind === "relay"
@@ -275,6 +338,7 @@ export default function RecordStyleDetail({
     }
     return {
       entries: initialEntries,
+      readOnlyEntries,
       snapshot: JSON.stringify(initialEntries),
       scopedExistingRecords: scopeExistingRecordsForEntries(
         existingRecords,
@@ -284,8 +348,40 @@ export default function RecordStyleDetail({
   });
 
   const [entries, setEntries] = useState<StyleEntry[]>(initialState.entries);
+  // 読み込んだ時点の、リレーの組ごと・レグごとのスプリットの件数 (Free の上限の基準。relayLegsOverFreeLimit)
+  const [relaySplitBaseline] = useState<ReadonlyMap<string, readonly number[]>>(
+    () =>
+      new Map(
+        initialState.entries.flatMap((entry) =>
+          entry.relayEventId
+            ? [[entry.id, countRelaySplitsPerLeg(entry.relayEventId, entry.relaySplitTimes ?? [])]]
+            : [],
+        ),
+      ),
+  );
+  // Free の入力者で、どれかのリレーのレグがスプリットの上限を超えているか (超えている間は保存できない)
+  const relayOverFreeLimit =
+    !isPremium &&
+    entries.some(
+      (entry) =>
+        !!entry.relayEventId &&
+        relayLegsOverFreeLimit(
+          entry.relayEventId,
+          entry.relaySplitTimes ?? [],
+          relaySplitBaseline.get(entry.id),
+        ).length > 0,
+    );
   const [saving, setSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  /** 保存すると種目の記録が全部消える (確認待ち)。値は消える件数 */
+  const [deleteAllConfirmCount, setDeleteAllConfirmCount] = useState<number | null>(null);
+  // この画面で作成済みの records (フォーム行 id → records.id) と、新規行に割り当てた
+  // records.id。保存が途中で失敗しても作成できた行を覚えておき、保存し直したときに
+  // もう一度 INSERT しない (saveStyleRecords の createdRecordIds / draftRecordIds 参照。
+  // mobile の TeamRecordStyleDetailScreen と同じ)
+  const createdRecordIdsRef = useRef<Map<string, string>>(new Map());
+  const draftRecordIdsRef = useRef<Map<string, string>>(new Map());
+  const savingRef = useRef(false);
   const [showMemberSelectModal, setShowMemberSelectModal] = useState(false);
   const [currentStyleEntryId, setCurrentStyleEntryId] = useState<string | null>(
     null,
@@ -300,8 +396,10 @@ export default function RecordStyleDetail({
 
   // 戻る操作・ブラウザバック・タブを閉じる操作で、入力中の記録が確認なしに消えないようにする
   // (mobile の種目詳細画面の usePreventRemove と同じ目的)
+  // 一覧へ戻る遷移は replace にする: push だと履歴が「一覧→種目→一覧→種目…」と積み上がり、
+  // ブラウザの戻るで前に開いた種目の入力画面を順にたどることになる (mobile は goBack)
   const backToList = useCallback(() => {
-    router.push(listPath);
+    router.replace(listPath);
   }, [router, listPath]);
   const hasUnsavedChanges = useMemo(
     () => JSON.stringify(entries) !== initialState.snapshot,
@@ -331,11 +429,22 @@ export default function RecordStyleDetail({
     setEntries((prev) => [...prev, newEntry]);
   };
 
+  /**
+   * リレーの組を外す。最後の1組を外したときは空の組に置き換える (入力欄を残す)。
+   * 既存の組を全部外して保存すると、その種目のリレー記録を消す保存になる (確認あり)
+   */
   const removeGroup = (entryId: string) => {
-    if (entries.length > 1) {
-      setEntries((prev) => prev.filter((e) => e.id !== entryId));
-    }
+    setEntries((prev) => {
+      const rest = prev.filter((e) => e.id !== entryId);
+      if (rest.length > 0) return rest;
+      const fresh = relayDef ? buildEmptyRelayEntry(relayDef, isPremium) : null;
+      return fresh ? [fresh] : prev;
+    });
   };
+
+  /** 組の削除ボタンを出すか。リレーは1組しか無くても、何か入っていれば外せる */
+  const canRemoveGroup = (entry: StyleEntry): boolean =>
+    entries.length > 1 || (!!entry.relayEventId && !isUntouchedRelayGroup(entry));
 
   /**
    * 参考バッジ用のベストタイム。`styleId` を DB 識別子 `styles.name_jp` に解決してから
@@ -808,10 +917,22 @@ export default function RecordStyleDetail({
         if (newSplits.length === 0) return entry;
 
         if (!isPremium) {
-          const current = currentSplits.length;
-          const max = RELAY_FREE_PLAN_MAX_SPLITS - current;
-          if (max <= 0) return entry;
-          newSplits = newSplits.slice(0, max);
+          // Free の入力者は、リレー全体の上限に加えて、レグごとの上限 (ゴールを除いて
+          // SPLIT_TIMES_PER_RECORD 件) に収まる分だけを足す
+          const relayEventId = entry.relayEventId;
+          const accepted: SplitTimeEntry[] = [];
+          for (const split of newSplits) {
+            if (currentSplits.length + accepted.length >= RELAY_FREE_PLAN_MAX_SPLITS) break;
+            const candidate = [...currentSplits, ...accepted, split];
+            if (
+              relayLegsOverFreeLimit(relayEventId, candidate, relaySplitBaseline.get(entry.id))
+                .length === 0
+            ) {
+              accepted.push(split);
+            }
+          }
+          if (accepted.length === 0) return entry;
+          newSplits = accepted;
         }
 
         return { ...entry, relaySplitTimes: [...currentSplits, ...newSplits] };
@@ -1176,7 +1297,15 @@ export default function RecordStyleDetail({
           distance: err.params?.distance ?? 0,
           leg: err.params?.leg ?? 0,
         });
+      case "reactionTimeOutOfRange":
+        return tRecords("validation.reactionTimeOutOfRange", {
+          min: err.params?.min ?? 0,
+          max: err.params?.max ?? 0,
+        });
       case "atLeastOneRecord":
+        return tRecords("validation.atLeastOneRecord");
+      case "deleteAllNeedsConfirmation":
+        // 確認ダイアログで扱うので alert には来ない (来たら入力漏れと同じ文言を出す)
         return tRecords("validation.atLeastOneRecord");
     }
   };
@@ -1192,10 +1321,18 @@ export default function RecordStyleDetail({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
+  /**
+   * この種目を保存する。成功したら種目一覧へ戻る (戻るまでボタンは押せないまま)。
+   * 失敗したら画面に残る。書けた行は createdRecordIdsRef に残るので、そのまま
+   * 保存し直しても二重登録しない。
+   * @param allowDeleteAll 種目の記録を全部消す保存を確認ダイアログで了承済み
+   */
+  const runSave = async (allowDeleteAll: boolean) => {
+    // state の saving は次の描画まで変わらないので、同じ描画内の連打は ref で止める
+    if (savingRef.current || isSaved) return;
+    savingRef.current = true;
     setSaving(true);
+    let succeeded = false;
 
     try {
       let result: Awaited<ReturnType<typeof saveStyleRecords>>;
@@ -1211,9 +1348,16 @@ export default function RecordStyleDetail({
           existingRecords: initialState.scopedExistingRecords,
           memberGenderByUserId,
           styles,
+          createdRecordIds: createdRecordIdsRef.current,
+          draftRecordIds: draftRecordIdsRef.current,
+          allowDeleteAll,
         });
       } catch (err) {
         if (err instanceof SaveStyleRecordsValidationError) {
+          if (err.code === "deleteAllNeedsConfirmation") {
+            setDeleteAllConfirmCount(err.params?.count ?? 0);
+            return;
+          }
           alert(validationMessage(err));
           return;
         }
@@ -1261,15 +1405,37 @@ export default function RecordStyleDetail({
       }
 
       // 保存できたら種目一覧へ戻る (mobile と同じ)。一覧はサーバーで描画し直すので、
-      // カードの入力済み件数は保存後の内容になる
+      // カードの入力済み件数は保存後の内容になる。描画し直す間 (遅い回線では数秒) も
+      // 入力画面が残るので、保存ボタンは押せないままにして「保存しました」を出す
+      // (押せると、同じフォーム行でもう一度保存が走り全員分が二重になる)
+      succeeded = true;
       setIsSaved(true);
-      router.push(listPath);
+      router.replace(listPath);
     } catch (err) {
       console.error("チーム大会記録作成エラー:", err);
-      alert(tRecords("error.saveFailed"));
+      // DB の Free の件数上限 (enforce_free_split_times_limit) に止められた場合は、上限の案内を出す
+      const message = err instanceof Error ? err.message : String(err);
+      alert(
+        message.includes("PREMIUM_REQUIRED")
+          ? tPremium("splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD })
+          : tRecords("error.saveFailed"),
+      );
     } finally {
-      setSaving(false);
+      if (!succeeded) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void runSave(false);
+  };
+
+  const confirmDeleteAll = () => {
+    setDeleteAllConfirmCount(null);
+    void runSave(true);
   };
 
   return (
@@ -1282,15 +1448,62 @@ export default function RecordStyleDetail({
           competition={competition}
         />
 
+        {/* チームを抜けたメンバーの記録 (読み取り専用。保存の対象にしない) */}
+        {initialState.readOnlyEntries.length > 0 && (
+          <section
+            className="mb-6 bg-white rounded-lg shadow p-6"
+            data-testid="record-readonly-section"
+          >
+            <h2 className="text-sm font-semibold text-gray-700">
+              {t("record.readOnlyHeader")}
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">{t("record.readOnlyNotice")}</p>
+            <ul className="mt-3 space-y-2">
+              {initialState.readOnlyEntries.map((entry) =>
+                entry.relayEventId ? (
+                  <li
+                    key={entry.id}
+                    className="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700"
+                  >
+                    <span>
+                      {entry.memberRecords
+                        .map((mr) => mr.memberName || t("record.readOnlyFormerMember"))
+                        .join(" / ")}
+                    </span>
+                    <span className="ml-2 font-medium text-gray-900">
+                      {formatTimeBest(entry.memberRecords.at(-1)?.cumulativeTimeSeconds ?? 0)}
+                    </span>
+                  </li>
+                ) : (
+                  entry.memberRecords.map((mr) => (
+                    <li
+                      key={mr.id}
+                      className="flex items-center justify-between rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700"
+                    >
+                      <span>{mr.memberName || t("record.readOnlyFormerMember")}</span>
+                      <span className="font-medium text-gray-900">
+                        {formatTimeBest(mr.time)}
+                      </span>
+                    </li>
+                  ))
+                ),
+              )}
+            </ul>
+          </section>
+        )}
+
         {/* フォーム */}
         <form onSubmit={handleSubmit} className="space-y-6">
           {entries.map((entry, entryIndex) => (
             <div key={entry.id} className="bg-white rounded-lg shadow p-6">
-              {/* 組の見出し (同じ種目に複数の組があるときだけ。リレーの別チーム等) */}
-              {entries.length > 1 && (
+              {/* 組の見出し (同じ種目に複数の組があるときだけ。リレーの別チーム等)。
+                  リレーは1組だけでも、入力があれば外せる (最後の1組を消せるようにする) */}
+              {canRemoveGroup(entry) && (
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-semibold text-gray-900">
-                    {t("record.groupNumber", { n: entryIndex + 1 })}
+                    {entries.length > 1
+                      ? t("record.groupNumber", { n: entryIndex + 1 })
+                      : null}
                   </h2>
                   <button
                     type="button"
@@ -1522,6 +1735,27 @@ export default function RecordStyleDetail({
                         </Button>
                       </div>
                     </div>
+                    {!isPremium &&
+                      entry.relayEventId &&
+                      relayLegsOverFreeLimit(
+                        entry.relayEventId,
+                        entry.relaySplitTimes ?? [],
+                        relaySplitBaseline.get(entry.id),
+                      ).map(
+                        (legIdx) => (
+                          <p
+                            key={`relay-split-limit-${legIdx}`}
+                            role="alert"
+                            className="mb-2 text-xs text-red-600"
+                            data-testid={`relay-split-limit-error-${legIdx}`}
+                          >
+                            {tRecords("relayLegShort", { num: legIdx + 1 })}:{" "}
+                            {tPremium("splitTimeLimit", {
+                              limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD,
+                            })}
+                          </p>
+                        ),
+                      )}
                     {(entry.relaySplitTimes ?? []).length > 0 && (
                       <div className="space-y-2">
                         {[...(entry.relaySplitTimes ?? [])]
@@ -1985,20 +2219,53 @@ export default function RecordStyleDetail({
           )}
 
           {/* 送信ボタン */}
-          <div className="flex justify-end gap-3 pt-6">
-            <Button type="button" onClick={handleBack} variant="secondary">
+          <div className="flex items-center justify-end gap-3 pt-6">
+            {isSaved && (
+              <p
+                role="status"
+                className="mr-auto text-sm font-medium text-green-700"
+                data-testid="record-saved-status"
+              >
+                {t("record.savedReturning")}
+              </p>
+            )}
+            <Button
+              type="button"
+              onClick={handleBack}
+              variant="secondary"
+              disabled={isSaved}
+            >
               {t("record.cancelButton")}
             </Button>
             <Button
               type="submit"
-              disabled={saving}
+              disabled={saving || isSaved || relayOverFreeLimit}
               className="bg-blue-600 hover:bg-blue-700"
             >
-              {saving ? t("record.saving") : t("record.saveButton")}
+              {isSaved
+                ? t("record.savedButton")
+                : saving
+                  ? t("record.saving")
+                  : t("record.saveButton")}
             </Button>
           </div>
         </form>
       </div>
+
+      {/* 種目の記録を全部消す保存の確認 */}
+      <ConfirmDialog
+        isOpen={deleteAllConfirmCount !== null}
+        onConfirm={confirmDeleteAll}
+        onCancel={() => setDeleteAllConfirmCount(null)}
+        title={t("record.deleteAllConfirmTitle")}
+        message={t("record.deleteAllConfirmMessage", {
+          n: deleteAllConfirmCount ?? 0,
+        })}
+        confirmLabel={t("record.deleteAllConfirmButton")}
+        cancelLabel={tCommon("cancel")}
+        variant="danger"
+        initialFocus="cancel"
+      />
 
       {/* 未保存の入力の破棄確認 */}
       <ConfirmDialog

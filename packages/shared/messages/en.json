@@ -102,7 +102,9 @@
       "iosEventUpdateFailed": "Failed to update event",
       "iosEventDeleteFailed": "Failed to delete event",
       "defaultPracticeTitle": "Practice",
-      "defaultCompetitionTitle": "Competition"
+      "defaultCompetitionTitle": "Competition",
+      "accountCheckOfflineTitle": "Couldn't check your account",
+      "accountCheckOfflineMessage": "Please try again where you have a connection. The app continues automatically once you're back online."
     },
     "premiumBadge": {
       "upgradeAction": "Upgrade"
@@ -645,7 +647,8 @@
       "passwordUppercase": "Password must include an uppercase letter.",
       "passwordDigit": "Password must include a number.",
       "passwordSymbol": "Password must include a symbol.",
-      "passwordMismatch": "Passwords do not match."
+      "passwordMismatch": "Passwords do not match.",
+      "birthdayInvalid": "Please enter a valid date of birth (you can also leave it blank)."
     },
     "passwordRequirements": {
       "title": "Password requirements",
@@ -731,7 +734,8 @@
     },
     "success": {
       "emailConfirmTitle": "Confirmation email sent",
-      "emailConfirmation": "We sent a confirmation email to your address. Click the link in the email to complete your registration."
+      "emailConfirmation": "We sent a confirmation email to your address. Click the link in the email to complete your registration.",
+      "emailConfirmationApp": "We sent a confirmation email to your address. After you open the link in the email to confirm, come back to the app and log in."
     },
     "backToLogin": "Back to login",
     "crossLink": {
@@ -770,7 +774,8 @@
       "description": "Parent accounts can only be used in the SwimHub app. Please log in from the SwimHub app on your smartphone.",
       "openAppStore": "Get the app on the App Store",
       "logout": "Log out",
-      "logoutFailed": "Failed to log out. Please try again."
+      "logoutFailed": "Failed to log out. Please try again.",
+      "googlePlayComingSoon": "The Android (Google Play) app is coming soon. Until then, please use the iPhone app."
     }
   },
   "pricing": {
@@ -907,6 +912,7 @@
       "competitionNotFound": "Competition not found",
       "deleteFailed": "Failed to delete",
       "deletePracticeConfirmTitle": "Confirm deletion",
+      "deleteRecordConfirmTitle": "Confirm deletion",
       "deletePracticeConfirmMessage": "Delete this practice record?\nThis cannot be undone.",
       "deleteMenuConfirmMessage": "Delete this practice menu?\nThis cannot be undone.",
       "deleteRecordConfirmMessage": "Delete this race record?\nThis cannot be undone.",
@@ -1156,6 +1162,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "All members' records attached to this practice will also be deleted.",
+    "deleteWithOtherMembersLogsConfirm": "This practice still has {count} record(s) from other members. Deleting the practice will also delete those records. Delete it?",
     "errorPage": {
       "title": "An error occurred",
       "description": "A problem occurred while loading the practice records page.",
@@ -1837,7 +1845,8 @@
         "relayAllTimes": "Please enter times for all swimmers in relay events",
         "cumulativeTimeInverted": "Cumulative times are out of order. Leg {current}'s cumulative time must be greater than Leg {prev}'s.",
         "relaySplitBeforeLegStart": "The split time at {distance}m is invalid. Please enter a value greater than the cumulative time at the start of Leg {leg}.",
-        "atLeastOneRecord": "Please enter at least one record"
+        "atLeastOneRecord": "Please enter at least one record",
+        "reactionTimeOutOfRange": "Please enter a reaction time between {min} and {max} seconds"
       },
       "error": {
         "saveFailed": "An error occurred while saving. Please try again."
@@ -1849,7 +1858,12 @@
       "errorVideoAssignFailed": "{name}: Failed to assign to team ({status})",
       "errorVideoGenericFailed": "{name}: An error occurred during video upload",
       "errorVideoNoThumbnail": "{name}: Could not attach video because the thumbnail could not be generated",
-      "videoPartialFailureSaved": "The records were saved, but some videos could not be attached:\n{errors}"
+      "videoPartialFailureSaved": "The records were saved, but some videos could not be attached:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "Delete all records for this event?",
+        "message": "Saving with nothing entered deletes every record already saved for this event in this competition (including splits). This can't be undone.",
+        "confirmButton": "Delete all and save"
+      }
     },
     "entries": {
       "pageTitle": "Team Competition Entries",
@@ -1927,7 +1941,8 @@
       "managedByWebTitle": "Subscribed on the web",
       "managedByWebMessage": "This plan was purchased on the web (swim-hub.app). To change or cancel it, go to Settings on the web.",
       "termsLink": "Terms of Service",
-      "privacyLink": "Privacy Policy"
+      "privacyLink": "Privacy Policy",
+      "updatePaymentOnWebMessage": "This plan was purchased on the web (swim-hub.app). To update your payment method, go to Settings > Plan on the web."
     },
     "header": {
       "title": "Settings",
@@ -2008,7 +2023,8 @@
         "authFailed": "Google sign-in failed. Please try again.",
         "disconnectFailed": "Failed to disconnect.",
         "syncSettingFailed": "Failed to update settings.",
-        "bulkSyncFailed": "Bulk sync failed."
+        "bulkSyncFailed": "Bulk sync failed.",
+        "disconnectCleanupFailed": "Disconnected, but some cleanup failed. If events don't sync correctly after you reconnect, try \"Sync existing data\"."
       }
     },
     "iosCalendar": {
@@ -3566,7 +3582,15 @@
       "relayTimeReversed": "Cumulative times are out of order. Leg {next}'s cumulative time must be greater than leg {prev}'s.",
       "noRecordsError": "Please enter at least one record",
       "saveFailed": "An error occurred while saving. Please try again.",
-      "adminBadge": "Admin"
+      "adminBadge": "Admin",
+      "readOnlyHeader": "Records you can't edit",
+      "readOnlyNotice": "These records belong to members who have left the team. They can't be edited or deleted here, and saving doesn't change them.",
+      "readOnlyFormerMember": "Former member",
+      "savedButton": "Saved",
+      "savedReturning": "Saved. Returning to the event list…",
+      "deleteAllConfirmTitle": "Delete this event's records",
+      "deleteAllConfirmMessage": "Saving will delete all {n, plural, one {# record} other {# records}} for this event. Continue?\nThis cannot be undone.",
+      "deleteAllConfirmButton": "Delete and save"
     },
     "recordList": {
       "pageTitle": "Select Event",
@@ -3574,7 +3598,10 @@
       "filledCountRelay": "{n} teams",
       "emptyLabel": "Not entered",
       "entryCountLabel": "({n} entries)",
-      "backToList": "Back to events"
+      "backToList": "Back to events",
+      "filledSwimmers": "{n, plural, one {# swimmer} other {# swimmers}}",
+      "filledTeams": "{n, plural, one {# team} other {# teams}}",
+      "entryCount": "({n, plural, one {# entry} other {# entries}})"
     },
     "entrySection": {
       "title": "Open for Entry"
@@ -3916,7 +3943,11 @@
       },
       "analyzing": {
         "message": "Analyzing image...",
-        "cancelButton": "Cancel"
+        "cancelButton": "Cancel",
+        "cancelConfirmTitle": "Cancel the analysis?",
+        "cancelConfirmMessage": "The analysis keeps running on the server, so today's free use is used up even if you cancel.",
+        "cancelConfirmButton": "Cancel analysis",
+        "continueButton": "Keep analyzing"
       },
       "results": {
         "sectionTitle": "Scan Results",
@@ -4527,7 +4558,8 @@
       "cancel": "Cancel",
       "helpTitle": "Time Entry Tips",
       "helpBodyBasic": "Separate the numbers with any non-digit character (. - : etc.). Dots alone work, so you can type everything on the number keypad. Examples: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1m12s3\" → 1:12.3.",
-      "helpBody": "Separate the numbers with any non-digit character (. - : etc.). Dots alone work, so you can type everything on the number keypad. Examples: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1m12s3\" → 1:12.3.\n\nFrom the 2nd rep on, the tens digit of the previous rep (and the minutes, if over 1 minute) is already filled in when you open the cell. Just type the remaining digits and the decimal point is added automatically (e.g. if the previous rep was \"33.2\", the cell starts with \"3\" and typing \"45\" gives \"34.5\"). Typing a separator, as in \"3-2\", still carries over the tens digit and reads as \"33.2\". To start over, delete the carried-over digits with Backspace."
+      "helpBody": "Separate the numbers with any non-digit character (. - : etc.). Dots alone work, so you can type everything on the number keypad. Examples: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1m12s3\" → 1:12.3.\n\nAfter typing \"33-2\" in one cell, just enter \"3-2\" in the next and it auto-fills to \"33.2\" (carrying over the tens digit). Clearing a cell resets the carry-over.",
+      "helpBodyMask": "Separate the numbers with any non-digit character (. - : etc.). Dots alone work, so you can type everything on the number keypad. Examples: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1m12s3\" → 1:12.3.\n\nFrom the 2nd rep on, the tens digit of the previous rep (and the minutes, if over 1 minute) is already filled in when you open the cell. Just type the remaining digits and the decimal point is added automatically (e.g. if the previous rep was \"33.2\", the cell starts with \"3\" and typing \"45\" gives \"34.5\"). Typing a separator, as in \"3-2\", still carries over the tens digit and reads as \"33.2\". You can also type the whole time as usual, like \"33.2\" or \"1.05.3\", and it is entered exactly as typed (as soon as you type a digit that doesn't fit or a \".\", the pre-filled digits are dropped). You can also delete the pre-filled digits with Backspace."
     },
     "record": {
       "title_create": "Add Record",

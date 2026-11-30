@@ -10,6 +10,7 @@ import {
   buildStyleEntriesFromExisting,
   applyEntryAdditionsToStyleEntries,
   stampExistingEntryTimeReferences,
+  type RelayLegRecordIds,
 } from "./buildStyleEntries";
 import {
   planEntryAdditionsForRecords,
@@ -34,9 +35,14 @@ interface RecordClientProps {
   teamId: string;
   competitionId: string;
   competition: RecordCompetition;
-  teamName: string;
   members: RecordTeamMember[];
   existingRecords: RecordWithDetails[];
+  /**
+   * リレーの組ごとの、レグ順に並べた records.id (relay_record_legs.record_id)。
+   * これで見分けられた組は、records の created_at の並びに頼らずにリレーとしてまとめる。
+   * 省略・空なら従来どおり並びだけで見分ける
+   */
+  relayLegRecordIds?: RelayLegRecordIds;
   styles: Style[];
   /** 大会エントリー（記録入力の初期反映用） */
   entries: EntryWithUser[];
@@ -55,6 +61,7 @@ interface RecordClientProps {
 }
 
 const EMPTY_GOAL_TARGETS: TeamGoalTarget[] = [];
+const EMPTY_RELAY_LEG_RECORD_IDS: RelayLegRecordIds = [];
 
 /**
  * チーム大会記録の代理入力 (管理者専用)。mobile と同じく2段の組み立てにする:
@@ -66,9 +73,9 @@ export default function RecordClient({
   teamId,
   competitionId,
   competition,
-  teamName: _teamName,
   members,
   existingRecords,
+  relayLegRecordIds = EMPTY_RELAY_LEG_RECORD_IDS,
   styles,
   entries,
   bestTimesByUser,
@@ -113,7 +120,7 @@ export default function RecordClient({
   // 結果タイムを見比べられるようにする。
   const unknownUserLabel = t("competitionRecordsModal.unknownUser");
   const styleEntries = useMemo(() => {
-    const base = buildStyleEntriesFromExisting(existingRecords, styles);
+    const base = buildStyleEntriesFromExisting(existingRecords, styles, relayLegRecordIds);
     const entryRows: EntryRowForRecordMerge[] = entries.map((entry) => ({
       id: entry.id,
       user_id: entry.user_id,
@@ -125,7 +132,7 @@ export default function RecordClient({
     const plans = planEntryAdditionsForRecords(entryRows, base, styles);
     const merged = applyEntryAdditionsToStyleEntries(base, plans);
     return stampExistingEntryTimeReferences(merged, buildEntryTimeReferenceLookup(entryRows));
-  }, [existingRecords, styles, entries, unknownUserLabel]);
+  }, [existingRecords, styles, relayLegRecordIds, entries, unknownUserLabel]);
 
   const entryUserCountByStyleId = useMemo(() => countEntryUsersByStyleId(entries), [entries]);
 
@@ -165,7 +172,8 @@ export default function RecordClient({
       <div className="max-w-4xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
         <RecordPageHeader
           backLabel={t("record.backButton")}
-          onBack={() => router.push(`/teams-admin/${teamId}?tab=competitions`)}
+          // チーム画面の大会タブへ戻る (廃止した /teams-admin/... を経由すると2回リダイレクトされる)
+          onBack={() => router.push(`/teams/${teamId}?tab=competitions`)}
           title={t("record.pageTitle")}
           subtitle={tRecords("subtitle")}
           competition={competition}
@@ -176,6 +184,7 @@ export default function RecordClient({
           poolType={competition.pool_type}
           entryUserCountByStyleId={entryUserCountByStyleId}
           styleLabel={styleLabel}
+          relayEvents={relayEvents}
           onSelect={(next) => router.push(buildRecordEventPath(teamId, competitionId, next))}
         />
       </div>

@@ -36,7 +36,7 @@ vi.mock("@/components/video/TeamVideoUploader", () => ({
     ),
 }));
 
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
@@ -49,7 +49,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -95,7 +95,6 @@ function renderRecordClient(
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={activeMembers}
       existingRecords={[]}
       styles={[STYLE_FREE_50]}
@@ -133,6 +132,7 @@ function stubFetch() {
 beforeEach(() => {
   fake = buildRecordSaveSupabaseMock();
   mocks.push.mockClear();
+  mocks.replace.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -166,7 +166,7 @@ describe("[V-04w] UPDATE 経路の動画添付 (web)", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     expect(calls.some((c) => c.url === "/api/storage/videos/upload-url")).toBe(true);
@@ -238,7 +238,7 @@ describe("[V-04w] UPDATE 経路の動画添付 (web)", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     // 太郎 (UPDATE) と次郎 (INSERT) の両方が保存された
@@ -287,7 +287,7 @@ describe("[V-04w] UPDATE 経路の動画添付 (web)", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     expect(calls.some((c) => c.url === "/api/storage/videos/upload-url")).toBe(false);

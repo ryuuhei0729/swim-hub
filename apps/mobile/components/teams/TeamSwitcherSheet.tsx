@@ -16,8 +16,10 @@ interface TeamSwitcherSheetProps {
   pendingTeams: TeamMembershipWithUser[];
   selectedTeamId: string | null;
   onSelect: (teamId: string) => void;
-  onCreate: () => void;
-  onJoin: () => void;
+  /** チームの作成。渡さなければボタンを出さない (保護者版はチームを作れない) */
+  onCreate?: () => void;
+  /** 招待コードでの参加。渡さなければボタンを出さない (保護者版は参加できない) */
+  onJoin?: () => void;
   /** チームごとの未対応件数 (出欠未回答 + 承認待ち)。下のタブバーの「チーム」バッジの内訳 */
   badgeCounts?: Record<string, number>;
 }
@@ -105,24 +107,30 @@ export const TeamSwitcherSheet: React.FC<TeamSwitcherSheetProps> = ({
         )}
         {pendingTeams.map(renderTeam)}
       </ScrollView>
-      <View style={styles.actions}>
-        <Pressable
-          style={[styles.actionButton, styles.createButton]}
-          onPress={onCreate}
-          accessibilityRole="button"
-          testID="team-switcher-create"
-        >
-          <Text style={styles.actionButtonText}>{t("teams.mobile.createTeamAction")}</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.actionButton, styles.joinButton]}
-          onPress={onJoin}
-          accessibilityRole="button"
-          testID="team-switcher-join"
-        >
-          <Text style={styles.actionButtonText}>{t("teams.mobile.joinByInviteCodeAction")}</Text>
-        </Pressable>
-      </View>
+      {(onCreate || onJoin) && (
+        <View style={styles.actions}>
+          {onCreate && (
+            <Pressable
+              style={[styles.actionButton, styles.createButton]}
+              onPress={onCreate}
+              accessibilityRole="button"
+              testID="team-switcher-create"
+            >
+              <Text style={styles.actionButtonText}>{t("teams.mobile.createTeamAction")}</Text>
+            </Pressable>
+          )}
+          {onJoin && (
+            <Pressable
+              style={[styles.actionButton, styles.joinButton]}
+              onPress={onJoin}
+              accessibilityRole="button"
+              testID="team-switcher-join"
+            >
+              <Text style={styles.actionButtonText}>{t("teams.mobile.joinByInviteCodeAction")}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </SlideUpModal>
   );
 };

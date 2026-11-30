@@ -35,8 +35,11 @@ export interface TeamDetailViewProps {
   teamId: string;
   /** チーム一覧から渡すチーム名。詳細の取得前・取得失敗時もヘッダーに出せるようにする */
   teamName: string;
-  /** ヘッダーのチーム名を押したとき (チーム切替シートを開く) */
-  onOpenSwitcher: () => void;
+  /**
+   * ヘッダーのチーム名を押したとき (チーム切替シートを開く)。
+   * 保護者版では、渡したときだけチーム名を押せるようにする (保護者のチームが2つ以上のとき)
+   */
+  onOpenSwitcher?: () => void;
 }
 
 /**
@@ -52,7 +55,8 @@ export interface TeamDetailViewProps {
  *   - お知らせの作成 … ヘッダー 🔔 から開く画面
  *
  * 保護者アカウント (閲覧専用) のときは保護者版として表示する:
- *   - チーム名の右に「保護者版」バッジ。チーム切替は出さない (保護者版は1チームだけを見る)
+ *   - チーム名の右に「保護者版」バッジ。チーム切替は onOpenSwitcher を渡したときだけ出す
+ *     (兄弟が別のチームにいるなど、保護者として登録されたチームが2つ以上のとき)
  *   - 出欠タブを出さない (TEAM_TAB_DEFS の guardianVisible)
  *   - チーム設定・管理者ビュー切替の代わりにログアウトボタンを出す
  *
@@ -109,7 +113,24 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
 
   const header = (
     <View style={styles.header}>
-      {isGuardian ? (
+      {isGuardian && onOpenSwitcher ? (
+        <Pressable
+          style={styles.switcherButton}
+          onPress={onOpenSwitcher}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t("teams.mobile.switcher.openAria")}
+          testID="team-guardian-switcher-open"
+        >
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {currentTeam?.name || teamName}
+          </Text>
+          <View style={styles.guardianBadge} testID="team-guardian-badge">
+            <Text style={styles.guardianBadgeText}>{t("teams.mobile.guardian.badge")}</Text>
+          </View>
+          <Feather name="chevron-down" size={20} color="#6B7280" />
+        </Pressable>
+      ) : isGuardian ? (
         <View style={styles.switcherButton} testID="team-guardian-title">
           <Text style={styles.headerTitle} numberOfLines={1}>
             {currentTeam?.name || teamName}

@@ -4,6 +4,7 @@
 #
 #   bash supabase/tests/fixtures/isolated-db/setup_db.sh
 #   PGPASSWORD=postgres psql -h 127.0.0.1 -p 54399 -U postgres -d postgres -tA -f supabase/tests/20_weekly_usage_report.test.sql
+#   PGPORT=54399 bash supabase/tests/fixtures/run_pgtap.sh   # 全部まとめて流す (CI と同じ判定)
 # テストはホストの psql -f で流す。docker exec の標準入力で流すと、09 番の `\ir ../migrations/...` が
 # 解決できずに偽の赤になる。
 #
@@ -34,6 +35,9 @@ sleep 5
 admin() { docker exec -i -e PGPASSWORD=postgres "$NAME" psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
 admin -c "alter table storage.buckets add column if not exists public boolean default false, add column if not exists file_size_limit bigint, add column if not exists allowed_mime_types text[];" \
   || { echo "storage.buckets の列の追加に失敗"; exit 1; }
+#   3. GoTrue の migration が足す auth.users の phone / phone_change (無いと 35 番が偽の赤になる)
+admin -c "alter table auth.users add column if not exists phone text, add column if not exists phone_change text default '';" \
+  || { echo "auth.users の列の追加に失敗"; exit 1; }
 admin < "$HERE/auth_funcs.sql" || { echo "auth 関数の差し替えに失敗"; exit 1; }
 
 : > "$LOG"

@@ -124,6 +124,17 @@ describe("RecordFeedbackArrivalHost", () => {
     expect(screen.queryByText("open-fb-1")).toBeNull();
   });
 
+  it("記録画面で既読にする処理が終わる前に戻っても、開いた FB は出し直さない (#92)", () => {
+    render(<RecordFeedbackArrivalHost enabled />);
+    fireEvent.click(screen.getByText("open-fb-1"));
+
+    // まだ既読になっておらず、キャッシュの未読に fb-1 が残ったまま戻ってきた
+    mocks.unread = [item("fb-1"), item("fb-2")];
+    refocus();
+    expect(screen.getByText("open-fb-2")).toBeTruthy();
+    expect(screen.queryByText("open-fb-1")).toBeNull();
+  });
+
   it("「閉じる」を押した FB は、同じセッション中は戻ってきても出さない", () => {
     render(<RecordFeedbackArrivalHost enabled />);
     fireEvent.click(screen.getByText("close"));
