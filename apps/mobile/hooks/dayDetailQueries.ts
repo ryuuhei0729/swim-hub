@@ -39,6 +39,9 @@ export const dayDetailKeys = {
   /** 大会の添付画像のパス (エントリー済みの大会の詳細用) */
   competitionImages: (competitionId: string) =>
     [...dayDetailKeys.competitionScope(competitionId), "images"] as const,
+  /** 大会の受付状況 (チーム大会のエントリー削除を出すかの判定用。日付と entry_status) */
+  competitionEntryStatus: (competitionId: string) =>
+    [...dayDetailKeys.competitionScope(competitionId), "entryStatus"] as const,
   /** 大会に対する自分のエントリー */
   entries: (competitionId: string, userId: string) =>
     [...dayDetailKeys.competitionScope(competitionId), "entries", userId] as const,
@@ -101,4 +104,21 @@ export function invalidateCalendarAfterSave(
 export function invalidateDayDetailsAfterDelete(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: dayDetailKeys.all, refetchType: "none" });
   void queryClient.invalidateQueries({ queryKey: dayDetailKeys.practices() });
+}
+
+/**
+ * 日別詳細でエントリーを1件消したあとに呼ぶ (invalidateDayDetailsAfterDelete に加えて)。
+ *
+ * calendar_view のエントリーの行は「1大会1行」なので、エントリーを2件持つ大会で1件消しても
+ * 一覧は変わらず、useInvalidateWhenChanged ではエントリーが取り直されない。消したエントリーが
+ * 開いたままの詳細に残り、もう一度消すと「削除に失敗しました」になっていた (#83)。
+ * 表示中のエントリーの一覧だけをここで取り直す (一覧のクエリなので、消した行が無くても失敗しない)。
+ */
+export function refetchDayDetailEntriesAfterDelete(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: (query) =>
+      query.queryKey[0] === dayDetailKeys.all[0] &&
+      query.queryKey[1] === "competition" &&
+      query.queryKey[3] === "entries",
+  });
 }

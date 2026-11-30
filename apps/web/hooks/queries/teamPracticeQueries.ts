@@ -91,10 +91,16 @@ export async function fetchTeamPractices(
 
   const { data, error } =
     range.when === "upcoming"
-      ? await base.gte("date", range.today).order("date", { ascending: true })
-      : await base
+      ? await base
+          .gte("date", range.today)
+          .order("date", { ascending: true })
+          .order("id", { ascending: true })
+      : // 同じ日付の行が並ぶと date だけでは順序が決まらず、OFFSET の各ページで重複・欠落が出る。
+        // 2 つ目の並びキー (id) で順序を固定する
+        await base
           .lt("date", range.today)
           .order("date", { ascending: false })
+          .order("id", { ascending: false })
           .range(range.offset, range.offset + range.limit - 1);
 
   if (error) throw error;

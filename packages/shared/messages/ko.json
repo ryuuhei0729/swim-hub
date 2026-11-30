@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "이벤트 업데이트에 실패했습니다",
       "iosEventDeleteFailed": "이벤트 삭제에 실패했습니다",
       "defaultPracticeTitle": "연습",
-      "defaultCompetitionTitle": "대회"
+      "defaultCompetitionTitle": "대회",
+      "accountCheckOfflineTitle": "계정을 확인할 수 없습니다",
+      "accountCheckOfflineMessage": "통신이 가능한 곳에서 다시 시도해 주세요. 연결되면 자동으로 계속됩니다."
     },
     "premiumBadge": {
       "upgradeAction": "업그레이드하기"
@@ -649,7 +651,8 @@
       "passwordUppercase": "비밀번호에 대문자를 포함해 주세요.",
       "passwordDigit": "비밀번호에 숫자를 포함해 주세요.",
       "passwordSymbol": "비밀번호에 기호를 포함해 주세요.",
-      "passwordMismatch": "비밀번호가 일치하지 않습니다."
+      "passwordMismatch": "비밀번호가 일치하지 않습니다.",
+      "birthdayInvalid": "생년월일을 올바르게 입력해 주세요 (비워 두어도 가입할 수 있습니다)."
     },
     "passwordRequirements": {
       "title": "비밀번호 요건",
@@ -736,7 +739,8 @@
     },
     "success": {
       "emailConfirmTitle": "확인 메일 전송",
-      "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요."
+      "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요.",
+      "emailConfirmationApp": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일의 링크를 열어 확인을 마친 후 앱으로 돌아와 로그인해 주세요."
     },
     "backToLogin": "로그인 화면으로 돌아가기",
     "crossLink": {
@@ -775,7 +779,8 @@
       "description": "보호자 계정은 SwimHub 앱 전용입니다. 스마트폰의 SwimHub 앱에서 로그인해 주세요.",
       "openAppStore": "App Store에서 앱 받기",
       "logout": "로그아웃",
-      "logoutFailed": "로그아웃에 실패했습니다. 다시 시도해 주세요."
+      "logoutFailed": "로그아웃에 실패했습니다. 다시 시도해 주세요.",
+      "googlePlayComingSoon": "Android(Google Play) 버전은 준비 중입니다. 공개 전까지는 iPhone 앱을 이용해 주세요."
     }
   },
   "pricing": {
@@ -912,6 +917,7 @@
       "competitionNotFound": "대회 정보를 찾을 수 없습니다",
       "deleteFailed": "삭제에 실패했습니다",
       "deletePracticeConfirmTitle": "삭제 확인",
+      "deleteRecordConfirmTitle": "삭제 확인",
       "deletePracticeConfirmMessage": "이 연습 기록을 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
       "deleteMenuConfirmMessage": "이 연습 메뉴를 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
       "deleteRecordConfirmMessage": "이 대회 기록을 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
@@ -1162,6 +1168,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "이 연습에 등록된 모든 멤버의 기록도 함께 삭제됩니다.",
+    "deleteWithOtherMembersLogsConfirm": "이 연습에는 다른 멤버의 기록이 {count}건 남아 있습니다. 연습을 삭제하면 그 기록도 함께 삭제됩니다. 삭제하시겠습니까?",
     "errorPage": {
       "title": "오류가 발생했습니다",
       "description": "연습 기록 페이지를 불러오는 중 문제가 발생했습니다.",
@@ -1847,7 +1855,8 @@
         "relayAllTimes": "계영 종목은 모든 영자의 기록을 입력해 주세요",
         "cumulativeTimeInverted": "누적 기록이 역전되어 있습니다. 제{current}영자의 누적 기록은 제{prev}영자보다 큰 값을 입력해 주세요.",
         "relaySplitBeforeLegStart": "{distance}m 지점의 스플릿 기록이 올바르지 않습니다. 제{leg}영자 시작 시점의 누적 기록보다 큰 값을 입력해 주세요.",
-        "atLeastOneRecord": "기록을 하나 이상 입력해 주세요"
+        "atLeastOneRecord": "기록을 하나 이상 입력해 주세요",
+        "reactionTimeOutOfRange": "리액션 타임은 {min}~{max}초 범위로 입력해 주세요"
       },
       "error": {
         "saveFailed": "저장 중 오류가 발생했습니다. 다시 시도해 주세요."
@@ -1859,7 +1868,12 @@
       "errorVideoAssignFailed": "{name}: 팀 할당에 실패했습니다 ({status})",
       "errorVideoGenericFailed": "{name}: 동영상 업로드 중 오류가 발생했습니다",
       "errorVideoNoThumbnail": "{name}: 썸네일을 생성하지 못해 동영상을 첨부하지 못했습니다",
-      "videoPartialFailureSaved": "기록은 저장되었지만 일부 동영상을 첨부하지 못했습니다:\n{errors}"
+      "videoPartialFailureSaved": "기록은 저장되었지만 일부 동영상을 첨부하지 못했습니다:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "이 종목의 기록을 모두 삭제할까요?",
+        "message": "입력이 0건인 상태로 저장하면, 이 대회의 이 종목에 등록된 기록(스플릿 포함)이 모두 삭제됩니다. 되돌릴 수 없습니다.",
+        "confirmButton": "모두 삭제하고 저장"
+      }
     },
     "entries": {
       "pageTitle": "팀 대회 엔트리",
@@ -1937,7 +1951,8 @@
       "managedByWebTitle": "웹에서 구독 중입니다",
       "managedByWebMessage": "이 플랜은 웹(swim-hub.app)에서 구독했습니다. 플랜 변경 및 해지는 웹의 설정 화면에서 해 주세요.",
       "termsLink": "이용약관",
-      "privacyLink": "개인정보 처리방침"
+      "privacyLink": "개인정보 처리방침",
+      "updatePaymentOnWebMessage": "이 플랜은 웹(swim-hub.app)에서 구독했습니다. 결제 수단 변경은 웹의 설정 > 플랜에서 해 주세요."
     },
     "header": {
       "title": "설정",
@@ -2018,7 +2033,8 @@
         "authFailed": "Google 인증에 실패했습니다. 다시 시도해 주세요.",
         "disconnectFailed": "연동 해제에 실패했습니다.",
         "syncSettingFailed": "설정 업데이트에 실패했습니다.",
-        "bulkSyncFailed": "일괄 동기화에 실패했습니다."
+        "bulkSyncFailed": "일괄 동기화에 실패했습니다.",
+        "disconnectCleanupFailed": "연동은 해제했지만 일부 정리 작업에 실패했습니다. 다시 연동한 후 일정이 제대로 동기화되지 않으면 「기존 데이터 동기화」를 시도해 주세요."
       }
     },
     "iosCalendar": {
@@ -2741,7 +2757,10 @@
         "submitCompetition": "대회 {count}",
         "confirmTitle": "이 내용으로 등록하시겠습니까?",
         "confirmSubmit": "{count}건 등록",
-        "registeredToast": "{count}건을 등록했습니다"
+        "registeredToast": "{count}건을 등록했습니다",
+        "dayAriaExistingPractice": "{date} (등록된 연습 있음)",
+        "dayAriaExistingCompetition": "{date} (등록된 대회 있음)",
+        "dayAriaExistingBoth": "{date} (등록된 연습·대회 있음)"
       },
       "statusApproved": "승인됨",
       "statusRejected": "거부",
@@ -2867,7 +2886,9 @@
         "admin": "관리자",
         "user": "멤버",
         "switchedToAdmin": "관리자 보기로 전환했습니다",
-        "switchedToUser": "멤버 보기로 전환했습니다"
+        "switchedToUser": "멤버 보기로 전환했습니다",
+        "unansweredInUserViewAria": "멤버 보기에 미응답 출결 {count}건",
+        "pendingInAdminViewAria": "관리자 보기에 승인 대기 멤버 {count}명"
       },
       "guardian": {
         "badge": "보호자용",
@@ -2992,7 +3013,8 @@
         "emptyCompetitions": "예정된 대회가 없습니다",
         "fetchFailed": "일정을 불러오지 못했습니다",
         "emptyPastPractices": "지난 연습이 없습니다",
-        "emptyPastCompetitions": "지난 대회가 없습니다"
+        "emptyPastCompetitions": "지난 대회가 없습니다",
+        "loadMoreFailed": "더 불러오지 못했습니다. 다시 시도해 주세요"
       },
       "others": {
         "rankingsTitle": "랭킹",
@@ -3032,7 +3054,8 @@
         "noteEditAria": "{title}의 비고 입력"
       },
       "tabBadgeAria": "{name} (미처리 {count}건)",
-      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건"
+      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건",
+      "pendingStillPending": "아직 승인되지 않았습니다. 관리자가 승인하면 팀 화면을 열 수 있습니다."
     },
     "page": {
       "title": "내 팀",
@@ -3445,7 +3468,8 @@
       "absent": "결석",
       "late": "지각",
       "early": "조퇴",
-      "unknown": "미응답"
+      "unknown": "미응답",
+      "answered": "응답 완료"
     },
     "attendanceStatusModal": {
       "title": "출결 상태",
@@ -3565,7 +3589,15 @@
       "relayTimeReversed": "누적 타임이 역전되었습니다. 제{next}영자의 누적 타임은 제{prev}영자보다 큰 값을 입력하세요.",
       "noRecordsError": "최소 1개의 기록을 입력하세요",
       "saveFailed": "저장 중 오류가 발생했습니다. 다시 시도해 주세요.",
-      "adminBadge": "관리자"
+      "adminBadge": "관리자",
+      "readOnlyHeader": "편집할 수 없는 기록",
+      "readOnlyNotice": "팀을 떠난 멤버의 기록입니다. 여기서는 편집하거나 삭제할 수 없으며, 저장해도 바뀌지 않습니다.",
+      "readOnlyFormerMember": "탈퇴한 멤버",
+      "savedButton": "저장했습니다",
+      "savedReturning": "저장했습니다. 종목 목록으로 돌아갑니다…",
+      "deleteAllConfirmTitle": "이 종목의 기록 삭제",
+      "deleteAllConfirmMessage": "저장하면 이 종목의 기록 {n}건이 모두 삭제됩니다. 계속하시겠습니까?\n이 작업은 취소할 수 없습니다.",
+      "deleteAllConfirmButton": "삭제하고 저장"
     },
     "recordList": {
       "pageTitle": "종목 선택",
@@ -3573,7 +3605,10 @@
       "filledCountRelay": "{n}팀",
       "emptyLabel": "미입력",
       "entryCountLabel": "({n}명 엔트리)",
-      "backToList": "종목 목록으로 돌아가기"
+      "backToList": "종목 목록으로 돌아가기",
+      "filledSwimmers": "{n}명",
+      "filledTeams": "{n}팀",
+      "entryCount": "({n}명 엔트리)"
     },
     "practiceForm": {
       "title": "연습 기록 추가",
@@ -3913,7 +3948,11 @@
       },
       "analyzing": {
         "message": "이미지를 분석하고 있습니다...",
-        "cancelButton": "취소"
+        "cancelButton": "취소",
+        "cancelConfirmTitle": "분석을 취소할까요?",
+        "cancelConfirmMessage": "분석은 서버에서 계속 진행되므로, 취소해도 오늘의 무료 이용 횟수는 사용됩니다.",
+        "cancelConfirmButton": "취소하기",
+        "continueButton": "분석 계속하기"
       },
       "results": {
         "sectionTitle": "분석 결과",
@@ -3957,7 +3996,9 @@
         "competition": "대회",
         "practice": "연습"
       },
-      "eventDetailAriaLabel": "{date} {title} 상세 보기"
+      "eventDetailAriaLabel": "{date} {title} 상세 보기",
+      "dismissError": "닫기",
+      "retry": "다시 시도"
     },
     "groupManagement": {
       "title": "그룹 관리",
@@ -4052,7 +4093,9 @@
       "statusClosed": "마감",
       "competitionLabel": "(대회)",
       "openButton": "접수 중으로 변경",
-      "closedButton": "마감으로 변경"
+      "closedButton": "마감으로 변경",
+      "confirmOpen": "선택한 {count}건의 출결 접수를 시작하시겠습니까?",
+      "confirmClose": "선택한 {count}건의 출결 접수를 마감하시겠습니까?"
     },
     "attendanceStatus": {
       "loading": "불러오는 중...",
@@ -4520,7 +4563,8 @@
       "cancel": "취소",
       "helpTitle": "기록 입력 팁",
       "helpBodyBasic": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.",
-      "helpBody": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.\n\n2번째부터는 입력칸을 열면 앞 기록의 십의 자리(1분 이상이면 분도)가 미리 들어가 있습니다. 나머지 숫자만 입력하면 소수점도 자동으로 들어갑니다(예: 앞 기록이 \"33.2\"이면 \"3\"이 들어간 상태에서 \"45\"를 입력하면 \"34.5\"). \"3-2\"처럼 구분 문자를 입력하면 십의 자리를 이어받아 \"33.2\"로 인식합니다. 처음부터 다시 입력하려면 Backspace로 이어받은 숫자를 지워 주세요."
+      "helpBody": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.\n\n앞 칸에 \"33-2\"를 입력하면 다음 칸은 \"3-2\"만 입력해도 \"33.2\"로 자동 완성됩니다(앞 칸의 십의 자리를 이어받음). 칸을 비우면 이어받기가 초기화됩니다.",
+      "helpBodyMask": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.\n\n2번째부터는 입력칸을 열면 앞 기록의 십의 자리(1분 이상이면 분도)가 미리 들어가 있습니다. 나머지 숫자만 입력하면 소수점도 자동으로 들어갑니다(예: 앞 기록이 \"33.2\"이면 \"3\"이 들어간 상태에서 \"45\"를 입력하면 \"34.5\"). \"3-2\"처럼 구분 문자를 입력하면 십의 자리를 이어받아 \"33.2\"로 인식합니다. 평소처럼 \"33.2\", \"1.05.3\"과 같이 전부 입력해도 입력한 그대로 들어갑니다(들어갈 자리가 없는 숫자나 \".\"를 입력하는 순간 미리 들어가 있던 숫자는 사용하지 않습니다). Backspace로 미리 들어가 있던 숫자를 지울 수도 있습니다."
     },
     "record": {
       "title_create": "기록 추가",

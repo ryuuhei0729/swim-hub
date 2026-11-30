@@ -16,7 +16,7 @@
 // =============================================================================
 
 import type { QueryClient } from "@tanstack/react-query";
-import { teamKeys } from "@apps/shared/hooks/queries/keys";
+import { notificationKeys, teamKeys } from "@apps/shared/hooks/queries/keys";
 
 /**
  * 以前は「タブ / モーダルを開くたびに取得」していたデータ用の共通オプション。
@@ -54,9 +54,6 @@ export const teamDetailKeys = {
   /** 承認待ちメンバー一覧 (管理者) */
   pendingMemberList: (teamId: string) =>
     [...teamKeys.pendingMembers(teamId), "web", "list"] as const,
-  /** 承認待ち件数 (管理者ビューのメンバータブのバッジ) */
-  pendingMemberCount: (teamId: string) =>
-    [...teamKeys.pendingMembers(teamId), "web", "count"] as const,
 
   // --- グループ -------------------------------------------------------------
   groups: (teamId: string) => [...teamKeys.detail(teamId), "groups"] as const,
@@ -170,12 +167,15 @@ export function invalidateTeamGroupQueries(queryClient: QueryClient, teamId: str
 /**
  * 練習の作成・更新・削除・ログ変更。
  * 練習日が変わると出欠タブの月別サマリ (練習・大会の件数を数える) も変わるので落とす。
+ * 予定が増える・消える・日付が変わると出欠の未回答の数も変わるので、バッジ・お知らせも数え直す (swimhub-tasks #73)
  */
 export function invalidateTeamPracticeQueries(
   queryClient: QueryClient,
   teamId: string,
   practiceId?: string,
 ) {
+  // バッジ・お知らせの数え直しは保存の完了を待たせない (完了を待つのは表示中の一覧・詳細だけ)
+  void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
   return Promise.all([
     refreshQueriesAfterWrite(queryClient, teamDetailKeys.practicePages(teamId)),
     refreshQueriesAfterWrite(queryClient, teamDetailKeys.myMonthListAll(teamId)),
@@ -187,6 +187,7 @@ export function invalidateTeamPracticeQueries(
 
 /**
  * 大会の作成・更新・削除・エントリー / 記録の変更。
+ * 練習と同じく、出欠の未回答とエントリー未提出のバッジ・お知らせも数え直す (swimhub-tasks #73)。
  * ランキングは shared の `invalidateTeamRankings` を別途呼ぶこと (判断軸がそちらにある)。
  */
 export function invalidateTeamCompetitionQueries(
@@ -194,6 +195,8 @@ export function invalidateTeamCompetitionQueries(
   teamId: string,
   competitionId?: string,
 ) {
+  // バッジ・お知らせの数え直しは保存の完了を待たせない (完了を待つのは表示中の一覧・詳細だけ)
+  void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
   return Promise.all([
     refreshQueriesAfterWrite(queryClient, teamDetailKeys.competitionPages(teamId)),
     refreshQueriesAfterWrite(queryClient, teamDetailKeys.myMonthListAll(teamId)),

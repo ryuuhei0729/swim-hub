@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "イベントの更新に失敗しました",
       "iosEventDeleteFailed": "イベントの削除に失敗しました",
       "defaultPracticeTitle": "練習",
-      "defaultCompetitionTitle": "大会"
+      "defaultCompetitionTitle": "大会",
+      "accountCheckOfflineTitle": "アカウントを確認できませんでした",
+      "accountCheckOfflineMessage": "通信できる場所で、もう一度お試しください。つながると自動で続きます。"
     },
     "premiumBadge": {
       "upgradeAction": "アップグレードする"
@@ -649,7 +651,8 @@
       "passwordUppercase": "パスワードに大文字を含めてください。",
       "passwordDigit": "パスワードに数字を含めてください。",
       "passwordSymbol": "パスワードに記号を含めてください。",
-      "passwordMismatch": "パスワードが一致しません。"
+      "passwordMismatch": "パスワードが一致しません。",
+      "birthdayInvalid": "生年月日を正しく入力してください（未入力のままでも登録できます）"
     },
     "passwordRequirements": {
       "title": "パスワード要件",
@@ -736,7 +739,8 @@
     },
     "success": {
       "emailConfirmTitle": "確認メール送信",
-      "emailConfirmation": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。"
+      "emailConfirmation": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。",
+      "emailConfirmationApp": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクを開いて確認が済んだら、アプリに戻ってログインしてください。"
     },
     "backToLogin": "ログイン画面に戻る",
     "crossLink": {
@@ -775,7 +779,8 @@
       "description": "保護者アカウントは SwimHub アプリ専用です。スマートフォンの SwimHub アプリからログインしてください。",
       "openAppStore": "App Store でアプリを入手",
       "logout": "ログアウト",
-      "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。"
+      "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。",
+      "googlePlayComingSoon": "Android（Google Play）版は準備中です。公開までは iPhone のアプリをご利用ください。"
     }
   },
   "pricing": {
@@ -912,6 +917,7 @@
       "competitionNotFound": "大会情報が見つかりませんでした",
       "deleteFailed": "削除に失敗しました",
       "deletePracticeConfirmTitle": "削除確認",
+      "deleteRecordConfirmTitle": "削除確認",
       "deletePracticeConfirmMessage": "この練習記録を削除しますか？\nこの操作は取り消せません。",
       "deleteMenuConfirmMessage": "この練習メニューを削除しますか？\nこの操作は取り消せません。",
       "deleteRecordConfirmMessage": "この大会記録を削除しますか？\nこの操作は取り消せません。",
@@ -1162,6 +1168,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "この練習に付いているメンバー全員の記録も、一緒に削除されます。",
+    "deleteWithOtherMembersLogsConfirm": "この練習には、他のメンバーの記録が{count}件残っています。練習を削除すると、それらの記録も一緒に削除されます。削除しますか？",
     "errorPage": {
       "title": "エラーが発生しました",
       "description": "練習記録ページの読み込み中に問題が発生しました。",
@@ -1847,7 +1855,8 @@
         "relayAllTimes": "リレー種目はすべての泳者のタイムを入力してください",
         "cumulativeTimeInverted": "累計タイムが逆転しています。第{current}泳者の累計タイムは第{prev}泳者より大きい値を入力してください。",
         "relaySplitBeforeLegStart": "{distance}m地点のスプリットタイムが不正です。第{leg}泳者の開始時点の累計タイムより大きい値を入力してください。",
-        "atLeastOneRecord": "少なくとも1つの記録を入力してください"
+        "atLeastOneRecord": "少なくとも1つの記録を入力してください",
+        "reactionTimeOutOfRange": "リアクションタイムは {min}〜{max} 秒の範囲で入力してください"
       },
       "error": {
         "saveFailed": "保存中にエラーが発生しました。もう一度お試しください。"
@@ -1859,7 +1868,12 @@
       "errorVideoAssignFailed": "{name}: チーム割り当てに失敗しました ({status})",
       "errorVideoGenericFailed": "{name}: 動画アップロード中にエラーが発生しました",
       "errorVideoNoThumbnail": "{name}: サムネイルを生成できなかったため動画を添付できませんでした",
-      "videoPartialFailureSaved": "記録は保存されましたが、一部の動画を添付できませんでした:\n{errors}"
+      "videoPartialFailureSaved": "記録は保存されましたが、一部の動画を添付できませんでした:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "この種目の記録をすべて削除しますか？",
+        "message": "入力が0件のまま保存すると、この大会のこの種目に登録済みの記録 (スプリットを含む) がすべて削除されます。元に戻せません。",
+        "confirmButton": "すべて削除して保存"
+      }
     },
     "entries": {
       "pageTitle": "チーム大会エントリー",
@@ -1937,7 +1951,8 @@
       "managedByWebTitle": "Web で契約中です",
       "managedByWebMessage": "このプランは Web（swim-hub.app）で契約しています。プランの変更・解約は Web の設定画面から行ってください。",
       "termsLink": "利用規約",
-      "privacyLink": "プライバシーポリシー"
+      "privacyLink": "プライバシーポリシー",
+      "updatePaymentOnWebMessage": "このプランは Web（swim-hub.app）で契約しています。お支払い方法の更新は Web の設定 > プランから行ってください。"
     },
     "header": {
       "title": "設定",
@@ -2018,7 +2033,8 @@
         "authFailed": "Google認証に失敗しました。再度お試しください。",
         "disconnectFailed": "連携解除に失敗しました。",
         "syncSettingFailed": "設定の更新に失敗しました。",
-        "bulkSyncFailed": "一括同期に失敗しました。"
+        "bulkSyncFailed": "一括同期に失敗しました。",
+        "disconnectCleanupFailed": "連携は解除しましたが、一部の後片付けに失敗しました。再度連携したあとに予定が正しく同期されない場合は「既存データを同期」をお試しください。"
       }
     },
     "iosCalendar": {
@@ -2741,7 +2757,10 @@
         "submitCompetition": "大会{count}",
         "confirmTitle": "この内容で登録しますか？",
         "confirmSubmit": "{count}件を登録する",
-        "registeredToast": "{count}件を登録しました"
+        "registeredToast": "{count}件を登録しました",
+        "dayAriaExistingPractice": "{date}（登録済みの練習あり）",
+        "dayAriaExistingCompetition": "{date}（登録済みの大会あり）",
+        "dayAriaExistingBoth": "{date}（登録済みの練習・大会あり）"
       },
       "statusApproved": "承認済み",
       "statusRejected": "拒否",
@@ -2867,7 +2886,9 @@
         "admin": "管理者",
         "user": "利用者",
         "switchedToAdmin": "管理者ビューに切り替えました",
-        "switchedToUser": "利用者ビューに切り替えました"
+        "switchedToUser": "利用者ビューに切り替えました",
+        "unansweredInUserViewAria": "利用者ビューに未回答の出欠 {count}件",
+        "pendingInAdminViewAria": "管理者ビューに承認待ちのメンバー {count}人"
       },
       "guardian": {
         "badge": "保護者版",
@@ -2992,7 +3013,8 @@
         "emptyCompetitions": "今後の大会はありません",
         "fetchFailed": "予定の取得に失敗しました",
         "emptyPastPractices": "過去の練習はありません",
-        "emptyPastCompetitions": "過去の大会はありません"
+        "emptyPastCompetitions": "過去の大会はありません",
+        "loadMoreFailed": "続きの読み込みに失敗しました。もう一度お試しください"
       },
       "others": {
         "rankingsTitle": "ランキング",
@@ -3032,7 +3054,8 @@
         "noteEditAria": "{title} の備考を入力"
       },
       "tabBadgeAria": "{name}（未対応 {count}件）",
-      "otherTeamsBadgeAria": "他のチームに未対応 {count}件"
+      "otherTeamsBadgeAria": "他のチームに未対応 {count}件",
+      "pendingStillPending": "まだ承認されていません。管理者が承認すると、チームの画面を開けるようになります。"
     },
     "page": {
       "title": "マイチーム",
@@ -3445,7 +3468,8 @@
       "absent": "欠席",
       "late": "遅刻",
       "early": "早退",
-      "unknown": "未回答"
+      "unknown": "未回答",
+      "answered": "回答済み"
     },
     "attendanceStatusModal": {
       "title": "出欠ステータス",
@@ -3565,7 +3589,15 @@
       "relayTimeReversed": "累計タイムが逆転しています。第{next}泳者の累計タイムは第{prev}泳者より大きい値を入力してください。",
       "noRecordsError": "少なくとも1つの記録を入力してください",
       "saveFailed": "保存中にエラーが発生しました。もう一度お試しください。",
-      "adminBadge": "管理者"
+      "adminBadge": "管理者",
+      "readOnlyHeader": "編集できない記録",
+      "readOnlyNotice": "チームを抜けたメンバーの記録です。ここでは編集・削除できず、保存しても変わりません。",
+      "readOnlyFormerMember": "退会したメンバー",
+      "savedButton": "保存しました",
+      "savedReturning": "保存しました。種目一覧に戻ります…",
+      "deleteAllConfirmTitle": "この種目の記録を削除",
+      "deleteAllConfirmMessage": "保存すると、この種目の記録 {n}件がすべて削除されます。よろしいですか？\nこの操作は取り消せません。",
+      "deleteAllConfirmButton": "削除して保存"
     },
     "recordList": {
       "pageTitle": "種目を選択",
@@ -3573,7 +3605,10 @@
       "filledCountRelay": "{n}チーム",
       "emptyLabel": "未入力",
       "entryCountLabel": "({n}人エントリー)",
-      "backToList": "種目一覧に戻る"
+      "backToList": "種目一覧に戻る",
+      "filledSwimmers": "{n}人",
+      "filledTeams": "{n}チーム",
+      "entryCount": "({n}人エントリー)"
     },
     "practiceForm": {
       "title": "練習記録を追加",
@@ -3913,7 +3948,11 @@
       },
       "analyzing": {
         "message": "画像を解析しています...",
-        "cancelButton": "キャンセル"
+        "cancelButton": "キャンセル",
+        "cancelConfirmTitle": "解析をキャンセルしますか？",
+        "cancelConfirmMessage": "解析はサーバーで続くため、キャンセルしても今日の無料の利用回数は使われます。",
+        "cancelConfirmButton": "キャンセルする",
+        "continueButton": "解析を続ける"
       },
       "results": {
         "sectionTitle": "解析結果",
@@ -3957,7 +3996,9 @@
         "competition": "大会",
         "practice": "練習"
       },
-      "eventDetailAriaLabel": "{date} {title}の詳細を表示"
+      "eventDetailAriaLabel": "{date} {title}の詳細を表示",
+      "dismissError": "閉じる",
+      "retry": "再試行"
     },
     "groupManagement": {
       "title": "グループ管理",
@@ -4052,7 +4093,9 @@
       "statusClosed": "締切",
       "competitionLabel": "（大会）",
       "openButton": "受付中にする",
-      "closedButton": "締切にする"
+      "closedButton": "締切にする",
+      "confirmOpen": "選んだ {count}件の出欠の受付を開始しますか？",
+      "confirmClose": "選んだ {count}件の出欠の受付を締め切りますか？"
     },
     "attendanceStatus": {
       "loading": "読み込み中...",
@@ -4520,7 +4563,8 @@
       "cancel": "キャンセル",
       "helpTitle": "タイム入力のコツ",
       "helpBodyBasic": "数字のあいだを数字以外の文字（. - : など）で区切って入力します。\n数字キーボードだけで打てる「.」区切りが便利です。\n例:「1.23.4」→ 1:23.4、「2.00.00」→ 2:00.00、「31-2」→ 31.2、「1分12秒3」→ 1:12.3。",
-      "helpBody": "数字のあいだを数字以外の文字（. - : など）で区切って入力します。\n数字キーボードだけで打てる「.」区切りが便利です。\n例:「1.23.4」→ 1:23.4、「2.00.00」→ 2:00.00、「31-2」→ 31.2、「1分12秒3」→ 1:12.3。\n\n2本目以降は、入力欄を開くと前の本の十の位（1分以上なら分も）が先に入っています。続きの数字だけを打てば小数点も自動で入ります（例: 前の本が「33.2」なら「3」が入った状態で「45」と打つと「34.5」）。「3-2」のように区切り文字を打つと、十の位を引き継いで「33.2」と解釈します。最初から打ち直すときは Backspace で引き継いだ数字を消してください。"
+      "helpBody": "数字のあいだを数字以外の文字（. - : など）で区切って入力します。\n数字キーボードだけで打てる「.」区切りが便利です。\n例:「1.23.4」→ 1:23.4、「2.00.00」→ 2:00.00、「31-2」→ 31.2、「1分12秒3」→ 1:12.3。\n\n前のセルで「33-2」と入力すると、次のセルは「3-2」と入力するだけで「33.2」に自動補完されます（十の位を引き継ぐ）。セルを空にすると引き継ぎはリセットされます。",
+      "helpBodyMask": "数字のあいだを数字以外の文字（. - : など）で区切って入力します。\n数字キーボードだけで打てる「.」区切りが便利です。\n例:「1.23.4」→ 1:23.4、「2.00.00」→ 2:00.00、「31-2」→ 31.2、「1分12秒3」→ 1:12.3。\n\n2本目以降は、入力欄を開くと前の本の十の位（1分以上なら分も）が先に入っています。続きの数字だけを打てば小数点も自動で入ります（例: 前の本が「33.2」なら「3」が入った状態で「45」と打つと「34.5」）。「3-2」のように区切り文字を打つと、十の位を引き継いで「33.2」と解釈します。いつもどおり「33.2」「1.05.3」と全部打っても、打ったとおりの値になります（入りきらない数字や「.」を打った時点で、先に入っていた数字は使いません）。Backspace で先に入っていた数字を消すこともできます。"
     },
     "record": {
       "title_create": "記録を追加",

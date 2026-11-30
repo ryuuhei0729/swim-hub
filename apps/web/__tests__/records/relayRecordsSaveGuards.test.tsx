@@ -52,7 +52,7 @@ vi.mock("@/components/video/TeamVideoUploader", () => ({
 }));
 
 vi.mock("@/i18n/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 
 vi.mock("next-intl", async (importOriginal) => {
@@ -66,7 +66,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -225,7 +225,6 @@ function renderRecordClient(
       teamId="team-thrush"
       competitionId="comp-thrush"
       competition={baseCompetition}
-      teamName="ツグミ"
       members={members}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
@@ -248,6 +247,7 @@ const legInsertsOf = (mock: RecordSaveSupabaseMock) =>
 beforeEach(() => {
   fake = buildRecordSaveSupabaseMock();
   mocks.push.mockClear();
+  mocks.replace.mockClear();
 });
 
 // ---------------------------------------------------------------------------
@@ -279,7 +279,9 @@ describe("[V-SG-01] records が1件でも失敗したら relay 側を1行も書�
     expect(relayInsertsOf(fake)).toHaveLength(0);
     expect(legInsertsOf(fake)).toHaveLength(0);
     // 保存に失敗したので画面遷移もしない
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
 
     alertSpy.mockRestore();
   });
@@ -307,7 +309,7 @@ describe("[V-SG-01] records が1件でも失敗したら relay 側を1行も書�
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     expect(relayInsertsOf(fake)).toHaveLength(1);
@@ -356,7 +358,7 @@ describe("[V-SG-02] 古い行の delete は全計画が成功したときだけ"
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     expect(fake.inCalls.filter((call) => call.table === "relay_records")).toEqual([
@@ -371,7 +373,7 @@ describe("[V-SG-02] 古い行の delete は全計画が成功したときだけ"
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     expect(fake.deleteCalls.filter((call) => call.table === "relay_records")).toHaveLength(0);
@@ -400,7 +402,7 @@ describe("[V-SG-03] 差し替え順序と delete の条件", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const deleteFilters = fake.eqCalls.filter(
@@ -425,7 +427,7 @@ describe("[V-SG-03] 差し替え順序と delete の条件", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     // 全操作を発生順に記録した列で順序を実測する
@@ -471,7 +473,7 @@ describe("[V-SG-03] 差し替え順序と delete の条件", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const legScopeSelect = fake.inCalls.filter(
@@ -552,7 +554,7 @@ describe("[V-SG-04] レグ insert 失敗で親を巻き戻す", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     expect(
@@ -570,7 +572,7 @@ describe("[V-SG-05] created_by をクライアントから送らない", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const payload = relayInsertsOf(fake)[0]?.payload as Record<string, unknown>;
@@ -584,7 +586,7 @@ describe("[V-SG-05] created_by をクライアントから送らない", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const payload = relayInsertsOf(fake)[0]?.payload as Record<string, unknown>;
@@ -619,7 +621,7 @@ describe("[V-SG-06] 個人種目だけの保存は relay_records に一切触れ
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     // individualOnlyRecords() は保存前から存在する1行なので UPDATE になる (INSERT ではない)
@@ -642,7 +644,7 @@ describe("[V-SG-07] レグの payload", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const legRows = legInsertsOf(fake)[0]?.payload as Array<Record<string, unknown>>;
@@ -659,7 +661,7 @@ describe("[V-SG-07] レグの payload", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     // relayExistingRecords() は保存前から存在する4行なので UPDATE で書かれ、
@@ -684,7 +686,7 @@ describe("[V-SG-07] レグの payload", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const newRelayId = (fake.insertedIds.relay_records ?? [])[0];
@@ -697,7 +699,7 @@ describe("[V-SG-07] レグの payload", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const legRows = legInsertsOf(fake)[0]?.payload as Array<Record<string, unknown>>;
@@ -706,19 +708,29 @@ describe("[V-SG-07] レグの payload", () => {
 });
 
 describe("[V-SG-08] 性別区分の prefill", () => {
-  it("メンバー一覧に居ない泳者を含む編成は mixed になる (?? 0 で男性に寄せない)", async () => {
-    // 「性別不明」の唯一の到達経路 = 記録が書かれた後にその泳者がチームを離れ、
-    // `members` から消えたが `records.user_id` は残っている状態
+  it("チームを抜けた泳者を含む組は読み取り専用で出し、保存しても records / relay_records を書き換えない", async () => {
+    // 記録が書かれた後にその泳者がチームを離れ、`members` から消えたが `records.user_id` は
+    // 残っている状態。以前はこの組がフォームに入り、性別区分は mixed で保存しようとしていたが、
+    // records の RLS は在籍メンバーの行しか書かせないので保存は毎回失敗し、保存し直すたびに
+    // 他の行が増えていた。今は組ごと読み取り専用にして保存の対象から外す。
+    // (メンバー一覧に居ない泳者を mixed に寄せる判定自体は shared の relayRecordSave.test.ts
+    //  [V-RS] が確かめている)
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => undefined);
     renderRecordClient(relayExistingRecords(), membersWithoutAnchor);
+
+    expect(screen.getByTestId("record-readonly-section")).toBeTruthy();
     clickSave();
 
-    await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
-    );
-
-    const payload = relayInsertsOf(fake)[0]?.payload as Record<string, unknown>;
-    expect(payload.gender_category).toBe("mixed");
-    expect(payload.gender_category).not.toBe("male");
+    // 編集できる組は空の1組だけなので「少なくとも1つ入力」で止まる (何も書き込まない)
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("validation.atLeastOneRecord"));
+    expect(fake.updateCalls.filter((call) => call.table === "records")).toHaveLength(0);
+    expect(fake.insertCalls.filter((call) => call.table === "records")).toHaveLength(0);
+    expect(fake.deleteCalls.filter((call) => call.table === "records")).toHaveLength(0);
+    expect(relayInsertsOf(fake)).toHaveLength(0);
+    // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
   });
 
   it("4 人全員 gender=0 なら male になる (対照。常に mixed にしているわけではない)", async () => {
@@ -726,7 +738,7 @@ describe("[V-SG-08] 性別区分の prefill", () => {
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const payload = relayInsertsOf(fake)[0]?.payload as Record<string, unknown>;
@@ -758,7 +770,7 @@ describe("[V-SG-09] 古い行は自然キーに関係なくすべて削除対象
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     expect(fake.inCalls.filter((call) => call.table === "relay_records")).toEqual([
@@ -786,7 +798,7 @@ describe("[V-SG-09] 古い行は自然キーに関係なくすべて削除対象
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     expect(fake.selectCalls.filter((call) => call.table === "relay_records")).toHaveLength(0);
@@ -801,7 +813,7 @@ describe("[V-SG-09] 古い行は自然キーに関係なくすべて削除対象
     clickSave();
 
     await waitFor(() =>
-      expect(mocks.push).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-thrush/competitions/comp-thrush/records"),
     );
 
     const payload = relayInsertsOf(fake)[0]?.payload as Record<string, unknown>;

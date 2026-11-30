@@ -21,6 +21,8 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
   const [name, setName] = useState("");
   const [gender, setGender] = useState<number>(0);
   const [birthday, setBirthday] = useState("");
+  /** 生年月日に「存在しない日付」などのエラーが出ているか (エラーのときの birthday は "") */
+  const [birthdayHasError, setBirthdayHasError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -123,6 +125,11 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
     if (formMode === "signup") {
       if (!name.trim()) {
         setError(tValidation("nameRequired"));
+        return;
+      }
+      // 生年月日は任意だが、エラーが出たまま登録すると生年月日が保存されないので止める (#132)
+      if (birthdayHasError) {
+        setError(tValidation("birthdayInvalid"));
         return;
       }
       const checks = passwordValidation.checks;
@@ -309,6 +316,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
                   label={tFields("birthday")}
                   value={birthday}
                   onChange={(date) => setBirthday(date)}
+                  onErrorChange={setBirthdayHasError}
                 />
               </div>
             </>

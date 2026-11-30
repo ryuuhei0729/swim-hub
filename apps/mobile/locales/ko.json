@@ -1,7 +1,7 @@
 {
   "CFBundleDisplayName": "SwimHub",
-  "NSCameraUsageDescription": "프로필 사진을 촬영하기 위해 카메라 접근 권한이 필요합니다.",
-  "NSPhotoLibraryUsageDescription": "프로필 사진을 선택하기 위해 사진 라이브러리 접근 권한이 필요합니다.",
+  "NSCameraUsageDescription": "프로필 사진, 연습·대회 사진과 동영상을 촬영하고, 기록표를 촬영해 타임을 읽어 오기 위해 카메라 접근 권한이 필요합니다.",
+  "NSPhotoLibraryUsageDescription": "프로필 사진, 연습·대회 사진과 동영상을 선택하고, 기록표 이미지에서 타임을 읽어 오기 위해 사진 라이브러리 접근 권한이 필요합니다.",
   "NSCalendarsUsageDescription": "연습 및 대회 일정을 캘린더에 동기화하기 위해 사용합니다.",
   "NSCalendarsWriteOnlyAccessUsageDescription": "연습 및 대회 일정을 캘린더에 추가하기 위해 사용합니다.",
   "NSCalendarsFullAccessUsageDescription": "연습 및 대회 일정을 캘린더에 동기화하기 위해 사용합니다.",

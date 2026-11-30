@@ -211,4 +211,44 @@ describe("TeamMemberManagement", () => {
     });
   });
 
+
+  describe("承認待ちの取得に失敗したとき (「いません」と出さない)", () => {
+    it("管理者ビューでは、承認待ちの欄にエラーと再試行を出す", () => {
+      const refresh = vi.fn();
+      usePendingMembersMock.mockReturnValue({
+        pendingMembers: [],
+        loading: false,
+        error: "承認待ちメンバー情報の取得に失敗しました",
+        refresh,
+        loadPendingMembers: vi.fn(),
+      });
+      useMembersMock.mockReturnValue({
+        members: [buildMember()],
+        loading: false,
+        error: null,
+        loadMembers: vi.fn(),
+      });
+      useMemberGroupSortMock.mockReturnValue({
+        categories: [],
+        activeCategory: null,
+        toggleCategory: vi.fn(),
+        groupMembers: vi.fn(() => null),
+        getCategoryLabel: vi.fn((c: string) => c),
+      });
+
+      renderWithLocale(
+        <TeamMemberManagement
+          teamId="team-1"
+          currentUserId="user-1"
+          isCurrentUserAdmin={true}
+          onMemberClick={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByTestId("pending-members-empty")).toBeNull();
+      expect(screen.getByTestId("pending-members-load-error")).toBeInTheDocument();
+      screen.getByTestId("pending-members-retry").click();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+  });
 });

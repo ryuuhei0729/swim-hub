@@ -23,8 +23,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "プロフィール画像や動画を選択するためにフォトライブラリへのアクセスが必要です",
-          "cameraPermission": "プロフィール画像や動画を撮影するためにカメラへのアクセスが必要です",
+          "photosPermission": "プロフィール画像・練習や大会の画像・動画の選択と、記録表の画像からタイムを読み取るためにフォトライブラリへのアクセスが必要です",
+          "cameraPermission": "プロフィール画像・練習や大会の画像・動画の撮影と、記録表を撮影してタイムを読み取るためにカメラへのアクセスが必要です",
           "microphonePermission": "動画を撮影する際に音声を録音するためにマイクへのアクセスが必要です"
         }
       ],
@@ -51,8 +51,8 @@
       "infoPlist": {
         "CFBundleDevelopmentRegion": "ja",
         "CFBundleLocalizations": ["ja", "en", "zh", "ko", "de"],
-        "NSCameraUsageDescription": "プロフィール画像を撮影するためにカメラへのアクセスが必要です",
-        "NSPhotoLibraryUsageDescription": "プロフィール画像を選択するためにフォトライブラリへのアクセスが必要です",
+        "NSCameraUsageDescription": "プロフィール画像・練習や大会の画像・動画の撮影と、記録表を撮影してタイムを読み取るためにカメラへのアクセスが必要です",
+        "NSPhotoLibraryUsageDescription": "プロフィール画像・練習や大会の画像・動画の選択と、記録表の画像からタイムを読み取るためにフォトライブラリへのアクセスが必要です",
         "NSCalendarsUsageDescription": "練習や大会の予定をカレンダーに同期するために使用します",
         "NSCalendarsWriteOnlyAccessUsageDescription": "練習や大会の予定をカレンダーに追加するために使用します",
         "NSCalendarsFullAccessUsageDescription": "練習や大会の予定をカレンダーに同期するために使用します",

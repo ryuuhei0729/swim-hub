@@ -2,8 +2,6 @@
 
 import React, { memo } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { parseISO, isValid } from "date-fns";
-import { toZonedTime } from "date-fns-tz";
 import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { TeamEvent } from "@swim-hub/shared/types";
 import { effectiveAttendanceStatus } from "@/utils/teamAttendance";
@@ -28,13 +26,10 @@ export const EventListItem = memo(function EventListItem({
 }: EventListItemProps) {
   const t = useTranslations("teamsAdmin");
   const locale = useLocale();
-  const formatEventDate = (dateStr: string) => {
-    const parsed = parseISO(dateStr);
-    if (!isValid(parsed)) {
-      return "-";
-    }
-    return formatDate(toZonedTime(parsed, "Asia/Tokyo"), "shortWithWeekday", locale as SupportedLocale);
-  };
+  // 練習・大会の日付は日付だけの値 (yyyy-MM-dd)。タイムゾーンを変換すると、日本より東の
+  // タイムゾーン (オーストラリア等) で前日になるので、そのまま整形する (formatDate が isValid を確かめる)
+  const formatEventDate = (dateStr: string) =>
+    formatDate(dateStr, "shortWithWeekday", locale as SupportedLocale);
 
   const currentStatus = effectiveAttendanceStatus(event);
 

@@ -71,6 +71,32 @@ export interface ExistingRecord {
 }
 
 /**
+ * リレーの組ごとの、レグ順 (leg_index 昇順) に並べた records.id。
+ * relay_record_legs.record_id から作る (record_id が NULL のレグは null)。
+ */
+export type RelayLegRecordIds = ReadonlyArray<ReadonlyArray<string | null>>;
+
+/**
+ * `relay_records` + `relay_record_legs (record_id, leg_index)` の取得結果を
+ * RelayLegRecordIds に変換する。形が違う・取得できていない場合は空配列。
+ */
+export function toRelayLegRecordIds(rows: unknown): Array<Array<string | null>> {
+  if (!Array.isArray(rows)) return [];
+  const result: Array<Array<string | null>> = [];
+  for (const row of rows) {
+    const legs = (row as { relay_record_legs?: unknown } | null)?.relay_record_legs;
+    if (!Array.isArray(legs)) continue;
+    const sorted = (legs as Array<{ record_id?: unknown; leg_index?: unknown }>)
+      .filter((leg) => typeof leg?.leg_index === "number")
+      .sort((a, b) => (a.leg_index as number) - (b.leg_index as number));
+    result.push(
+      sorted.map((leg) => (typeof leg.record_id === "string" ? leg.record_id : null)),
+    );
+  }
+  return result;
+}
+
+/**
  * リレーの leg 境界スプリット (= 各 leg の累計タイム) を relaySplitTimes に復元する。
  *
  * 保存時、leg 境界スプリットは leg 内距離へ変換された結果その leg の種目距離と一致するため
@@ -179,7 +205,9 @@ function isRecordSplitTimesCorrupted(recordTime: number, splitTimeValues: number
  * 既存レコード配列から StyleEntry 配列を構築する純粋関数。
  *
  * 4 フェーズで処理する:
- * - Phase 1: is_relaying パターンでリレーグループを検出
+ * - Phase 0: relay_record_legs の紐付け (relayLegRecordIds) があれば、それでリレーグループを作る
+ *   (4レグとも records が見つかり、レグの種目がリレー種目に合うものだけ)
+ * - Phase 1: 残りの records から is_relaying パターンでリレーグループを検出
  * - Phase 2: リレーグループを 1 つの StyleEntry にまとめ、累計タイムを算出
  * - Phase 3: リレーグループ外のレコードを style_id 別にグループ化
  * - Phase 4: Phase 3 内でフリーリレーのパターンを二次検出
@@ -187,6 +215,7 @@ function isRecordSplitTimesCorrupted(recordTime: number, splitTimeValues: number
 export function buildStyleEntriesFromExisting(
   existingRecords: ExistingRecord[],
   styles: StyleLookup[],
+  relayLegRecordIds: RelayLegRecordIds = [],
 ): StyleEntry[] {
   if (existingRecords.length === 0) {
     return [
@@ -199,17 +228,48 @@ export function buildStyleEntriesFromExisting(
     ];
   }
 
-  // Phase 1: リレーグループを先に識別する
   const usedIndices = new Set<number>();
-  const relayGroups: Array<{ records: ExistingRecord[]; relayEventId: RelayEventId }> = [];
+  const relayGroups: Array<{
+    records: ExistingRecord[];
+    relayEventId: RelayEventId;
+    /** existingRecords (created_at 順) 上の、最初のレグの位置。組の並び順に使う */
+    firstIndex: number;
+  }> = [];
 
-  for (let i = 0; i <= existingRecords.length - 4; i++) {
-    if (usedIndices.has(i)) continue;
+  // Phase 0: relay_record_legs の紐付けでリレーグループを作る。
+  // created_at の並びに頼ると、1レグだけ INSERT し直した組 (保存の途中失敗・別セッションの
+  // 削除で INSERT に切り替えた行) の並びが崩れ、メドレーリレーのレグが個人種目の行として
+  // 出てリレー画面が空になる。紐付けがあればそれを正とする。
+  const indexById = new Map(existingRecords.map((record, idx) => [record.id, idx]));
+  for (const legRecordIds of relayLegRecordIds) {
+    if (legRecordIds.length !== 4) continue;
+    const indices = legRecordIds.map((id) => (id ? indexById.get(id) : undefined));
+    if (indices.some((idx) => idx === undefined || usedIndices.has(idx))) continue;
+    const records = indices.map((idx) => existingRecords[idx as number]!);
+    const detectedRelayId = detectRelayEventId(records.map((r) => r.style_id));
+    if (!detectedRelayId) continue;
+    relayGroups.push({
+      records,
+      relayEventId: detectedRelayId,
+      firstIndex: Math.min(...(indices as number[])),
+    });
+    for (const idx of indices) usedIndices.add(idx as number);
+  }
 
-    const candidate = existingRecords.slice(i, i + 4);
+  // Phase 1: 紐付けで見分けられなかった records から、is_relaying の並びでリレーグループを
+  // 識別する (relay_records が無い古いデータ・紐付けが外れた組のため)
+  const unlinkedIndices = existingRecords
+    .map((_, idx) => idx)
+    .filter((idx) => !usedIndices.has(idx));
+
+  for (let k = 0; k <= unlinkedIndices.length - 4; k++) {
+    const window = unlinkedIndices.slice(k, k + 4);
+    if (window.some((idx) => usedIndices.has(idx))) continue;
+
+    const candidate = window.map((idx) => existingRecords[idx]!);
     const [c0, c1, c2, c3] = candidate;
-    if (!c0 || !c1 || !c2 || !c3) continue; // i <= length-4 の for ループ条件から
-      // slice(i, i+4) は常に4件を返すが、型上は保証されないため防御的にスキップ
+    if (!c0 || !c1 || !c2 || !c3) continue; // k <= length-4 の for ループ条件から
+      // window は常に4件だが、型上は保証されないため防御的にスキップ
     const isRelayPattern = !c0.is_relaying && c1.is_relaying && c2.is_relaying && c3.is_relaying;
 
     if (!isRelayPattern) continue;
@@ -218,11 +278,14 @@ export function buildStyleEntriesFromExisting(
     const detectedRelayId = detectRelayEventId(legStyleIds);
     if (!detectedRelayId) continue;
 
-    relayGroups.push({ records: candidate, relayEventId: detectedRelayId });
-    for (let j = i; j < i + 4; j++) {
-      usedIndices.add(j);
-    }
+    relayGroups.push({
+      records: candidate,
+      relayEventId: detectedRelayId,
+      firstIndex: window[0]!,
+    });
+    for (const idx of window) usedIndices.add(idx);
   }
+  relayGroups.sort((a, b) => a.firstIndex - b.firstIndex);
 
   const resultEntries: StyleEntry[] = [];
 
@@ -290,7 +353,8 @@ export function buildStyleEntriesFromExisting(
       return {
         id: record.id,
         memberUserId: record.user_id,
-        memberName: record.users?.name || "Unknown",
+        // users を読めない (チームを抜けたメンバーなど) ときは空。表示側が翻訳した文言に置き換える
+        memberName: record.users?.name || "",
         time: record.time,
         timeDisplayValue: cumAtIdx > 0 ? formatTimeBest(cumAtIdx) : "",
         reactionTime: record.reaction_time?.toString() || "",
@@ -351,7 +415,8 @@ export function buildStyleEntriesFromExisting(
     entry.memberRecords.push({
       id: record.id,
       memberUserId: record.user_id,
-      memberName: record.users?.name || "Unknown",
+      // users を読めない (チームを抜けたメンバーなど) ときは空。表示側が翻訳した文言に置き換える
+      memberName: record.users?.name || "",
       time: record.time,
       timeDisplayValue: formatTimeBest(record.time),
       reactionTime: record.reaction_time?.toString() || "",
