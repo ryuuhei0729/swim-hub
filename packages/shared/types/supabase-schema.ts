@@ -1004,6 +1004,7 @@ export type Database = {
           is_active: boolean;
           joined_at: string | null;
           left_at: string | null;
+          removed_at: string | null;
           role: string;
           status: Database["public"]["Enums"]["membership_status_type"];
           team_id: string;
@@ -1016,6 +1017,7 @@ export type Database = {
           is_active?: boolean;
           joined_at?: string | null;
           left_at?: string | null;
+          removed_at?: string | null;
           role?: string;
           status?: Database["public"]["Enums"]["membership_status_type"];
           team_id: string;
@@ -1028,6 +1030,7 @@ export type Database = {
           is_active?: boolean;
           joined_at?: string | null;
           left_at?: string | null;
+          removed_at?: string | null;
           role?: string;
           status?: Database["public"]["Enums"]["membership_status_type"];
           team_id?: string;

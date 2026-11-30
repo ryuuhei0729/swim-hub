@@ -1156,6 +1156,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "All members' records attached to this practice will also be deleted.",
+    "deleteWithOtherMembersLogsConfirm": "This practice still has {count} record(s) from other members. Deleting the practice will also delete those records. Delete it?",
     "errorPage": {
       "title": "An error occurred",
       "description": "A problem occurred while loading the practice records page.",
