@@ -806,3 +806,15 @@ describe("TeamPracticeLogBulkFormScreen 同じメンバーの同じメニュー�
     expect(member1Logs.map((l) => l.practice_times.length)).toEqual([10, 10]);
   });
 });
+
+// =============================================================================
+// タイム表スキャン (AIで画像から読み取る) の入口は、UI を作り直すまで閉じている
+// =============================================================================
+describe("TeamPracticeLogBulkFormScreen タイム表スキャンの入口", () => {
+  it("「AIで画像から読み取る」ボタンを表示しない (SHOW_TIMESHEET_SCAN_ENTRY = false)", async () => {
+    await renderScreenAndWaitForLoad();
+    // 同じ画面の他のボタンは出ていることを確かめ、読み込み前の空振りで通らないようにする
+    expect(screen.getByText("チーム練習ログを保存")).toBeTruthy();
+    expect(screen.queryByText("AIで画像から読み取る")).toBeNull();
+  });
+});
