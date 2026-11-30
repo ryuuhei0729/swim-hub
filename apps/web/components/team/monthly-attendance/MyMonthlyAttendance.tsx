@@ -135,6 +135,8 @@ export default function MyMonthlyAttendance({ teamId }: MyMonthlyAttendanceProps
         items={selectedMonth?.items ?? []}
         onSave={handleSave}
         onEventClick={handleOpenAttendanceModal}
+        error={saveError}
+        onDismissError={clearSaveError}
       />
 
       <AttendanceStatusModal

@@ -14,7 +14,7 @@ import {
   Linking,
   Platform,
 } from "react-native";
-import { differenceInDays, isValid } from "date-fns";
+import { getTrialDaysRemaining } from "@apps/shared/utils/trialDays";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -47,13 +47,8 @@ export const PaywallScreen: React.FC = () => {
   const hasTrialed = subscription?.trialEnd !== null && subscription?.trialEnd !== undefined;
   // 現在トライアル中かどうか
   const isTrialing = subscription?.status === "trialing";
-  // トライアル残日数 (web の SubscriptionSettings と同じく端数は切り捨て)
-  const trialDaysRemaining = (() => {
-    if (!isTrialing || !subscription?.trialEnd) return 0;
-    const end = new Date(subscription.trialEnd);
-    if (!isValid(end)) return 0;
-    return Math.max(0, differenceInDays(end, new Date()));
-  })();
+  // トライアル残日数 (web の SubscriptionSettings と同じ関数。最終日は「残り1日」)
+  const trialDaysRemaining = isTrialing ? (getTrialDaysRemaining(subscription?.trialEnd) ?? 0) : 0;
 
   // オファリングを取得
   const fetchOfferings = useCallback(async () => {

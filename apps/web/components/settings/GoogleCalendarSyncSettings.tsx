@@ -71,48 +71,51 @@ export default function GoogleCalendarSyncSettings({
     setError(null);
 
     try {
-      // RPC関数でトークンを削除（NULLを設定）
-      const { error: tokenError } = await supabase.rpc("set_google_refresh_token", {
-        p_user_id: user?.id,
-        p_token: null,
-      });
-
-      // google_calendar_enabledフラグを更新
-      const { error: updateError } = await supabase
-        .from("users")
-        .update({
-          google_calendar_enabled: false,
-        })
-        .eq("id", user?.id);
-
-      if (tokenError || updateError) {
-        throw tokenError || updateError;
+      // DB からトークンを消す前に、Google 側でも失効させる (#97)。
+      // 後片付けなので、失敗しても (失効済みなど) 解除は続ける
+      try {
+        await fetch("/api/google-calendar/revoke", { method: "POST" });
+      } catch (revokeError) {
+        console.warn("Google トークンの失効に失敗:", revokeError);
       }
 
-      // practicesのgoogle_event_idをnullにリセット（再連携時に再同期できるように）
-      const { error: practicesResetError } = await supabase
-        .from("practices")
-        .update({ google_event_id: null })
-        .eq("user_id", user?.id);
+      try {
+        // RPC関数でトークンを削除（NULLを設定）
+        const { error: tokenError } = await supabase.rpc("set_google_refresh_token", {
+          p_user_id: user?.id,
+          p_token: null,
+        });
 
-      if (practicesResetError) {
-        throw practicesResetError;
+        // google_calendar_enabledフラグを更新
+        const { error: updateError } = await supabase
+          .from("users")
+          .update({
+            google_calendar_enabled: false,
+          })
+          .eq("id", user?.id);
+
+        if (tokenError || updateError) {
+          throw tokenError || updateError;
+        }
+      } catch (err) {
+        console.error("連携解除エラー:", err);
+        setError(tErrors("disconnectFailed"));
+        return;
       }
 
-      // competitionsのgoogle_event_idをnullにリセット
-      const { error: competitionsResetError } = await supabase
-        .from("competitions")
-        .update({ google_event_id: null })
-        .eq("user_id", user?.id);
-
-      if (competitionsResetError) {
-        throw competitionsResetError;
-      }
-
+      // ここまでで連携は解除できている。後片付けに失敗しても画面は「未連携」に更新し、
+      // その旨だけを知らせる (以前は「連携中」の表示のまま残っていた)
       onUpdate();
-    } catch (err) {
-      console.error("連携解除エラー:", err);
-      setError(tErrors("disconnectFailed"));
+
+      // practices / competitions の google_event_id を null にリセット（再連携時に再同期できるように）
+      const [{ error: practicesResetError }, { error: competitionsResetError }] = await Promise.all([
+        supabase.from("practices").update({ google_event_id: null }).eq("user_id", user?.id),
+        supabase.from("competitions").update({ google_event_id: null }).eq("user_id", user?.id),
+      ]);
+      if (practicesResetError || competitionsResetError) {
+        console.error("連携解除の後片付けエラー:", practicesResetError || competitionsResetError);
+        setError(tErrors("disconnectCleanupFailed"));
+      }
     } finally {
       setLoading(false);
     }

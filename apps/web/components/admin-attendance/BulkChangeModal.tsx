@@ -18,6 +18,9 @@ interface BulkChangeModalProps {
     selectedEventIds: Set<string>,
     status: "open" | "closed",
   ) => Promise<boolean>;
+  /** 一括変更の失敗。モーダルの中に出す */
+  error?: string | null;
+  onDismissError?: () => void;
 }
 
 function groupEventsByMonth(events: TeamEvent[]): EventGroupedByMonth[] {
@@ -49,13 +52,16 @@ function groupEventsByMonth(events: TeamEvent[]): EventGroupedByMonth[] {
 
 /**
  * 受付状態をまとめて変える。mobile と同じく対象は 1 件ずつ選ぶ (月ごとにまとめて選ぶ操作は無い)。
- * 月の見出しは並びの区切りとしてだけ出す
+ * 月の見出しは並びの区切りとしてだけ出す。
+ * 1 件ずつの変更と同じく、変える前に確認を出す。失敗したらモーダルの中にエラーを出す
  */
 export function BulkChangeModal({
   isOpen,
   events,
   onClose,
   onBulkUpdate,
+  error = null,
+  onDismissError,
 }: BulkChangeModalProps) {
   const t = useTranslations("teamsAdmin");
   const locale = useLocale() as SupportedLocale;
@@ -88,6 +94,12 @@ export function BulkChangeModal({
   };
 
   const handleUpdate = async (status: "open" | "closed") => {
+    const confirmed = window.confirm(
+      t(status === "open" ? "bulkChange.confirmOpen" : "bulkChange.confirmClose", {
+        count: selectedEventIds.size,
+      }),
+    );
+    if (!confirmed) return;
     setUpdating(true);
     try {
       const ok = await onBulkUpdate(selectedEventIds, status);
@@ -112,6 +124,24 @@ export function BulkChangeModal({
       size="xl"
     >
       <div className="space-y-6">
+        {error && (
+          <div
+            className="flex items-start justify-between gap-3 bg-red-50 border border-red-200 rounded-lg p-3"
+            role="alert"
+            data-testid="bulk-change-error"
+          >
+            <p className="text-sm text-red-800">{error}</p>
+            {onDismissError && (
+              <button
+                type="button"
+                onClick={onDismissError}
+                className="text-xs font-medium text-red-700 hover:text-red-900 shrink-0"
+              >
+                {t("adminAttendance.dismissError")}
+              </button>
+            )}
+          </div>
+        )}
         {groupedEvents.length === 0 ? (
           <div className="bg-gray-50 rounded-lg p-6 text-center">
             <p className="text-sm text-gray-600">{t("bulkChange.empty")}</p>

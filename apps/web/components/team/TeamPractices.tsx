@@ -90,6 +90,7 @@ export function useTeamPracticeActions({
   const { supabase, user } = useAuth();
   const router = useRouter();
   const t = useTranslations("teams");
+  const tPractice = useTranslations("practice");
   const locale = useLocale() as SupportedLocale;
   const queryClient = useQueryClient();
   // 保存・削除の失敗など、一覧の取得以外で出すエラー (以前と同じく一覧の代わりに表示する)
@@ -552,6 +553,8 @@ export function useTeamPracticeActions({
         isOpen={!!pendingDeleteId}
         onConfirm={handleConfirmDelete}
         onCancel={handleCancelDelete}
+        // チームの練習を消すと、メンバー全員の記録も一緒に消える (FK の CASCADE)
+        extraMessage={tPractice("teamPracticeDeleteIncludesMembersLogs")}
       />
 
       {/* メンバー全員のタイム一覧モーダル（admin/非admin 共通） */}
@@ -561,6 +564,7 @@ export function useTeamPracticeActions({
           onClose={() => setSelectedPractice(null)}
           practiceId={selectedPractice.id}
           heading={selectedPractice.heading}
+          isAdmin={isAdmin}
         />
       )}
     </>

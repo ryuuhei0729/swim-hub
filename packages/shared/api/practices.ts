@@ -47,7 +47,35 @@ export class PracticeAPI {
   // =========================================================================
 
   /**
+   * 個人の練習一覧に出す練習を取るクエリを作る。
+   *
+   * 個人の練習一覧に出すのは「自分の個人練習 (team_id NULL かつ作成者が自分)」と
+   * 「自分の練習ログがある練習 (チーム練習・チーム削除で個人に戻った他人の練習など)」で、
+   * 埋め込むログは自分のものだけにする (calendar_view の practice_log と同じ考え方)。
+   * ログが 0 件のチーム練習 (一括登録した先の予定など) や、他のメンバーのログは出さない。
+   *
+   * 2 つの集合を重ならないように分けて取る:
+   *   - "own": team_id NULL かつ user_id = 自分 (ログ 0 件でも出す)
+   *   - "logged": 自分のログがある練習のうち、"own" に入らないもの (practice_logs!inner)
+   */
+  private buildOwnScopedPracticesQuery(
+    scope: "own" | "logged",
+    userId: string,
+    columns: string,
+    options?: { count?: "exact"; head?: boolean },
+  ) {
+    let query = this.supabase.from("practices").select(columns, options);
+    // 埋め込む practice_logs を自分のものに絞る ("logged" では !inner なので、自分のログがある練習だけになる)。
+    // 埋め込みの無い select にこの絞り込みを付けると PostgREST がエラーにするので、埋め込むときだけ付ける
+    if (columns.includes("practice_logs")) query = query.eq("practice_logs.user_id", userId);
+    return scope === "own"
+      ? query.is("team_id", null).eq("user_id", userId)
+      : query.or(`team_id.not.is.null,user_id.is.null,user_id.neq.${userId}`);
+  }
+
+  /**
    * 練習記録一覧取得（期間指定）
+   * 取得範囲は buildOwnScopedPracticesQuery を参照。並びは日付の降順 (同じ日付は id 順)。
    * @param startDate 開始日
    * @param endDate 終了日
    * @param limit 取得件数（オプション）
@@ -65,12 +93,7 @@ export class PracticeAPI {
     } = await this.supabase.auth.getUser();
     if (!user) throw authRequiredError(authError);
 
-    let query = this.supabase
-      .from("practices")
-      .select(
-        `
-        *,
-        practice_logs (
+    const logColumns = `
           *,
           practice_times (*),
           practice_log_tags (
@@ -81,30 +104,38 @@ export class PracticeAPI {
               color
             )
           )
-        )
-      `,
-      )
-      .eq("user_id", user.id)
-      .gte("date", startDate)
-      .lte("date", endDate)
-      .order("date", { ascending: false });
+        `;
+    // 2 つのクエリを日付順にマージしてからページを切り出すので、どちらも先頭から
+    // offset + limit 件まで取る (どちらか一方に偏っていても取りこぼさない)
+    const start = offset ?? 0;
+    const fetchCount = limit !== undefined ? start + limit : undefined;
 
-    if (limit !== undefined) {
-      if (offset !== undefined) {
-        query = query.range(offset, offset + limit - 1);
-      } else {
-        query = query.limit(limit);
-      }
-    }
+    const run = (scope: "own" | "logged") => {
+      const embed = scope === "logged" ? "practice_logs!inner" : "practice_logs";
+      let query = this.buildOwnScopedPracticesQuery(scope, user.id, `*, ${embed} (${logColumns})`)
+        .gte("date", startDate)
+        .lte("date", endDate)
+        .order("date", { ascending: false })
+        .order("id", { ascending: true });
+      if (fetchCount !== undefined) query = query.range(0, fetchCount - 1);
+      return query;
+    };
 
-    const { data, error } = await query;
+    const [own, logged] = await Promise.all([run("own"), run("logged")]);
+    if (own.error) throw own.error;
+    if (logged.error) throw logged.error;
 
-    if (error) throw error;
-    return data as PracticeWithLogs[];
+    const merged = [
+      ...((own.data ?? []) as unknown as PracticeWithLogs[]),
+      ...((logged.data ?? []) as unknown as PracticeWithLogs[]),
+    ].sort((a, b) =>
+      a.date === b.date ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.date < b.date ? 1 : -1,
+    );
+    return limit !== undefined ? merged.slice(start, start + limit) : merged.slice(start);
   }
 
   /**
-   * 練習記録の総件数を取得（期間指定）
+   * 練習記録の総件数を取得（期間指定）。数える範囲は getPractices と同じ。
    */
   async countPractices(startDate: string, endDate: string): Promise<number> {
     const {
@@ -113,15 +144,20 @@ export class PracticeAPI {
     } = await this.supabase.auth.getUser();
     if (!user) throw authRequiredError(authError);
 
-    const { count, error } = await this.supabase
-      .from("practices")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .gte("date", startDate)
-      .lte("date", endDate);
+    const run = (scope: "own" | "logged") =>
+      this.buildOwnScopedPracticesQuery(
+        scope,
+        user.id,
+        scope === "logged" ? "id, practice_logs!inner(id)" : "id",
+        { count: "exact", head: true },
+      )
+        .gte("date", startDate)
+        .lte("date", endDate);
 
-    if (error) throw error;
-    return count || 0;
+    const [own, logged] = await Promise.all([run("own"), run("logged")]);
+    if (own.error) throw own.error;
+    if (logged.error) throw logged.error;
+    return (own.count || 0) + (logged.count || 0);
   }
 
   /**
@@ -247,6 +283,28 @@ export class PracticeAPI {
 
     if (error) throw error;
     return data;
+  }
+
+  /**
+   * この練習に付いている、他の人 (呼び出し元以外) の練習ログの件数。
+   * チーム削除で個人練習になった元チーム練習には、他のメンバーのログが残っている。
+   * 練習そのものを削除すると、それらも一緒に消える (FK の CASCADE) ので、削除の確認で知らせるのに使う。
+   * 練習の持ち主は RLS で自分の練習の全員のログを読める
+   */
+  async countOtherUsersPracticeLogs(practiceId: string): Promise<number> {
+    const {
+      data: { user },
+      error: authError,
+    } = await this.supabase.auth.getUser();
+    if (!user) throw authRequiredError(authError);
+
+    const { count, error } = await this.supabase
+      .from("practice_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("practice_id", practiceId)
+      .neq("user_id", user.id);
+    if (error) throw error;
+    return count ?? 0;
   }
 
   /**

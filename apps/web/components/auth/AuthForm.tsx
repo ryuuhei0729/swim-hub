@@ -21,6 +21,8 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
   const [name, setName] = useState("");
   const [gender, setGender] = useState<number>(0);
   const [birthday, setBirthday] = useState("");
+  /** 生年月日に「存在しない日付」などのエラーが出ているか (エラーのときの birthday は "") */
+  const [birthdayHasError, setBirthdayHasError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -57,9 +59,9 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
     if (typeof errMsg === "string") {
       const msg = errMsg.toLowerCase();
 
-      // ログイン認証エラーの処理（OWASP準拠）
+      // ログイン認証エラーの処理
       if (action === "signin") {
-        // 認証関連エラーは全て同じメッセージで統一（アカウント列挙攻撃を防止）
+        // 認証関連エラーは全て同じメッセージで統一する (メールの登録有無・確認済みかを出し分けない)
         if (msg.includes("invalid") && (msg.includes("credentials") || msg.includes("email"))) {
           return tErrors("invalidCredentials");
         }
@@ -71,12 +73,16 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
         }
       }
 
-      // サインアップエラーの処理（OWASP準拠）
+      // サインアップエラーの処理
       if (action === "signup") {
         // 登録済みメールアドレス: AuthProvider 側で identities=[] を検出して error 化している。
-        // 確認メールは届かないので、登録済みであることをはっきり伝える (mobile と同じ)
+        // 確認メールは届かないので、登録済みであることをはっきり伝える (mobile と同じ)。
+        // ログインと違ってここではアカウントの有無を伏せない。公開の signup API の応答
+        // (identities が空かどうか) から誰でも同じことを判定できるので、UI で伏せても列挙の
+        // 対策にならないため (#96 の方針)。代わりに次にすることを案内する: パスワードで
+        // ログインするか、Google / Apple だけで登録したメールならそのボタンからログインする
         if (errorObj.code === "user_already_exists" || msg.includes("user already registered")) {
-          return t("supabaseErrors.userAlreadyRegistered");
+          return t("supabaseErrors.userAlreadyRegisteredWithHint");
         }
         // パスワード強度エラーの検出を拡張
         const weakPwdRegex = /\b(pass(word)?).*(weak|too short|at least|characters)\b/i;
@@ -119,6 +125,11 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
     if (formMode === "signup") {
       if (!name.trim()) {
         setError(tValidation("nameRequired"));
+        return;
+      }
+      // 生年月日は任意だが、エラーが出たまま登録すると生年月日が保存されないので止める (#132)
+      if (birthdayHasError) {
+        setError(tValidation("birthdayInvalid"));
         return;
       }
       const checks = passwordValidation.checks;
@@ -305,6 +316,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ mode = "signin", onSuccess, 
                   label={tFields("birthday")}
                   value={birthday}
                   onChange={(date) => setBirthday(date)}
+                  onErrorChange={setBirthdayHasError}
                 />
               </div>
             </>

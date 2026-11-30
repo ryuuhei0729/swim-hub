@@ -162,6 +162,13 @@ export default function RecordFeedbackArrivalPopup({ enabled = true }: RecordFee
   };
 
   const handleGoToRecord = (item: UnreadRecordFeedback) => {
+    // 開いた FB は記録ページで既読になるが、その処理と未読の取り直しが終わる前にダッシュボードへ
+    // 戻ると、キャッシュの未読から同じ FB がまた出る。開いた FB だけはこのセッションでは出さない
+    // (一緒に出ていた他の FB は閉じた扱いにしない。mobile と同じ。#92)
+    const next = new Set(dismissedKeys ?? []);
+    next.add(recordFeedbackDismissKey(item));
+    writeDismissedKeys(next);
+    setDismissedKeys(next);
     setPhase("closed");
     router.push(buildRecordFeedbackHref(item));
   };

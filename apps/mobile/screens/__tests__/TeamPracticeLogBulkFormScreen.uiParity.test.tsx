@@ -448,6 +448,32 @@ describe("TeamPracticeLogBulkFormScreen [V-9] 種目チップの選択が保存�
       expect(log.style).toBe("Ba");
     }
   });
+
+  it("既存ログの泳法が古い小文字 (fr) でも、Fr のログと同じメニューにまとめ、Fr として保存する (#120)", async () => {
+    mocks.supabaseResponses.practice_logs = {
+      data: [
+        makeExistingLog({ id: "log-1", user_id: "member-1", style: "fr" }),
+        makeExistingLog({ id: "log-2", user_id: "member-2", style: "Fr" }),
+      ],
+      error: null,
+    };
+    const { container } = await renderScreenAndWaitForLoad();
+
+    // 1つのメニューにまとまる (メニューのタブが2つに分かれない)
+    expect(getRemoveTabButtons(container)).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("チーム練習ログを保存"));
+    });
+    await waitFor(() => {
+      expect(mocks.rpcCalls.length).toBeGreaterThan(0);
+    });
+    const args = mocks.rpcCalls[0]!.args as { p_logs_data: Array<{ style: string }> };
+    expect(args.p_logs_data).toHaveLength(2);
+    for (const log of args.p_logs_data) {
+      expect(log.style).toBe("Fr");
+    }
+  });
 });
 
 // =============================================================================
@@ -744,5 +770,39 @@ describe("TeamPracticeLogBulkFormScreen [removeMenu] メニュー削除の3分�
     });
     expect(screen.getByDisplayValue("MENU-B")).toBeTruthy();
     expect(screen.queryByDisplayValue("MENU-C")).toBeNull();
+  });
+});
+
+// =============================================================================
+// 同じメンバーに同じメニューのログが2件ある練習 (同じ練習で同じメニューを2回やった)
+// 1つのメニューにまとめるとタイムが連結されて1件のログとして保存し直され、Free の件数上限
+// (1ログ18件。DB の enforce_free_practice_times_limit) を超えて保存できなくなる。2件目は別のメニューにする
+// =============================================================================
+describe("TeamPracticeLogBulkFormScreen 同じメンバーの同じメニューのログが2件ある練習", () => {
+  it("2件目を別のメニューとして読み込み、保存し直してもログは2件・タイムは各ログのまま", async () => {
+    const times = (base: number) =>
+      Array.from({ length: 10 }, (_, i) => ({ set_number: 1, rep_number: i + 1, time: base + i }));
+    mocks.supabaseResponses.practice_logs = {
+      data: [
+        makeExistingLog({ id: "log-a", rep_count: 10, distance: 50, practice_times: times(30) }),
+        makeExistingLog({ id: "log-b", rep_count: 10, distance: 50, practice_times: times(40) }),
+      ],
+      error: null,
+    };
+    await renderScreenAndWaitForLoad();
+
+    expect(screen.getByText("メニュー 2")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("チーム練習ログを保存"));
+    });
+    await waitFor(() => expect(mocks.rpcCalls.length).toBeGreaterThan(0));
+
+    const args = mocks.rpcCalls[0]!.args as {
+      p_logs_data: Array<{ user_id: string; practice_times: Array<{ time: number }> }>;
+    };
+    const member1Logs = args.p_logs_data.filter((l) => l.user_id === "member-1");
+    expect(member1Logs).toHaveLength(2);
+    expect(member1Logs.map((l) => l.practice_times.length)).toEqual([10, 10]);
   });
 });

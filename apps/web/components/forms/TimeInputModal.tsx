@@ -5,14 +5,15 @@ import { useTranslations } from "next-intl";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { XMarkIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
-import { formatTime, formatTimeAverage } from "@apps/shared/utils/time";
+import { formatTime, formatTimeAverage, formatTimeShort } from "@apps/shared/utils/time";
 import { useQuickTimeInput } from "@/components/forms/shared/TimeInput/hooks";
 import {
-  formatQuickBuffer,
-  quickBufferToSeconds,
+  applyQuickMaskInput,
+  parseQuickOverflowText,
+  quickMaskResult,
   quickTimeContextFromSeconds,
-  quickTypedCapacity,
   seedFromSeconds,
+  type QuickMaskInputResult,
 } from "@apps/shared/utils/quickTimeMask";
 
 interface TimeEntry {
@@ -29,22 +30,45 @@ interface TimeEntry {
   quickSeed?: string;
   /** シードに続けて打った数字 (最大2桁: 一の位・小数第1位。シードが空なら最大3桁) */
   quickTyped?: string;
+  /** シードの後に打ったキー (自動で入る位置に打った「.」も含む。QuickMaskState.keys) */
+  quickKeys?: string;
+  /**
+   * 桁のあふれ (貼り付けを含む) で自由入力になったセル。値はユーザーが全部打った (貼った)
+   * ものなので、確定時は前の本の十の位・分を引き継がずに parseQuickOverflowText で解釈する。
+   * 「3-2」のような区切り文字で自由入力になったセルには付けない (従来どおり引き継ぐ)
+   */
+  quickOverflowed?: boolean;
 }
 
-/** クイック入力のシードと打った数字から、セルの表示値・タイムを組み立てる */
-function applyQuickBuffer(entry: TimeEntry, seed: string, typed: string): TimeEntry {
+/** マスク入力の解釈結果をセルに反映する (自由入力に切り替わったら確定時に解釈する) */
+function applyQuickResult(entry: TimeEntry, result: QuickMaskInputResult): TimeEntry {
+  if (result.kind === "free") {
+    return {
+      ...toFreeInput(entry, result.displayValue),
+      quickOverflowed: result.fromOverflow ? true : undefined,
+    };
+  }
   return {
     ...entry,
-    quickSeed: seed,
-    quickTyped: typed,
-    displayValue: formatQuickBuffer(seed, typed),
-    time: quickBufferToSeconds(seed, typed),
+    quickSeed: result.state.seed,
+    quickTyped: result.state.typed,
+    quickKeys: result.state.keys,
+    displayValue: result.displayValue,
+    time: result.time,
   };
 }
 
 /** マスク入力をやめて自由入力に切り替える (確定時に「2-3」形式などとして解釈する) */
 function toFreeInput(entry: TimeEntry, displayValue: string): TimeEntry {
-  return { ...entry, quickSeed: undefined, quickTyped: undefined, displayValue, time: 0 };
+  return {
+    ...entry,
+    quickSeed: undefined,
+    quickTyped: undefined,
+    quickKeys: undefined,
+    quickOverflowed: undefined,
+    displayValue,
+    time: 0,
+  };
 }
 
 interface TimeInputModalProps {
@@ -76,6 +100,13 @@ export default function TimeInputModal({
   const [showHelp, setShowHelp] = useState(false);
   const isInitializedRef = useRef(false);
   const ignorePopStateRef = useRef(false);
+  // マスク入力のセルで、入力の直前に先頭から選択していたか (全選択して貼り付け・打鍵)。
+  // onChange の時点では選択範囲が消えているので、keydown / paste で覚えておく
+  const replaceFromStartRef = useRef<{ id: string; replaced: boolean } | null>(null);
+  // 自由入力のセルを確定したときの表示 (セル id → 表示)。確定後の表示は小数第1位に整えて
+  // いるので、そのまま離れたときにもう一度解釈すると百分の一秒が落ちる (「33.21」→「33.2」)。
+  // 確定後に書き換えていなければ解釈し直さない
+  const confirmedDisplayRef = useRef<Map<string, string>>(new Map());
   const { parseInput, resetContext, setContext } = useQuickTimeInput();
 
   // 全てのセット・レップの組み合わせを生成する関数
@@ -187,12 +218,20 @@ export default function TimeInputModal({
 
   // 入力中は displayValue のみ更新（パースしない）
   const handleTimeChange = (id: string, value: string) => {
+    confirmedDisplayRef.current.delete(id);
     setTimes((prev) =>
       prev.map((t) =>
         t.id === id
           ? {
               ...t,
               displayValue: value,
+              // あふれたときの入力をそのまま打ち足しているときだけ、あふれたセルとして扱い続ける。
+              // 空にした・Backspace や全選択で書き換えたときは普通の自由入力に戻す (残したままだと
+              // 書き換えた「3-2」が引き継ぎ無しで 3.2 秒になる)
+              quickOverflowed:
+                t.quickOverflowed && value.trim() && value.startsWith(t.displayValue ?? "")
+                  ? true
+                  : undefined,
             }
           : t,
       ),
@@ -219,7 +258,20 @@ export default function TimeInputModal({
       setTimes((prev) => prev.map((t) => (t.id === id ? { ...t, displayValue: "", time: 0 } : t)));
       return;
     }
-    const { time, displayValue } = parseInput(value);
+    // 桁のあふれで自由入力になったセルは、引き継ぎを使わずに解釈する。貼り付けは1回の change で
+    // 自由入力に切り替わるので、引き継ぎには前のセルの分が残っている (前の本が 1:05.3 のセルに
+    // 「33.21」を貼ると 1:33.21 になっていた)。解釈できた値は次のセルの引き継ぎ元にする
+    const overflowed = times.find((t) => t.id === id)?.quickOverflowed === true;
+    let time: number;
+    let displayValue: string;
+    if (overflowed) {
+      time = parseQuickOverflowText(value);
+      displayValue = time > 0 ? formatTimeShort(time) : value;
+      if (time > 0) setContext(quickTimeContextFromSeconds(time));
+    } else {
+      ({ time, displayValue } = parseInput(value));
+    }
+    confirmedDisplayRef.current.set(id, displayValue || value);
     setTimes((prev) =>
       prev.map((t) =>
         t.id === id
@@ -227,6 +279,8 @@ export default function TimeInputModal({
               ...t,
               displayValue: displayValue || value,
               time,
+              // 確定したら、あとで書き換えたときは普通の自由入力として解釈する
+              quickOverflowed: undefined,
             }
           : t,
       ),
@@ -246,69 +300,46 @@ export default function TimeInputModal({
       const prevEntry = prev[globalIndex - 1];
       // 引き継ぎ元が無い場合はシード無しでマスク入力に入る
       const seed = prevEntry && prevEntry.time > 0 ? seedFromSeconds(prevEntry.time) : "";
-      return prev.map((t, i) => (i === globalIndex ? applyQuickBuffer(t, seed, "") : t));
+      return prev.map((t, i) =>
+        i === globalIndex ? applyQuickResult(t, quickMaskResult({ seed, typed: "", keys: "" })) : t,
+      );
     });
   };
 
   // 2本目以降のマスク入力: 数字は末尾に足し (「.」は自動で入る)、末尾の削除は打った数字 → シードの順に戻す。
-  // 数字以外の区切り文字 (「2-3」の「-」など) を打ったら自由入力に切り替え、打った文字だけを残す
-  // (確定時に従来どおり十の位・分を引き継いで解釈される)
+  // 打てる桁を超える数字や「.」が来たら、シードを捨てて打ったとおりに解釈し直す (「33.2」と全部
+  // 打てば 33.2)。数字以外の区切り文字 (「2-3」の「-」など) を打ったら自由入力に切り替え、
+  // 打った文字だけを残す (確定時に従来どおり十の位・分を引き継いで解釈される)。
+  // 判定は shared の applyQuickMaskInput が持つ
   const handleQuickChange = (entry: TimeEntry, value: string) => {
-    const seed = entry.quickSeed ?? "";
-    const typed = entry.quickTyped ?? "";
     const current = entry.displayValue ?? "";
-    let next: TimeEntry;
+    const remembered = replaceFromStartRef.current;
+    replaceFromStartRef.current = null;
+    const result = applyQuickMaskInput(
+      {
+        seed: entry.quickSeed ?? "",
+        typed: entry.quickTyped ?? "",
+        keys: entry.quickKeys ?? entry.quickTyped ?? "",
+      },
+      value,
+      { replacedFromStart: remembered?.id === entry.id && remembered.replaced },
+    );
+    const next = applyQuickResult(entry, result);
 
-    if (value === "") {
-      next = applyQuickBuffer(entry, "", "");
-      // 空にしたら「2-3」形式の引き継ぎもリセットする (自由入力の handleTimeChange と同じ)
+    // 空にしたら「2-3」形式の引き継ぎもリセットする (自由入力の handleTimeChange と同じ)
+    if (next.displayValue === "") {
       resetContext();
-    } else if (value.length < current.length && current.startsWith(value)) {
-      let nextSeed = seed;
-      let nextTyped = typed;
-      while (formatQuickBuffer(nextSeed, nextTyped).length > value.length) {
-        if (nextTyped.length > 0) {
-          nextTyped = nextTyped.slice(0, -1);
-        } else if (nextSeed.length > 0) {
-          nextSeed = nextSeed.slice(0, -1);
-        } else {
-          break;
-        }
-      }
-      next = applyQuickBuffer(entry, nextSeed, nextTyped);
-    } else if (value.startsWith(current)) {
-      const inserted = value.slice(current.length);
-      const cap = quickTypedCapacity(seed);
-      let nextTyped = typed;
-      let switched: TimeEntry | null = null;
-      for (let i = 0; i < inserted.length; i++) {
-        const ch = inserted.charAt(i);
-        if (/[0-9]/.test(ch)) {
-          if (nextTyped.length < cap) nextTyped += ch;
-          continue;
-        }
-        if (/\s/.test(ch)) continue;
-        // 「.」は自動で入るので、入る位置・打ち始め・桁が埋まった後に打たれたものは無視する
-        if (
-          ch === "." &&
-          (nextTyped === "" ||
-            nextTyped.length >= cap ||
-            formatQuickBuffer(seed, nextTyped).endsWith("."))
-        ) {
-          continue;
-        }
-        switched = toFreeInput(entry, nextTyped + inserted.slice(i));
-        break;
-      }
-      next = switched ?? applyQuickBuffer(entry, seed, nextTyped);
-    } else {
-      // 途中の書き換え・選択範囲への貼り付けなどは自由入力として扱う
-      next = toFreeInput(entry, value);
     }
-
     // 一の位まで揃ったら、このタイムを「2-3」形式の引き継ぎ元にする
     if (next.quickSeed !== undefined && next.time > 0) {
       setContext(quickTimeContextFromSeconds(next.time));
+    }
+    // 桁のあふれ・貼り付けで自由入力になったときも、その値を引き継ぎ元にする。貼り付けは1回の change で
+    // 切り替わるので、ここで更新しないと前のセルの分が残り、あとで消して直すと分が付く
+    // (前の本 1:05.3 で「33.21」を貼って Backspace で「33.2」にすると 1:33.2 になっていた)
+    if (next.quickOverflowed) {
+      const overflowTime = parseQuickOverflowText(next.displayValue ?? "");
+      if (overflowTime > 0) setContext(quickTimeContextFromSeconds(overflowTime));
     }
     setTimes((prev) => prev.map((t) => (t.id === entry.id ? next : t)));
     if (next.displayValue !== current && isInitializedRef.current) {
@@ -320,6 +351,7 @@ export default function TimeInputModal({
   // 引き継いだシードだけが残らないよう空に戻す (次にフォーカスしたときに入れ直す)
   const handleBlur = (entry: TimeEntry, value: string) => {
     if (entry.quickSeed === undefined) {
+      if (confirmedDisplayRef.current.get(entry.id) === value) return;
       handleTimeConfirm(entry.id, value);
       return;
     }
@@ -330,12 +362,24 @@ export default function TimeInputModal({
     }
   };
 
+  /** 入力の直前の選択範囲を覚える (先頭から選んで上書きしたら、シードの続きとして扱わない) */
+  const rememberSelection = (entry: TimeEntry, input: HTMLInputElement) => {
+    if (entry.quickSeed === undefined) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    replaceFromStartRef.current = {
+      id: entry.id,
+      replaced: start === 0 && end !== null && end > 0,
+    };
+  };
+
   // Enterキーで確定 (自由入力のみパース) ＋次のフィールドへ移動
   const handleKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
     currentIndex: number,
     entry: TimeEntry,
   ) => {
+    rememberSelection(entry, e.currentTarget);
     if (e.key === "Enter") {
       e.preventDefault();
       if (entry.quickSeed === undefined) {
@@ -353,7 +397,17 @@ export default function TimeInputModal({
     setIsSubmitted(true);
     setHasUnsavedChanges(false);
     // クイック入力用の内部状態は保存先に渡さない
-    onSubmit(times.map(({ quickSeed: _quickSeed, quickTyped: _quickTyped, ...rest }) => rest));
+    onSubmit(
+      times.map(
+        ({
+          quickSeed: _quickSeed,
+          quickTyped: _quickTyped,
+          quickKeys: _quickKeys,
+          quickOverflowed: _quickOverflowed,
+          ...rest
+        }) => rest,
+      ),
+    );
     onClose();
   };
 
@@ -416,12 +470,12 @@ export default function TimeInputModal({
                   </button>
                   {/* デスクトップ: ホバーで表示 */}
                   <div className="hidden group-hover/help:sm:block absolute top-full mt-1.5 left-0 w-72 max-w-[calc(100vw-2rem)] p-3 bg-gray-800 text-white text-xs rounded shadow-lg z-50 leading-relaxed">
-                    <p className="whitespace-pre-line">{t("helpBody")}</p>
+                    <p className="whitespace-pre-line">{t("helpBodyMask")}</p>
                   </div>
                   {/* スマホ: タップトグル */}
                   {showHelp && (
                     <div className="sm:hidden absolute top-full mt-1.5 left-0 w-72 max-w-[calc(100vw-2rem)] p-3 bg-gray-800 text-white text-xs rounded shadow-lg z-50 leading-relaxed">
-                      <p className="whitespace-pre-line">{t("helpBody")}</p>
+                      <p className="whitespace-pre-line">{t("helpBodyMask")}</p>
                     </div>
                   )}
                 </div>
@@ -482,6 +536,7 @@ export default function TimeInputModal({
                               onFocus={isQuickInputCell ? () => handleQuickFocus(globalIndex) : undefined}
                               onBlur={(e) => handleBlur(timeEntry, e.target.value)}
                               onKeyDown={(e) => handleKeyDown(e, globalIndex, timeEntry)}
+                              onPaste={(e) => rememberSelection(timeEntry, e.currentTarget)}
                               className="w-full px-1.5 sm:px-3 py-1 sm:py-2 border border-gray-300 rounded-md text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                               data-testid={`time-input-${timeEntry.setNumber}-${timeEntry.repNumber}`}
                               data-time-input

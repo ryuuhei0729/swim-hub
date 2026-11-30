@@ -4,12 +4,13 @@
 //
 // 保護者アカウント (閲覧専用) でログインしたときのチーム画面 (保護者版)。
 //
-//   [GD-1] チーム名の右に「保護者版」バッジが出る。チーム切替 (⌄) は出さない
+//   [GD-1] チーム名の右に「保護者版」バッジが出る。onOpenSwitcher が無ければチーム切替 (⌄) は出さない
 //   [GD-2] タブは メンバー / 予定 / その他 の 3 つ。出欠タブは出さない
 //   [GD-3] 端末に「出欠タブ」を覚えていても、保護者版ではメンバータブを出す
 //   [GD-4] ヘッダーはお知らせ 🔔 を残し、チーム設定 ⚙ と管理者ビュー切替の代わりにログアウトを出す
 //   [GD-5] ログアウトは確認ダイアログを経て signOut を呼ぶ
 //   [GD-6] 保護者でないアカウントには保護者版の要素を出さない
+//   [GD-7] 保護者のチームが2つ以上 (onOpenSwitcher あり) なら、チーム名を押して切替シートを開ける
 // =============================================================================
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -24,9 +25,9 @@ import { buildAuthContext } from "@/__tests__/helpers/authContext";
 
 const guardianAuth = buildAuthContext({ isGuardian: true });
 
-function renderView(teamId = "team-1") {
+function renderView(teamId = "team-1", onOpenSwitcher?: () => void) {
   return render(
-    <TeamDetailView teamId={teamId} teamName="一覧上のチーム名" onOpenSwitcher={() => {}} />,
+    <TeamDetailView teamId={teamId} teamName="一覧上のチーム名" onOpenSwitcher={onOpenSwitcher} />,
   );
 }
 
@@ -57,6 +58,16 @@ describe("TeamDetailView — 保護者版", () => {
     expect(screen.getByText("テストチーム")).toBeDefined();
     expect(screen.getByText("保護者版")).toBeDefined();
     expect(queryByTestId(container, "team-switcher-open")).toBeNull();
+    expect(queryByTestId(container, "team-guardian-switcher-open")).toBeNull();
+  });
+
+  it("[GD-7] onOpenSwitcher を渡すと、保護者版のままチーム名を押して切替シートを開ける", () => {
+    const onOpenSwitcher = vi.fn();
+    const { container } = renderView("team-1", onOpenSwitcher);
+
+    expect(screen.getByText("保護者版")).toBeDefined();
+    fireEvent.click(queryByTestId(container, "team-guardian-switcher-open")!);
+    expect(onOpenSwitcher).toHaveBeenCalledTimes(1);
   });
 
   it("[GD-2] タブは メンバー / 予定 / その他 の 3 つで、出欠タブは出ない", () => {
@@ -108,7 +119,7 @@ describe("TeamDetailView — 保護者版", () => {
 
   it("[GD-6] 保護者でないアカウントには保護者版の要素を出さない", () => {
     vi.mocked(useAuth).mockReturnValue(buildAuthContext({ isGuardian: false }));
-    const { container } = renderView();
+    const { container } = renderView("team-1", () => {});
 
     expect(screen.queryByText("保護者版")).toBeNull();
     expect(queryByTestId(container, "guardian-logout-button")).toBeNull();

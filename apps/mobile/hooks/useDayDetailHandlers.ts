@@ -14,7 +14,10 @@ import { format as formatDate } from "date-fns";
 import { useTranslation } from "react-i18next";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
-import { invalidateDayDetailsAfterDelete } from "@/hooks/dayDetailQueries";
+import {
+  invalidateDayDetailsAfterDelete,
+  refetchDayDetailEntriesAfterDelete,
+} from "@/hooks/dayDetailQueries";
 import { useUserQuery } from "@apps/shared/hooks/queries/user";
 import { useDeletePracticeMutation, usePracticesQuery } from "@apps/shared/hooks/queries/practices";
 import {
@@ -123,9 +126,19 @@ export function useDayDetailHandlers(
   // 練習削除
   const deleteMutation = useDeletePracticeMutation(supabase);
   const handleDeletePractice = async (itemId: string) => {
+    // チーム削除で個人練習になった元チーム練習には、他のメンバーの記録が残っていることがある。
+    // 練習を消すとそれらも一緒に消えるので、そのときは確認の文言でそれを知らせる (数えられなければ通常の文言)
+    let otherLogsCount = 0;
+    try {
+      otherLogsCount = await new PracticeAPI(supabase).countOtherUsersPracticeLogs(itemId);
+    } catch (countError) {
+      console.warn("他のメンバーの記録の件数の取得エラー:", countError);
+    }
     Alert.alert(
       t("dashboard.mobile.deletePracticeConfirmTitle"),
-      t("dashboard.mobile.deletePracticeConfirmMessage"),
+      otherLogsCount > 0
+        ? t("practice.deleteWithOtherMembersLogsConfirm", { count: otherLogsCount })
+        : t("dashboard.mobile.deletePracticeConfirmMessage"),
       [
         {
           text: t("common.cancel"),
@@ -336,7 +349,8 @@ export function useDayDetailHandlers(
 
     if (teamId && status !== "open") {
       Alert.alert(
-        t("dashboard.entry.editEntry"),
+        // 「記録を追加」から来たときに「エントリーを編集」と出さない
+        purpose === "add" ? t("dashboard.entry.addRecord") : t("dashboard.entry.editEntry"),
         t("dashboard.mobile.entryNotOpenMessage", { status: statusLabel }),
       );
       return null;
@@ -388,6 +402,8 @@ export function useDayDetailHandlers(
             try {
               await new EntryAPI(supabase).deleteEntry(entryId);
               refetch();
+              // 同じ大会に他のエントリーが残ると一覧は変わらないので、詳細のエントリーを直接取り直す
+              void refetchDayDetailEntriesAfterDelete(queryClient);
             } catch (error) {
               console.error("削除エラー:", error);
               Alert.alert(

@@ -1004,6 +1004,7 @@ export type Database = {
           is_active: boolean;
           joined_at: string | null;
           left_at: string | null;
+          removed_at: string | null;
           role: string;
           status: Database["public"]["Enums"]["membership_status_type"];
           team_id: string;
@@ -1016,6 +1017,7 @@ export type Database = {
           is_active?: boolean;
           joined_at?: string | null;
           left_at?: string | null;
+          removed_at?: string | null;
           role?: string;
           status?: Database["public"]["Enums"]["membership_status_type"];
           team_id: string;
@@ -1028,6 +1030,7 @@ export type Database = {
           is_active?: boolean;
           joined_at?: string | null;
           left_at?: string | null;
+          removed_at?: string | null;
           role?: string;
           status?: Database["public"]["Enums"]["membership_status_type"];
           team_id?: string;
@@ -1326,6 +1329,10 @@ export type Database = {
       delete_competition_with_records: {
         Args: { p_competition_id: string };
         Returns: Json;
+      };
+      entry_write_allowed: {
+        Args: { p_competition_id: string };
+        Returns: boolean;
       };
       find_team_by_invite_code: {
         Args: { p_invite_code: string };

@@ -3,11 +3,13 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
+import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import BaseModal from "@/components/ui/BaseModal";
 import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { formatTimeShort, formatTimeAverage, parseTime } from "@apps/shared/utils/time";
 import { autoAssignMembers } from "@/utils/memberMatch";
+import { isTimesheetScanResult, resolveScanTime } from "@apps/shared/utils/timesheetScan";
 import { transformScanResultToMenus, type GeminiScanResult } from "@/utils/ocrTransform";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { CameraIcon, ArrowPathIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -60,33 +62,10 @@ type ModalStep = "upload" | "analyzing" | "results";
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png"];
 
-function isGeminiScanResult(obj: unknown): obj is GeminiScanResult {
-  if (typeof obj !== "object" || obj === null) return false;
-  const o = obj as Record<string, unknown>;
-
-  // menu validation
-  if (typeof o.menu !== "object" || o.menu === null) return false;
-  const menu = o.menu as Record<string, unknown>;
-  if (typeof menu.distance !== "number") return false;
-  if (typeof menu.repCount !== "number") return false;
-  if (typeof menu.setCount !== "number") return false;
-
-  // swimmers validation
-  if (!Array.isArray(o.swimmers)) return false;
-  for (const s of o.swimmers) {
-    if (typeof s !== "object" || s === null) return false;
-    const swimmer = s as Record<string, unknown>;
-    if (typeof swimmer.no !== "number") return false;
-    if (typeof swimmer.name !== "string") return false;
-    if (!Array.isArray(swimmer.times)) return false;
-  }
-
-  return true;
-}
-
 export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrScanModalProps) {
   const t = useTranslations("teamsAdmin");
-  const { supabase } = useAuth();
+  const { supabase, subscription } = useAuth();
+  const isPremium = checkIsPremium(subscription);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cancelledRef = useRef<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -111,11 +90,22 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+
+  // 解析を中断して画像の選択に戻る
+  const abortAnalyze = useCallback(() => {
+    setShowCancelConfirm(false);
+    cancelledRef.current = true;
+    abortControllerRef.current?.abort();
+    setStep("upload");
+    setError(null);
+  }, []);
 
   // リセット
   const resetModal = useCallback(() => {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
     setStep("upload");
+    setShowCancelConfirm(false);
     setImageFile(null);
     setImagePreview(null);
     setError(null);
@@ -193,6 +183,8 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    // 前回の解析中に開いたキャンセル確認が、確認中に解析が終わって残っている場合に備えて閉じる
+    setShowCancelConfirm(false);
     setStep("analyzing");
     setError(null);
 
@@ -234,7 +226,7 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
         throw new Error(data.error);
       }
 
-      if (!isGeminiScanResult(data)) {
+      if (!isTimesheetScanResult(data)) {
         console.error("Invalid scan response shape:", data);
         throw new UserFacingError(t("ocr.errors.invalidFormat"));
       }
@@ -302,16 +294,7 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
   // 実際のタイム値を取得 (editedTimesがあればそちらを優先)
   const getTimeValue = useCallback(
     (swimmerNo: number, timeIndex: number): number | null => {
-      const key = `${swimmerNo}-${timeIndex}`;
-      if (key in editedTimes) {
-        const edited = editedTimes[key];
-        // `key in editedTimes` で存在確認済みだが、`in` は index signature を
-        // 絞り込まないため型上は undefined が残る。undefined ならスキャン結果側に
-        // フォールバックする (元の値を書き換えない安全側の挙動)
-        if (edited !== undefined) return edited;
-      }
-      const swimmer = scanResult?.swimmers.find((s) => s.no === swimmerNo);
-      return swimmer?.times[timeIndex] ?? null;
+      return scanResult ? resolveScanTime(scanResult, editedTimes, swimmerNo, timeIndex) : null;
     },
     [editedTimes, scanResult],
   );
@@ -436,10 +419,10 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
           type="button"
           variant="secondary"
           onClick={() => {
-            cancelledRef.current = true;
-            abortControllerRef.current?.abort();
-            setStep("upload");
-            setError(null);
+            // 解析はサーバー (scan-timesheet) で最後まで続き、成功すれば無料プランの1日の枠を使う
+            // (クライアントの中断では枠が戻らない)。無料プランでは、それを伝えてからキャンセルする (#66)
+            if (isPremium) abortAnalyze();
+            else setShowCancelConfirm(true);
           }}
         >
           {t("ocr.analyzing.cancelButton")}
@@ -465,11 +448,11 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
             <span>
               {t("ocr.results.repsLabel")} {menu.repCount} × {menu.setCount}
             </span>
-            {menu.circle && (
+            {menu.circle ? (
               <span>
                 {t("ocr.results.circleLabel")} {Math.floor(menu.circle / 60)}:{String(menu.circle % 60).padStart(2, "0")}
               </span>
-            )}
+            ) : null}
           </div>
           {menu.description && <p className="text-xs text-blue-600 mt-1">{menu.description}</p>}
         </div>
@@ -651,6 +634,17 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
       {step === "results" && renderResultsStep()}
 
       {/* 未割り当て破棄確認ダイアログ */}
+      <ConfirmDialog
+        isOpen={showCancelConfirm && step === "analyzing"}
+        onConfirm={abortAnalyze}
+        onCancel={() => setShowCancelConfirm(false)}
+        title={t("ocr.analyzing.cancelConfirmTitle")}
+        message={t("ocr.analyzing.cancelConfirmMessage")}
+        confirmLabel={t("ocr.analyzing.cancelConfirmButton")}
+        cancelLabel={t("ocr.analyzing.continueButton")}
+        variant="warning"
+        initialFocus="cancel"
+      />
       <ConfirmDialog
         isOpen={showDiscardConfirm}
         onConfirm={handleConfirmDiscard}

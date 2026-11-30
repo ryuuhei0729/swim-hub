@@ -18,7 +18,7 @@ import {
   SplitTimeInsert,
 } from "../types";
 import type { BestTime } from "../types/ui";
-import { normalizeRecordDateForBulkComparison } from "../utils/bestTimeBadge";
+import { getPreviousBestCutoff } from "../utils/bestTimeBadge";
 
 // Supabaseリアルタイム購読の設定型
 type RealtimeSubscriptionConfig = RealtimePostgresChangesFilter<"*">;
@@ -759,7 +759,7 @@ export class RecordAPI {
 
   /**
    * 指定記録を除外した、その種目・水路のユーザー自己ベスト(秒)。無ければ null。
-   * beforeDate より厳密に前の記録のみ対象（当時の自己ベストとの比較）。
+   * beforeDate 時点より前の記録のみ対象（当時の自己ベストとの比較）。範囲は getPreviousBestCutoff。
    * 大会記録は competitions.date、一括登録は created_at で日付比較する2クエリ方式。
    * 埋め込みリレーションへの `.lt("competition.date", ...)` フィルタは BestTimeBadge.tsx で
    * 実運用されている PostgREST の `!inner` join + ドット記法フィルタと同一パターン。
@@ -777,11 +777,12 @@ export class RecordAPI {
     } = await this.supabase.auth.getUser();
     if (!user) return null;
 
-    // YYYY-MM-DD 形式の場合は当日 00:00:00.000Z に正規化して created_at 比較に使う
-    const normalized = normalizeRecordDateForBulkComparison(beforeDate);
+    // 含める範囲は getPreviousBestCutoff (記録の日は日本時間の暦日で数える。
+    // 大会に紐付かない記録は、同じ日の大会記録も比較に含める)
+    const cutoff = getPreviousBestCutoff(beforeDate);
 
     // 1. 大会記録（competition_id あり）: competitions.date で比較
-    const competitionQuery = this.supabase
+    const competitionBase = this.supabase
       .from("records")
       .select("time, competition:competitions!inner(date)")
       .eq("user_id", user.id)
@@ -789,8 +790,12 @@ export class RecordAPI {
       .eq("pool_type", poolType)
       .eq("is_relaying", isRelaying)
       .neq("id", excludeRecordId)
-      .gt("time", 0)
-      .lt("competition.date", beforeDate)
+      .gt("time", 0);
+    const competitionQuery = (
+      cutoff.competitionDate.op === "lt"
+        ? competitionBase.lt("competition.date", cutoff.competitionDate.day)
+        : competitionBase.lte("competition.date", cutoff.competitionDate.day)
+    )
       .order("time", { ascending: true })
       .limit(1);
 
@@ -805,7 +810,7 @@ export class RecordAPI {
       .is("competition_id", null)
       .neq("id", excludeRecordId)
       .gt("time", 0)
-      .lt("created_at", normalized)
+      .lt("created_at", cutoff.bulkCreatedBefore)
       .order("time", { ascending: true })
       .limit(1);
 

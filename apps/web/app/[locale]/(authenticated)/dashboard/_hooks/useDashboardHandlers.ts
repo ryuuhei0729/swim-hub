@@ -11,8 +11,10 @@ import type {
   RecordFormDataInternal,
 } from "@/stores/types";
 import { processCompetitionImage } from "@/utils/imageUtils";
+import { commitParentImagePaths, ParentImageLimitError } from "@/utils/parentImageSave";
 import { uploadVideoClient } from "@/lib/video-upload-client";
 import { EntryAPI, CompetitionAPI } from "@apps/shared/api";
+import { PracticeAPI } from "@apps/shared/api/practices";
 import type { Style } from "@apps/shared/types";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -150,6 +152,7 @@ export function useDashboardHandlers({
   // (dashboard.dayDetail.deleteFailed) を使うため、"dashboard.handlers" スコープの t とは
   // 別に "dashboard.dayDetail" スコープの翻訳関数を用意する。
   const tDayDetail = useTranslations("dashboard.dayDetail");
+  const tPractice = useTranslations("practice");
   // アイテム削除ハンドラー
   const handleDeleteItem = useCallback(
     async (
@@ -170,6 +173,21 @@ export function useDashboardHandlers({
 
       try {
         if (itemType === "practice" || itemType === "team_practice") {
+          // チーム削除で個人練習になった元チーム練習には、他のメンバーの記録が残っていることがある。
+          // 練習を消すとそれらも一緒に消えるので、そのときだけもう一度確かめる
+          // (件数を取れなかったときは、確認済みの通常の削除として進める。mobile と同じ)
+          const otherLogsCount = await new PracticeAPI(supabase)
+            .countOtherUsersPracticeLogs(itemId)
+            .catch((countError: unknown) => {
+              console.warn("他のメンバーの記録の件数の取得エラー:", countError);
+              return 0;
+            });
+          if (
+            otherLogsCount > 0 &&
+            !window.confirm(tPractice("deleteWithOtherMembersLogsConfirm", { count: otherLogsCount }))
+          ) {
+            return;
+          }
           // Google Calendar同期を含むミューテーションを使用
           await deletePractice(itemId);
         } else if (itemType === "practice_log") {
@@ -211,6 +229,8 @@ export function useDashboardHandlers({
       deleteRecord,
       deleteCompetition,
       tDayDetail,
+      tPractice,
+      supabase,
     ],
   );
 
@@ -292,39 +312,23 @@ export function useDashboardHandlers({
               }
             }
 
-            // Step 2: 既存のimage_pathsを取得
-            // NOTE: Supabaseの型推論が環境によってneverになることがあるため、型アサーションを使用
-            const { data: currentCompetition, error: selectError } = await supabase
-              .from("competitions")
-              .select("image_paths")
-              .eq("id", competitionId)
-              .single();
-
-            if (selectError) {
-              // 生の PostgrestError.message はテーブル名等を含みうるためテンプレートに埋め込まない（情報露出対策）
-              console.error("大会データの取得エラー:", selectError);
-              throw new UserFacingError(t("fetchCompetitionFailed"));
-            }
-
-            const competitionData = currentCompetition as { image_paths?: string[] | null } | null;
-            const existingPaths: string[] = competitionData?.image_paths || [];
-
-            // Step 3: image_pathsを更新（既存 - 削除 + 新規）
+            // Step 2-3: image_paths を「既存 - 削除 + 新規」で更新する。読んだ値と一致する行だけを
+            // 更新し、他の人が先に保存していたら取り直してやり直す。0 行 (RLS で拒否・削除済み) や
+            // 上限超過は失敗として扱い、下の catch でアップロード済み画像を消す。
             // NOTE: DBを先に更新してから、ストレージの画像を削除する（DBとストレージの整合性を保つため）
-            const newImagePaths = [
-              ...existingPaths.filter((p) => !imageData.deletedIds.includes(p)),
-              ...uploadedPaths,
-            ];
-
-            const { error: updateError } = await supabase
-              .from("competitions")
-              .update({ image_paths: newImagePaths })
-              .eq("id", competitionId);
-
-            if (updateError) {
+            try {
+              await commitParentImagePaths(supabase, "competitions", competitionId, {
+                uploadedPaths,
+                deletedIds: imageData.deletedIds,
+              });
+            } catch (updateError) {
               // 生の PostgrestError.message はテーブル名等を含みうるためテンプレートに埋め込まない（情報露出対策）
               console.error("大会の画像パス更新エラー:", updateError);
-              throw new UserFacingError(t("updateImagePathFailed"));
+              throw new UserFacingError(
+                updateError instanceof ParentImageLimitError
+                  ? t("imageLimitExceeded", { max: updateError.max })
+                  : t("updateImagePathFailed"),
+              );
             }
 
             // Step 4: 削除対象のパスをストレージから削除（DB更新成功後に実行）

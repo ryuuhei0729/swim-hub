@@ -2,7 +2,7 @@ import React from "react";
 import { enableScreens } from "react-native-screens";
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, StyleSheet, Text } from "react-native";
+import { View, ActivityIndicator, StyleSheet, Text, Pressable } from "react-native";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useTranslation } from "react-i18next";
@@ -25,7 +25,12 @@ import { MilestoneAchievementPrompter } from "./components/goals/MilestoneAchiev
 import { supabase } from "./lib/supabase";
 import { env } from "./lib/env";
 import { configureMilestoneJudgment } from "@apps/shared/api/goals";
-import { configureNetworkErrorMessage } from "@apps/shared/utils/userFacingError";
+import {
+  configureNetworkErrorMessage,
+  configurePlanLimitErrorMessage,
+} from "@apps/shared/utils/userFacingError";
+import { FREE_PLAN_LIMITS } from "@apps/shared/constants/premium";
+import i18n from "@/i18n";
 import { getNetworkErrorMessage } from "./lib/networkErrorMessage";
 
 // ChakraPetch_700Bold is used for the brand wordmark on the welcome/onboarding screens.
@@ -48,6 +53,13 @@ configureMilestoneJudgment({ autoAchieve: false });
 // 「保存に失敗しました」ではなく「通信できませんでした」系の文言を出す
 configureNetworkErrorMessage((error) => getNetworkErrorMessage(error));
 
+// DB のトリガが Free の件数上限で保存を拒否したときは、画面の上限と同じ文言を出す
+configurePlanLimitErrorMessage((kind) =>
+  kind === "practice_times"
+    ? i18n.t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+    : i18n.t("forms.premium.splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD }),
+);
+
 /**
  * Supabase未初期化時のエラー画面
  */
@@ -66,7 +78,15 @@ const SupabaseErrorScreen: React.FC = () => {
  */
 const AppNavigator: React.FC = () => {
   // React Hooksは常に同じ順序で呼ばれる必要があるため、条件分岐の前に呼ぶ
-  const { isAuthenticated, loading, onboardingCompleted, isGuardian } = useAuth();
+  const {
+    isAuthenticated,
+    loading,
+    onboardingCompleted,
+    isGuardian,
+    guardianCheckOffline,
+    retryGuardianCheck,
+    signOut,
+  } = useAuth();
   const { isConnected, isInternetReachable } = useNetwork();
   const { t } = useTranslation();
 
@@ -84,6 +104,34 @@ const AppNavigator: React.FC = () => {
   // Supabaseクライアントが初期化されていない場合はエラー画面を表示
   if (!supabase) {
     return <SupabaseErrorScreen />;
+  }
+
+  // 圏外で保護者かどうかを確定できなかった (この端末で使ったことが無い)。保護者に通常版を
+  // 出さないよう、確認できるまで待つ。電波が戻れば AuthProvider が自動で問い合わせ直す
+  if (!loading && isAuthenticated && isGuardian === null && guardianCheckOffline) {
+    return (
+      <View style={styles.errorContainer} testID="account-check-offline">
+        <Text style={styles.offlineTitle}>{t("common.app.accountCheckOfflineTitle")}</Text>
+        <Text style={styles.errorMessage}>{t("common.app.accountCheckOfflineMessage")}</Text>
+        <Pressable
+          style={styles.retryButton}
+          onPress={retryGuardianCheck}
+          accessibilityRole="button"
+          testID="account-check-retry"
+        >
+          <Text style={styles.retryButtonText}>{t("common.retry")}</Text>
+        </Pressable>
+        <Pressable
+          style={styles.signOutLink}
+          onPress={() => void signOut()}
+          accessibilityRole="button"
+          testID="account-check-signout"
+        >
+          <Text style={styles.signOutLinkText}>{t("teams.mobile.guardian.logoutButton")}</Text>
+        </Pressable>
+        <StatusBar style="auto" />
+      </View>
+    );
   }
 
   // 認証状態 or オンボーディング状態 or 保護者かどうかの確認中 (loading または null)。
@@ -189,5 +237,34 @@ const styles = StyleSheet.create({
     color: "#374151",
     textAlign: "center",
     lineHeight: 24,
+  },
+  offlineTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#111827",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  retryButton: {
+    marginTop: 24,
+    minWidth: 160,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+    backgroundColor: "#2563EB",
+    alignItems: "center",
+  },
+  retryButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#FFFFFF",
+  },
+  signOutLink: {
+    marginTop: 16,
+    padding: 8,
+  },
+  signOutLinkText: {
+    fontSize: 14,
+    color: "#6B7280",
   },
 });

@@ -24,6 +24,7 @@ export default function AdminMonthlyAttendance({ teamId }: AdminMonthlyAttendanc
     events,
     loading,
     error,
+    clearError,
     savingEventIds,
     loadFutureEvents,
     changeStatus,
@@ -66,12 +67,23 @@ export default function AdminMonthlyAttendance({ teamId }: AdminMonthlyAttendanc
     );
   }
 
+  // 取得に失敗して出せる一覧が無いときは、エラーと再試行だけを出す
   if (error && !events.length) {
-    if (error) console.error("AdminMonthlyAttendance error:", error);
     return (
       <div className="p-4">
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-          <p className="text-sm text-red-800">{t("adminAttendance.error")}</p>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 bg-red-50 border border-red-200 rounded-lg p-3"
+          role="alert"
+        >
+          <p className="text-sm text-red-800">{error}</p>
+          <button
+            type="button"
+            onClick={() => void loadFutureEvents()}
+            className="text-xs font-medium text-red-700 hover:text-red-900 shrink-0"
+            data-testid="admin-attendance-retry"
+          >
+            {t("adminAttendance.retry")}
+          </button>
         </div>
       </div>
     );
@@ -79,10 +91,21 @@ export default function AdminMonthlyAttendance({ teamId }: AdminMonthlyAttendanc
 
   return (
     <div className="p-4 space-y-4">
-      {/* エラーメッセージ */}
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-          <p className="text-sm text-red-800">{t("adminAttendance.error")}</p>
+      {/* エラーメッセージ (保存の失敗など。何が失敗したかを出し、閉じられるようにする) */}
+      {error && !isBulkModalOpen && (
+        <div
+          className="flex items-start justify-between gap-3 bg-red-50 border border-red-200 rounded-lg p-3"
+          role="alert"
+          data-testid="admin-attendance-error"
+        >
+          <p className="text-sm text-red-800">{error}</p>
+          <button
+            type="button"
+            onClick={clearError}
+            className="text-xs font-medium text-red-700 hover:text-red-900 shrink-0"
+          >
+            {t("adminAttendance.dismissError")}
+          </button>
         </div>
       )}
 
@@ -119,8 +142,14 @@ export default function AdminMonthlyAttendance({ teamId }: AdminMonthlyAttendanc
       <BulkChangeModal
         isOpen={isBulkModalOpen}
         events={events}
-        onClose={() => setIsBulkModalOpen(false)}
+        onClose={() => {
+          setIsBulkModalOpen(false);
+          clearError();
+        }}
         onBulkUpdate={handleBulkUpdate}
+        // 一括変更の失敗はモーダルの中に出す (ページ側だけだとモーダルの裏に隠れて見えない)
+        error={isBulkModalOpen ? error : null}
+        onDismissError={clearError}
       />
 
       {/* 出欠状況モーダル */}

@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "更新事件失败",
       "iosEventDeleteFailed": "删除事件失败",
       "defaultPracticeTitle": "训练",
-      "defaultCompetitionTitle": "比赛"
+      "defaultCompetitionTitle": "比赛",
+      "accountCheckOfflineTitle": "无法确认账户",
+      "accountCheckOfflineMessage": "请在有网络的地方重试。联网后会自动继续。"
     },
     "premiumBadge": {
       "upgradeAction": "升级"
@@ -142,7 +144,8 @@
       "nextPage": "下一页",
       "pageN": "第 {page} 页",
       "switchLanguage": "切换语言",
-      "modalOverlay": "弹窗背景"
+      "modalOverlay": "弹窗背景",
+      "closeByOverlay": "点击背景关闭"
     },
     "pagination": {
       "prev": "上一页",
@@ -654,7 +657,8 @@
       "passwordUppercase": "密码须包含大写字母。",
       "passwordDigit": "密码须包含数字。",
       "passwordSymbol": "密码须包含符号。",
-      "passwordMismatch": "两次输入的密码不一致。"
+      "passwordMismatch": "两次输入的密码不一致。",
+      "birthdayInvalid": "请正确输入出生日期（也可以不填写）。"
     },
     "passwordRequirements": {
       "title": "密码要求",
@@ -721,7 +725,8 @@
       "googleSignInFailed": "Google 登录失败",
       "internalServerError": "服务器出错，请稍后重试",
       "serviceUnavailable": "服务暂时不可用，请稍后重试",
-      "badGateway": "与服务器通信时出现问题"
+      "badGateway": "与服务器通信时出现问题",
+      "userAlreadyRegisteredWithHint": "该邮箱地址已注册。请在登录页面登录。如果是通过 Google 或 Apple 注册的，请使用对应按钮登录。"
     },
     "mobile": {
       "oauthUrlGenerationFailed": "生成 OAuth URL 失败",
@@ -740,7 +745,8 @@
     },
     "success": {
       "emailConfirmTitle": "确认邮件已发送",
-      "emailConfirmation": "我们已向您的邮箱发送确认邮件。请点击邮件中的链接以完成注册。"
+      "emailConfirmation": "我们已向您的邮箱发送确认邮件。请点击邮件中的链接以完成注册。",
+      "emailConfirmationApp": "我们已向您的邮箱发送了确认邮件。请打开邮件中的链接完成确认后，返回应用登录。"
     },
     "backToLogin": "返回登录页面",
     "crossLink": {
@@ -779,7 +785,8 @@
       "description": "家长账户仅可在 SwimHub 应用中使用。请在智能手机上的 SwimHub 应用中登录。",
       "openAppStore": "在 App Store 获取应用",
       "logout": "退出登录",
-      "logoutFailed": "退出登录失败，请重试。"
+      "logoutFailed": "退出登录失败，请重试。",
+      "googlePlayComingSoon": "Android（Google Play）版即将推出。在此之前，请使用 iPhone 应用。"
     }
   },
   "pricing": {
@@ -916,6 +923,7 @@
       "competitionNotFound": "未找到比赛信息",
       "deleteFailed": "删除失败",
       "deletePracticeConfirmTitle": "确认删除",
+      "deleteRecordConfirmTitle": "确认删除",
       "deletePracticeConfirmMessage": "确定删除该训练记录吗？\n此操作无法撤销。",
       "deleteMenuConfirmMessage": "确定删除该训练菜单吗？\n此操作无法撤销。",
       "deleteRecordConfirmMessage": "确定删除该比赛记录吗？\n此操作无法撤销。",
@@ -1098,7 +1106,8 @@
       "statusBefore": "报名未开始",
       "statusClosed": "报名已截止",
       "statusAlert": "报名{status}，无法进行报名登记。将进入成绩录入。",
-      "dataLoadError": "获取数据失败，请稍后重试。"
+      "dataLoadError": "获取数据失败，请稍后重试。",
+      "imageLimitExceeded": "最多可添加 {max} 张图片。请减少图片数量后再保存。"
     },
     "notices": {
       "title": "通知",
@@ -1165,6 +1174,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "该训练中所有成员的记录也会一起被删除。",
+    "deleteWithOtherMembersLogsConfirm": "该训练中还有其他成员的 {count} 条记录。删除训练后，这些记录也会一起被删除。确定删除吗？",
     "errorPage": {
       "title": "发生错误",
       "description": "加载训练记录页面时发生问题。",
@@ -1372,7 +1383,8 @@
       "cancel": "取消",
       "submitUpdating": "更新中...",
       "submit": "更新",
-      "bioTooLong": "个人简介请控制在 {max} 字以内"
+      "bioTooLong": "个人简介请控制在 {max} 字以内",
+      "imageDeleteFailed": "资料已更新，但删除图片失败"
     },
     "avatarUpload": {
       "loginRequired": "需要登录",
@@ -1381,7 +1393,9 @@
       "deleteImageFailed": "图片删除失败",
       "uploadImageFailed": "图片上传失败",
       "profileImageAlt": "头像图片",
-      "deleteAvatarAriaLabel": "删除头像"
+      "deleteAvatarAriaLabel": "删除头像",
+      "changeAvatarAriaLabel": "选择头像",
+      "pendingRemovalNote": "点击“更新”后将删除图片"
     },
     "passwordChange": {
       "title": "修改密码",
@@ -1478,7 +1492,8 @@
       "compareMetricInfoAriaLabel": "什么是比较指标？",
       "compareMetricInfo": "WA积分：World Aquatics（世界水上运动联合会）的官方积分制度，以世界纪录为基准的得分\n日本纪录基准：相对日本纪录的得分\n年龄段纪录基准：相对小学·初中·高中·大学·成年各年龄段纪录的得分",
       "pointsInfoAriaLabel": "得分的计算方法",
-      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。"
+      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。",
+      "cellDetailAria": "查看 {event} {time} 的详情"
     },
     "error": {
       "title": "发生错误",
@@ -1846,7 +1861,8 @@
         "relayAllTimes": "接力项目请输入所有泳者的成绩",
         "cumulativeTimeInverted": "累计成绩出现倒挂。第{current}棒的累计成绩需大于第{prev}棒。",
         "relaySplitBeforeLegStart": "{distance}m处的分段成绩不正确。请输入大于第{leg}棒起点累计成绩的数值。",
-        "atLeastOneRecord": "请至少输入一条成绩"
+        "atLeastOneRecord": "请至少输入一条成绩",
+        "reactionTimeOutOfRange": "请在 {min}～{max} 秒范围内输入反应时间"
       },
       "error": {
         "saveFailed": "保存时发生错误。请重试。"
@@ -1858,7 +1874,12 @@
       "errorVideoAssignFailed": "{name}：团队分配失败（{status}）",
       "errorVideoGenericFailed": "{name}：视频上传过程中发生错误",
       "errorVideoNoThumbnail": "{name}：由于无法生成缩略图，未能附加视频",
-      "videoPartialFailureSaved": "记录已保存，但部分视频未能附加：\n{errors}"
+      "videoPartialFailureSaved": "记录已保存，但部分视频未能附加：\n{errors}",
+      "deleteAllConfirm": {
+        "title": "要删除该项目的所有记录吗？",
+        "message": "在未输入任何内容的情况下保存，将删除本次比赛该项目中已登记的所有记录（包括分段成绩）。此操作无法撤销。",
+        "confirmButton": "全部删除并保存"
+      }
     },
     "entries": {
       "pageTitle": "团队比赛报名",
@@ -1936,7 +1957,8 @@
       "managedByWebTitle": "已在网页版订阅",
       "managedByWebMessage": "此方案是在网页版（swim-hub.app）订阅的。如需更改或取消，请在网页版的设置页面中操作。",
       "termsLink": "使用条款",
-      "privacyLink": "隐私政策"
+      "privacyLink": "隐私政策",
+      "updatePaymentOnWebMessage": "此套餐是在网页版（swim-hub.app）订阅的。请在网页版的“设置 > 套餐”中更新付款方式。"
     },
     "header": {
       "title": "设置",
@@ -2017,7 +2039,8 @@
         "authFailed": "Google 认证失败。请重试。",
         "disconnectFailed": "解除关联失败。",
         "syncSettingFailed": "更新设置失败。",
-        "bulkSyncFailed": "批量同步失败。"
+        "bulkSyncFailed": "批量同步失败。",
+        "disconnectCleanupFailed": "已解除关联，但部分清理失败。重新关联后如果日程未能正确同步，请尝试“同步现有数据”。"
       }
     },
     "iosCalendar": {
@@ -2740,7 +2763,10 @@
         "submitCompetition": "比赛{count}",
         "confirmTitle": "按此内容登记吗？",
         "confirmSubmit": "登记 {count} 项",
-        "registeredToast": "已登记 {count} 项"
+        "registeredToast": "已登记 {count} 项",
+        "dayAriaExistingPractice": "{date}（已有登记的训练）",
+        "dayAriaExistingCompetition": "{date}（已有登记的比赛）",
+        "dayAriaExistingBoth": "{date}（已有登记的训练和比赛）"
       },
       "statusApproved": "已通过",
       "statusRejected": "已拒绝",
@@ -2866,7 +2892,9 @@
         "admin": "管理员",
         "user": "成员",
         "switchedToAdmin": "已切换到管理员视图",
-        "switchedToUser": "已切换到成员视图"
+        "switchedToUser": "已切换到成员视图",
+        "unansweredInUserViewAria": "成员视图中有 {count} 项未回复的出勤",
+        "pendingInAdminViewAria": "管理员视图中有 {count} 名待审核成员"
       },
       "guardian": {
         "badge": "家长版",
@@ -2991,7 +3019,8 @@
         "emptyCompetitions": "暂无即将到来的比赛",
         "fetchFailed": "日程加载失败",
         "emptyPastPractices": "暂无过去的训练",
-        "emptyPastCompetitions": "暂无过去的比赛"
+        "emptyPastCompetitions": "暂无过去的比赛",
+        "loadMoreFailed": "加载更多失败，请重试"
       },
       "others": {
         "rankingsTitle": "排名",
@@ -3031,7 +3060,8 @@
         "noteEditAria": "输入 {title} 的备注"
       },
       "tabBadgeAria": "{name}（待处理 {count} 项）",
-      "otherTeamsBadgeAria": "其他团队有 {count} 项待处理"
+      "otherTeamsBadgeAria": "其他团队有 {count} 项待处理",
+      "pendingStillPending": "尚未通过审核。管理员批准后即可打开团队页面。"
     },
     "page": {
       "title": "我的团队",
@@ -3107,12 +3137,6 @@
     "practices": {
       "addButton": "添加训练记录",
       "card": {
-        "detailButton": "详情",
-        "manageButton": "管理",
-        "noLogs": "无记录",
-        "editAriaLabel": "编辑{date}的训练记录",
-        "addAriaLabel": "添加{date}的训练记录",
-        "viewAriaLabel": "查看{date}的训练记录",
         "editButton": "编辑",
         "deleteButton": "删除",
         "recordBulkButton": "代为录入成绩",
@@ -3450,7 +3474,8 @@
       "absent": "缺席",
       "late": "迟到",
       "early": "早退",
-      "unknown": "未回复"
+      "unknown": "未回复",
+      "answered": "已回复"
     },
     "attendanceStatusModal": {
       "title": "出勤状态",
@@ -3570,7 +3595,15 @@
       "relayTimeReversed": "累计成绩出现倒置。第{next}棒选手的累计成绩应输入大于第{prev}棒选手的值。",
       "noRecordsError": "请至少输入一条记录",
       "saveFailed": "保存时发生错误。请重试。",
-      "adminBadge": "管理员"
+      "adminBadge": "管理员",
+      "readOnlyHeader": "无法编辑的成绩",
+      "readOnlyNotice": "这些是已退出团队的成员的成绩。在此无法编辑或删除，保存后也不会改变。",
+      "readOnlyFormerMember": "已退出的成员",
+      "savedButton": "已保存",
+      "savedReturning": "已保存。正在返回项目列表…",
+      "deleteAllConfirmTitle": "删除该项目的成绩",
+      "deleteAllConfirmMessage": "保存后，该项目的 {n} 条成绩将全部删除。确定吗？\n此操作无法撤销。",
+      "deleteAllConfirmButton": "删除并保存"
     },
     "recordList": {
       "pageTitle": "选择项目",
@@ -3578,7 +3611,10 @@
       "filledCountRelay": "{n}队",
       "emptyLabel": "未输入",
       "entryCountLabel": "（{n}人报名）",
-      "backToList": "返回项目列表"
+      "backToList": "返回项目列表",
+      "filledSwimmers": "{n}人",
+      "filledTeams": "{n}队",
+      "entryCount": "（{n}人报名）"
     },
     "practiceForm": {
       "title": "添加训练记录",
@@ -3666,9 +3702,10 @@
       "noTime": "未记录时间",
       "setLabel": "第{set}组",
       "setAverage": "平均 {time}",
-      "memo": "备注",
       "unknownUser": "未知",
-      "rowAria": "{name} 平均 {time}"
+      "rowAria": "{name} 平均 {time}",
+      "memberCount_one": "{count}人",
+      "memberCount_other": "{count}人"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 记录列表",
@@ -3917,7 +3954,11 @@
       },
       "analyzing": {
         "message": "正在解析图片…",
-        "cancelButton": "取消"
+        "cancelButton": "取消",
+        "cancelConfirmTitle": "要取消解析吗？",
+        "cancelConfirmMessage": "解析会在服务器上继续进行，即使取消，今天的免费使用次数也会被消耗。",
+        "cancelConfirmButton": "取消解析",
+        "continueButton": "继续解析"
       },
       "results": {
         "sectionTitle": "解析结果",
@@ -3961,7 +4002,9 @@
         "competition": "比赛",
         "practice": "训练"
       },
-      "eventDetailAriaLabel": "显示 {date} {title} 的详情"
+      "eventDetailAriaLabel": "显示 {date} {title} 的详情",
+      "dismissError": "关闭",
+      "retry": "重试"
     },
     "groupManagement": {
       "title": "分组管理",
@@ -4056,7 +4099,9 @@
       "statusClosed": "已截止",
       "competitionLabel": "（比赛）",
       "openButton": "设为受理中",
-      "closedButton": "设为已截止"
+      "closedButton": "设为已截止",
+      "confirmOpen": "是否开始受理所选 {count} 项活动的出勤申报？",
+      "confirmClose": "是否截止所选 {count} 项活动的出勤申报？"
     },
     "attendanceStatus": {
       "loading": "加载中…",
@@ -4524,7 +4569,8 @@
       "cancel": "取消",
       "helpTitle": "成绩输入技巧",
       "helpBodyBasic": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。",
-      "helpBody": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。\n\n从第2趟开始，打开输入框时会预先填入上一趟的十位数字（超过1分钟时也包括分钟）。只需输入剩余数字，小数点会自动填入（例如：上一趟为“33.2”时，输入框以“3”开头，输入“45”即为“34.5”）。输入“3-2”这样的分隔符时，仍会沿用十位数字并识别为“33.2”。如需重新输入，请用退格键删除预填的数字。"
+      "helpBody": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。\n\n在前一格输入“33-2”后，下一格只需输入“3-2”即可自动补全为“33.2”（沿用十位数字）。清空该格后将不再沿用。",
+      "helpBodyMask": "用非数字字符（. - : 等）分隔数字进行输入。\n用“.”分隔最方便，只用数字键盘就能输入。\n例如：“1.23.4”→ 1:23.4，“2.00.00”→ 2:00.00，“31-2”→ 31.2，“1分12秒3”→ 1:12.3。\n\n从第2趟开始，打开输入框时会预先填入上一趟的十位数字（超过1分钟时也包括分钟）。只需输入剩余数字，小数点会自动填入（例如：上一趟为“33.2”时，输入框以“3”开头，输入“45”即为“34.5”）。输入“3-2”这样的分隔符时，仍会沿用十位数字并识别为“33.2”。也可以像以前一样完整输入“33.2”“1.05.3”，会按输入的内容记录（一旦输入放不下的数字或“.”，就不再使用预填的数字）。也可以用退格键删除预填的数字。"
     },
     "record": {
       "title_create": "添加记录",
@@ -4747,7 +4793,8 @@
       "imageUpload": "添加图片为 Premium 会员专属功能",
       "videoUpload": "添加视频为 Premium 会员专属功能",
       "splitTimeLimit": "Free 套餐最多可登记 {limit} 个。升级到 Premium 即可无限登记。",
-      "practiceTimeLimit": "Free 套餐最多可登记 {limit} 个。升级到 Premium 即可无限登记。"
+      "practiceTimeLimit": "Free 套餐每个菜单最多可登记 {limit} 个。升级到 Premium 即可无限登记。",
+      "practiceTimeLimitPerMenu": "{menus}：Free 套餐每个菜单最多可登记 {limit} 个。升级到 Premium 即可无限登记。"
     },
     "itemTabs": {
       "removeConfirmTitle": "确定要删除{label}吗？",

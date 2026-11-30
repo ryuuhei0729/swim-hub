@@ -105,7 +105,13 @@ export type SaveStyleRecordsValidationCode =
   | "relayAllTimes"
   | "cumulativeTimeInverted"
   | "relaySplitBeforeLegStart"
-  | "atLeastOneRecord";
+  | "atLeastOneRecord"
+  /**
+   * 入力が0件で、この種目に既存の記録がある (= 保存するとこの種目の記録を全部消す)。
+   * エラーではなく確認待ち。画面は確認ダイアログを出し、了承されたら
+   * `confirmedDeleteAll: true` を付けて保存し直す。
+   */
+  | "confirmDeleteAll";
 
 /**
  * 書き込む前に弾くバリデーション失敗。呼び出し側 (画面) がこの `code` を
@@ -167,6 +173,11 @@ export interface SaveStyleRecordsParams {
   draftRecordIds?: Map<string, string>;
   /** 新規 records.id の生成 (テスト差し替え用) */
   generateRecordId?: () => string;
+  /**
+   * 入力が0件のとき、この種目の既存の記録を全部消してよいと利用者が確認済みか。
+   * false (既定) で既存の記録があれば `confirmDeleteAll` を投げる。
+   */
+  confirmedDeleteAll?: boolean;
 }
 
 interface ValidRecordRow {
@@ -322,6 +333,7 @@ export async function saveStyleRecords(
     createdRecordIds = new Map<string, string>(),
     draftRecordIds = new Map<string, string>(),
     generateRecordId = randomUUID,
+    confirmedDeleteAll = false,
   } = params;
 
   // 詳細画面は常に styleId (個人) または relayEventId (リレー) を確定させて開くため
@@ -480,8 +492,19 @@ export async function saveStyleRecords(
     }
   }
 
+  // 前回の保存で作成済みの行も既存行として扱う (下の差分計算と同じ集合)
+  const hasExistingRecords =
+    existingRecordIds.size > 0 || createdRecordIds.size > 0 || existingRelayRecordIds.size > 0;
   if (validRecords.length === 0) {
-    throw new SaveStyleRecordsValidationError("atLeastOneRecord");
+    // 新しく入れる記録も消す記録も無い
+    if (!hasExistingRecords) {
+      throw new SaveStyleRecordsValidationError("atLeastOneRecord");
+    }
+    // 既存の記録がある種目では、0件の保存 = その種目の記録の全削除。管理者が他人の
+    // チーム大会記録を消す手段はここしか無いので止めない。ただし確認を取ってから行う
+    if (!confirmedDeleteAll) {
+      throw new SaveStyleRecordsValidationError("confirmDeleteAll");
+    }
   }
 
   let hasError = false;

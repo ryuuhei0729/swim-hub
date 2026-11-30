@@ -1,9 +1,12 @@
 /**
  * Appleログインボタンコンポーネント
  * Human Interface Guidelines に準拠したデザイン
+ *
+ * 表示するかどうかは呼び出し元が useAppleAuth().isAvailable で決める
+ * (iOS はネイティブ、Android はブラウザの OAuth で使える)。部品の側では Platform で隠さない。
  */
 import React from "react";
-import { Pressable, Text, StyleSheet, ActivityIndicator, View, Platform } from "react-native";
+import { Pressable, Text, StyleSheet, ActivityIndicator, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useTranslation } from "react-i18next";
 
@@ -41,11 +44,6 @@ export const AppleLoginButton: React.FC<AppleLoginButtonProps> = ({
 }) => {
   const { t } = useTranslation();
   const resolvedLabel = label ?? t("auth.appleSignin");
-
-  // iOS以外では表示しない（Androidでは非表示）
-  if (Platform.OS !== "ios") {
-    return null;
-  }
 
   const isDisabled = disabled || loading;
 

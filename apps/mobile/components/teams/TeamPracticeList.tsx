@@ -228,7 +228,8 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
     if (isDeleteBusy()) return;
     Alert.alert(
       t("teams.mobile.deleteConfirmTitle"),
-      t("teams.mobile.teamPracticeList.deleteConfirm"),
+      // チームの練習を消すと、メンバー全員の記録も一緒に消える (FK の CASCADE)
+      `${t("teams.mobile.teamPracticeList.deleteConfirm")}\n${t("practice.teamPracticeDeleteIncludesMembersLogs")}`,
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -257,6 +258,7 @@ export function useTeamPracticeActions(teamId: string, isAdmin: boolean) {
       visible={timesModalPractice !== null}
       onClose={() => setTimesModalPractice(null)}
       practiceId={timesModalPractice.id}
+      isAdmin={isAdmin}
       heading={`${formatDate(timesModalPractice.date, "shortWithWeekday", dateLocale)} ${
         timesModalPractice.title || t("teams.mobile.fallbackPractice")
       }`}

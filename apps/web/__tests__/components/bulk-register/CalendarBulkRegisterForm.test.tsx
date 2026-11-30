@@ -30,11 +30,14 @@ vi.mock("@apps/shared/hooks/queries/teams", () => ({
 }));
 
 import CalendarBulkRegisterForm from "@/components/bulk-register/calendar/CalendarBulkRegisterForm";
+import { useBulkRegisterDraftStore } from "@/stores/team/bulkRegisterDraftStore";
 
 const day = (date: string) => screen.getByTestId(`bulk-calendar-day-${date}`);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // 入力中の内容はチームごとのストアに持つので、前のテストの入力を持ち越さない
+  useBulkRegisterDraftStore.getState().reset();
   // カレンダーは今月から始まるので、2026年11月に固定する
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 10, 12, 0, 0));
@@ -153,5 +156,44 @@ describe("CalendarBulkRegisterForm (web)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("練習の登録に失敗しました");
     expect(screen.getByRole("button", { name: "1件を登録する" })).toBeInTheDocument();
     expect(screen.getByText("選択中 1日")).toBeInTheDocument();
+  });
+});
+
+describe("CalendarBulkRegisterForm — 入力の保持と読み上げ (swimhub-tasks #113)", () => {
+  it("アンマウントして開き直しても (入力方式の切替・画面を閉じる) 入力が残る。別のチームには持ち越さない", () => {
+    const { unmount } = render(<CalendarBulkRegisterForm teamId="team-1" />);
+    fireEvent.click(day("2026-11-10"));
+    fireEvent.click(day("2026-11-12"));
+    fireEvent.change(screen.getByLabelText("タイトル"), { target: { value: "朝練" } });
+    unmount();
+
+    const { unmount: unmount2 } = render(<CalendarBulkRegisterForm teamId="team-1" />);
+    expect(day("2026-11-10")).toHaveAttribute("aria-pressed", "true");
+    expect(day("2026-11-12")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("タイトル")).toHaveValue("朝練");
+    unmount2();
+
+    render(<CalendarBulkRegisterForm teamId="team-2" />);
+    expect(day("2026-11-10")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("タイトル")).toHaveValue("");
+  });
+
+  it("入力があるときは、再読み込み・タブを閉じるときにブラウザの確認を出す", () => {
+    render(<CalendarBulkRegisterForm teamId="team-1" />);
+    const before = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(before);
+    expect(before.defaultPrevented).toBe(false);
+
+    fireEvent.click(day("2026-11-10"));
+    const after = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(true);
+  });
+
+  it("日付セルの読み上げに、登録済みの練習・大会を含める (点の色だけに頼らない)", () => {
+    render(<CalendarBulkRegisterForm teamId="team-1" />);
+    expect(day("2026-11-05").getAttribute("aria-label")).toContain("登録済みの練習あり");
+    expect(day("2026-11-14").getAttribute("aria-label")).toContain("登録済みの大会あり");
+    expect(day("2026-11-10").getAttribute("aria-label")).not.toContain("登録済み");
   });
 });

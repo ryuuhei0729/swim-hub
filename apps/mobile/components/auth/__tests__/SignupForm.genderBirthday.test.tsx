@@ -88,4 +88,28 @@ describe("SignupForm: 性別・生年月日", () => {
 
     expect(signUp).toHaveBeenCalledWith("new@example.com", "Test1234!", "テストユーザー", 0, "2005-04-09");
   });
+
+  it("存在しない日付 (2000/2/30) のエラーが出ている間は登録しない (生年月日なしで登録されない)", async () => {
+    const signUp = vi.fn(async () => ({ data: null, error: null }));
+    vi.mocked(useAuth).mockReturnValue(buildAuthContext({ signUp }));
+    render(<SignupForm />);
+
+    fillRequired();
+    fireEvent.change(screen.getByPlaceholderText("1996"), { target: { value: "2000" } });
+    fireEvent.change(screen.getByPlaceholderText("2"), { target: { value: "2" } });
+    fireEvent.change(screen.getByPlaceholderText("22"), { target: { value: "30" } });
+    await act(async () => {
+      fireEvent.click(screen.getByText(ja.auth.signup.submitButton));
+    });
+
+    expect(signUp).not.toHaveBeenCalled();
+    expect(screen.getByText(ja.auth.validation.birthdayInvalid)).toBeTruthy();
+
+    // 正しい日付に直せば登録できる
+    fireEvent.change(screen.getByPlaceholderText("22"), { target: { value: "29" } });
+    await act(async () => {
+      fireEvent.click(screen.getByText(ja.auth.signup.submitButton));
+    });
+    expect(signUp).toHaveBeenCalledWith("new@example.com", "Test1234!", "テストユーザー", 0, "2000-02-29");
+  });
 });

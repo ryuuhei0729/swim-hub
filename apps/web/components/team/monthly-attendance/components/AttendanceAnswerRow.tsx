@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { useTranslations } from "next-intl";
+import React, { useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import type { AttendanceStatus } from "@swim-hub/shared/types";
-import { formatDate } from "@apps/shared/utils/date";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { effectiveAttendanceStatus, type MyAttendanceItem } from "@/utils/teamAttendance";
 import { ATTENDANCE_NOTE_MAX_LENGTH, type MyAnswerChange } from "../hooks/useMyAttendanceSaver";
 import { AttendanceStatusBadge } from "./StatusBadge";
@@ -49,7 +49,10 @@ const ANSWER_BUTTONS: ReadonlyArray<{
 export const AttendanceAnswerRow = React.memo(
   ({ item, onSave, onOpen }: AttendanceAnswerRowProps) => {
     const t = useTranslations("teams");
+    const locale = useLocale() as SupportedLocale;
     const { event, myAttendance } = item;
+    // 出席 / 欠席 / その他 のボタンと備考欄を囲む要素 (フォーカスがこの中で移るときは保存しない)
+    const controlsRef = useRef<HTMLDivElement>(null);
     const savedStatus = myAttendance?.status ?? null;
     const savedNote = myAttendance?.note ?? "";
 
@@ -61,17 +64,33 @@ export const AttendanceAnswerRow = React.memo(
       setDraftNote(savedNote);
     }
 
+    // mobile (attendanceEventTitle) と同じく、名前があれば名前、無い練習は「練習」
     const title =
-      event.type === "competition" ? (event.title ?? "") : t("monthDetail.practiceLabel");
+      event.title || (event.type === "practice" ? t("monthDetail.practiceLabel") : "");
+    const dateLabel = formatDate(event.date, "shortWithWeekday", locale);
+
+    const isNoteDirty = () => draftNote.trim() !== savedNote.trim();
+
+    const commitNote = () => {
+      if (!isNoteDirty()) return;
+      onSave(item, { status: savedStatus, note: draftNote });
+    };
 
     const handleAnswer = (status: AttendanceStatus) => {
-      if (savedStatus === status) return;
+      // 選択中のステータスをもう一度押したときも、未保存の備考があれば保存する
+      if (savedStatus === status) {
+        commitNote();
+        return;
+      }
       onSave(item, { status, note: draftNote });
     };
 
-    const commitNote = () => {
-      if (draftNote.trim() === savedNote.trim()) return;
-      onSave(item, { status: savedStatus, note: draftNote });
+    /** フォーカスが行の操作部品 (ボタン・備考欄) の外へ出たら、未保存の備考を保存する */
+    const handleControlsBlur = (e: React.FocusEvent<HTMLElement>) => {
+      const next = e.relatedTarget;
+      // 同じ行のボタン・備考欄へ移っただけなら、そちらの操作 (押す・離れる) に任せる
+      if (next instanceof Node && controlsRef.current?.contains(next)) return;
+      commitNote();
     };
 
     const handleRowKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -89,7 +108,7 @@ export const AttendanceAnswerRow = React.memo(
           tabIndex: 0,
           role: "button" as const,
           "aria-label": t("monthDetail.openAttendanceAriaLabel", {
-            date: formatDate(event.date, "shortWithWeekday"),
+            date: dateLabel,
             title,
           }),
         }
@@ -102,27 +121,36 @@ export const AttendanceAnswerRow = React.memo(
         }`}
         {...interactiveProps}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex-1 flex items-center gap-2">
-            <span className="text-sm font-bold text-gray-900 whitespace-nowrap">
-              {formatDate(event.date, "shortWithWeekday")}
-            </span>
-            <h3 className="text-xs font-medium text-gray-900">{title}</h3>
-            {event.place && <span className="text-xs text-gray-600">@{event.place}</span>}
+        {/* スマホ幅では 日付・名前 と 回答欄 を縦に積む (横に並べると 375px ではみ出す) */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{dateLabel}</span>
+            <h3 className="text-xs font-medium text-gray-900 break-words">{title}</h3>
+            {event.place && (
+              <span className="text-xs text-gray-600 break-words">@{event.place}</span>
+            )}
           </div>
 
           <div
-            className="flex flex-col items-end gap-1.5 shrink-0"
+            className="flex flex-col items-start gap-1.5 sm:items-end sm:shrink-0"
             onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              // 行の Enter / Space (詳細を開く) に届かないよう止める。Esc はモーダルを閉じる
+              // 操作なので外へ通す (止めると月詳細のモーダルが回答欄から Esc で閉じない)
+              if (e.key !== "Escape") e.stopPropagation();
+            }}
           >
             <AttendanceStatusBadge status={effectiveAttendanceStatus(event)} />
-            <div className="flex items-center gap-1.5">
+            <div
+              ref={controlsRef}
+              className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:flex-nowrap"
+            >
               {ANSWER_BUTTONS.map((button) => (
                 <button
                   key={button.status}
                   type="button"
                   onClick={() => handleAnswer(button.status)}
+                  onBlur={handleControlsBlur}
                   aria-pressed={savedStatus === button.status}
                   className={`px-2 py-1 rounded text-xs font-medium transition-colors border-2 ${
                     savedStatus === button.status
@@ -137,22 +165,24 @@ export const AttendanceAnswerRow = React.memo(
                 type="text"
                 value={draftNote}
                 onChange={(e) => setDraftNote(e.target.value.slice(0, ATTENDANCE_NOTE_MAX_LENGTH))}
-                onBlur={(e) => {
-                  // 同じ行の出席 / 欠席 / その他 へ移ったときは、そちらの保存で備考も一緒に送る
-                  const next = e.relatedTarget;
-                  if (next instanceof Node && e.currentTarget.parentElement?.contains(next)) return;
-                  commitNote();
-                }}
+                // 同じ行の出席 / 欠席 / その他 へ移ったときは、そのボタンを押せば備考も一緒に送る。
+                // 押さずに行の外へ出たときはボタン側の onBlur で保存する
+                onBlur={handleControlsBlur}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     e.currentTarget.blur();
                   }
+                  // Esc は外のモーダルがその場で閉じ、行ごと消えるので blur での保存を待てない。
+                  // 閉じる前に保存する (× で閉じたときと同じく、入力した備考を残す)
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                    commitNote();
+                  }
                 }}
                 placeholder={t("monthDetail.notePlaceholder")}
                 maxLength={ATTENDANCE_NOTE_MAX_LENGTH}
                 aria-label={t("monthDetail.notePlaceholder")}
-                className="w-60 px-2 py-1 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="min-w-0 flex-1 basis-40 sm:flex-none sm:w-60 px-2 py-1 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
           </div>

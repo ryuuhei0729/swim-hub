@@ -32,6 +32,8 @@ export function buildAuthContext(overrides: AuthContextOverrides = {}): MobileAu
     subscription: null,
     onboardingCompleted: true,
     isGuardian: false,
+    guardianCheckOffline: false,
+    retryGuardianCheck: vi.fn(),
     supabase: (supabase ?? {}) as SupabaseClient,
     signIn: vi.fn(async () => ({ data: null, error: null })),
     signUp: vi.fn(async () => ({ data: null, error: null })),
