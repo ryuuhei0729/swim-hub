@@ -1213,6 +1213,9 @@ describe("TeamRankings (web)", () => {
       const toggle = screen.getByTestId("team-rankings-more-filters-toggle");
       expect(toggle).toHaveAttribute("aria-expanded", "false");
       expect(toggle).toHaveAttribute("aria-controls", more.id);
+      // 「詳細条件」の文字は見た目には出さず (今の値だけ)、読み上げ名にだけ入れる
+      expect(toggle.textContent).not.toContain(messages.teams.ranking.filter.more);
+      expect(toggle.getAttribute("aria-label")).toContain(messages.teams.ranking.filter.more);
       expect(more).not.toBeVisible();
       await userEvent.click(toggle);
       expect(toggle).toHaveAttribute("aria-expanded", "true");

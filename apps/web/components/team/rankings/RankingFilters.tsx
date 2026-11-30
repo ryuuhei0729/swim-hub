@@ -321,16 +321,18 @@ export default function RankingFilters({ groups, state, onChange }: RankingFilte
           variant="switch"
         />
 
-        {/* 詳細条件 (期間 / 対象 / 集計) を開くボタン。閉じていても今の値を出す */}
+        {/* 詳細条件 (期間 / 対象 / 集計) を開くボタン。閉じていても今の値を出す。
+            「詳細条件」の文字は見た目には出さず (ユーザー指定)、今の値だけを出す。
+            読み上げでは何のボタンか分かるよう aria-label に「詳細条件: 今の値」を入れる */}
         <button
           type="button"
+          aria-label={`${t("filter.more")}: ${moreFiltersSummary}`}
           aria-expanded={isMoreOpen}
           aria-controls={moreFiltersId}
           onClick={() => setIsMoreOpen((prev) => !prev)}
           data-testid="team-rankings-more-filters-toggle"
           className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3.5 py-2 text-xs sm:text-sm text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          <span className="shrink-0 font-medium text-gray-600">{t("filter.more")}</span>
           <span className="min-w-0 truncate text-gray-900" data-testid="team-rankings-more-filters-summary">
             {moreFiltersSummary}
           </span>
