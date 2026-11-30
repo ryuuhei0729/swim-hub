@@ -50,6 +50,14 @@ import { ItemTabs } from "@/components/forms/ItemTabs";
 import { PracticeLogTemplateSelectModal } from "@/components/practices/PracticeLogTemplateSelectModal";
 import { TimesheetScanModal } from "@/components/teams/TimesheetScanModal";
 import type { ScanMenuDraft } from "@apps/shared/utils/timesheetScan";
+
+/**
+ * 「AIで画像から読み取る」(タイム表のスキャン) の入口を出すか。
+ * 読み取り後の UI を作り直すまで、mobile では入口を閉じておく (2026-11-30 ユーザー指定)。
+ * 読み取りの処理・モーダル (TimesheetScanModal / handleScanApply) は残してあり、
+ * true に戻せば入口が復活する。web の練習ログ代理入力 (OcrScanModal) は対象外
+ */
+const SHOW_TIMESHEET_SCAN_ENTRY = false;
 import { uploadVideoForTeamMember, MissingThumbnailError } from "@/utils/videoUpload";
 import { useQuickTimeInput } from "@/hooks/useQuickTimeInput";
 import { useTagModalTransition } from "@/hooks/useTagModalTransition";
@@ -986,16 +994,18 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
             </View>
           ) : null}
           <TimeInputHelp showCarryOver style={{ marginTop: 8 }} />
-          <Pressable
-            style={[styles.scanButton, saving && styles.scanButtonDisabled]}
-            onPress={() => setShowScanModal(true)}
-            disabled={saving}
-            accessibilityRole="button"
-            testID="team-practice-log-ocr-scan-button"
-          >
-            <Feather name="camera" size={16} color="#FFFFFF" />
-            <Text style={styles.scanButtonText}>{t("teamsAdmin.practiceLog.ocrButton")}</Text>
-          </Pressable>
+          {SHOW_TIMESHEET_SCAN_ENTRY && (
+            <Pressable
+              style={[styles.scanButton, saving && styles.scanButtonDisabled]}
+              onPress={() => setShowScanModal(true)}
+              disabled={saving}
+              accessibilityRole="button"
+              testID="team-practice-log-ocr-scan-button"
+            >
+              <Feather name="camera" size={16} color="#FFFFFF" />
+              <Text style={styles.scanButtonText}>{t("teamsAdmin.practiceLog.ocrButton")}</Text>
+            </Pressable>
+          )}
         </View>
 
         {(() => {
