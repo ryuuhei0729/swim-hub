@@ -44,6 +44,12 @@ interface TeamCompetitionRecordsModalProps {
   teamId?: string | null;
   /** 管理者ビューか。true のときだけ FB の書き込み導線を出す */
   isAdmin?: boolean;
+  /** 見出しの右 (閉じるボタンの左) に置くもの。管理者の編集・削除アイコン */
+  headerAccessory?: React.ReactNode;
+  /** 見出しの下に横に並べる操作ボタン (記録追加・代理入力・エントリーなど) */
+  actions?: React.ReactNode;
+  /** シートが閉じ終わったとき (SlideUpModal の onClosed)。閉じてから次の画面・シートを開くのに使う */
+  onClosed?: () => void;
 }
 
 /** 行ごとの FB 表示に必要な情報 (モーダル単位で1回だけ集計する) */
@@ -381,6 +387,9 @@ export function TeamCompetitionRecordsModal({
   competitionTitle,
   teamId = null,
   isAdmin = false,
+  headerAccessory,
+  actions,
+  onClosed,
 }: TeamCompetitionRecordsModalProps) {
   const { supabase, user } = useAuth();
   const { t } = useTranslation();
@@ -499,12 +508,20 @@ export function TeamCompetitionRecordsModal({
   const isEmpty = recordsByStyle.length === 0 && relayEventGroups.length === 0;
 
   return (
-    <SlideUpModal visible={visible} onClose={onClose} backdropAccessibilityLabel={t("common.close")} overlayColor="rgba(0,0,0,0.4)" sheetStyle={styles.sheet}>
+    <SlideUpModal
+      visible={visible}
+      onClose={onClose}
+      backdropAccessibilityLabel={t("common.close")}
+      overlayColor="rgba(0,0,0,0.4)"
+      sheetStyle={styles.sheet}
+      onClosed={onClosed}
+    >
       <View style={styles.header}>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {competitionTitle}
           {t("teams.competitionRecordsModal.titleSuffix")}
         </Text>
+        {headerAccessory}
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
@@ -514,6 +531,8 @@ export function TeamCompetitionRecordsModal({
           <Feather name="x" size={22} color="#6B7280" />
         </Pressable>
       </View>
+
+      {actions}
 
       <ScrollView
         style={styles.scrollView}

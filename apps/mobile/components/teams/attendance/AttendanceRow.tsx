@@ -13,6 +13,7 @@ import {
   type AttendanceListItem,
 } from "@/utils/teamAttendance";
 import { ATTENDANCE_NOTE_MAX_LENGTH } from "@/hooks/useTeamAttendance";
+import { EventDateBlock } from "../EventDateBlock";
 import { AnswerSegment } from "./AnswerSegment";
 import { AttendanceStatusBadge, AttendanceStatusDropdown } from "./AttendanceStatusDropdown";
 
@@ -72,9 +73,6 @@ export const AttendanceRow = React.memo(function AttendanceRow({
   const [noteDraft, setNoteDraft] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const { event, myAttendance } = item;
-  const date = parseISO(event.date);
-  const weekday = getDay(date);
-  const weekdays = t("common.datePicker.weekdays", { returnObjects: true }) as string[];
   const title = attendanceEventTitle(event, t);
   const status = effectiveAttendanceStatus(event);
   const closed = status === "closed";
@@ -116,18 +114,7 @@ export const AttendanceRow = React.memo(function AttendanceRow({
             {selected && <Feather name="check" size={13} color="#FFFFFF" />}
           </View>
         )}
-        <View style={styles.date}>
-          <Text style={styles.day}>{isValid(date) ? date.getDate() : "-"}</Text>
-          <Text
-            style={[
-              styles.weekday,
-              weekday === 0 && styles.sunday,
-              weekday === 6 && styles.saturday,
-            ]}
-          >
-            {weekdays[weekday] ?? ""}
-          </Text>
-        </View>
+        <EventDateBlock date={event.date} />
         <View style={styles.body}>
           <View style={styles.titleLine}>
             {unanswered && <View style={styles.unansweredDot} />}
@@ -148,36 +135,39 @@ export const AttendanceRow = React.memo(function AttendanceRow({
               @ {event.place}
             </Text>
           )}
-          {mode === "member" && !editingNote && (
-            <Pressable
-              onPress={openNoteEditor}
-              hitSlop={{ top: 6, bottom: 6, right: 12 }}
-              style={styles.noteButton}
-              accessibilityRole="button"
-              accessibilityLabel={t("teams.mobile.attendanceTab.noteEditAria", { title: `${dateLabel} ${title}` })}
-              testID={`attendance-note-${event.id}`}
-            >
-              {savedNote ? (
-                <>
-                  <Feather name="edit-2" size={11} color="#2563EB" />
-                  <Text style={styles.note} numberOfLines={1}>
-                    {savedNote}
-                  </Text>
-                </>
-              ) : (
-                <Text style={styles.noteAdd}>{t("teams.mobile.attendanceTab.noteAdd")}</Text>
-              )}
-            </Pressable>
-          )}
         </View>
         {mode === "member" ? (
-          <AnswerSegment
-            value={myAttendance?.status ?? null}
-            onChange={(next) => onAnswer?.(item, next)}
-            dimmed={closed}
-            accessibilityTarget={`${dateLabel} ${title}`}
-            testID={`attendance-answer-${event.id}`}
-          />
+          // 右の列: 出席 / 欠席 / その他 と、その下に右寄せで「＋備考」(備考があれば備考そのもの)
+          <View style={styles.memberAside}>
+            <AnswerSegment
+              value={myAttendance?.status ?? null}
+              onChange={(next) => onAnswer?.(item, next)}
+              dimmed={closed}
+              accessibilityTarget={`${dateLabel} ${title}`}
+              testID={`attendance-answer-${event.id}`}
+            />
+            {!editingNote && (
+              <Pressable
+                onPress={openNoteEditor}
+                hitSlop={{ top: 6, bottom: 6, left: 12 }}
+                style={styles.noteButton}
+                accessibilityRole="button"
+                accessibilityLabel={t("teams.mobile.attendanceTab.noteEditAria", { title: `${dateLabel} ${title}` })}
+                testID={`attendance-note-${event.id}`}
+              >
+                {savedNote ? (
+                  <>
+                    <Feather name="edit-2" size={11} color="#2563EB" />
+                    <Text style={styles.note} numberOfLines={1}>
+                      {savedNote}
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={styles.noteAdd}>{t("teams.mobile.attendanceTab.noteAdd")}</Text>
+                )}
+              </Pressable>
+            )}
+          </View>
         ) : selecting ? (
           <AttendanceStatusBadge status={status} />
         ) : (
@@ -263,26 +253,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#2563EB",
     borderColor: "#2563EB",
   },
-  date: {
-    width: 32,
-    alignItems: "center",
-  },
-  day: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111827",
-    lineHeight: 19,
-  },
-  weekday: {
-    fontSize: 10,
-    color: "#6B7280",
-  },
-  sunday: {
-    color: "#DC2626",
-  },
-  saturday: {
-    color: "#2563EB",
-  },
   body: {
     flex: 1,
     minWidth: 0,
@@ -323,13 +293,16 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: "#6B7280",
   },
+  memberAside: {
+    alignItems: "flex-end",
+    gap: 4,
+  },
   noteButton: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
+    alignSelf: "flex-end",
     maxWidth: "100%",
     gap: 4,
-    marginTop: 2,
   },
   note: {
     flexShrink: 1,

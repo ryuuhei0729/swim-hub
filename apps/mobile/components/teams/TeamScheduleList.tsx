@@ -9,6 +9,9 @@
  *     (種類とは別物なので、右端に別の見た目で置く)
  * 「今日」は大会カードと同じく isCompetitionDateInPast (端末のローカル日付) で判定する。
  *
+ * 日付は出欠タブと同じ見せ方にする: 月ごとの見出しで区切り、各カードの左端に日と曜日を出す
+ * (カードの中の日付の行は出さない)。
+ *
  * カードと各操作 (編集・削除・記録入力・エントリー・タイム/記録一覧シート等) は既存の一覧
  * (TeamPracticeList / TeamCompetitionList) と同じものを使う。
  */
@@ -18,7 +21,7 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  FlatList,
+  SectionList,
   ScrollView,
   Alert,
   ActivityIndicator,
@@ -30,9 +33,12 @@ import {
   useTeamPracticesQuery,
   useTeamCompetitionsQuery,
 } from "@apps/shared/hooks/queries/teams";
-import { colors } from "@/constants/theme";
+import { formatDate } from "@apps/shared/utils/date";
+import { colors, radius } from "@/constants/theme";
+import { useDateLocale } from "@/hooks/useDateLocale";
 import {
   buildScheduleItems,
+  groupScheduleByMonth,
   type ScheduleKind,
   type ScheduleItem,
 } from "@/utils/teamSchedule";
@@ -67,6 +73,7 @@ interface TeamScheduleListProps {
 export function TeamScheduleList({ teamId, isAdmin }: TeamScheduleListProps) {
   const { supabase } = useAuth();
   const { t } = useTranslation();
+  const dateLocale = useDateLocale();
   const [kind, setKind] = useState<ScheduleKind>("all");
   const [showPast, setShowPast] = useState(false);
 
@@ -80,6 +87,16 @@ export function TeamScheduleList({ teamId, isAdmin }: TeamScheduleListProps) {
     () =>
       buildScheduleItems(practicesQuery.data ?? [], competitionsQuery.data ?? [], kind, showPast),
     [practicesQuery.data, competitionsQuery.data, kind, showPast],
+  );
+  // 出欠タブと同じく月の見出しで区切り、カードの左に日・曜日を出す
+  const sections = useMemo(
+    () =>
+      groupScheduleByMonth(items).map((group) => ({
+        key: group.key,
+        title: group.monthStart ? formatDate(group.monthStart, "yearMonth", dateLocale) : "-",
+        data: group.items,
+      })),
+    [items, dateLocale],
   );
 
   // 他画面 (ダッシュボードの日付詳細の「チームの記録を見る」) から頼まれた練習・大会の詳細を、
@@ -132,8 +149,17 @@ export function TeamScheduleList({ teamId, isAdmin }: TeamScheduleListProps) {
   }, [t, practiceActions.handleAdd, competitionActions.handleAdd]);
 
   const renderItem = useCallback(
-    ({ item }: { item: ScheduleItem }) =>
-      item.kind === "practice" ? (
+    ({
+      item,
+      index,
+      section,
+    }: {
+      item: ScheduleItem;
+      index: number;
+      section: { data: readonly ScheduleItem[] };
+    }) => {
+      const cardStyle = monthCardStyle(index, section.data.length);
+      return item.kind === "practice" ? (
         <PracticeItem
           practice={item.practice}
           isAdmin={isAdmin}
@@ -143,6 +169,8 @@ export function TeamScheduleList({ teamId, isAdmin }: TeamScheduleListProps) {
           onOpenTimes={practiceActions.handleOpenTimes}
           isDeleting={practiceActions.deletingId === item.practice.id}
           deleteDisabled={practiceActions.isDeletePending}
+          showDateBlock
+          style={cardStyle}
         />
       ) : (
         <CompetitionItem
@@ -156,8 +184,11 @@ export function TeamScheduleList({ teamId, isAdmin }: TeamScheduleListProps) {
           onOpenRecords={competitionActions.handleOpenRecords}
           isDeleting={competitionActions.deletingId === item.competition.id}
           deleteDisabled={competitionActions.isDeletePending}
+          showDateBlock
+          style={cardStyle}
         />
-      ),
+      );
+    },
     [
       isAdmin,
       teamId,
@@ -281,11 +312,15 @@ export function TeamScheduleList({ teamId, isAdmin }: TeamScheduleListProps) {
     );
   } else {
     body = (
-      <FlatList
+      <SectionList
         // チームタブは OS のタブバーの上に出るので、末尾がタブバーに隠れないよう OS に下端の余白を足させる
         contentInsetAdjustmentBehavior="automatic"
-        data={items}
+        sections={sections}
         renderItem={renderItem}
+        renderSectionHeader={({ section }) => (
+          <Text style={styles.monthHeader}>{section.title}</Text>
+        )}
+        stickySectionHeadersEnabled={false}
         keyExtractor={keyExtractor}
         extraData={[practiceActions.deletingId, competitionActions.deletingId]}
         contentContainerStyle={styles.listContent}
@@ -404,10 +439,40 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#FFFFFF",
   },
+  // SectionList はセクションごとに空のフッタのセルを作るので gap は使わない
+  // (gap だと月の間だけ余白が広がる)。同じ月のカードは間を空けずにつなげる (monthCardStyle)
   listContent: {
-    padding: 12,
-    paddingTop: 4,
-    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+  },
+  // 出欠タブと同じく、同じ月のカードを 1 枚のカードのようにつなげる。
+  // 角丸は月の最初と最後だけ、カードの間は細い線 1 本
+  monthCardBase: {
+    borderRadius: 0,
+    borderTopWidth: 0,
+    borderBottomWidth: 0,
+  },
+  monthCardFirst: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+  },
+  monthCardLast: {
+    borderBottomWidth: 1,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
+  monthCardDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  // 出欠タブ (TeamAttendanceTab) の月見出しと同じ
+  monthHeader: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#374151",
+    paddingTop: 14,
+    paddingBottom: 6,
+    paddingHorizontal: 2,
   },
   centerContainer: {
     flex: 1,
@@ -442,3 +507,19 @@ const styles = StyleSheet.create({
     color: "#9CA3AF",
   },
 });
+
+// カードは React.memo なので、描画のたびに新しい配列を作らないよう 4 通りを先に作っておく
+const MONTH_CARD_SINGLE = [styles.monthCardBase, styles.monthCardFirst, styles.monthCardLast];
+const MONTH_CARD_FIRST = [styles.monthCardBase, styles.monthCardFirst];
+const MONTH_CARD_MIDDLE = [styles.monthCardBase, styles.monthCardDivider];
+const MONTH_CARD_LAST = [styles.monthCardBase, styles.monthCardDivider, styles.monthCardLast];
+
+/** 月の中で何枚目かに応じた、カードの枠線と角丸 */
+function monthCardStyle(index: number, count: number) {
+  const isFirst = index === 0;
+  const isLast = index === count - 1;
+  if (isFirst && isLast) return MONTH_CARD_SINGLE;
+  if (isFirst) return MONTH_CARD_FIRST;
+  if (isLast) return MONTH_CARD_LAST;
+  return MONTH_CARD_MIDDLE;
+}

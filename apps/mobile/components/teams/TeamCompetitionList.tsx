@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   FlatList,
   Alert,
   ActivityIndicator,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { format } from "date-fns";
 import { Feather } from "@expo/vector-icons";
@@ -31,6 +33,8 @@ import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { isEntryTabVisible } from "@/utils/tabFormUtils";
 import { TeamCompetitionEntryModal } from "./TeamCompetitionEntryModal";
 import { TeamCompetitionRecordsModal } from "./TeamCompetitionRecordsModal";
+import { EventDateBlock } from "./EventDateBlock";
+import { SheetActionButton, SheetActionRow, SheetAdminIcons } from "./TeamEventSheetActions";
 import { cardSurface, colors } from "@/constants/theme";
 import { usePendingAction } from "@/hooks/usePendingAction";
 
@@ -72,6 +76,8 @@ export const CompetitionItem = React.memo(function CompetitionItem({
   onOpenRecords,
   isDeleting,
   deleteDisabled,
+  showDateBlock = false,
+  style,
 }: {
   competition: Competition;
   teamId: string;
@@ -85,6 +91,17 @@ export const CompetitionItem = React.memo(function CompetitionItem({
   isDeleting: boolean;
   /** 削除ボタンを押せないか (いずれかの削除を実行中) */
   deleteDisabled: boolean;
+  /**
+   * 予定タブの形: 日付を出欠タブと同じく左端の「日・曜日」で出し、カードの中の日付の行は出さない
+   * (月は一覧の月見出しで示す)。エントリー・記録追加・編集・削除などの操作はカードに置かず、
+   * カードを押して開く記録一覧シートから行う (受付状態のプルダウンはカードに残す)
+   */
+  showDateBlock?: boolean;
+  /**
+   * カードの面の上書き (予定タブで同じ月のカードをつなげるときの枠線・角丸)。
+   * プルダウンがカードの外にはみ出すので、外側を overflow: hidden で包む代わりにこれで変える
+   */
+  style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useTranslation();
   const dateLocale = useDateLocale();
@@ -170,6 +187,68 @@ export const CompetitionItem = React.memo(function CompetitionItem({
     [displayedEntryStatus, performStatusChange, t],
   );
 
+  // プルダウンを開いている間にカードを押したらメニューを閉じるだけにする
+  // (今までの一覧では背景のオーバーレイが受けていた。予定タブではタイトルの段が
+  // オーバーレイより前に来るので、ここでも同じ動きにする)
+  const handleCardPress = () => {
+    if (isStatusMenuOpen) {
+      setIsStatusMenuOpen(false);
+      return;
+    }
+    onOpenRecords(competition);
+  };
+
+  // タイトルの段。今までの一覧ではカードの一番上、予定タブでは左の情報の列の先頭に置く
+  // (ボタンの列を、タイトルを含む左の中身全体に対して上下中央に置くため)
+  const header = (
+    <View style={[styles.itemHeader, showDateBlock && styles.itemHeaderCompact]}>
+      <Pressable
+        style={styles.itemTitleRow}
+        onPress={handleCardPress}
+        accessibilityRole="button"
+        accessibilityLabel={t("teams.mobile.teamCompetitionList.viewRecordsAria", {
+          title: competition.title || t("teams.mobile.fallbackCompetitionTitle"),
+        })}
+      >
+        <Feather name="award" size={14} color="#2563EB" />
+        <Text style={styles.itemTitle} numberOfLines={1}>
+          {competition.title || t("teams.mobile.fallbackCompetitionTitle")}
+        </Text>
+      </Pressable>
+      {isAdmin && !showDateBlock && (
+        <View
+          style={styles.itemActions}
+          // 予定タブではタイトルの段がプルダウンの背景より前に来るので、開いている間は
+          // 編集・削除を押せなくし、カード本体 (handleCardPress = メニューを閉じる) に通す
+          pointerEvents={isStatusMenuOpen ? "none" : "auto"}
+        >
+          <Pressable
+            style={styles.editButton}
+            onPress={() => onEdit(competition)}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.edit")}
+          >
+            <Feather name="edit-2" size={14} color="#2563EB" />
+          </Pressable>
+          <Pressable
+            style={[styles.deleteButton, deleteDisabled && styles.deleteButtonDisabled]}
+            onPress={() => onDelete(competition)}
+            disabled={deleteDisabled}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.delete")}
+            accessibilityState={{ disabled: deleteDisabled, busy: isDeleting }}
+          >
+            {isDeleting ? (
+              <ActivityIndicator size="small" color="#EF4444" />
+            ) : (
+              <Feather name="trash-2" size={14} color="#EF4444" />
+            )}
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+
   return (
     // Android 対策: statusMenuPanel/statusRow に zIndex+elevation を与えるだけでは
     // FlatList 内の「後からレンダーされる次のカード」を追い越せない (RN Android は
@@ -180,8 +259,13 @@ export const CompetitionItem = React.memo(function CompetitionItem({
     // 影の見た目 (shadowColor/Offset/Opacity/Radius) はここで変更していないため
     // 副作用は出ない。
     <Pressable
-      style={[styles.item, isStatusMenuOpen && styles.itemElevated]}
-      onPress={() => onOpenRecords(competition)}
+      style={[
+        styles.item,
+        showDateBlock && styles.itemWithDateBlock,
+        style,
+        isStatusMenuOpen && styles.itemElevated,
+      ]}
+      onPress={handleCardPress}
       // Critical 対応: accessible を明示しないと Pressable は既定で true になり、
       // 配下 (編集/削除/ステータス変更/代理入力等) がスクリーンリーダー上で1つの
       // 不透明なボタンに畳み込まれ、個別要素にフォーカスできなくなる。
@@ -191,60 +275,31 @@ export const CompetitionItem = React.memo(function CompetitionItem({
       // accessibilityRole は無効になる。誤解を招くので付けない。
       accessible={false}
     >
+      {/* 予定タブの日付。中身を包む View を足すと下の D-3 の zIndex の兄弟関係
+          (itemHeader / itemBodyRow / backdrop) が崩れるので、左に絶対配置して
+          カードの左の余白 (itemWithDateBlock) で場所を空ける */}
+      {showDateBlock && (
+        <View style={styles.dateBlockSlot} pointerEvents="none">
+          <EventDateBlock date={competition.date} readable />
+        </View>
+      )}
       {/* D-4: 各アクションは独立した Pressable としてネストしている。react-native
           モックが実機同様に最深要素でタッチを専有するため、カード全体を Pressable
           にしてもアクションボタンへの誤爆は発生しない。 */}
-      <View style={styles.itemHeader}>
-        <Pressable
-          style={styles.itemTitleRow}
-          onPress={() => onOpenRecords(competition)}
-          accessibilityRole="button"
-          accessibilityLabel={t("teams.mobile.teamCompetitionList.viewRecordsAria", {
-            title: competition.title || t("teams.mobile.fallbackCompetitionTitle"),
-          })}
-        >
-          <Feather name="award" size={14} color="#2563EB" />
-          <Text style={styles.itemTitle} numberOfLines={1}>
-            {competition.title || t("teams.mobile.fallbackCompetitionTitle")}
-          </Text>
-        </Pressable>
-        {isAdmin && (
-          <View style={styles.itemActions}>
-            <Pressable
-              style={styles.editButton}
-              onPress={() => onEdit(competition)}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.edit")}
-            >
-              <Feather name="edit-2" size={14} color="#2563EB" />
-            </Pressable>
-            <Pressable
-              style={[styles.deleteButton, deleteDisabled && styles.deleteButtonDisabled]}
-              onPress={() => onDelete(competition)}
-              disabled={deleteDisabled}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.delete")}
-              accessibilityState={{ disabled: deleteDisabled, busy: isDeleting }}
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color="#EF4444" />
-              ) : (
-                <Feather name="trash-2" size={14} color="#EF4444" />
-              )}
-            </Pressable>
-          </View>
-        )}
-      </View>
+      {!showDateBlock && header}
 
       {isAdmin ? (
         // レイアウト要望 (ユーザー承認済み): admin ビューも利用者ビューと同じ左右分割
         // (情報ブロック左 / ボタン群右、上:記録系・下:エントリー系) に揃える。
-        <View style={styles.itemBodyRow}>
+        <View style={[styles.itemBodyRow, showDateBlock && styles.itemBodyRowCentered]}>
           <View style={styles.itemInfoColumn}>
-            <View style={styles.itemRow}>
-              <Feather name="calendar" size={12} color="#9CA3AF" />
-              <Text style={styles.itemDate}>{formatDate(competition.date, "longWithWeekday", dateLocale)}</Text>
-            </View>
+            {showDateBlock && header}
+            {!showDateBlock && (
+              <View style={styles.itemRow}>
+                <Feather name="calendar" size={12} color="#9CA3AF" />
+                <Text style={styles.itemDate}>{formatDate(competition.date, "longWithWeekday", dateLocale)}</Text>
+              </View>
+            )}
 
             {competition.place ? (
               <View style={styles.itemRow}>
@@ -263,12 +318,17 @@ export const CompetitionItem = React.memo(function CompetitionItem({
             )}
 
             {competition.note && (
-              <Text style={styles.itemNote} numberOfLines={2}>{competition.note}</Text>
+              <Text
+                style={[styles.itemNote, showDateBlock && styles.itemNoteCompact]}
+                numberOfLines={2}
+              >
+                {competition.note}
+              </Text>
             )}
 
             {/* D-2: 過去大会 (今日は含まない) は受付ステータス行そのものを描画しない */}
             {!isPastCompetition && (
-              <View style={styles.statusRow}>
+              <View style={[styles.statusRow, showDateBlock && styles.statusRowCompact]}>
                 <View style={styles.statusDropdownWrapper}>
                   <Pressable
                     style={[
@@ -341,52 +401,57 @@ export const CompetitionItem = React.memo(function CompetitionItem({
               (下記 itemInfoColumn 定義) を与えて視覚的にボタン列より前面にし、
               加えて展開中は pointerEvents="none" でボタン列自体のタップを無効化する
               (パネルの実際の描画幅がボタンを覆いきらない場合でも誤タップを防ぐ)。 */}
-          <View
-            style={styles.itemButtonColumn}
-            pointerEvents={isStatusMenuOpen ? "none" : "auto"}
-          >
-            {/* PM 裁定 R3: admin の未来日ボタンは非admin と同じ「エントリー」(このモーダルを
-                開く) に統一する。代理入力への導線はモーダル内の「エントリーを代理入力」
-                ボタンに移動した (カード上に代理入力ボタンは残さない)。
-                それ以外(今日・過去・null・空文字・不正日付)は記録代理入力ボタンのみを排他表示する。
-                isEntryTabVisible は「未来のみ true」を保証するため、フォールバック側
-                (記録代理入力ボタン)に今日・過去・不正値がすべて自然に落ちる。 */}
-            {isEntryTabVisible(competition.date) ? (
-              <Pressable
-                style={styles.entryButton}
-                onPress={() => onEntry(competition)}
-                accessibilityRole="button"
-                accessibilityLabel={t("teams.mobile.teamCompetitionList.entryButton")}
-              >
-                <Feather name="log-in" size={13} color="#2563EB" />
-                <Text style={styles.entryButtonText}>
-                  {t("teams.mobile.teamCompetitionList.entryButton")}
-                </Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                style={styles.recordButton}
-                onPress={() => onRecord(competition)}
-                accessibilityRole="button"
-                accessibilityLabel={t("teams.mobile.teamCompetitionList.recordBulkButton")}
-              >
-                <Feather name="clock" size={13} color="#2563EB" />
-                <Text style={styles.recordButtonText}>
-                  {t("teams.mobile.teamCompetitionList.recordBulkButton")}
-                </Text>
-              </Pressable>
-            )}
-          </View>
+          {!showDateBlock && (
+            <View
+              style={styles.itemButtonColumn}
+              pointerEvents={isStatusMenuOpen ? "none" : "auto"}
+            >
+              {/* PM 裁定 R3: admin の未来日ボタンは非admin と同じ「エントリー」(このモーダルを
+                  開く) に統一する。代理入力への導線はモーダル内の「エントリーを代理入力」
+                  ボタンに移動した (カード上に代理入力ボタンは残さない)。
+                  それ以外(今日・過去・null・空文字・不正日付)は記録代理入力ボタンのみを排他表示する。
+                  isEntryTabVisible は「未来のみ true」を保証するため、フォールバック側
+                  (記録代理入力ボタン)に今日・過去・不正値がすべて自然に落ちる。 */}
+              {isEntryTabVisible(competition.date) ? (
+                <Pressable
+                  style={styles.entryButton}
+                  onPress={() => onEntry(competition)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("teams.mobile.teamCompetitionList.entryButton")}
+                >
+                  <Feather name="log-in" size={13} color="#2563EB" />
+                  <Text style={styles.entryButtonText}>
+                    {t("teams.mobile.teamCompetitionList.entryButton")}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={styles.recordButton}
+                  onPress={() => onRecord(competition)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("teams.mobile.teamCompetitionList.recordBulkButton")}
+                >
+                  <Feather name="clock" size={13} color="#2563EB" />
+                  <Text style={styles.recordButtonText}>
+                    {t("teams.mobile.teamCompetitionList.recordBulkButton")}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
         </View>
       ) : (
         // レイアウト要望: 利用者ビューのみ、情報ブロック (日付/場所/水路/受付ステータス) と
         // ボタン群 (上:記録/下:エントリー) を左右に並べる。管理者ビューは対象外。
-        <View style={styles.itemBodyRow}>
+        <View style={[styles.itemBodyRow, showDateBlock && styles.itemBodyRowCentered]}>
           <View style={styles.itemInfoColumn}>
-            <View style={styles.itemRow}>
-              <Feather name="calendar" size={12} color="#9CA3AF" />
-              <Text style={styles.itemDate}>{formatDate(competition.date, "longWithWeekday", dateLocale)}</Text>
-            </View>
+            {showDateBlock && header}
+            {!showDateBlock && (
+              <View style={styles.itemRow}>
+                <Feather name="calendar" size={12} color="#9CA3AF" />
+                <Text style={styles.itemDate}>{formatDate(competition.date, "longWithWeekday", dateLocale)}</Text>
+              </View>
+            )}
 
             {competition.place ? (
               <View style={styles.itemRow}>
@@ -405,46 +470,53 @@ export const CompetitionItem = React.memo(function CompetitionItem({
             )}
 
             {competition.note && (
-              <Text style={styles.itemNote} numberOfLines={2}>{competition.note}</Text>
+              <Text
+                style={[styles.itemNote, showDateBlock && styles.itemNoteCompact]}
+                numberOfLines={2}
+              >
+                {competition.note}
+              </Text>
             )}
 
             {/* D-2: 過去大会 (今日は含まない) は受付ステータス行そのものを描画しない */}
             {!isPastCompetition && (
-              <View style={styles.statusRow}>
+              <View style={[styles.statusRow, showDateBlock && styles.statusRowCompact]}>
                 <View style={[styles.entryStatusBadge, badge.container]}>
                   <Text style={[styles.entryStatusBadgeText, badge.text]}>{entryStatusLabel}</Text>
                 </View>
               </View>
             )}
           </View>
-          <View style={styles.itemButtonColumn}>
-            {/* 未来日 (isEntryTabVisible=true) はエントリーボタンのみ、
-                それ以外(今日・過去・null・空文字・不正日付)は記録追加ボタンのみを排他表示する。
-                isEntryTabVisible は「未来のみ true」を保証するため、フォールバック側
-                (記録追加ボタン)に今日・過去・不正値がすべて自然に落ちる。
-                entryButton 側の中身 (アイコン/色/文言キー/onPress) は一切変更していない。 */}
-            {isEntryTabVisible(competition.date) ? (
-              <Pressable
-                style={styles.entryButton}
-                onPress={() => onEntry(competition)}
-                accessibilityRole="button"
-                accessibilityLabel={t("teams.mobile.teamCompetitionList.entryButton")}
-              >
-                <Feather name="log-in" size={13} color="#2563EB" />
-                <Text style={styles.entryButtonText}>{t("teams.mobile.teamCompetitionList.entryButton")}</Text>
-              </Pressable>
-            ) : isGuardian ? null : (
-              <Pressable
-                style={styles.recordButton}
-                onPress={() => onRecord(competition)}
-                accessibilityRole="button"
-                accessibilityLabel={t("teams.mobile.teamCompetitionList.recordButton")}
-              >
-                <Feather name="plus" size={13} color="#2563EB" />
-                <Text style={styles.recordButtonText}>{t("teams.mobile.teamCompetitionList.recordButton")}</Text>
-              </Pressable>
-            )}
-          </View>
+          {!showDateBlock && (
+            <View style={styles.itemButtonColumn}>
+              {/* 未来日 (isEntryTabVisible=true) はエントリーボタンのみ、
+                  それ以外(今日・過去・null・空文字・不正日付)は記録追加ボタンのみを排他表示する。
+                  isEntryTabVisible は「未来のみ true」を保証するため、フォールバック側
+                  (記録追加ボタン)に今日・過去・不正値がすべて自然に落ちる。
+                  entryButton 側の中身 (アイコン/色/文言キー/onPress) は一切変更していない。 */}
+              {isEntryTabVisible(competition.date) ? (
+                <Pressable
+                  style={styles.entryButton}
+                  onPress={() => onEntry(competition)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("teams.mobile.teamCompetitionList.entryButton")}
+                >
+                  <Feather name="log-in" size={13} color="#2563EB" />
+                  <Text style={styles.entryButtonText}>{t("teams.mobile.teamCompetitionList.entryButton")}</Text>
+                </Pressable>
+              ) : isGuardian ? null : (
+                <Pressable
+                  style={styles.recordButton}
+                  onPress={() => onRecord(competition)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("teams.mobile.teamCompetitionList.recordButton")}
+                >
+                  <Feather name="plus" size={13} color="#2563EB" />
+                  <Text style={styles.recordButtonText}>{t("teams.mobile.teamCompetitionList.recordButton")}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
         </View>
       )}
       {/* D-3: カード上プルダウンの背景タップで閉じるオーバーレイ (RN Modal は使わない)。
@@ -478,6 +550,8 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
   const { supabase } = useAuth();
   const navigation = useNavigation<NavigationProp>();
   const { t } = useTranslation();
+  // 保護者版 (閲覧専用) ではシートに記録の追加・代理入力を出さない (エントリー一覧は見るだけなので出す)
+  const isGuardian = useIsGuardian();
 
   const deleteMutation = useDeleteTeamCompetitionMutation(supabase);
 
@@ -485,6 +559,14 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
   const [entryModalCompetition, setEntryModalCompetition] = useState<Competition | null>(null);
   // D-4: 記録一覧モーダルの対象大会 (admin/非admin 問わずカード本体タップで開く)
   const [recordsModalCompetition, setRecordsModalCompetition] = useState<Competition | null>(null);
+  // 記録一覧シートは、閉じるときは visible だけ先に落とし、閉じ終わって (onClosed) から大会を外す。
+  // シートの操作で別の画面やエントリー一覧を開くときは、閉じ終わってから開く
+  // (モーダルを閉じている途中に次のモーダルを出すと iOS で出ないことがあるため)
+  const [recordsModalVisible, setRecordsModalVisible] = useState(false);
+  const afterRecordsClosedRef = useRef<(() => void) | null>(null);
+  // いまシートに出している大会 (削除の完了を待つ間に別の大会へ開き直された場合に、
+  // 後から開いたシートを閉じないための判定に使う)
+  const openRecordsIdRef = useRef<string | null>(null);
 
   // origin は「チーム管理者ビューの導線から来た」ことを示す唯一のシグナル
   // (teamId の有無で代用しない)。フォーム側はこれで大会タブのみに絞り、実 admin 判定
@@ -597,7 +679,27 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
   // 従来この Pressable は onEdit を呼んでいたが、編集は編集アイコンに一本化されたため
   // 記録一覧モーダルを開く導線に置き換える。
   const handleOpenRecords = useCallback((competition: Competition) => {
+    afterRecordsClosedRef.current = null;
+    openRecordsIdRef.current = competition.id;
     setRecordsModalCompetition(competition);
+    setRecordsModalVisible(true);
+  }, []);
+
+  /**
+   * 記録一覧シートを閉じ、閉じ終わってから next を実行する。
+   * next なし (暗幕・戻る・×) では、閉じる途中の操作 (エントリーなどを押した直後) を消さない
+   */
+  const closeRecordsThen = useCallback((next?: () => void) => {
+    if (next) afterRecordsClosedRef.current = next;
+    setRecordsModalVisible(false);
+  }, []);
+
+  const handleRecordsClosed = useCallback(() => {
+    openRecordsIdRef.current = null;
+    setRecordsModalCompetition(null);
+    const next = afterRecordsClosedRef.current;
+    afterRecordsClosedRef.current = null;
+    next?.();
   }, []);
 
   // 低速回線で削除中に再度押されないよう、削除は同時に1件だけにする
@@ -608,7 +710,7 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
     isBusy: isDeleteBusy,
   } = usePendingAction();
 
-  const handleDelete = useCallback((competition: Competition) => {
+  const handleDelete = useCallback((competition: Competition, options?: { onDeleted?: () => void }) => {
     if (isDeleteBusy()) return;
     Alert.alert(
       t("teams.mobile.deleteConfirmTitle"),
@@ -622,6 +724,7 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
             void runDelete(competition.id, async () => {
               try {
                 await deleteMutation.mutateAsync({ id: competition.id, teamId });
+                options?.onDeleted?.();
               } catch (error) {
                 Alert.alert(
                   t("common.error"),
@@ -635,6 +738,97 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
       ],
     );
   }, [deleteMutation, teamId, t, runDelete, isDeleteBusy]);
+
+  // 記録一覧シートの操作。管理者には代理入力だけを出す (自分のエントリー・記録の入力は出さない)。
+  // - 未来の大会: 利用者・保護者は「エントリー」(一覧を開く。保護者は見るだけ)、管理者は「エントリー代理入力」
+  // - 今日・過去の大会: 利用者は自分の「記録追加」、管理者は「記録代理入力」、保護者には出さない
+  // - 管理者だけ見出しに大会そのものの編集・削除
+  const sheetCompetition = recordsModalCompetition;
+  let sheetActions: React.ReactNode = null;
+  if (sheetCompetition) {
+    const isFuture = isEntryTabVisible(sheetCompetition.date);
+    let button: React.ReactNode = null;
+    if (isFuture && isAdmin) {
+      button = (
+        <SheetActionButton
+          icon="users"
+          label={t("teams.mobile.teamCompetitionList.entryBulkButton")}
+          tone="blue"
+          testID="competition-sheet-entry-bulk"
+          onPress={() =>
+            closeRecordsThen(() =>
+              navigation.navigate("TeamEntryBulkForm", {
+                competitionId: sheetCompetition.id,
+                teamId,
+              }),
+            )
+          }
+        />
+      );
+    } else if (isFuture) {
+      button = (
+        <SheetActionButton
+          icon="log-in"
+          label={t("teams.mobile.teamCompetitionList.entryButton")}
+          tone="blue"
+          testID="competition-sheet-entry"
+          onPress={() => closeRecordsThen(() => setEntryModalCompetition(sheetCompetition))}
+        />
+      );
+    } else if (isAdmin) {
+      button = (
+        <SheetActionButton
+          icon="clock"
+          label={t("teams.mobile.teamCompetitionList.recordBulkButton")}
+          tone="blue"
+          testID="competition-sheet-record-bulk"
+          onPress={() =>
+            closeRecordsThen(() =>
+              navigation.navigate("TeamRecordBulkForm", {
+                competitionId: sheetCompetition.id,
+                teamId,
+              }),
+            )
+          }
+        />
+      );
+    } else if (!isGuardian) {
+      button = (
+        <SheetActionButton
+          icon="plus"
+          label={t("teams.mobile.teamCompetitionList.recordButton")}
+          tone="blue"
+          testID="competition-sheet-record"
+          onPress={() =>
+            closeRecordsThen(() =>
+              navigation.navigate("CompetitionTabForm", {
+                competitionId: sheetCompetition.id,
+                date: sheetCompetition.date,
+                teamId,
+                initialTab: "record",
+              }),
+            )
+          }
+        />
+      );
+    }
+    if (button) sheetActions = <SheetActionRow>{button}</SheetActionRow>;
+  }
+  const sheetAdminIcons =
+    sheetCompetition && isAdmin ? (
+      <SheetAdminIcons
+        onEdit={() => closeRecordsThen(() => handleEdit(sheetCompetition))}
+        onDelete={() =>
+          handleDelete(sheetCompetition, {
+            onDeleted: () => {
+              if (openRecordsIdRef.current === sheetCompetition.id) closeRecordsThen();
+            },
+          })
+        }
+        isDeleting={deletingId === sheetCompetition.id}
+        deleteDisabled={isDeletePending}
+      />
+    ) : null;
 
   const modals = (
     <>
@@ -662,8 +856,11 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
 
       {recordsModalCompetition && (
         <TeamCompetitionRecordsModal
-          visible={recordsModalCompetition !== null}
-          onClose={() => setRecordsModalCompetition(null)}
+          visible={recordsModalVisible}
+          onClose={() => closeRecordsThen()}
+          onClosed={handleRecordsClosed}
+          headerAccessory={sheetAdminIcons}
+          actions={sheetActions}
           competitionId={recordsModalCompetition.id}
           competitionTitle={
             recordsModalCompetition.title || t("teams.mobile.fallbackCompetitionTitle")
@@ -887,6 +1084,34 @@ const styles = StyleSheet.create({
     position: "relative",
     padding: 12,
     gap: 4,
+  },
+  /** 予定タブ: 左に日付 (EventDateBlock 32 + 間隔 10) の場所を空ける */
+  // 出欠タブの行と同じく上下の余白を 10 にする
+  itemWithDateBlock: {
+    paddingLeft: 12 + 32 + 10,
+    paddingVertical: 10,
+  },
+  // 出欠タブの行と同じく、日付はカードの上下中央に置く
+  dateBlockSlot: {
+    position: "absolute",
+    left: 12,
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
+  },
+  /** 予定タブ: 行の間を詰める */
+  itemHeaderCompact: {
+    marginBottom: 1,
+  },
+  itemNoteCompact: {
+    marginTop: 1,
+  },
+  statusRowCompact: {
+    marginTop: 4,
+  },
+  /** 予定タブ: ボタンの列を、タイトルを含む左の中身全体に対して上下中央に置く */
+  itemBodyRowCentered: {
+    alignItems: "center",
   },
   // D-3: ステータスプルダウンを開いている間だけカード全体に適用する。
   // shadowColor/shadowOffset/shadowOpacity/shadowRadius (iOS の影の見た目) はここでは

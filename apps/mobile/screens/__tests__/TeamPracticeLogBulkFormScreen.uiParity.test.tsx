@@ -205,11 +205,11 @@ function getStepperControls(testId: string) {
   };
 }
 
-/** ItemTabs の「+ (追加)」ボタンを accessibilityLabel="add item" で取得する
+/** ItemTabs の「+ (追加)」ボタンを accessibilityLabel="メニューを追加" で取得する
  *  (ItemTabs.tsx のハードコード文字列。testID は View/Pressable のため getByTestId 不可) */
 function getAddMenuTabButton(container: HTMLElement): HTMLElement {
-  const el = container.querySelector('[accessibilitylabel="add item"]');
-  if (!el) throw new Error("ItemTabs の追加ボタン (accessibilityLabel=add item) が見つからない");
+  const el = container.querySelector('[accessibilitylabel="メニューを追加"]');
+  if (!el) throw new Error("ItemTabs の追加ボタン (accessibilityLabel=メニューを追加) が見つからない");
   return el as HTMLElement;
 }
 

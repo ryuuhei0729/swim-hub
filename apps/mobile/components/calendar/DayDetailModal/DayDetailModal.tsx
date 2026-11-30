@@ -1,6 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
-  Animated,
   View,
   Text,
   Modal,
@@ -32,16 +31,12 @@ import type { DayDetailModalProps } from "./types";
 /** カードとシステムバー(または画面端)の間に空ける上下の余白。 */
 const OVERLAY_VERTICAL_MARGIN = 20;
 
-/** 本文の高さが変わるときの伸縮にかける時間(ms)。 */
-const BODY_RESIZE_DURATION = 200;
-
 /**
  * 本文のスクロール領域。高さは中身なりで、カードの上限に達したら中だけスクロールする。
  *
  * 各カードの詳細は開いた後に非同期で読み込まれ、そのたびに中身の高さが変わる。
- * 何もしないと中央寄せのカードが上下に一瞬で跳ねるので、中身の実測高さ
- * (onContentSizeChange) を枠の高さとして与え、その値をアニメーションさせる。
- * 最初の採寸だけは即時反映する(開いた瞬間に 0 から伸びて見えるのを防ぐ)。
+ * 中身の実測高さ (onContentSizeChange) をそのまま枠の高さとして与え、
+ * 伸縮のアニメーションはかけずに一瞬で切り替える (2026-11-30 ユーザー指定)。
  *
  * RN の Modal は閉じると子をアンマウントするので、開くたびに採寸し直される。
  */
@@ -49,33 +44,18 @@ const FittedScrollBody: React.FC<{ maxHeight: number; children: React.ReactNode 
   maxHeight,
   children,
 }) => {
-  const [height] = useState(() => new Animated.Value(0));
-  const lastTargetRef = useRef<number | null>(null);
-  const [measured, setMeasured] = useState(false);
+  const [height, setHeight] = useState<number | null>(null);
 
   const handleContentSizeChange = useCallback(
     (_width: number, contentHeight: number) => {
-      // 上限より先は枠が flexShrink で止まるので、そこまでを目標にする
-      // (見えない範囲まで伸ばすと、伸縮が途中で打ち切られたように見える)。
-      const target = Math.min(contentHeight, maxHeight);
-      if (lastTargetRef.current === target) return;
-      if (lastTargetRef.current === null) {
-        height.setValue(target);
-        setMeasured(true);
-      } else {
-        Animated.timing(height, {
-          toValue: target,
-          duration: BODY_RESIZE_DURATION,
-          useNativeDriver: false,
-        }).start();
-      }
-      lastTargetRef.current = target;
+      // 上限より先は枠が flexShrink で止まるので、そこまでを高さにする
+      setHeight(Math.min(contentHeight, maxHeight));
     },
-    [height, maxHeight],
+    [maxHeight],
   );
 
   return (
-    <Animated.View style={[styles.bodyFrame, measured && { height }]}>
+    <View style={[styles.bodyFrame, height !== null && { height }]}>
       <ScrollView
         style={styles.body}
         contentContainerStyle={styles.bodyContent}
@@ -84,7 +64,7 @@ const FittedScrollBody: React.FC<{ maxHeight: number; children: React.ReactNode 
       >
         {children}
       </ScrollView>
-    </Animated.View>
+    </View>
   );
 };
 

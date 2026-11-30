@@ -1,3 +1,4 @@
+import { format, isValid, parseISO } from "date-fns";
 import type { Competition, Practice } from "@swim-hub/shared/types";
 import { isCompetitionDateInPast } from "@apps/shared/utils/date";
 
@@ -47,4 +48,39 @@ export function buildScheduleItems(
       const byDate = showPast ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
       return byDate !== 0 ? byDate : kindOrder(a) - kindOrder(b);
     });
+}
+
+export interface ScheduleMonthGroup {
+  /** yyyy-MM。日付が読めない予定は "invalid" */
+  key: string;
+  /** その月の 1 日。日付が読めない予定のまとまりは null */
+  monthStart: Date | null;
+  items: ScheduleItem[];
+}
+
+/**
+ * 並べ終わった予定 (buildScheduleItems の結果) を、出欠タブと同じく月ごとに区切る。
+ * 月の順番は予定の並び順のまま (今後は古い月から、過去は新しい月から)。
+ * 日付が読めない予定は捨てずに、最後の「invalid」のまとまりに入れる。
+ */
+export function groupScheduleByMonth(items: readonly ScheduleItem[]): ScheduleMonthGroup[] {
+  const groups = new Map<string, ScheduleMonthGroup>();
+  const invalid: ScheduleItem[] = [];
+  for (const item of items) {
+    const date = parseISO(item.date);
+    if (!isValid(date)) {
+      invalid.push(item);
+      continue;
+    }
+    const key = format(date, "yyyy-MM");
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, monthStart: new Date(date.getFullYear(), date.getMonth(), 1), items: [] };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  const result = [...groups.values()];
+  if (invalid.length > 0) result.push({ key: "invalid", monthStart: null, items: invalid });
+  return result;
 }

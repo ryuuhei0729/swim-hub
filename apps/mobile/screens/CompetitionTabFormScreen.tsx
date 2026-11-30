@@ -2279,6 +2279,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                   activeIndex={activeEntryIndex}
                   onSelect={setActiveEntryIndex}
                   onAdd={addEntry}
+                  addLabel={t("forms.entry.addEvent")}
                   onRemove={(i) => {
                     const target = entries[i];
                     if (target) removeEntry(target.draftId);
@@ -2526,6 +2527,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                   activeIndex={activeRecordIndex}
                   onSelect={setActiveRecordIndex}
                   onAdd={addRecord}
+                  addLabel={t("forms.recordLog.addRecord")}
                   onRemove={(i) => {
                     const target = records[i];
                     if (target) removeRecord(target.draftId);
