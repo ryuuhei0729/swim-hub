@@ -1164,6 +1164,8 @@
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "Alle Einträge der Mitglieder zu diesem Training werden ebenfalls gelöscht.",
+    "deleteWithOtherMembersLogsConfirm": "Dieses Training enthält noch {count} Einträge anderer Mitglieder. Wenn Sie das Training löschen, werden diese Einträge ebenfalls gelöscht. Trotzdem löschen?",
     "errorPage": {
       "title": "Ein Fehler ist aufgetreten",
       "description": "Beim Laden der Trainingseinträge ist ein Problem aufgetreten.",

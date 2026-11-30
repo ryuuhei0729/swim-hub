@@ -126,9 +126,19 @@ export function useDayDetailHandlers(
   // 練習削除
   const deleteMutation = useDeletePracticeMutation(supabase);
   const handleDeletePractice = async (itemId: string) => {
+    // チーム削除で個人練習になった元チーム練習には、他のメンバーの記録が残っていることがある。
+    // 練習を消すとそれらも一緒に消えるので、そのときは確認の文言でそれを知らせる (数えられなければ通常の文言)
+    let otherLogsCount = 0;
+    try {
+      otherLogsCount = await new PracticeAPI(supabase).countOtherUsersPracticeLogs(itemId);
+    } catch (countError) {
+      console.warn("他のメンバーの記録の件数の取得エラー:", countError);
+    }
     Alert.alert(
       t("dashboard.mobile.deletePracticeConfirmTitle"),
-      t("dashboard.mobile.deletePracticeConfirmMessage"),
+      otherLogsCount > 0
+        ? t("practice.deleteWithOtherMembersLogsConfirm", { count: otherLogsCount })
+        : t("dashboard.mobile.deletePracticeConfirmMessage"),
       [
         {
           text: t("common.cancel"),

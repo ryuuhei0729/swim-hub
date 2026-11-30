@@ -53,7 +53,17 @@ const mocks = vi.hoisted(() => ({
   usePracticesQuery: vi.fn(),
   deletePracticeLogMutateAsync: vi.fn(),
   deletePracticeMutateAsync: vi.fn(),
+  countOtherUsersPracticeLogs: vi.fn(),
 }));
+
+// 練習の削除前に数える「他のメンバーの記録の件数」だけを差し替える (他のメソッドは本物のまま)
+vi.mock("@apps/shared/api/practices", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@apps/shared/api/practices")>();
+  class PracticeAPI extends actual.PracticeAPI {
+    countOtherUsersPracticeLogs = mocks.countOtherUsersPracticeLogs;
+  }
+  return { ...actual, PracticeAPI };
+});
 
 vi.mock("@/contexts", () => ({
   useAuth: () => ({ user: { id: "user-1" }, supabase: {} }),
@@ -200,6 +210,7 @@ const cardHasPlace = (place: string): boolean =>
 describe("PracticeClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.countOtherUsersPracticeLogs.mockResolvedValue(0);
     // ダッシュボードと共有の zustand ストアをテスト間でリセット
     usePracticeStore.getState().closeTabModal();
     usePracticeStore.getState().resetFilter();
@@ -860,5 +871,63 @@ describe("PracticeClient", () => {
         expect(alertSpy.mock.calls[0]![0]).toBe("エラー: テスト用の翻訳済みメッセージ");
       },
     );
+  });
+
+  // ---------------------------------------------------------------------------
+  // チーム削除で個人練習になった元チーム練習には、他のメンバーの記録が残っていることがある。
+  // 練習を消すとそれらも一緒に消える (FK の CASCADE) ので、そのときだけもう一度確かめる
+  // ---------------------------------------------------------------------------
+  describe("他のメンバーの記録が残っている練習の削除", () => {
+    it("他のメンバーの記録があると件数つきで確認を出し、キャンセルすれば練習を消さない", async () => {
+      const user = userEvent.setup();
+      mocks.countOtherUsersPracticeLogs.mockResolvedValue(2);
+      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+      renderClient([makePractice()]);
+
+      await user.click(getCardRows()[0]!);
+      await user.click(screen.getByText("練習全体を削除"));
+
+      await waitFor(() => {
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(confirmSpy.mock.calls[0]![0]).toBe(
+        "この練習には、他のメンバーの記録が2件残っています。練習を削除すると、それらの記録も一緒に削除されます。削除しますか？",
+      );
+      expect(mocks.deletePracticeMutateAsync).not.toHaveBeenCalled();
+      confirmSpy.mockRestore();
+    });
+
+    it("確認で削除を選べば練習を消す", async () => {
+      const user = userEvent.setup();
+      mocks.countOtherUsersPracticeLogs.mockResolvedValue(2);
+      mocks.deletePracticeMutateAsync.mockResolvedValueOnce(undefined);
+      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderClient([makePractice()]);
+
+      await user.click(getCardRows()[0]!);
+      await user.click(screen.getByText("練習全体を削除"));
+
+      await waitFor(() => {
+        expect(mocks.deletePracticeMutateAsync).toHaveBeenCalledTimes(1);
+      });
+      confirmSpy.mockRestore();
+    });
+
+    it("他のメンバーの記録が無ければ追加の確認は出さない (件数を取れなかったときも同じ)", async () => {
+      const user = userEvent.setup();
+      mocks.countOtherUsersPracticeLogs.mockRejectedValue(new Error("network"));
+      mocks.deletePracticeMutateAsync.mockResolvedValueOnce(undefined);
+      const confirmSpy = vi.spyOn(window, "confirm");
+      renderClient([makePractice()]);
+
+      await user.click(getCardRows()[0]!);
+      await user.click(screen.getByText("練習全体を削除"));
+
+      await waitFor(() => {
+        expect(mocks.deletePracticeMutateAsync).toHaveBeenCalledTimes(1);
+      });
+      expect(confirmSpy).not.toHaveBeenCalled();
+      confirmSpy.mockRestore();
+    });
   });
 });
