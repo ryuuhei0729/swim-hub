@@ -721,7 +721,7 @@ describe("[V-EA-05] toRankingQueryTarget はモードを event 1点から決め�
   //    担保されている。`RankingFilterState` は
   //    `{event: {mode:"individual"}, genderCategory: "mixed"}` を**型として作れる**。
   //    守っているのは3層:
-  //      ① UI 各ハンドラのモード別 allowlist (`RankingFilters.tsx` / `RankingFilterSheet.tsx`)
+  //      ① UI 各ハンドラのモード別 allowlist (`RankingFilters.tsx` / `RankingFilterBar.tsx`)
   //      ② `resolveRankingEventChange` の正規化   ([V-EA-04] が担保)
   //      ③ `toRankingQueryTarget` の**再**正規化   (ここが担保)
   //    ③は②を通らずに state が作られた場合の最後の砦なので、

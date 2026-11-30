@@ -1434,7 +1434,7 @@ describe("TeamRankings (web)", () => {
     // (web: 0/1・all/male/female、mobile: 1/0・male/female/all)。
     // 現在は shared の 1 箇所を両プラットフォームが読む。
     // ⚠️ 期待値は shared の定数を import せずリテラルで直書きする (トートロジー防止)。
-    //    mobile 側の同名テスト (RankingFilterSheet.test.tsx [V-M11]) と対で、
+    //    mobile 側の同名テスト (RankingFilterBar.test.tsx [V-M11]。旧 RankingFilterSheet.test.tsx) と対で、
     //    片方だけ並びが変わったら必ずどちらかが赤くなる。
     // -----------------------------------------------------------------------
     it("水路の選択肢は 短水路(0) → 長水路(1) の順で、既定の選択は長水路", async () => {

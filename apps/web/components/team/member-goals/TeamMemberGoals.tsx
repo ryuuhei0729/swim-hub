@@ -20,7 +20,7 @@ import MemberGoalCard from "./MemberGoalCard";
 import MemberFocusPoints from "./MemberFocusPoints";
 import SubScreenBackButton from "../SubScreenBackButton";
 import MemberGoalsMemberList, { type MemberGoalsListItem } from "./MemberGoalsMemberList";
-import { selectVisibleMemberGoals, summarizeMemberGoals } from "./memberGoalsSummary";
+import { selectVisibleMemberGoals, summarizeMemberGoals } from "@apps/shared/utils/teamMemberGoalSummary";
 
 interface TeamMemberGoalsProps {
   teamId: string;

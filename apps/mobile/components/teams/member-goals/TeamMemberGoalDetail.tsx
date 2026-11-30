@@ -1,4 +1,12 @@
-import React, { useMemo, useState } from "react";
+"use client";
+
+// =============================================================================
+// 管理者「メンバーの目標」の詳細: 選んだメンバー1人の フォーカスポイント・大会目標・
+// マイルストーンを読み取り専用で出す。メンバー一覧 (TeamMemberGoalsList) から画面遷移で開く。
+// 書き込み系 API・達成判定は一切呼ばない。
+// =============================================================================
+
+import React, { useMemo } from "react";
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -8,17 +16,15 @@ import { localizedStyleName } from "@/utils/styleName";
 import { StyleAPI } from "@apps/shared/api/styles";
 import { styleKeys } from "@apps/shared/hooks/queries/keys";
 import { useTeamMemberGoalsQuery } from "@apps/shared/hooks/queries/teamMemberGoals";
-import { sortTeamMemberGoals } from "@apps/shared/utils/teamMemberGoalSort";
-import { isCompetitionOver } from "@apps/shared/utils/date";
-import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
+import { selectVisibleMemberGoals } from "@apps/shared/utils/teamMemberGoalSummary";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
-import type { TeamMemberGoal, TeamMembershipWithUser } from "@swim-hub/shared/types";
+import type { TeamMemberGoal } from "@swim-hub/shared/types";
 import { TeamMemberGoalCard } from "./TeamMemberGoalCard";
 import { TeamMemberFocusPoints } from "./TeamMemberFocusPoints";
 
-interface TeamMemberGoalsTabProps {
+interface TeamMemberGoalDetailProps {
   teamId: string;
-  members: TeamMembershipWithUser[];
+  memberId: string;
 }
 
 type SectionKey = "upcoming" | "noCompetition";
@@ -29,26 +35,11 @@ function sectionOf(goal: TeamMemberGoal): SectionKey {
 
 const SECTION_ORDER: readonly SectionKey[] = ["upcoming", "noCompetition"];
 
-/**
- * 管理者ビュー専用: メンバーを1人選び、そのメンバーのフォーカスポイント・目標・マイルストーンを
- * 読み取り専用で表示する
- */
-export const TeamMemberGoalsTab: React.FC<TeamMemberGoalsTabProps> = ({ teamId, members }) => {
+export const TeamMemberGoalDetail: React.FC<TeamMemberGoalDetailProps> = ({ teamId, memberId }) => {
   const { t } = useTranslation();
   const { supabase } = useAuth();
-  const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
-  // RPC は approved かつ is_active のメンバーのみ受理する。非泳者は候補提示の直前で除外
-  const options = useMemo(
-    () =>
-      excludeNonSwimmers(members.filter((m) => m.status === "approved" && m.is_active === true)),
-    [members],
-  );
-  // 選択中のメンバーが候補から消えた場合は未選択扱いにする
-  const memberId = options.some((m) => m.user_id === selectedId) ? selectedId : undefined;
-
-  const selectedMember = options.find((m) => m.user_id === memberId);
-
+  // 一覧と同じキーなので、一覧で取得済みならキャッシュをそのまま使う (取り直さない)
   const goalsQuery = useTeamMemberGoalsQuery(supabase, teamId, memberId);
   const stylesQuery = useQuery({
     queryKey: styleKeys.list(),
@@ -62,10 +53,7 @@ export const TeamMemberGoalsTab: React.FC<TeamMemberGoalsTabProps> = ({ teamId, 
 
   // 大会が終わった目標は出さない (本人の目標画面と同じ。複数日開催は終了日で判定)
   const visibleGoals = useMemo(
-    () =>
-      sortTeamMemberGoals(goalsQuery.data ?? []).filter(
-        (g) => !isCompetitionOver(g.competition_date, g.competition_end_date),
-      ),
+    () => selectVisibleMemberGoals(goalsQuery.data ?? []),
     [goalsQuery.data],
   );
 
@@ -79,12 +67,6 @@ export const TeamMemberGoalsTab: React.FC<TeamMemberGoalsTabProps> = ({ teamId, 
   );
 
   const renderBody = () => {
-    if (options.length === 0) {
-      return <Text style={styles.hint}>{t("teamMemberGoals.noSelectableMembers")}</Text>;
-    }
-    if (memberId === undefined) {
-      return <Text style={styles.hint}>{t("teamMemberGoals.selectMemberHint")}</Text>;
-    }
     if (goalsQuery.isError) {
       return (
         <View style={styles.center}>
@@ -102,6 +84,7 @@ export const TeamMemberGoalsTab: React.FC<TeamMemberGoalsTabProps> = ({ teamId, 
         </View>
       );
     }
+    // 取得中 (data がまだ無い) はスピナー。前のメンバーの目標は出さない
     if (goalsQuery.data === undefined) {
       return (
         <View style={styles.center}>
@@ -141,41 +124,13 @@ export const TeamMemberGoalsTab: React.FC<TeamMemberGoalsTabProps> = ({ teamId, 
 
   return (
     <ScrollView
-      style={styles.scroll} contentContainerStyle={styles.content}
-      // チームタブは OS のタブバーの上に出るので、末尾がタブバーに隠れないよう OS に下端の余白を足させる
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
     >
-      <Text style={styles.memberLabel}>{t("teamMemberGoals.memberLabel")}</Text>
-      {options.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {options.map((m) => {
-            const selected = m.user_id === memberId;
-            return (
-              <Pressable
-                key={m.user_id}
-                style={[styles.chip, selected && styles.chipSelected]}
-                onPress={() => setSelectedId(m.user_id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-              >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={1}>
-                  {m.users.name || t("teams.mobile.unnamedMember")}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      )}
-      {selectedMember && (
-        <View style={styles.selectedBar}>
-          <Text style={styles.selectedName} numberOfLines={1}>
-            {selectedMember.users.name || t("teams.mobile.unnamedMember")}
-          </Text>
-          <Text style={styles.note}>{t("teamMemberGoals.snapshotNote")}</Text>
-        </View>
-      )}
+      <Text style={styles.note}>{t("teamMemberGoals.snapshotNote")}</Text>
       {/* 大会目標の上に、そのメンバーのフォーカスポイント (泳ぎで意識していること) を出す */}
-      {memberId !== undefined && <TeamMemberFocusPoints teamId={teamId} memberId={memberId} />}
+      <TeamMemberFocusPoints teamId={teamId} memberId={memberId} />
       {renderBody()}
     </ScrollView>
   );
@@ -184,20 +139,6 @@ export const TeamMemberGoalsTab: React.FC<TeamMemberGoalsTabProps> = ({ teamId, 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  memberLabel: { fontSize: 13, fontWeight: "600", color: "#374151" },
-  chips: { gap: 8 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    maxWidth: 200,
-  },
-  chipSelected: { backgroundColor: "#2563EB", borderColor: "#2563EB" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextSelected: { color: "#FFFFFF", fontWeight: "600" },
   hint: { fontSize: 13, color: "#6B7280", textAlign: "center" },
   center: { alignItems: "center", padding: 24, gap: 12 },
   errorText: { fontSize: 14, color: "#DC2626", textAlign: "center", lineHeight: 20 },
@@ -209,8 +150,6 @@ const styles = StyleSheet.create({
   },
   retryText: { fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
   emptyTitle: { fontSize: 15, fontWeight: "600", color: "#374151" },
-  selectedBar: { gap: 2, paddingVertical: 4 },
-  selectedName: { fontSize: 17, fontWeight: "700", color: "#111827" },
   note: { fontSize: 12, color: "#6B7280" },
   sections: { gap: 16 },
   section: { gap: 10 },

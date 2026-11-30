@@ -572,13 +572,12 @@ export function resolveRankingEventChange(
  * 🚨 **web / mobile で別実装を持たないこと。** 一度 shared (`TeamRankingFilters`
  * 版) と mobile (`RankingFilterState` 版) に同じ規則が並立し、
  * CLAUDE.md「同一のドメイン対応表を2箇所にハードコードするな」に触れていた。
- * 引数を `RankingFilterState` にしてあるので**適用済み state でも
- * 絞り込みシートの draft でも同じ関数を通せる** (どちらも同じ型)。
+ * 引数は `RankingFilterState` (適用済みの state)。
  * 消費経路:
  *   - web  : `TeamRankings.tsx` が `active.state` を渡す (結果カラムの注意書き)
- *   - mobile: 本体上部の条件説明と絞り込みシートの `期間` グループの note。
- *     シートは draft を渡す — **同じ関数でないと「シートを開いたときと閉じた
- *     ときで言っていることが変わる」**
+ *   - mobile: 本体上部の条件説明と、詳細シート (`RankingFilterBar`) の `期間` の note。
+ *     どちらも `active.state` を渡す (2026-11 にシートの draft / 適用をやめた)。
+ *     **同じ関数でないと「シートを開いたときと閉じたときで言っていることが変わる」**
  *
  * 4状態の真理値表:
  *
@@ -740,8 +739,10 @@ export function toRankingQueryTarget(
 }
 
 /**
- * 既定条件から変更されている項目数。mobile の絞り込みシートのバッジ表示に使う
- * (履歴タブの ListToolbar と同じ「適用中の件数バッジ」)。
+ * 既定条件から変更されている項目数。かつて mobile の絞り込みシートのバッジ表示に
+ * 使っていた (履歴タブの ListToolbar と同じ「適用中の件数バッジ」)。
+ * ⚠️ 2026-11 に mobile のランキングをスイッチ (常に見える絞り込み) に変えてバッジを
+ * やめたので、今はアプリから呼ばれていない (テストだけが使う)。バッジを戻すときの定義元として残す。
  *
  * 個人種目とリレーで別々に数える関数は持たない。種目軸を統合したので数える対象は
  * 1つの `RankingFilterState` だけで、**この関数がバッジの唯一の定義元**である。

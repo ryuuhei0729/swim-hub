@@ -216,6 +216,13 @@ export type MainStackParamList = {
   TeamMemberGoals: {
     teamId: string;
   };
+  /** メンバーの目標の詳細 (管理者ビュー専用)。メンバーの目標の一覧から開く */
+  TeamMemberGoalDetail: {
+    teamId: string;
+    memberId: string;
+    /** ヘッダーの見出しに出すメンバー名 */
+    memberName: string;
+  };
   /** アカウント > プラン */
   AccountPlan: undefined;
   /** アカウント > カレンダー (Google / iOS 連携・記録色) */

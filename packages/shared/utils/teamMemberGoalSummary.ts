@@ -1,11 +1,16 @@
-import { computeMilestoneRatio } from "@apps/shared/utils/milestoneRatio";
-import { isCompetitionOver } from "@apps/shared/utils/date";
-import { sortTeamMemberGoals } from "@apps/shared/utils/teamMemberGoalSort";
-import type { TeamMemberGoal } from "@apps/shared/types/teamMemberGoals";
+// =============================================================================
+// チーム管理者向け「メンバーの目標」の一覧に出す、メンバーごとの目標の様子
+// (web の左のメンバー一覧 / mobile のメンバー一覧の画面で共通)
+// =============================================================================
+
+import { computeMilestoneRatio } from "./milestoneRatio";
+import { isCompetitionOver } from "./date";
+import { sortTeamMemberGoals } from "./teamMemberGoalSort";
+import type { TeamMemberGoal } from "../types/teamMemberGoals";
 
 /**
  * メンバー一覧に出す、そのメンバーの目標の様子。
- * 一番近い大会の目標 (右側の詳細の先頭に出るもの) で決める。
+ * 一番近い大会の目標 (詳細の先頭に出るもの) で決める。
  */
 export type MemberGoalsSummary =
   | { kind: "loading" }
@@ -18,7 +23,7 @@ export type MemberGoalsSummary =
   | { kind: "active"; progress: number | null; count: number };
 
 /**
- * 右側の詳細に出す目標 (大会が終わった目標は出さない。本人の目標画面と同じ。
+ * 詳細に出す目標 (大会が終わった目標は出さない。本人の目標画面と同じ。
  * 複数日開催は終了日で判定)。並びは `sortTeamMemberGoals`。
  */
 export function selectVisibleMemberGoals(goals: readonly TeamMemberGoal[]): TeamMemberGoal[] {
