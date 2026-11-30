@@ -187,14 +187,14 @@ vi.mock("@/contexts", () => ({
   useAuth: () => ({ supabase: mocks.supabase.current, user: { id: "usr-kingfisher-7" } }),
 }));
 
-function renderRankings() {
+function renderRankings(onBack?: () => void) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   const result = render(
     <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
       <QueryClientProvider client={queryClient}>
-        <TeamRankings teamId={TEAM_ID} />
+        <TeamRankings teamId={TEAM_ID} onBack={onBack} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -948,37 +948,46 @@ describe("TeamRankings (web)", () => {
   });
 
   // -------------------------------------------------------------------------
-  // [V-SL] 2カラムレイアウトの出しわけ (ユーザー依頼: PC は左右分割)
+  // [V-LAYOUT] 絞り込みは上、結果は下に全幅 (ユーザー指定の案A)
   //
-  // 判定軸は「**左カラムに絞り込み UI が描画されるか**」。
-  //   filters === undefined (種目マスター読み込み中 / 取得失敗)
-  //     → 左カラムに入るものが無いので **2カラムにせず全幅**
-  //   filters あり (ランキングの pending / エラー / 空状態 / 表)
-  //     → **右カラム**の中
-  //
-  // 🚨 実際の幅・左右同幅・折り返しは jsdom では判定できない
-  //    (CSS 未適用・レイアウト非計算)。ヘッドレス Chromium で別途実測している。
-  //    ここで見るのは **DOM 上の入れ子関係**だけ。
+  // 以前は `xl` 以上で左右2カラム (RankingSplitLayout) だったが、左の絞り込みが縦に長く
+  // 結果が数行だと右が余白だらけになるため、全帯域で縦積みにした。
+  //   - 絞り込み → 条件の見出し → 結果 の順に並ぶ
+  //   - 左右2カラムのグリッドはどこにも無い
+  // 🚨 実際の幅・折り返しは jsdom では判定できない (CSS 未適用)。ここで見るのは DOM の並びだけ。
   // -------------------------------------------------------------------------
-  describe("[V-SL] ローディング / エラー / 空状態が意図した側に入る", () => {
-    /** 2カラムのグリッド要素 (絞り込みが描画されているときだけ存在する) */
-    function splitGrid(): HTMLElement | null {
-      const filters = screen.queryByTestId("team-rankings-filters");
-      // filters → 左カラム div → グリッド
-      return filters?.parentElement?.parentElement ?? null;
+  describe("[V-BACK] 見出しの左の「戻る」", () => {
+    it("onBack を渡すと見出しの左に「戻る」を出し、押すと onBack を呼ぶ。渡さなければ出さない", async () => {
+      const fake = makeSupabase({ rankings: [rpcRow()] });
+      mocks.supabase.current = fake.client;
+      const onBack = vi.fn();
+      const { unmount } = renderRankings(onBack);
+      const back = screen.getByRole("button", { name: messages.common.back });
+      const heading = screen.getByRole("heading", { level: 2, name: messages.teams.ranking.title });
+      expect(back.parentElement).toBe(heading.parentElement);
+      expect(
+        back.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await userEvent.click(back);
+      expect(onBack).toHaveBeenCalledTimes(1);
+      unmount();
+
+      renderRankings();
+      expect(screen.queryByRole("button", { name: messages.common.back })).toBeNull();
+    });
+  });
+
+  describe("[V-LAYOUT] 絞り込みは上、結果は下に全幅", () => {
+    /** DOM 上で a が b より前にあるか */
+    function precedes(a: HTMLElement, b: HTMLElement): boolean {
+      return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     }
 
-    /** その要素が 2カラムのグリッド配下にあるか */
-    function insideSplit(node: HTMLElement): boolean {
-      let cur: HTMLElement | null = node;
-      while (cur) {
-        if ((cur.getAttribute("class") ?? "").includes("xl:grid-cols-2")) return true;
-        cur = cur.parentElement;
-      }
-      return false;
+    function noSplitGrid() {
+      expect(document.querySelector('[class*="grid-cols-2"]')).toBeNull();
     }
 
-    it("種目マスター読み込み中は 2カラムにせず全幅でローディングを出す", () => {
+    it("種目マスター読み込み中は絞り込みを出さずにローディングを出す", () => {
       const client = {
         from: vi.fn(() => {
           const builder: Record<string, unknown> = {};
@@ -994,17 +1003,14 @@ describe("TeamRankings (web)", () => {
 
       renderRankings();
 
-      // 絞り込みが無い = 左カラムに入るものが無い
       expect(screen.queryByTestId("team-rankings-filters")).toBeNull();
-      expect(insideSplit(screen.getByTestId("team-rankings-loading"))).toBe(false);
+      expect(screen.queryByTestId("team-rankings-condition-heading")).toBeNull();
+      expect(screen.getByTestId("team-rankings-loading")).toBeInTheDocument();
     });
 
-    // ⚠️ **この項目は意図的に反転した (2026-09-08)。**
-    //    旧仕様は「種目マスター取得失敗 → 全幅でエラー + 再試行・絞り込みなし」。
-    //    リレーが styles に依存していないのに**タブ全体が死ぬ**退行だったため、
-    //    「個人種目だけを不可にして 2カラムを維持し、リレーは使える」に変わった。
-    //    全幅を維持するのは `isPending` の間だけである。
-    it("🚨 種目マスター取得失敗でも 2カラムを維持し、通知は見出し直下の全幅に出る", async () => {
+    // ⚠️ 2026-09-08 に反転した項目 (旧: 種目マスター取得失敗でタブ全体が死ぬ) を引き継ぐ。
+    //    リレーは styles に依存しないので、絞り込みは出して個人種目だけを不可にする。
+    it("🚨 種目マスター取得失敗でも絞り込みは出し、通知は絞り込みより上に出る", async () => {
       const fake = makeSupabase({
         stylesError: { message: "boom", code: "XX000" },
         rankings: [],
@@ -1013,23 +1019,16 @@ describe("TeamRankings (web)", () => {
 
       renderRankings();
 
-      // 絞り込みは出る = 2カラムになっている
       await waitFor(() => expect(screen.getByTestId("team-rankings-filters")).toBeInTheDocument());
-      expect(insideSplit(screen.getByTestId("team-rankings-filters"))).toBe(true);
-
-      // 通知はカード全体に効く事実なので、カラムの中ではなく見出し直下の全幅
       const banner = screen.getByTestId("team-rankings-individual-unavailable");
-      expect(insideSplit(banner)).toBe(false);
       expect(banner.getAttribute("role")).toBe("status");
+      expect(precedes(banner, screen.getByTestId("team-rankings-filters"))).toBe(true);
 
       // ランキング取得エラーの枠には化けない (別の事象なので別の場所に出す)
       expect(screen.queryByTestId("team-rankings-error")).toBeNull();
     });
 
-    it("🚨 種目マスター取得中だけは 2カラムにせず全幅でローディングを出す", async () => {
-      // 取得中の `filterState` はリレーへフォールバックした値で**まだユーザーの
-      // 選択ではない**。左カラムにリレー2択を出した直後に個人種目へ切り替わると
-      // 選択肢がちらつくので、この状態だけ全幅にする
+    it("🚨 種目マスター取得中は RPC を投げない (未確定の条件で空振りさせない)", async () => {
       const fake = makeSupabase({ rankings: [] });
       // styles を解決しない Promise にして isPending に留める
       const pendingClient = {
@@ -1053,76 +1052,113 @@ describe("TeamRankings (web)", () => {
       await waitFor(() =>
         expect(screen.getByTestId("team-rankings-loading")).toBeInTheDocument(),
       );
-      // 全幅 = グリッドの中に入っていない
-      expect(insideSplit(screen.getByTestId("team-rankings-loading"))).toBe(false);
       expect(screen.queryByTestId("team-rankings-filters")).toBeNull();
       expect(screen.queryByTestId("team-rankings-individual-unavailable")).toBeNull();
-
-      // 🚨 取得中は個人・リレーとも RPC を投げない (未確定の条件で空振りさせない)
       expect(fake.rpcCalls).toEqual([]);
     });
 
-    it("絞り込みが出ているときの表は右カラム (グリッドの2番目の子) に入る", async () => {
+    it("絞り込み → 条件の見出し → 表 の順に縦に並び、左右2カラムにしない", async () => {
+      const fake = makeSupabase({ rankings: [rpcRow()] });
+      mocks.supabase.current = fake.client;
+
+      renderRankings();
+      await waitFor(() => expect(screen.getByTestId("team-rankings-filters")).toBeInTheDocument());
+      const row = await screen.findByTestId("team-rankings-row-rec-kingfisher-7");
+
+      const filters = screen.getByTestId("team-rankings-filters");
+      const heading = screen.getByTestId("team-rankings-condition-heading");
+      expect(precedes(filters, heading)).toBe(true);
+      expect(precedes(heading, row)).toBe(true);
+      expect(filters.querySelector("table")).toBeNull();
+      noSplitGrid();
+    });
+
+    it("条件の見出しは 性別・距離・種目・水路 を表す (既定は個人種目)", async () => {
       const fake = makeSupabase({ rankings: [rpcRow()] });
       mocks.supabase.current = fake.client;
 
       renderRankings();
       await waitFor(() => expect(screen.getByTestId("team-rankings-filters")).toBeInTheDocument());
 
-      const grid = splitGrid();
-      expect(grid).not.toBeNull();
-      expect(grid?.getAttribute("class") ?? "").toContain("xl:grid-cols-2");
-
-      const columns = [...(grid?.children ?? [])];
-      expect(columns).toHaveLength(2);
-      // 左 = 絞り込み / 右 = 表
-      expect(columns[0]?.contains(screen.getByTestId("team-rankings-filters"))).toBe(true);
-      expect(columns[1]?.contains(screen.getByTestId("team-rankings-row-rec-kingfisher-7"))).toBe(
-        true,
+      const checked = (name: string) =>
+        screen
+          .getByTestId(name)
+          .querySelector<HTMLInputElement>("input:checked")
+          ?.labels?.[0]?.textContent ?? "";
+      const heading = screen.getByTestId("team-rankings-condition-heading").textContent ?? "";
+      for (const name of [
+        "team-rankings-gender",
+        "team-rankings-distance",
+        "team-rankings-event",
+        "team-rankings-pool-type",
+      ]) {
+        // 選択中のラベルが取れないと toContain("") で素通りするので、先に空でないことを確かめる
+        expect(checked(name), name).not.toBe("");
+        expect(heading, name).toContain(checked(name));
+      }
+      // 書式: 「{性別} {距離} {種目}（{水路}）」
+      expect(heading).toBe(
+        `${checked("team-rankings-gender")} ${checked("team-rankings-distance")} ${checked(
+          "team-rankings-event",
+        )}（${checked("team-rankings-pool-type")}）`,
       );
-      // 左カラムに表が混ざっていない
-      expect(columns[0]?.querySelector("table")).toBeNull();
     });
 
-    it("空状態も右カラムに入る (絞り込みは左に残る)", async () => {
-      const fake = makeSupabase({ rankings: [], recordCount: 0 });
+    it("表の列は 順位・メンバー・タイム・大会・日付 だけ (「1位との差」「WA」の列は入れない)。1〜3位はメダル色の丸", async () => {
+      const fake = makeSupabase({
+        rankings: [
+          rpcRow({ record_id: "r1", time: 23.8 }),
+          rpcRow({ record_id: "r2", time: 25.73 }),
+          rpcRow({ record_id: "r3", time: 26.48 }),
+          rpcRow({ record_id: "r4", time: 28.59 }),
+        ],
+      });
       mocks.supabase.current = fake.client;
-
       renderRankings();
+      await screen.findByTestId("team-rankings-row-r4");
+
+      const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+      expect(headers).toEqual([
+        messages.teams.waPointsCompare.rankLabel,
+        messages.teams.ranking.col.name,
+        messages.teams.ranking.col.time,
+        messages.teams.ranking.col.competition,
+        messages.teams.ranking.col.date,
+      ]);
+      const rankBadge = (id: string) =>
+        screen.getByTestId(`team-rankings-row-${id}`).querySelector("td span")!;
+      expect(rankBadge("r1").className).toContain("bg-amber-100");
+      expect(rankBadge("r2").className).toContain("bg-slate-100");
+      expect(rankBadge("r3").className).toContain("bg-orange-100");
+      expect(rankBadge("r4").className).not.toMatch(/bg-(amber|slate|orange)-100/);
+      expect(rankBadge("r4").textContent).toBe("4");
+    });
+
+    it("空状態・ランキング取得のエラーも絞り込みの下に出る (絞り込みで条件を変えられる)", async () => {
+      const empty = makeSupabase({ rankings: [], recordCount: 0 });
+      mocks.supabase.current = empty.client;
+      const { unmount } = renderRankings();
       await waitFor(() =>
         expect(screen.getByTestId("team-rankings-empty-no-records")).toBeInTheDocument(),
       );
+      expect(
+        precedes(
+          screen.getByTestId("team-rankings-filters"),
+          screen.getByTestId("team-rankings-empty-no-records"),
+        ),
+      ).toBe(true);
+      unmount();
 
-      const columns = [...(splitGrid()?.children ?? [])];
-      expect(columns).toHaveLength(2);
-      expect(columns[0]?.contains(screen.getByTestId("team-rankings-filters"))).toBe(true);
-      expect(columns[1]?.contains(screen.getByTestId("team-rankings-empty-no-records"))).toBe(true);
-    });
-
-    it("ランキング取得のエラーも右カラムに入る (絞り込みで条件を変えられる)", async () => {
-      const fake = makeSupabase({ rankingsError: { message: "boom", code: "XX000" } });
-      mocks.supabase.current = fake.client;
-
+      const failing = makeSupabase({ rankingsError: { message: "boom", code: "XX000" } });
+      mocks.supabase.current = failing.client;
       renderRankings();
       await waitFor(() => expect(screen.getByTestId("team-rankings-error")).toBeInTheDocument());
-
-      const columns = [...(splitGrid()?.children ?? [])];
-      expect(columns).toHaveLength(2);
-      expect(columns[1]?.contains(screen.getByTestId("team-rankings-error"))).toBe(true);
-    });
-
-    it("両カラムに min-w-0 がある (表がカラムを食い破らない前提条件)", async () => {
-      const fake = makeSupabase({ rankings: [rpcRow()] });
-      mocks.supabase.current = fake.client;
-
-      renderRankings();
-      await waitFor(() => expect(screen.getByTestId("team-rankings-filters")).toBeInTheDocument());
-
-      const columns = [...(splitGrid()?.children ?? [])];
-      expect(columns).toHaveLength(2);
-      for (const column of columns) {
-        expect(column.getAttribute("class") ?? "").toContain("min-w-0");
-      }
+      expect(
+        precedes(
+          screen.getByTestId("team-rankings-filters"),
+          screen.getByTestId("team-rankings-error"),
+        ),
+      ).toBe(true);
     });
   });
 
@@ -1138,42 +1174,70 @@ describe("TeamRankings (web)", () => {
       return fake;
     }
 
-    it("🚨 7 つの絞り込みグループが確定した順序で並ぶ (期間だけ select)", async () => {
+    it("🚨 7 つの絞り込みグループが確定した順序で並ぶ (期間・対象・集計は「詳細条件」の中)", async () => {
       await setup();
 
       const filterBlock = screen.getByTestId("team-rankings-filters");
 
-      // ⚠️ 第2弾 (要望1) で**期間だけ `<select>`** になった。
-      //    選択肢が 通算 + 明示年度3つ + 以前バケット の5つで、ラジオの
-      //    ピル5個は 320px で場所を取りすぎるため。他の6軸はラジオのまま。
+      // 期間だけ `<select>` (選択肢が5つで、ピルにすると場所を取りすぎるため)。他の6軸はラジオ
       expect(filterBlock.querySelectorAll("select")).toHaveLength(1);
       expect(filterBlock.querySelector("select")?.getAttribute("data-testid")).toBe(
         "team-rankings-period-select",
       );
       expect(filterBlock.querySelectorAll("fieldset")).toHaveLength(6);
 
-      // 🚨 順序は PM 裁定 (2026-09-09 の要望2 で差し替え):
-      //      期間 → 性別 → 水路 → 種目 → 距離 → 対象 → 集計
+      // 🚨 順序 (ユーザー指定の案A): 性別 → 水路 → 種目 → 距離 → [詳細条件: 期間 → 対象 → 集計]
+      //    よく変える4軸を常に見せ、あまり変えない3軸を末尾の「詳細条件」にしまう。
       //    **`対象` と `集計` はどちらも個人種目限定**なので末尾に隣接させる。
       //    リレーモードでは末尾2つが一緒に消え、中央に穴が空かない。
-      //    順序を入れ替えるとリレー切替時にグループの位置が飛ぶ。
-      //
-      //    `期間` は `<select>` なので fieldset の列挙には現れない。
       //    **DOM 上の実際の並び**を直接読んで7軸の順序を固定する
       //    (fieldset だけを数えると期間の位置がずれても気付けない)
       const ORDERED = [
-        "team-rankings-period",
         "team-rankings-gender",
         "team-rankings-pool-type",
         "team-rankings-event",
         "team-rankings-distance",
+        "team-rankings-period",
         "team-rankings-scope",
         "team-rankings-aggregation",
       ];
-      const rendered = [...filterBlock.children].map((node) =>
-        node.getAttribute("data-testid"),
-      );
+      const rendered = [
+        ...filterBlock.querySelectorAll<HTMLElement>(
+          ORDERED.map((id) => `[data-testid="${id}"]`).join(","),
+        ),
+      ].map((node) => node.getAttribute("data-testid"));
       expect(rendered).toEqual(ORDERED);
+
+      // 期間・対象・集計は「詳細条件」の中。最初は閉じていて、開くボタンに今の値が出る
+      const more = screen.getByTestId("team-rankings-more-filters");
+      const toggle = screen.getByTestId("team-rankings-more-filters-toggle");
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).toHaveAttribute("aria-controls", more.id);
+      expect(more).not.toBeVisible();
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(more).toBeVisible();
+      for (const id of ORDERED.slice(4)) {
+        expect(more.contains(screen.getByTestId(id)), id).toBe(true);
+      }
+      for (const id of ORDERED.slice(0, 4)) {
+        expect(more.contains(screen.getByTestId(id)), id).toBe(false);
+      }
+      const summary = screen.getByTestId("team-rankings-more-filters-summary").textContent ?? "";
+      const selectedPeriod = screen
+        .getByTestId("team-rankings-period-select")
+        .querySelector("option:checked")?.textContent;
+      expect(selectedPeriod).toBeTruthy();
+      expect(summary).toContain(selectedPeriod ?? "");
+      // 対象・集計の今の値も見出しに出る
+      for (const id of ["team-rankings-scope", "team-rankings-aggregation"]) {
+        const label = screen
+          .getByTestId(id)
+          .querySelector<HTMLInputElement>("input:checked")
+          ?.labels?.[0]?.textContent;
+        expect(label, id).toBeTruthy();
+        expect(summary, id).toContain(label ?? "");
+      }
     });
 
     it("[V-01b] 各グループの radio が同一 name でグループ化され label for ↔ id が対応する", async () => {
@@ -1206,6 +1270,8 @@ describe("TeamRankings (web)", () => {
 
     it("[V-01b] 各グループが fieldset + legend で項目名を持つ (role=group の accessible name)", async () => {
       await setup();
+      // 対象は「詳細条件」の中なので開いてから見る (閉じている間は支援技術からも隠れる)
+      await userEvent.click(screen.getByTestId("team-rankings-more-filters-toggle"));
 
       const pairs: Array<[string, GroupKey]> = [
         [messages.teams.ranking.filter.style, "event"],

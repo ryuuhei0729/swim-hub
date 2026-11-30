@@ -22,7 +22,6 @@ import {
   PlusIcon,
   CalendarDaysIcon,
   MapPinIcon,
-  TrophyIcon,
   PencilSquareIcon,
   ClipboardDocumentListIcon,
   TrashIcon,
@@ -39,6 +38,7 @@ import { resolveGalleryImages } from "@/lib/image-url";
 import { hasParentImageChanges, saveParentImages } from "@/utils/parentImageSave";
 import TeamCompetitionEntryModal from "./TeamCompetitionEntryModal";
 import TeamCompetitionRecordsModal from "./TeamCompetitionRecordsModal";
+import ScheduleCard from "./schedule/ScheduleCard";
 import DeleteConfirmModal from "@/components/ui/DeleteConfirmModal";
 import { TeamRecordsAPI } from "@apps/shared/api/teams/records";
 import { useInvalidateTeamRankings } from "@apps/shared/hooks/queries/useInvalidateTeamRankings";
@@ -196,11 +196,8 @@ export function useTeamCompetitionActions({
   const editImageRequestIdRef = useRef(0);
 
   // 管理者向け: 既存の大会を編集(CompetitionBasicForm を editData 付きで開く)
-  const handleEditCompetition = (
-    e: React.MouseEvent,
-    competition: TeamCompetition,
-  ) => {
-    e.stopPropagation();
+  // カードのクリックとの切り分けは呼び出し側 (「⋯」メニュー) が行う
+  const handleEditCompetition = (competition: TeamCompetition) => {
     const baseEditData = {
       id: competition.id,
       type: "competition",
@@ -324,8 +321,7 @@ export function useTeamCompetitionActions({
   };
 
   // 管理者向け: 削除確認モーダルを開く
-  const handleRequestDelete = (e: React.MouseEvent, competitionId: string) => {
-    e.stopPropagation();
+  const handleRequestDelete = (competitionId: string) => {
     setPendingDeleteId(competitionId);
   };
 
@@ -781,151 +777,118 @@ export function useTeamCompetitionActions({
     // (mobile と同じ出し分け。管理者も同じ。swimhub-tasks #60)
     const isEntryPhase = isEntryTabVisible(competition.date);
     const entryStatus = resolveEntryStatus(competition.date, competition.entry_status);
+    // 複数日開催は終了日を「〜 8月14日(土)」の形で添える (開始日は左の日付ブロック)
+    const endDateLabel =
+      competition.end_date && competition.end_date !== competition.date
+        ? formatDate(competition.end_date, "shortWithWeekday", locale)
+        : null;
+
+    const actions = isEntryPhase ? (
+      // エントリー管理モーダルを開く (管理者の代理エントリーはモーダル内の
+      // 「エントリーを代理入力」ボタンから。受付中のときだけ出る)
+      <button
+        type="button"
+        onClick={(e) => handleEntryClick(e, competition)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="inline-flex items-center px-2.5 py-1.5 text-xs sm:text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+      >
+        <ClipboardDocumentListIcon className="h-4 w-4 mr-1" aria-hidden="true" />
+        {t("competitions.card.entryButton")}
+      </button>
+    ) : isAdmin ? (
+      // 管理者ビュー: 記録の代理入力ページへ
+      <button
+        type="button"
+        onClick={(e) => handleRecordClick(e, competition.id)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="inline-flex items-center px-2.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
+      >
+        <PencilSquareIcon className="h-4 w-4 mr-1" aria-hidden="true" />
+        {t("competitions.card.recordsButton")}
+      </button>
+    ) : (
+      // 利用者ビュー: 自分の記録を追加
+      <button
+        type="button"
+        onClick={(e) => handleOpenSelfRecord(e, competition)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="inline-flex items-center px-2.5 py-1.5 text-xs sm:text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+      >
+        <PlusIcon className="h-4 w-4 mr-1" aria-hidden="true" />
+        {t("competitions.selfRecordButton")}
+      </button>
+    );
+
     return (
       // 記録の有無に関わらず、カードを押したら記録一覧を開く (0件なら一覧側で空表示。
       // mobile と同じ。swimhub-tasks #103)
-      <div
+      <ScheduleCard
         key={competition.id}
-        onClick={() => handleOpenRecords(competition)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleOpenRecords(competition);
-          }
-        }}
-        aria-label={t("competitions.card.viewRecordsAriaLabel", {
+        kind="competition"
+        date={competition.date}
+        title={competitionTitle}
+        badge={
+          // エントリーステータスバッジ。過去の大会 (昨日以前) には出さない。
+          // 今日以降は大会日を織り込んだ実効ステータス (未設定は「受付前」) を出す
+          // (mobile の TeamCompetitionList と同じ。swimhub-tasks #68)
+          !isCompetitionDateInPast(competition.date) ? (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                entryStatus === "open"
+                  ? "bg-green-100 text-green-800"
+                  : entryStatus === "closed"
+                    ? "bg-red-100 text-red-800"
+                    : "bg-gray-100 text-gray-800"
+              }`}
+              data-testid="team-competition-entry-status-badge"
+            >
+              {t(`competitions.entryStatus.${entryStatus}`)}
+            </span>
+          ) : null
+        }
+        details={[
+          endDateLabel ? (
+            <span className="inline-flex items-center gap-1">
+              <CalendarDaysIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+              〜 {endDateLabel}
+            </span>
+          ) : null,
+          // 場所と水路。場所が無いときは水路だけを出す (mobile と同じ。swimhub-tasks #104)
+          <span key="place" className="inline-flex items-center gap-1">
+            <MapPinIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+            {competition.place || poolTypeLabel} {poolTypeParen}
+          </span>,
+        ]}
+        note={competition.note}
+        actions={actions}
+        menuItems={
+          isAdmin
+            ? [
+                {
+                  key: "edit",
+                  label: t("competitions.card.editButton"),
+                  icon: PencilSquareIcon,
+                  onSelect: () => handleEditCompetition(competition),
+                  testId: "team-competition-edit-button",
+                },
+                {
+                  key: "delete",
+                  label: t("competitions.card.deleteButton"),
+                  icon: TrashIcon,
+                  tone: "danger",
+                  onSelect: () => handleRequestDelete(competition.id),
+                  testId: "team-competition-delete-button",
+                },
+              ]
+            : []
+        }
+        menuTestId="team-competition-menu-button"
+        onOpen={() => handleOpenRecords(competition)}
+        ariaLabel={t("competitions.card.viewRecordsAriaLabel", {
           title: competitionTitle,
         })}
-        tabIndex={0}
-        role="button"
-        className="w-full text-left border border-gray-200 rounded-lg p-4 transition-colors duration-200 cursor-pointer hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <TrophyIcon className="h-5 w-5 text-blue-500" />
-              <span className="text-lg font-medium text-gray-900">
-                {competitionTitle}
-              </span>
-              {/* エントリーステータスバッジ。過去の大会 (昨日以前) には出さない。
-                  今日以降は大会日を織り込んだ実効ステータス (未設定は「受付前」) を出す
-                  (mobile の TeamCompetitionList と同じ。swimhub-tasks #68) */}
-              {!isCompetitionDateInPast(competition.date) && (
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                    entryStatus === "open"
-                      ? "bg-green-100 text-green-800"
-                      : entryStatus === "closed"
-                        ? "bg-red-100 text-red-800"
-                        : "bg-gray-100 text-gray-800"
-                  }`}
-                  data-testid="team-competition-entry-status-badge"
-                >
-                  {t(`competitions.entryStatus.${entryStatus}`)}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center space-x-2 mb-1">
-              <CalendarDaysIcon className="h-4 w-4 text-gray-400" />
-              <span className="text-sm text-gray-600">
-                {(() => {
-                  const competitionDate = new Date(
-                    competition.date + "T00:00:00",
-                  );
-                  return isValid(competitionDate)
-                    ? formatDate(competitionDate, "longWithWeekday", locale)
-                    : "-";
-                })()}
-              </span>
-            </div>
-
-            {/* 場所と水路。場所が無いときは水路だけを出す (mobile と同じ。swimhub-tasks #104) */}
-            <div className="flex items-center space-x-2 mb-1">
-              <MapPinIcon className="h-4 w-4 text-gray-400" />
-              <span className="text-sm text-gray-600">
-                {competition.place || poolTypeLabel} {poolTypeParen}
-              </span>
-            </div>
-
-            {competition.note && (
-              <p className="text-sm text-gray-600 mb-2 mt-2">
-                {competition.note}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col items-end gap-2">
-            {/* アクションボタン */}
-            <div className="flex gap-2 flex-wrap justify-end">
-              {isEntryPhase ? (
-                // エントリー管理モーダルを開く (管理者の代理エントリーはモーダル内の
-                // 「エントリーを代理入力」ボタンから。受付中のときだけ出る)
-                <button
-                  onClick={(e) => handleEntryClick(e, competition)}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                >
-                  <ClipboardDocumentListIcon className="h-4 w-4 mr-1" />
-                  {t("competitions.card.entryButton")}
-                </button>
-              ) : isAdmin ? (
-                // 管理者ビュー: 記録の代理入力ページへ
-                <button
-                  onClick={(e) =>
-                    handleRecordClick(e, competition.id)
-                  }
-                  onKeyDown={(e) => e.stopPropagation()}
-                  className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
-                >
-                  <PencilSquareIcon className="h-4 w-4 mr-1" />
-                  {t("competitions.card.recordsButton")}
-                </button>
-              ) : (
-                // 利用者ビュー: 自分の記録を追加
-                <button
-                  onClick={(e) => handleOpenSelfRecord(e, competition)}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                >
-                  <PlusIcon className="h-4 w-4 mr-1" />
-                  {t("competitions.selfRecordButton")}
-                </button>
-              )}
-            </div>
-
-            {/* 編集・削除ボタン（adminのみ） */}
-            {isAdmin && (
-              <div className="flex gap-1">
-                <button
-                  onClick={(e) =>
-                    handleEditCompetition(e, competition)
-                  }
-                  onKeyDown={(e) => e.stopPropagation()}
-                  data-testid="team-competition-edit-button"
-                  className="inline-flex items-center px-2 py-1 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                  aria-label={t("competitions.card.editButton")}
-                >
-                  <PencilSquareIcon className="h-3.5 w-3.5 mr-1" />
-                  {t("competitions.card.editButton")}
-                </button>
-                <button
-                  onClick={(e) =>
-                    handleRequestDelete(e, competition.id)
-                  }
-                  onKeyDown={(e) => e.stopPropagation()}
-                  data-testid="team-competition-delete-button"
-                  className="inline-flex items-center px-2 py-1 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-md transition-colors"
-                  aria-label={t("competitions.card.deleteButton")}
-                >
-                  <TrashIcon className="h-3.5 w-3.5 mr-1" />
-                  {t("competitions.card.deleteButton")}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+        testId="team-competition-card"
+      />
     );
   };
 

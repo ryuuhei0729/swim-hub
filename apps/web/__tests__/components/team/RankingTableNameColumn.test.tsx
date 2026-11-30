@@ -1,38 +1,27 @@
 /**
- * ランキング表のメンバー名列 — `truncate` + `xl:max-w-40` + `title`
- * (QA Sprint Contract Phase B / 2カラム化の追随修正)
+ * ランキング表のメンバー名列 — `truncate` + `max-w-40 sm:max-w-64` + `title`
  *
  * 対象:
  *   apps/web/components/team/rankings/RankingTable.tsx      (個人種目)
  *   apps/web/components/team/rankings/RelayRankingTable.tsx (リレーのレグ内訳)
  *
  * 背景:
- *   PC を左右2カラムにした結果、表の載る右カラムが 1280px で 444px / 1440px で
- *   524px しかなくなった。長い氏名を放置すると氏名列が伸びて「大会 / 日付」まで
- *   親の `overflow-x-auto` の外へ押し出す。そこで `xl` 以上だけ 160px の上限を与える。
+ *   `truncate` (nowrap) だけでは `<td>` の中で省略記号が出ず、長い氏名が表を横に伸ばして
+ *   「大会 / 日付」を親の `overflow-x-auto` の外へ押し出す。そこで max-w で上限を与える。
+ *   以前は左右2カラムの右側 (`xl` 以上) だけ 160px にしていたが、結果を全幅に出す形に
+ *   変えたため、スマホ幅 160px / `sm` 以上 256px の上限にした (スマホ幅は大会・日付を
+ *   名前の下に移したので、順位・名前・タイムの3列が 375px に収まる幅)。
  *
  * 検証観点:
  *   [V-NC-01] `title` に**表示文字列と同一の全文**が入る (CSS で見た目が切れても
  *             DOM 側には全文が残っている)
- *   [V-NC-02] 🚨 上限は **`xl:` 接頭辞つきだけ**。素の `max-w-*` や
- *             `sm:` / `md:` / `lg:` の `max-w-*` が無い (否定形)。
- *             ユーザーは「1280px 未満は今のままでいい」と明言しており、
- *             接頭辞を落とすとスマホ・タブレットの氏名が静かに切れ始める
+ *   [V-NC-02] 上限はスマホ幅 `max-w-40` と `sm:max-w-64` の2つだけ
  *   [V-NC-03] 個人種目版とリレー版が**同一の値**を使う (片方だけ変えると
- *             タブ切り替えで氏名の切れ方が変わる)
+ *             種目の切り替えで氏名の切れ方が変わる)
  *
- * 🚨 **「160px に収まるか」「実際に切り詰められるか」はこのファイルでは検証していない。**
+ * 🚨 **実際に切り詰められるかはこのファイルでは検証していない。**
  *    jsdom は CSS を読まずレイアウトも計算しないので `clientWidth` / `scrollWidth` は
  *    常に 0 で、truncate の判定は**原理的に不可能**。
- *    実測はヘッドレス Chromium 側で行った (QA レポートに記載):
- *      1279px → max-width: none  / 44字の氏名も切られない (= 変更前と同じ)
- *      1280px → max-width: 160px / 44字は clientWidth 160 vs scrollWidth 615 で切れる
- *               19字は切れない。maxWidth を none に戻すと右カラムの表が
- *               444px の枠に対して 885px を要求する (= この上限は load-bearing)
- *
- * 🚨 **`aria-label` を付けない / 付けるという判断はここでは固定しない。**
- *    支援技術向けの露出方法は本テストの関心外であり、後から `aria-label` を
- *    足しても本テストは赤くならない。
  */
 
 import { readFileSync } from "node:fs";
@@ -125,68 +114,35 @@ describe("ランキング表のメンバー名列", () => {
     });
   });
 
-  describe("[V-NC-02] 上限は xl 以上だけ", () => {
-    it("描画されたクラスに truncate と xl:max-w-40 がある", () => {
+  describe("[V-NC-02] 上限はスマホ幅 max-w-40 / sm 以上 max-w-64", () => {
+    const EXPECTED = ["max-w-40", "sm:max-w-64"];
+
+    it("描画されたクラスに truncate と max-w-40 / sm:max-w-64 がある", () => {
       const { container } = renderTable([row("1", LONG_NAME)]);
       const cls = nameSpan(container, "1").className.split(/\s+/);
       expect(cls).toContain("truncate");
-      expect(cls).toContain("xl:max-w-40");
-    });
-
-    it("🚨 接頭辞なし / xl 以外の接頭辞つきの max-w-* を持たない", () => {
-      const { container } = renderTable([row("1", LONG_NAME)]);
-      const cls = nameSpan(container, "1").className.split(/\s+/);
-      const maxW = cls.filter((c) => /(^|:)max-w-/.test(c));
-      // 上限は1つだけ、しかも xl: 接頭辞つき
-      expect(maxW).toEqual(["xl:max-w-40"]);
-      expect(cls.filter((c) => /^(sm|md|lg):max-w-/.test(c))).toEqual([]);
-      expect(cls.filter((c) => /^max-w-/.test(c))).toEqual([]);
+      expect(cls.filter((c) => /(^|:)max-w-/.test(c)).sort()).toEqual(EXPECTED);
     });
 
     it("トークン抽出の述語そのものが機能する (自作パーサの負のコントロール)", () => {
       // このファイルの max-w 判定はハンドロールなので、判定式が本当に
-      // 「素の max-w」「lg:max-w」を弾けるかを固定値で先に確かめる。
-      // これが無いと、抽出が空振りしていても上の assert が green になる形に
-      // 書き換わったことに気づけない
+      // max-w のトークンだけを拾えるかを固定値で先に確かめる
       const pick = (tokens: readonly string[]) => tokens.filter((t) => /(^|:)max-w-/.test(t));
       expect(pick(["block", "truncate", "max-w-40"])).toEqual(["max-w-40"]);
-      expect(pick(["block", "lg:max-w-40"])).toEqual(["lg:max-w-40"]);
-      expect(pick(["block", "xl:max-w-40"])).toEqual(["xl:max-w-40"]);
+      expect(pick(["block", "sm:max-w-64"])).toEqual(["sm:max-w-64"]);
       expect(pick(["block", "truncate"])).toEqual([]);
       // 紛らわしい別クラスを拾わない
       expect(pick(["max-h-40", "min-w-0", "w-40"])).toEqual([]);
     });
-
-    it("🚨 リレーのレグ内訳側も同様に xl 限定である (ソース)", () => {
-      const src = readSource("RelayRankingTable.tsx");
-      // クラス文字列を抜き出して max-w-* を数える
-      const classAttrs = src.match(/className=(?:"[^"]*"|\{[^}]*\})/g) ?? [];
-      const maxWTokens = classAttrs
-        .flatMap((a) => a.split(/[\s"'`{}]+/))
-        .filter((t) => /(^|:)max-w-/.test(t));
-      expect(maxWTokens.length).toBeGreaterThan(0);
-      for (const t of maxWTokens) {
-        expect(t, `${t} が xl: 接頭辞を持たない`).toMatch(/^xl:max-w-/);
-      }
-    });
   });
 
   describe("[V-NC-03] 個人種目とリレーで値が一致する", () => {
-    it("両ファイルが同一の max-w トークンを使う", () => {
-      const tokensOf = (file: string) => {
-        const src = readSource(file);
-        return [...new Set((src.match(/xl:max-w-[\w./[\]-]+/g) ?? []))].sort();
-      };
-      const individual = tokensOf("RankingTable.tsx");
-      const relay = tokensOf("RelayRankingTable.tsx");
-      expect(individual).not.toEqual([]);
-      expect(relay).toEqual(individual);
-    });
-
-    it("リレー側も title に全文を渡している (ソース)", () => {
+    it("リレーのレグ内訳の氏名も同じ上限を使い、title に全文を渡している (ソース)", () => {
       const src = readSource("RelayRankingTable.tsx");
       // 同じ式が children と title の両方に渡っていること
-      expect(src).toMatch(/className="block truncate xl:max-w-40"\s*\n?\s*title=\{swimmerLabel\}/);
+      expect(src).toMatch(
+        /className="block truncate max-w-40 sm:max-w-64"\s*\n?\s*title=\{swimmerLabel\}/,
+      );
       expect(src).toMatch(/title=\{swimmerLabel\}\s*>\s*\n?\s*\{swimmerLabel\}/);
     });
   });

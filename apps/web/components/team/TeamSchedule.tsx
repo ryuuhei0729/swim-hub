@@ -21,13 +21,15 @@
 // =============================================================================
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   CalendarDaysIcon,
+  ChevronDownIcon,
   ClockIcon,
   DocumentArrowUpIcon,
   PlusIcon,
+  TrophyIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "@/contexts/AuthProvider";
 import {
@@ -40,7 +42,14 @@ import {
   teamPastCompetitionsInfiniteQueryOptions,
   teamUpcomingCompetitionsQueryOptions,
 } from "@/hooks/queries/teamCompetitionQueries";
-import { buildScheduleItems, getScheduleToday, type ScheduleKind } from "@/utils/teamSchedule";
+import {
+  buildScheduleItems,
+  getScheduleToday,
+  groupScheduleItemsByMonth,
+  type ScheduleKind,
+} from "@/utils/teamSchedule";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
+import ActionMenu from "@/components/ui/ActionMenu";
 import type { TeamScheduleLink } from "@/utils/teamView";
 import { useTeamPracticeActions } from "./TeamPractices";
 import { useTeamCompetitionActions } from "./TeamCompetitions";
@@ -86,6 +95,7 @@ export default function TeamSchedule({
   const t = useTranslations("teams");
   const tCommon = useTranslations("common");
   const tAdmin = useTranslations("teamsAdmin");
+  const locale = useLocale() as SupportedLocale;
   const { supabase } = useAuth();
   const [kind, setKind] = useState<ScheduleKind>("all");
   const [showPast, setShowPast] = useState(false);
@@ -184,6 +194,10 @@ export default function TeamSchedule({
     [practices, competitions, kind, showPast, practicesHasMore, competitionsHasMore],
   );
 
+  // 月ごとに見出しで区切る。items は日付順 (今後 = 近い順 / 過去 = 新しい順) に並んでいるので、
+  // 隣と月が変わったところで区切るだけでよい (並びは buildScheduleItems のまま変えない)
+  const monthSections = useMemo(() => groupScheduleItemsByMonth(items), [items]);
+
   // スケルトン / 取得エラーは「表示できるデータが無い」ときだけ出す
   // (再取得中・再取得の失敗時は前回の内容をそのまま表示する)
   const isLoading =
@@ -270,13 +284,26 @@ export default function TeamSchedule({
     );
   } else {
     body = (
-      <div className="space-y-4">
-        {items.map((item) => (
-          <React.Fragment key={item.key}>
-            {item.kind === "practice"
-              ? practiceActions.renderCard(item.practice)
-              : competitionActions.renderCard(item.competition)}
-          </React.Fragment>
+      <div className="space-y-5">
+        {monthSections.map((section) => (
+          <section key={section.month} aria-labelledby={`team-schedule-month-${section.month}`}>
+            <h3
+              id={`team-schedule-month-${section.month}`}
+              className="mb-2 text-xs font-semibold text-gray-500 sm:text-sm"
+              data-testid="team-schedule-month-heading"
+            >
+              {formatDate(`${section.month}-01`, "yearMonth", locale)}
+            </h3>
+            <div className="space-y-2">
+              {section.items.map((item) => (
+                <React.Fragment key={item.key}>
+                  {item.kind === "practice"
+                    ? practiceActions.renderCard(item.practice)
+                    : competitionActions.renderCard(item.competition)}
+                </React.Fragment>
+              ))}
+            </div>
+          </section>
         ))}
         {(practicesHasMore || competitionsHasMore) && (
           <div className="flex flex-col items-center gap-2 pt-2">
@@ -351,42 +378,53 @@ export default function TeamSchedule({
             {t("mobile.schedule.filterPast")}
           </button>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            {/* 利用者ビューの自分のログは、練習カードごとの「記録追加」から付ける (swimhub-tasks#57) */}
-            {isAdmin && (
-              <>
-                {onOpenBulkRegister && (
-                  <button
-                    type="button"
-                    onClick={onOpenBulkRegister}
-                    data-testid="team-schedule-bulk-register"
-                    className="inline-flex items-center px-3 py-1.5 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-blue-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                  >
-                    <DocumentArrowUpIcon className="h-4 w-4 mr-1" />
-                    {tAdmin("tabs.bulkRegister")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={practiceActions.openAddForm}
-                  data-testid="team-schedule-add-practice"
-                  className="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                >
-                  <PlusIcon className="h-4 w-4 mr-1" />
-                  {t("practices.addButton")}
-                </button>
-                <button
-                  type="button"
-                  onClick={competitionActions.openAddForm}
-                  data-testid="team-schedule-add-competition"
-                  className="inline-flex items-center px-3 py-1.5 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                >
-                  <PlusIcon className="h-4 w-4 mr-1" />
-                  {t("competitions.addButton")}
-                </button>
-              </>
-            )}
-          </div>
+          {/* 追加は「＋ 追加」1つにまとめ、練習 / 大会 / 一括登録をメニューで選ぶ
+              (mobile の「追加」ボタンと同じ考え方)。
+              利用者ビューの自分のログは、練習カードごとの「記録追加」から付ける (swimhub-tasks#57) */}
+          {isAdmin && (
+            <div className="ml-auto">
+              <ActionMenu
+                label={t("mobile.schedule.addMenuTitle")}
+                triggerHasText
+                testId="team-schedule-add"
+                triggerClassName="inline-flex items-center gap-1 px-3 py-1.5 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                trigger={
+                  <>
+                    <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                    {t("mobile.schedule.add")}
+                    <ChevronDownIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </>
+                }
+                items={[
+                  {
+                    key: "practice",
+                    label: t("mobile.teamPracticeList.addButton"),
+                    icon: PlusIcon,
+                    onSelect: practiceActions.openAddForm,
+                    testId: "team-schedule-add-practice",
+                  },
+                  {
+                    key: "competition",
+                    label: t("mobile.teamCompetitionList.addButton"),
+                    icon: TrophyIcon,
+                    onSelect: competitionActions.openAddForm,
+                    testId: "team-schedule-add-competition",
+                  },
+                  ...(onOpenBulkRegister
+                    ? [
+                        {
+                          key: "bulk",
+                          label: tAdmin("tabs.bulkRegister"),
+                          icon: DocumentArrowUpIcon,
+                          onSelect: onOpenBulkRegister,
+                          testId: "team-schedule-bulk-register",
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
+          )}
         </div>
 
         {body}

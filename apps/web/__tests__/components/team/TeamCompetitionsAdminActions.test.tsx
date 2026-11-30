@@ -164,6 +164,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
     render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
 
     await screen.findByText("県大会");
+    // 編集・削除は「⋯」メニューの中にある
+    await userEvent.setup().click(screen.getByTestId("team-competition-menu-button"));
     expect(screen.getByTestId("team-competition-edit-button")).toBeInTheDocument();
   });
 
@@ -171,6 +173,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
     const user = userEvent.setup();
     render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
     await screen.findByText("県大会");
+
+    await user.click(screen.getByTestId("team-competition-menu-button"));
 
     await user.click(screen.getByTestId("team-competition-edit-button"));
 
@@ -186,6 +190,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
     render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
     await screen.findByText("県大会");
 
+    await user.click(screen.getByTestId("team-competition-menu-button"));
+
     await user.click(screen.getByTestId("team-competition-delete-button"));
 
     expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
@@ -196,6 +202,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
     const user = userEvent.setup();
     render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
     await screen.findByText("県大会");
+
+    await user.click(screen.getByTestId("team-competition-menu-button"));
 
     await user.click(screen.getByTestId("team-competition-delete-button"));
     await user.click(screen.getByTestId("confirm-delete-button"));
@@ -209,6 +217,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
     const user = userEvent.setup();
     render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
     await screen.findByText("県大会");
+
+    await user.click(screen.getByTestId("team-competition-menu-button"));
 
     await user.click(screen.getByTestId("team-competition-delete-button"));
     await user.click(screen.getByTestId("cancel-delete-button"));
@@ -224,6 +234,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
     render(<TeamCompetitions teamId="team-1" isAdmin={false} />);
     await screen.findByText("県大会");
 
+    expect(screen.queryByTestId("team-competition-menu-button")).not.toBeInTheDocument();
+
     expect(screen.queryByTestId("team-competition-edit-button")).not.toBeInTheDocument();
     expect(screen.queryByTestId("team-competition-delete-button")).not.toBeInTheDocument();
   });
@@ -236,6 +248,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
       const user = userEvent.setup();
       render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
       await screen.findByText("県大会");
+
+      await user.click(screen.getByTestId("team-competition-menu-button"));
 
       await user.click(screen.getByTestId("team-competition-edit-button"));
       await screen.findByTestId("competition-basic-form-stub");
@@ -276,6 +290,8 @@ describe("TeamCompetitions — 管理者向け編集・削除 (D3)", () => {
       const user = userEvent.setup();
       render(<TeamCompetitions teamId="team-1" isAdmin={true} />);
       await screen.findByText("県大会");
+
+      await user.click(screen.getByTestId("team-competition-menu-button"));
 
       await user.click(screen.getByTestId("team-competition-delete-button"));
       await user.click(screen.getByTestId("confirm-delete-button"));

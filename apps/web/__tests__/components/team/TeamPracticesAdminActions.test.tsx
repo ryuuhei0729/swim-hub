@@ -149,6 +149,8 @@ describe("TeamPractices — 管理者向け編集・削除 (D3)", () => {
     render(<TeamPractices teamId="team-1" isAdmin={true} />);
 
     await screen.findByText("朝練");
+    // 編集・削除は「⋯」メニューの中にある
+    await userEvent.setup().click(screen.getByTestId("team-practice-menu-button"));
     expect(screen.getByTestId("team-practice-edit-button")).toBeInTheDocument();
   });
 
@@ -159,6 +161,8 @@ describe("TeamPractices — 管理者向け編集・削除 (D3)", () => {
       const user = userEvent.setup();
       render(<TeamPractices teamId="team-1" isAdmin={true} />);
       await screen.findByText("朝練");
+
+      await user.click(screen.getByTestId("team-practice-menu-button"));
 
       await user.click(screen.getByTestId("team-practice-edit-button"));
 
@@ -172,6 +176,8 @@ describe("TeamPractices — 管理者向け編集・削除 (D3)", () => {
     render(<TeamPractices teamId="team-1" isAdmin={true} />);
     await screen.findByText("朝練");
 
+    await user.click(screen.getByTestId("team-practice-menu-button"));
+
     await user.click(screen.getByTestId("team-practice-delete-button"));
 
     expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
@@ -182,6 +188,8 @@ describe("TeamPractices — 管理者向け編集・削除 (D3)", () => {
     const user = userEvent.setup();
     render(<TeamPractices teamId="team-1" isAdmin={true} />);
     await screen.findByText("朝練");
+
+    await user.click(screen.getByTestId("team-practice-menu-button"));
 
     await user.click(screen.getByTestId("team-practice-delete-button"));
     await user.click(screen.getByTestId("confirm-delete-button"));
@@ -195,6 +203,8 @@ describe("TeamPractices — 管理者向け編集・削除 (D3)", () => {
     const user = userEvent.setup();
     render(<TeamPractices teamId="team-1" isAdmin={true} />);
     await screen.findByText("朝練");
+
+    await user.click(screen.getByTestId("team-practice-menu-button"));
 
     await user.click(screen.getByTestId("team-practice-delete-button"));
     await user.click(screen.getByTestId("cancel-delete-button"));
@@ -210,6 +220,8 @@ describe("TeamPractices — 管理者向け編集・削除 (D3)", () => {
     })));
     render(<TeamPractices teamId="team-1" isAdmin={false} />);
     await screen.findByText("朝練");
+
+    expect(screen.queryByTestId("team-practice-menu-button")).not.toBeInTheDocument();
 
     expect(screen.queryByTestId("team-practice-edit-button")).not.toBeInTheDocument();
     expect(screen.queryByTestId("team-practice-delete-button")).not.toBeInTheDocument();

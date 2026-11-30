@@ -206,6 +206,8 @@ describe("TeamPractices の画像", () => {
     const user = userEvent.setup();
     setup(["practice-1/a.jpg", "practice-1/b.jpg"]);
 
+    await user.click(await screen.findByTestId("team-practice-menu-button"));
+
     await user.click(await screen.findByTestId("team-practice-edit-button"));
     await waitFor(() => expect(screen.getByTestId("existing-image-count")).toHaveTextContent("2"));
     expect(mocks.resolveGalleryImages).toHaveBeenCalledWith("practice-images", [
@@ -252,6 +254,8 @@ describe("TeamCompetitions の画像", () => {
   it("編集: 既存の画像をフォームに渡し、保存時はその大会に画像の変更を保存する", async () => {
     const user = userEvent.setup();
     setup(["competition-1/a.jpg"]);
+
+    await user.click(await screen.findByTestId("team-competition-menu-button"));
 
     await user.click(await screen.findByTestId("team-competition-edit-button"));
     await waitFor(() => expect(screen.getByTestId("existing-image-count")).toHaveTextContent("1"));

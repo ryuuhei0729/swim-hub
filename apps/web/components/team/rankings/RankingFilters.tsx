@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { isPoolType } from "@apps/shared/types";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import FilterRadioGroup, {
-  FILTER_LEGEND_CLASS,
+  FILTER_INLINE_LABEL_CLASS,
   type FilterRadioOption,
 } from "./FilterRadioGroup";
 import { COMPACT_SELECT_CLASS } from "@/components/ui/selectStyles";
@@ -73,6 +74,9 @@ export default function RankingFilters({ groups, state, onChange }: RankingFilte
   const tCommon = useTranslations("common");
 
   const isIndividual = state.event.mode === "individual";
+  // 「詳細」(期間 / 対象 / 集計) を開いているか。最初は閉じておく
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const moreFiltersId = useId();
   // 🚨 距離の選択肢は**水路に依存する** (長水路では 25m が実施不可で落ちる)。
   // `state.poolType` を渡し忘れると、長水路で 25m のピルが出る。
   const distanceChoices = getRankingDistanceChoices(groups, state.event, state.poolType);
@@ -243,108 +247,166 @@ export default function RankingFilters({ groups, state, onChange }: RankingFilte
     label: t(`aggregation.${value}`),
   }));
 
+  // 「詳細条件」を閉じているときに、中で何を選んでいるかを1行で見せる
+  // (期間 · 対象 · 集計。リレーは期間だけ)。ラベルは下の選択肢と同じ配列から引く
+  const labelOf = (options: readonly FilterRadioOption[], value: string) =>
+    options.find((option) => option.value === value)?.label;
+  const moreFiltersSummary = [
+    labelOf(periodOptions, toRankingPeriodValue(state.period)),
+    isIndividual ? labelOf(scopeOptions, state.scope) : undefined,
+    isIndividual ? labelOf(aggregationOptions, state.aggregation) : undefined,
+  ]
+    .filter((label): label is string => !!label)
+    .join(" · ");
+
   return (
     <div className="mb-4 flex flex-col gap-3" data-testid="team-rankings-filters">
-      {/* 並び順は ユーザー指定: 期間 → 性別 → 水路 → 種目 → 距離 → 対象 → 集計。
+      {/* 上の絞り込みバー (結果は下に全幅で出す)。ユーザー指定の案A + スイッチの見た目。
+          よく変える 性別 → 水路 → 種目 → 距離 をスイッチ (グレーの枠の中で選択中だけ白く浮く)
+          で横に並べ、あまり変えない 期間 / 対象 / 集計 は末尾の「詳細」にしまう。
+          選択肢そのもので何の軸か分かるので、項目名は読み上げだけにする (`layout="hidden"`)。
           ⚠️ **`対象` / `集計` が末尾に隣接する不変条件は維持する** — どちらも
           個人種目限定の軸なので、リレーへ切り替えると末尾2つが同時に消える。
           個人限定の軸を間に挟むとモード切替のたびに下のグループが上下する。 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterRadioGroup
+          name="team-rankings-gender"
+          legend={isIndividual ? t("filter.gender") : t("relay.filter.genderCategory")}
+          optionRows={[genderOptions]}
+          // 個人種目では `toIndividualGender` を通した値を選択状態にする。
+          // state 側もモード切替時に同じ関数で正規化しているので通常は恒等だが、
+          // 表示とクエリ条件が**同じ関数を通る**ことを構造で保証しておく。
+          value={isIndividual ? toIndividualGender(state.genderCategory) : state.genderCategory}
+          onChange={handleGenderChange}
+          layout="hidden"
+          variant="switch"
+        />
 
-      {/* 期間だけ `<select>`。選択肢が 通算 + 明示年度3つ + 以前バケット の5つで、
-          ラジオのピル列にすると1行に収まらず他の軸より目立ってしまう。
-          ⚠️ ボックスの指定は `@/components/ui/selectStyles` の
-          `COMPACT_SELECT_CLASS` が唯一の定義元。**新しい select スタイルを
-          作らないこと** (過去に同一指定が3箇所へ散り、640〜767px 帯で ▼ の
-          重なりが片側だけ再発している)。
-          見出しは `<legend>` ではなく `<label>` だが、クラスは他のグループと
-          同じ `FILTER_LEGEND_CLASS` を読む。 */}
-      <div className="min-w-0" data-testid="team-rankings-period">
-        <label htmlFor="team-rankings-period-select" className={FILTER_LEGEND_CLASS}>
-          {t("filter.period")}
-        </label>
-        <select
-          id="team-rankings-period-select"
-          data-testid="team-rankings-period-select"
-          className={COMPACT_SELECT_CLASS}
-          value={toRankingPeriodValue(state.period)}
-          onChange={(event) => handlePeriodChange(event.target.value)}
+        {/* 水路は両モードで同じ選択肢・同じラベルキー (同義キーを増やさない)。
+            ⚠️ 距離より**前**に置く。長水路では 25m が選択肢から消えるので、
+            「水路を決めてから距離を選ぶ」順のほうが選択肢の変化が自然に見える。 */}
+        <FilterRadioGroup
+          name="team-rankings-pool-type"
+          legend={t("filter.poolType")}
+          optionRows={[poolTypeOptions]}
+          value={String(state.poolType)}
+          onChange={handlePoolTypeChange}
+          layout="hidden"
+          variant="switch"
+        />
+
+        <FilterRadioGroup
+          name="team-rankings-event"
+          legend={t("filter.style")}
+          // 1行目 = 個人種目、2行目 = リレー。**fieldset と name は1つのまま**
+          // (根拠はこのコンポーネントの docstring)。スイッチでは同じ枠の中で縦線で区切る
+          optionRows={[individualEventOptions, relayEventOptions]}
+          value={toRankingEventValue(state.event)}
+          onChange={handleEventChange}
+          layout="hidden"
+          variant="switch"
+        />
+
+        <FilterRadioGroup
+          name="team-rankings-distance"
+          // legend は両モードで `filter.distance`。統合後は距離グループが1つで、
+          // 選択肢が `25m` か `25m × 4` に変わるだけなので、モードでキーを
+          // 分けると同じ文言の別キーを引く隠れた分岐になる
+          // (5ロケールすべてで `relay.filter.legDistance` と同一文言だった)。
+          legend={t("filter.distance")}
+          optionRows={[distanceOptions]}
+          value={String(state.distance)}
+          onChange={handleDistanceChange}
+          layout="hidden"
+          variant="switch"
+        />
+
+        {/* 詳細条件 (期間 / 対象 / 集計) を開くボタン。閉じていても今の値を出す */}
+        <button
+          type="button"
+          aria-expanded={isMoreOpen}
+          aria-controls={moreFiltersId}
+          onClick={() => setIsMoreOpen((prev) => !prev)}
+          data-testid="team-rankings-more-filters-toggle"
+          className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3.5 py-2 text-xs sm:text-sm text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
-          {periodOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          <span className="shrink-0 font-medium text-gray-600">{t("filter.more")}</span>
+          <span className="min-w-0 truncate text-gray-900" data-testid="team-rankings-more-filters-summary">
+            {moreFiltersSummary}
+          </span>
+          <ChevronDownIcon
+            className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${isMoreOpen ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
       </div>
 
-      <FilterRadioGroup
-        name="team-rankings-gender"
-        legend={isIndividual ? t("filter.gender") : t("relay.filter.genderCategory")}
-        optionRows={[genderOptions]}
-        // 個人種目では `toIndividualGender` を通した値を選択状態にする。
-        // state 側もモード切替時に同じ関数で正規化しているので通常は恒等だが、
-        // 表示とクエリ条件が**同じ関数を通る**ことを構造で保証しておく。
-        value={isIndividual ? toIndividualGender(state.genderCategory) : state.genderCategory}
-        onChange={handleGenderChange}
-      />
+      {/* 詳細条件の中身。閉じているときは `hidden` で隠すだけで DOM には残す
+          (選択状態は state にあるので失われないが、テストや支援技術から構造が変わらないように) */}
+      <div
+        id={moreFiltersId}
+        hidden={!isMoreOpen}
+        className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-gray-50/60 px-3 py-3"
+        data-testid="team-rankings-more-filters"
+      >
+        {/* 期間だけ `<select>`。選択肢が 通算 + 明示年度3つ + 以前バケット の5つで、
+            スイッチにすると1行に収まらず他の軸より目立ってしまう。
+            ⚠️ ボックスの指定は `@/components/ui/selectStyles` の
+            `COMPACT_SELECT_CLASS` が唯一の定義元。**新しい select スタイルを
+            作らないこと** (過去に同一指定が3箇所へ散り、640〜767px 帯で ▼ の
+            重なりが片側だけ再発している)。
+            見出しは `<legend>` ではなく `<label>` だが、他のグループの inline 見出しと
+            同じ `FILTER_INLINE_LABEL_CLASS` を読む。 */}
+        <div className="min-w-0 sm:flex sm:items-start sm:gap-3" data-testid="team-rankings-period">
+          <label htmlFor="team-rankings-period-select" className={FILTER_INLINE_LABEL_CLASS}>
+            {t("filter.period")}
+          </label>
+          <div className="min-w-0">
+            <select
+              id="team-rankings-period-select"
+              data-testid="team-rankings-period-select"
+              className={COMPACT_SELECT_CLASS}
+              value={toRankingPeriodValue(state.period)}
+              onChange={(event) => handlePeriodChange(event.target.value)}
+            >
+              {periodOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-      {/* 水路は両モードで同じ選択肢・同じラベルキー (同義キーを増やさない)。
-          ⚠️ 距離より**前**に置く。長水路では 25m が選択肢から消えるので、
-          「水路を決めてから距離を選ぶ」順のほうが選択肢の変化が自然に見える。 */}
-      <FilterRadioGroup
-        name="team-rankings-pool-type"
-        legend={t("filter.poolType")}
-        optionRows={[poolTypeOptions]}
-        value={String(state.poolType)}
-        onChange={handlePoolTypeChange}
-      />
+        {/* ↓ ここから個人種目限定の軸。値は state に保持されるので、リレーを見て
+            個人に戻ると選択が復元される。 */}
 
-      <FilterRadioGroup
-        name="team-rankings-event"
-        legend={t("filter.style")}
-        // 1行目 = 個人種目、2行目 = リレー。**fieldset と name は1つのまま**
-        // (根拠はこのコンポーネントの docstring)。
-        optionRows={[individualEventOptions, relayEventOptions]}
-        value={toRankingEventValue(state.event)}
-        onChange={handleEventChange}
-      />
+        {/* 対象大会スコープ (リレーの RPC に引数が無い) */}
+        {isIndividual && (
+          <FilterRadioGroup
+            name="team-rankings-scope"
+            legend={t("filter.scope")}
+            optionRows={[scopeOptions]}
+            value={state.scope}
+            onChange={handleScopeChange}
+            layout="inline"
+            variant="switch"
+          />
+        )}
 
-      <FilterRadioGroup
-        name="team-rankings-distance"
-        // legend は両モードで `filter.distance`。統合後は距離グループが1つで、
-        // 選択肢が `25m` か `25m × 4` に変わるだけなので、モードでキーを
-        // 分けると同じ文言の別キーを引く隠れた分岐になる
-        // (5ロケールすべてで `relay.filter.legDistance` と同一文言だった)。
-        legend={t("filter.distance")}
-        optionRows={[distanceOptions]}
-        value={String(state.distance)}
-        onChange={handleDistanceChange}
-      />
-
-      {/* ↓ ここから個人種目限定の軸。値は state に保持されるので、リレーを見て
-          個人に戻ると選択が復元される。 */}
-
-      {/* 対象大会スコープ (リレーの RPC に引数が無い) */}
-      {isIndividual && (
-        <FilterRadioGroup
-          name="team-rankings-scope"
-          legend={t("filter.scope")}
-          optionRows={[scopeOptions]}
-          value={state.scope}
-          onChange={handleScopeChange}
-        />
-      )}
-
-      {/* 集計モード (リレー RPC は7引数で `p_aggregation` を持たない) */}
-      {isIndividual && (
-        <FilterRadioGroup
-          name="team-rankings-aggregation"
-          legend={t("filter.aggregation")}
-          optionRows={[aggregationOptions]}
-          value={state.aggregation}
-          onChange={handleAggregationChange}
-        />
-      )}
+        {/* 集計モード (リレー RPC は7引数で `p_aggregation` を持たない) */}
+        {isIndividual && (
+          <FilterRadioGroup
+            name="team-rankings-aggregation"
+            legend={t("filter.aggregation")}
+            optionRows={[aggregationOptions]}
+            value={state.aggregation}
+            onChange={handleAggregationChange}
+            layout="inline"
+            variant="switch"
+          />
+        )}
+      </div>
     </div>
   );
 }
