@@ -805,3 +805,53 @@ describe("[FB-ORDER] 絞り込みの並び", () => {
     expect(renderedGroups()).toEqual(GROUP_IDS.slice(0, 5));
   });
 });
+
+// ---------------------------------------------------------------------------
+// [FB-RAISED] ランキングのスイッチは「選択中を白く浮かせる」(raised) のまま
+//   SegmentedSwitch を共通部品に移し、距離・種目のスイッチ用に appearance="primary"
+//   (青地に白) を足した。ランキング側は appearance を渡さず既定の raised を使う。
+//   既定が primary に変わる・RankingFilterBar が primary を渡す、のどちらでもここが赤になる
+// ---------------------------------------------------------------------------
+describe("[FB-RAISED] ランキングのスイッチは白く浮かせる見た目のまま", () => {
+  const ALL_GROUPS: Group[] = [
+    "gender",
+    "pool-type",
+    "event",
+    "distance",
+    "period",
+    "scope",
+    "aggregation",
+  ];
+  const PRIMARY_BLUE = "rgb(37, 99, 235)"; // 距離・種目スイッチの選択中 (#2563EB)
+
+  it("全グループで選択中は白 (#FFFFFF)、どの選択肢も青地ではない", () => {
+    renderBar();
+    openMore();
+
+    for (const group of ALL_GROUPS) {
+      const nodes = optionsOf(group);
+      expect(nodes.length, group).toBeGreaterThan(0);
+      expect(nodes.filter(isSelected), group).toHaveLength(1);
+      for (const node of nodes) {
+        expect(node.style.backgroundColor, `${group}: ${node.textContent}`).not.toBe(PRIMARY_BLUE);
+      }
+    }
+  });
+
+  it("選択を変えても青にならない (押した後の選択中も白)", () => {
+    renderBar();
+    fireEvent.click(option("event", "Ba"));
+    fireEvent.click(option("pool-type", 0));
+
+    for (const group of ["event", "pool-type", "distance"] as const) {
+      const selected = optionsOf(group).filter(isSelected);
+      expect(selected, group).toHaveLength(1);
+      expect(selected[0]!.style.backgroundColor, group).toBe("rgb(255, 255, 255)");
+    }
+    expect(
+      ALL_GROUPS.flatMap((g) => optionsOf(g)).some(
+        (n) => n.style.backgroundColor === PRIMARY_BLUE,
+      ),
+    ).toBe(false);
+  });
+});

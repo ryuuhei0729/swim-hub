@@ -162,7 +162,8 @@ vi.mock("expo-clipboard", () => ({
 // expo-linear-gradient のモック
 // build/LinearGradient.js が JSX を変換せずに配布されており、vite (rollup) の SSR transform が
 // `Parse failure: Expression expected` で落ちる (react-native-purchases の Flow 構文と同型の問題)。
-// 本番では右端フェードの装飾 (ChipScrollRow とランキングの SegmentedSwitch) にしか使っておらず、jsdom で検証したい挙動は無いので
+// 本番では右端フェードの装飾にしか使っていない (ChipScrollRow と、components/ui/SegmentedSwitch の
+// 横スクロール枠 = ランキングの絞り込みと、距離・種目・泳法のスイッチ)。jsdom で検証したい挙動は無いので
 // 単なる div に差し替える。colors/start/end/locations は DOM に流すと React が unknown prop 警告を
 // 出すので落とす。
 vi.mock("expo-linear-gradient", () => ({

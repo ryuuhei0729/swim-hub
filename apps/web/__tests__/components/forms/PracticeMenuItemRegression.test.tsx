@@ -187,8 +187,15 @@ describe("PracticeMenuItem - SelectChips 切り出し + DISTANCE_PRESETS 移動�
         />,
       );
 
-      expect(screen.getByTestId("practice-distance")).toBeInTheDocument();
-      expect(screen.queryByTestId("practice-distance-other")).not.toBeInTheDocument();
+      expect(screen.getByTestId("practice-distance")).toHaveValue(400);
+      // 「その他」はスイッチの1項目として残り、選択中になる (旧: input に置き換わって消えた)
+      expect(screen.getByTestId("practice-distance-other")).toHaveAttribute("aria-pressed", "true");
+      for (const p of [25, 50, 100, 200]) {
+        expect(screen.getByTestId(`practice-distance-preset-${p}`)).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+      }
     });
 
     it("距離が空文字のとき showCustomDistance=true で input が初期表示されること", () => {
@@ -202,13 +209,21 @@ describe("PracticeMenuItem - SelectChips 切り出し + DISTANCE_PRESETS 移動�
       expect(screen.getByTestId("practice-distance")).toBeInTheDocument();
     });
 
-    it("「その他」ボタンをクリックすると input に切り替わること", () => {
-      render(<PracticeMenuItem {...DEFAULT_PROPS} />);
+    it("「その他」ボタンをクリックすると input が出て、「その他」が選択状態になること", () => {
+      const onUpdate = vi.fn();
+      render(<PracticeMenuItem {...DEFAULT_PROPS} onUpdate={onUpdate} />);
+      expect(screen.queryByTestId("practice-distance")).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId("practice-distance-other"));
 
       expect(screen.getByTestId("practice-distance")).toBeInTheDocument();
-      expect(screen.queryByTestId("practice-distance-other")).not.toBeInTheDocument();
+      // 「その他」は消えずに残り、選択中になる。距離は空にして入力を促す
+      expect(screen.getByTestId("practice-distance-other")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("practice-distance-preset-100")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      expect(onUpdate).toHaveBeenCalledWith("distance", "");
     });
 
     it("プリセットチップをクリックすると onUpdate('distance', '100') が呼ばれること", () => {

@@ -1,8 +1,11 @@
 "use client";
 
 // =============================================================================
-// ランキングの絞り込みのセグメントスイッチ (web の FilterRadioGroup の variant="switch" と同じ見た目)。
-// グレーの枠の中に選択肢を並べ、選択中だけ白く浮かせる。`startsNewRow` の選択肢の前には
+// セグメントスイッチ。ランキングの絞り込みと、距離・種目などのチップ選択で共有する。
+// グレーの枠の中に選択肢を並べ、選択中だけを塗る。塗り方は `appearance` で選ぶ:
+//   - raised (既定): 白く浮かせる。ランキング (web の FilterRadioGroup の variant="switch" と同じ)
+//   - primary: 青地に白。距離・種目・泳法の選択 (web の segmentedSwitchStyles と同じ)
+// `startsNewRow` の選択肢の前には
 // 縦線を挟む (種目の 個人 | リレー の区切り)。
 // 枠ごと横スクロールにできる (`scrollable`)。種目・距離のように選択肢が多い軸で使い、
 // 折り返して1つだけ次の行に落ちるのを避ける。スクロールできる間 (右に続きがある間) だけ
@@ -24,6 +27,9 @@ export interface SwitchOption<T extends string | number> {
   startsNewRow?: boolean;
 }
 
+/** 選択中の見た目。raised = 白く浮かせる (ランキング)、primary = 青地に白文字 */
+export type SwitchAppearance = "raised" | "primary";
+
 export interface SegmentedSwitchProps<T extends string | number> {
   /** 読み上げ用のグループ名 (「性別」「種目」など。画面には出さない) */
   accessibilityLabel: string;
@@ -32,6 +38,7 @@ export interface SegmentedSwitchProps<T extends string | number> {
   onSelect: (value: T) => void;
   /** 枠を1行のまま横スクロールさせるか */
   scrollable?: boolean;
+  appearance?: SwitchAppearance;
   testID?: string;
 }
 
@@ -41,22 +48,24 @@ export function SegmentedSwitch<T extends string | number>({
   selectedValue,
   onSelect,
   scrollable = false,
+  appearance = "raised",
   testID,
 }: SegmentedSwitchProps<T>) {
-  const track = (
-    <View
-      style={styles.track}
+  return (
+    <SwitchTrack
+      scrollable={scrollable}
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
       testID={testID}
     >
       {options.map((option, index) => {
         const selected = option.value === selectedValue;
+        const itemStyles = getSwitchItemStyles(selected, appearance);
         return (
           <React.Fragment key={String(option.value)}>
             {option.startsNewRow && index > 0 && <View style={styles.separator} />}
             <Pressable
-              style={[styles.item, selected && styles.itemSelected]}
+              style={itemStyles.item}
               onPress={() => {
                 if (selected) return;
                 onSelect(option.value);
@@ -67,18 +76,57 @@ export function SegmentedSwitch<T extends string | number>({
               hitSlop={{ top: 4, bottom: 4 }}
               testID={testID ? `${testID}-option-${option.value}` : undefined}
             >
-              <Text style={[styles.itemText, selected && styles.itemTextSelected]} numberOfLines={1}>
+              <Text style={itemStyles.text} numberOfLines={1}>
                 {option.label}
               </Text>
             </Pressable>
           </React.Fragment>
         );
       })}
+    </SwitchTrack>
+  );
+}
+
+/**
+ * スイッチの枠 (グレーの角丸 + 項目を並べる行)。`scrollable` なら横スクロール + 右端の暗いフェード。
+ * 項目は呼び出し側が自分の Pressable / testID / a11y で並べ、見た目だけ `getSwitchItemStyles` を使う。
+ */
+export function SwitchTrack({
+  children,
+  scrollable = false,
+  accessibilityRole,
+  accessibilityLabel,
+  testID,
+}: {
+  children: React.ReactNode;
+  scrollable?: boolean;
+  accessibilityRole?: "radiogroup";
+  accessibilityLabel?: string;
+  testID?: string;
+}) {
+  const track = (
+    <View
+      style={styles.track}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+    >
+      {children}
     </View>
   );
-
   if (!scrollable) return track;
   return <ScrollableTrack testID={testID}>{track}</ScrollableTrack>;
+}
+
+/** 項目 (Pressable) と文字 (Text) のスタイル。選択中の色だけ appearance で変わる */
+export function getSwitchItemStyles(selected: boolean, appearance: SwitchAppearance = "raised") {
+  const selectedItem = appearance === "primary" ? styles.itemSelectedPrimary : styles.itemSelected;
+  const selectedText =
+    appearance === "primary" ? styles.itemTextSelectedPrimary : styles.itemTextSelected;
+  return {
+    item: [styles.item, selected && selectedItem],
+    text: [styles.itemText, selected && selectedText],
+  };
 }
 
 /** 横スクロールの枠。右に続きがある間だけ右端を暗くする */
@@ -96,6 +144,10 @@ function ScrollableTrack({ children, testID }: { children: React.ReactNode; test
         horizontal
         scrollEnabled={isScrollable}
         showsHorizontalScrollIndicator={false}
+        // RN の横 ScrollView は既定で flexGrow: 1 を持ち、縦にスクロールするフォームの中では
+        // 縦方向にも伸びて後ろの欄を画面の外へ押し出す (練習ログで本数・サークル・タイムが
+        // 見えなくなった。2026-11-30 シミュレータで再現)。中身の高さに留める
+        style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         onContentSizeChange={(width) => setContentWidth(width)}
         onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)}
@@ -121,6 +173,9 @@ const styles = StyleSheet.create({
   scrollWrapper: {
     position: "relative",
   },
+  scrollView: {
+    flexGrow: 0,
+  },
   scrollContent: {
     paddingRight: 12,
   },
@@ -134,11 +189,13 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 10,
     borderBottomRightRadius: 10,
   },
+  // 枠のグレーは web の bg-gray-100 と同じ #F3F4F6 (未選択の項目が沈んで見えないよう、
+  // ユーザー指定で #E5E7EB から1段明るくした)
   track: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    backgroundColor: "#E5E7EB",
+    backgroundColor: "#F3F4F6",
     borderRadius: 10,
     padding: 3,
     gap: 2,
@@ -165,6 +222,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
+  itemSelectedPrimary: {
+    backgroundColor: "#2563EB",
+  },
   itemText: {
     fontSize: 13,
     fontWeight: "500",
@@ -172,6 +232,10 @@ const styles = StyleSheet.create({
   },
   itemTextSelected: {
     color: "#111827",
+    fontWeight: "700",
+  },
+  itemTextSelectedPrimary: {
+    color: "#FFFFFF",
     fontWeight: "700",
   },
 });

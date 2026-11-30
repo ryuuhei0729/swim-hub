@@ -40,6 +40,7 @@ import { NumberStepper } from "@/components/ui/NumberStepper";
 import { DistanceChips } from "@/components/practices/DistanceChips";
 import { SWIM_CATEGORIES } from "@/components/practices/StyleCategoryChips";
 import { formatTemplateCircle } from "@/components/practices/PracticeLogTemplateSelectModal";
+import { SwitchTrack, getSwitchItemStyles } from "@/components/ui/SegmentedSwitch";
 import { SWIM_STYLES } from "@/utils/formatters";
 import type { PracticeTag } from "@apps/shared/types";
 import type {
@@ -480,25 +481,26 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
                 <Text style={styles.label}>
                   {t("practiceLogTemplates.createModal.styleLabel")}
                 </Text>
-                <View style={styles.chipsRow}>
-                  {SWIM_STYLES.map((style) => (
-                    <Pressable
-                      key={style.value}
-                      style={[styles.chip, form.style === style.value && styles.chipSelected]}
-                      onPress={() => setForm((prev) => ({ ...prev, style: style.value }))}
-                      disabled={isSubmitting}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          form.style === style.value && styles.chipTextSelected,
-                        ]}
+                <SwitchTrack scrollable>
+                  {SWIM_STYLES.map((style) => {
+                    const selected = form.style === style.value;
+                    const itemStyles = getSwitchItemStyles(selected, "primary");
+                    return (
+                      <Pressable
+                        key={style.value}
+                        style={itemStyles.item}
+                        onPress={() => setForm((prev) => ({ ...prev, style: style.value }))}
+                        disabled={isSubmitting}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected, disabled: isSubmitting }}
                       >
-                        {t(`practice.styleAbbrev.${style.value}`)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                        <Text style={itemStyles.text} numberOfLines={1}>
+                          {t(`practice.styleAbbrev.${style.value}`)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </SwitchTrack>
               </View>
 
               {/* カテゴリ */}
@@ -506,30 +508,28 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
                 <Text style={styles.label}>
                   {t("practiceLogTemplates.createModal.categoryLabel")}
                 </Text>
-                <View style={styles.chipsRow}>
-                  {SWIM_CATEGORIES.map((category) => (
-                    <Pressable
-                      key={category.value}
-                      style={[
-                        styles.chip,
-                        form.swimCategory === category.value && styles.chipSelected,
-                      ]}
-                      onPress={() =>
-                        setForm((prev) => ({ ...prev, swimCategory: category.value }))
-                      }
-                      disabled={isSubmitting}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          form.swimCategory === category.value && styles.chipTextSelected,
-                        ]}
+                <SwitchTrack scrollable>
+                  {SWIM_CATEGORIES.map((category) => {
+                    const selected = form.swimCategory === category.value;
+                    const itemStyles = getSwitchItemStyles(selected, "primary");
+                    return (
+                      <Pressable
+                        key={category.value}
+                        style={itemStyles.item}
+                        onPress={() =>
+                          setForm((prev) => ({ ...prev, swimCategory: category.value }))
+                        }
+                        disabled={isSubmitting}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected, disabled: isSubmitting }}
                       >
-                        {category.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                        <Text style={itemStyles.text} numberOfLines={1}>
+                          {category.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </SwitchTrack>
               </View>
 
               {/* 距離 */}
@@ -899,31 +899,6 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 80,
     paddingTop: 12,
-  },
-  chipsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  chipSelected: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
-  },
-  chipText: {
-    fontSize: 14,
-    color: "#374151",
-  },
-  chipTextSelected: {
-    color: "#FFFFFF",
-    fontWeight: "600",
   },
   cancelButton: {
     paddingHorizontal: 16,
