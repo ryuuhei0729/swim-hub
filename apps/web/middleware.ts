@@ -99,6 +99,15 @@ function applySecurityHeaders(response: NextResponse, nonce: string): void {
   response.headers.set("Content-Security-Policy", buildCsp(nonce));
 }
 
+// next-intl の locale リダイレクトは 307 (一時的) で返る。localeDetection: false なので
+// /pricing → /ja/pricing の行き先は常に同じで、一時的だと検索エンジンが旧 URL を残し続ける
+// (2026-11 の Search Console で /about・/terms などがインデックス未登録に溜まっていた)。
+// ルート (/) だけは、将来 locale を選ばせる余地を残すため 307 のままにする。
+function toPermanentLocaleRedirect(response: NextResponse, pathname: string): NextResponse {
+  if (response.status !== 307 || pathname === "/") return response;
+  return new NextResponse(null, { status: 308, headers: response.headers });
+}
+
 export async function middleware(request: NextRequest) {
   const nonce = generateNonce();
   const csp = buildCsp(nonce);
@@ -118,15 +127,16 @@ export async function middleware(request: NextRequest) {
   const requestWithNonce = new NextRequest(request, { headers: requestHeaders });
 
   // Step 1: next-intl middleware で locale 判定 / リダイレクト
-  // localePrefix: "always" のため /dashboard 等は /ja/dashboard へ 308 リダイレクト
+  // localePrefix: "always" のため /dashboard 等は /ja/dashboard へリダイレクトされる
   const intlResponse = intlMiddleware(requestWithNonce);
 
   // next-intl がリダイレクト (3xx) を返した場合は
   // CSP 等のセキュリティヘッダーを付与してから即座に return する
   // (status code で判定。location ヘッダー依存は next-intl の内部実装に依存しすぎるため避ける)
   if (intlResponse.status >= 300 && intlResponse.status < 400) {
-    applySecurityHeaders(intlResponse, nonce);
-    return intlResponse;
+    const redirectResponse = toPermanentLocaleRedirect(intlResponse, request.nextUrl.pathname);
+    applySecurityHeaders(redirectResponse, nonce);
+    return redirectResponse;
   }
 
   // Step 2: Supabase Auth セッション更新と認証ガード

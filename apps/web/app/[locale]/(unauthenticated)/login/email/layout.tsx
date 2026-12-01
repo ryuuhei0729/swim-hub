@@ -11,6 +11,8 @@ export async function generateMetadata({
   return {
     title: `${t("emailPageTitle")} | SwimHub`,
     alternates: { canonical: `/${locale}/login/email` },
+    // 検索結果の入口は /login・/signup。手順の途中のページは出さない
+    robots: { index: false, follow: true },
   };
 }
 
