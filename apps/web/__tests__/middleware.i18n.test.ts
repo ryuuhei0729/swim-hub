@@ -4,6 +4,7 @@
  * Sprint Contract 検証観点:
  *   [V-07] middleware chain 順: next-intl → updateSession → CSP
  *   [V-08] /dashboard → 308 で /ja/dashboard にリダイレクト (localePrefix: 'always')
+ *          next-intl は 307 を返すので middleware が 308 に直す。/ だけは 307 のまま
  *   [V-09] /ja/dashboard への直接アクセスは next-intl を通過し Supabase Auth へフォワード
  *   [V-10] /api/* は matcher から除外されミドルウェアを通らない
  *   [V-11] 未認証 /ja/dashboard → /ja/login?redirect_to=/ja/dashboard にリダイレクト
@@ -65,8 +66,9 @@ describe("swim-hub middleware — i18n chain (Issue #32 Phase 1-A)", () => {
   // -------------------------------------------------------------------------
   describe("[V-08] localePrefix: 'always' — プレフィックスなし URL のリダイレクト", () => {
     it("/dashboard へのアクセスは 308 で /ja/dashboard にリダイレクトされる", async () => {
+      // next-intl の実際のリダイレクトは 307 (localeRedirectStatus.test.ts で実物を確かめている)
       mockIntlMiddleware.mockReturnValueOnce(
-        NextResponse.redirect(new URL("http://localhost/ja/dashboard"), { status: 308 }),
+        NextResponse.redirect(new URL("http://localhost/ja/dashboard"), { status: 307 }),
       );
 
       const { middleware } = await import("../middleware");
@@ -77,16 +79,16 @@ describe("swim-hub middleware — i18n chain (Issue #32 Phase 1-A)", () => {
       expect(res.headers.get("location")).toContain("/ja/dashboard");
     });
 
-    it("/ へのアクセスは 308 で /ja/ にリダイレクトされる", async () => {
+    it("/ へのアクセスは 307 のまま /ja/ にリダイレクトされる", async () => {
       mockIntlMiddleware.mockReturnValueOnce(
-        NextResponse.redirect(new URL("http://localhost/ja/"), { status: 308 }),
+        NextResponse.redirect(new URL("http://localhost/ja/"), { status: 307 }),
       );
 
       const { middleware } = await import("../middleware");
       const req = makeRequest("/");
       const res = await middleware(req);
 
-      expect(res.status).toBe(308);
+      expect(res.status).toBe(307);
       expect(res.headers.get("location")).toContain("/ja/");
     });
   });
@@ -212,9 +214,9 @@ describe("swim-hub middleware — i18n chain (Issue #32 Phase 1-A)", () => {
       expect(res.headers.get("X-Frame-Options")).toBe("DENY");
     });
 
-    it("next-intl がリダイレクト (308) を返す場合も CSP ヘッダーが付与される", async () => {
+    it("next-intl のリダイレクト (307) を 308 に直した応答にも CSP ヘッダーが付与される", async () => {
       mockIntlMiddleware.mockReturnValueOnce(
-        NextResponse.redirect(new URL("http://localhost/ja/dashboard"), { status: 308 }),
+        NextResponse.redirect(new URL("http://localhost/ja/dashboard"), { status: 307 }),
       );
 
       const { middleware } = await import("../middleware");
@@ -222,6 +224,7 @@ describe("swim-hub middleware — i18n chain (Issue #32 Phase 1-A)", () => {
       const res = await middleware(req);
 
       // リダイレクト応答にも CSP が付与されること
+      expect(res.status).toBe(308);
       expect(res.headers.get("Content-Security-Policy")).not.toBeNull();
     });
   });

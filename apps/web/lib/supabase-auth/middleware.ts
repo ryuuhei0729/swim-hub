@@ -159,9 +159,9 @@ export async function updateSession(request: NextRequest) {
   // 認証が必要なルート (locale プレフィックスなしで定義)
   // normalizedPathname と照合する
   // ---------------------------------------------
-  // ここに載せたルートだけが redirect_to 付きでログインへ飛ぶ。載せ忘れても後段の
-  // default-deny フォールバックが認証自体は守るが、redirect_to が付かないため
-  // ログイン後に元 URL へ戻れず dashboard 送りになる (共有されたチーム URL で顕在化する)。
+  // ここに載せたルートだけが redirect_to 付きでログインへ飛ぶ。載せ忘れると後段の
+  // default-deny フォールバックで未ログインには 404 になる (認証自体は守られる)。
+  // app/[locale] 配下のページとの対応は __tests__/auth/unknownRouteNotFound.test.ts が確かめる。
   const protectedRoutes = [
     "/dashboard",
     "/practice",
@@ -230,9 +230,18 @@ export async function updateSession(request: NextRequest) {
     return publicRoutes.some((route) => path === route || path.startsWith(route + "/"));
   };
 
+  // ログインが要るが、ログイン後に元の URL へ戻す (redirect_to) 対象ではないページ。
+  // /update-password はパスワード再設定メールのリンクで確立したセッションで開く
+  const loginOnlyRoutes = ["/update-password"];
+  const isLoginOnlyRoute = (path: string): boolean => {
+    return loginOnlyRoutes.some((route) => path === route || path.startsWith(route + "/"));
+  };
+
   // 正規化パス (locale プレフィックス除去後) でルート判定
-  const isProtectedRoute = protectedRoutes.some((route) =>
-    normalizedPathname.startsWith(route),
+  // 境界 ("/" か完全一致) を付けないと、/practice-menu のような存在しない URL まで
+  // 保護ルートとしてログインへ送られ、404 にならない
+  const isProtectedRoute = protectedRoutes.some(
+    (route) => normalizedPathname === route || normalizedPathname.startsWith(route + "/"),
   );
   const isAuthRoute = authRoutes.some((route) => normalizedPathname.startsWith(route));
 
@@ -259,9 +268,16 @@ export async function updateSession(request: NextRequest) {
 
   // テンプレート通りの基本的な認証チェック（保護ルート以外の場合）
   if (!user && !isPublicRoute(normalizedPathname) && !isStaticAsset(normalizedPathname)) {
-    const url = request.nextUrl.clone();
-    url.pathname = `/${locale}/login`;
-    return NextResponse.redirect(url);
+    if (isLoginOnlyRoute(normalizedPathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/${locale}/login`;
+      return NextResponse.redirect(url);
+    }
+    // どのルートにも当たらない URL は存在しないページなので、ログインへ送らずに 404 を返す。
+    // ログインへ送っていた頃は、/ja/月・/ja/blog などの存在しない URL が検索エンジンに
+    // 「リダイレクトがあるページ」として溜まっていた (2026-11 の Search Console)。
+    // 一覧に載せ忘れた実在のページも、未ログインには中身を見せずに 404 にする (default-deny)。
+    return NextResponse.rewrite(new URL(`/${locale}/_not-found`, request.url), { request });
   }
 
   // ---------------------------------------------

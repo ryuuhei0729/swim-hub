@@ -11,6 +11,8 @@ export async function generateMetadata({
   return {
     title: `${t("title")} | SwimHub`,
     alternates: { canonical: `/${locale}/reset-password` },
+    // 検索結果の入口は /login・/signup。手順の途中のページは出さない
+    robots: { index: false, follow: true },
   };
 }
 
