@@ -45,26 +45,66 @@ export function getBestBadgeState(
   return time - previousBest <= BEST_EPSILON ? { kind: "best", label } : { kind: "slower", label };
 }
 
+/** 日本時間 (UTC+9、夏時間なし)。記録の「日」はこの暦日で数える */
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
 /**
  * YYYY-MM-DD 形式の日付を created_at 比較用に正規化する。
- * YYYY-MM-DD (10文字) は当日 00:00:00.000Z に拡張し、当日以前のみ対象とする。
- * ISO タイムスタンプの場合はそのまま返す。
+ * YYYY-MM-DD (10文字) はその日の日本時間 0:00 (= 前日 15:00Z) に拡張し、それより前に
+ * 登録したものだけを対象にする。ISO タイムスタンプの場合はそのまま返す。
  */
 export function normalizeRecordDateForBulkComparison(recordDate: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(recordDate)) {
-    return `${recordDate}T00:00:00.000Z`;
+    return `${recordDate}T00:00:00.000+09:00`;
   }
   return recordDate;
 }
 
+/** タイムスタンプを日本時間の暦日 (YYYY-MM-DD) にする。読めなければ先頭 10 文字 */
+export function toJstDay(timestamp: string): string {
+  const ms = new Date(timestamp).getTime();
+  if (!Number.isFinite(ms)) return timestamp.slice(0, 10);
+  return new Date(ms + JST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * 「recordDate 時点の過去ベスト」に含める記録の範囲。
+ *
+ * recordDate は、大会記録なら大会日 (YYYY-MM-DD)、大会に紐付かない記録なら登録日時 (created_at)。
+ * 記録の「日」は日本時間の暦日で数える (UTC の日付で比べると、日本時間 0〜9 時の登録が前日扱いになる)。
+ * - 大会記録 (YYYY-MM-DD): 前日までの大会の記録 (同じ日の大会は含めない) と、その日の
+ *   日本時間 0:00 より前に登録した大会に紐付かない記録
+ * - 大会に紐付かない記録 (タイムスタンプ): 登録した日 (日本時間) までの大会の記録 (同じ日の大会も
+ *   含める。大会の記録は、その日のうちに後から登録した記録より前にあったものとみなす) と、
+ *   それより前に登録した大会に紐付かない記録
+ */
+export interface PreviousBestCutoff {
+  /** 大会記録: competitions.date がこの日より前 (lt) か、この日以前 (lte) を含める */
+  competitionDate: { op: "lt" | "lte"; day: string };
+  /** 大会に紐付かない記録: created_at がこの時刻より前のものを含める */
+  bulkCreatedBefore: string;
+}
+
+export function getPreviousBestCutoff(recordDate: string): PreviousBestCutoff {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(recordDate)) {
+    return {
+      competitionDate: { op: "lt", day: recordDate },
+      bulkCreatedBefore: normalizeRecordDateForBulkComparison(recordDate),
+    };
+  }
+  return {
+    competitionDate: { op: "lte", day: toJstDay(recordDate) },
+    bulkCreatedBefore: recordDate,
+  };
+}
+
 /**
  * グループ単位で一括取得した候補 (RecordAPI.getListBestCandidates) から
- * 「recordDate 時点の過去ベスト」を求める純粋関数。per-record クエリ版と同一の判定:
+ * 「recordDate 時点の過去ベスト」を求める純粋関数。per-record クエリ版 (getPreviousBestTime) と
+ * 同じ範囲 (getPreviousBestCutoff) で判定する:
  * - 自分自身 (recordId) を除外
- * - 大会記録は competitions.date < recordDate。PostgREST の
- *   `.lt("competition.date", recordDate)` は値を date 型へキャストして比較するため、
- *   日付部分 (YYYY-MM-DD) の文字列比較で再現する
- * - 一括登録は created_at < 正規化 recordDate (timestamptz 比較)
+ * - 大会記録は competitions.date を日付部分 (YYYY-MM-DD) の文字列で比較する
+ * - 大会に紐付かない記録は created_at の時刻で比較する
  * 候補なし = null（その時点で初記録）。
  */
 export function computeListPreviousBest(
@@ -72,16 +112,19 @@ export function computeListPreviousBest(
   recordId: string,
   recordDate: string,
 ): number | null {
-  const recordDay = recordDate.slice(0, 10);
-  const normalizedMs = new Date(normalizeRecordDateForBulkComparison(recordDate)).getTime();
+  const cutoff = getPreviousBestCutoff(recordDate);
+  const { op, day } = cutoff.competitionDate;
+  const bulkCutoffMs = new Date(cutoff.bulkCreatedBefore).getTime();
 
   let best: number | null = null;
   for (const row of candidates.competitionRows) {
-    if (row.id === recordId || row.date >= recordDay) continue;
+    if (row.id === recordId) continue;
+    const rowDay = row.date.slice(0, 10);
+    if (op === "lt" ? rowDay >= day : rowDay > day) continue;
     if (best === null || row.time < best) best = row.time;
   }
   for (const row of candidates.bulkRows) {
-    if (row.id === recordId || new Date(row.created_at).getTime() >= normalizedMs) continue;
+    if (row.id === recordId || new Date(row.created_at).getTime() >= bulkCutoffMs) continue;
     if (best === null || row.time < best) best = row.time;
   }
   return best;

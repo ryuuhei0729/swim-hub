@@ -135,6 +135,16 @@ export interface RecordSaveSupabaseMockOptions {
   ) => Array<Record<string, unknown>> | undefined;
   /** delete を失敗させる。`null` を返せば成功 */
   deleteError?: (table: string, nthForTable: number) => FakeError | null;
+  /**
+   * `.delete().in(c, vs).select("id")` の形で呼ばれたときに消えた行を制御する。
+   * 未指定 (または `undefined` を返す) なら `.in("id", vs)` の vs が全部消えた扱い
+   * (`[{ id }, ...]`)。空配列を返すと「RLS で消せず0件」を模擬できる。
+   */
+  deleteMatchedRows?: (
+    table: string,
+    inFilter: { column: string; values: unknown[] } | null,
+    nthForTable: number,
+  ) => Array<Record<string, unknown>> | undefined;
   /** select を失敗させる。`null` を返せば成功 */
   selectError?: (table: string, nthForTable: number) => FakeError | null;
 }
@@ -209,6 +219,8 @@ export function buildRecordSaveSupabaseMock(
     let updateSelectRequested = false;
     let selectNth = 0;
     let deleteNth = 0;
+    let deleteSelectRequested = false;
+    let lastIn: { column: string; values: unknown[] } | null = null;
 
     /** await されたときの解決値 (`.single()` を経由しない形) */
     const resolveList = () => {
@@ -230,7 +242,11 @@ export function buildRecordSaveSupabaseMock(
       }
       if (op === "delete") {
         const error = options.deleteError?.(table, deleteNth) ?? null;
-        return { data: null, error };
+        if (error || !deleteSelectRequested) return { data: null, error };
+        const override = options.deleteMatchedRows?.(table, lastIn, deleteNth);
+        if (override !== undefined) return { data: override, error: null };
+        const ids = lastIn?.column === "id" ? lastIn.values : [];
+        return { data: ids.map((id) => ({ id })), error: null };
       }
       // select (および op 未確定) は行配列を返す
       const error = options.selectError?.(table, selectNth) ?? null;
@@ -286,6 +302,9 @@ export function buildRecordSaveSupabaseMock(
           // update().eq(...).select(...) — 0行UPDATE検知用の select。
           // op は上書きしない (update のまま)。マッチ行の制御は updateMatchedRows へ。
           updateSelectRequested = true;
+        } else if (op === "delete") {
+          // delete().in(...).select("id") — 消えた行の確認用。op は delete のまま
+          deleteSelectRequested = true;
         }
         return builder;
       },
@@ -304,6 +323,7 @@ export function buildRecordSaveSupabaseMock(
         return builder;
       },
       in(column: string, values: unknown[]) {
+        lastIn = { column, values: [...values] };
         inCalls.push({ table, op: filterOp(), column, values: [...values] });
         return builder;
       },

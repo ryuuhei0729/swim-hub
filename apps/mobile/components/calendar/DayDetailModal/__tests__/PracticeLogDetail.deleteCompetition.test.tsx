@@ -33,7 +33,8 @@
  * Sprint Contract の仕様のみを検証する。
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithQuery as render } from "@/__tests__/helpers/testUtils";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createMockSupabaseClient } from "@/__mocks__/supabase";
 import type { CalendarItem } from "@apps/shared/types/ui";
@@ -98,7 +99,6 @@ function renderItem(
       color="#10B981"
       typeLabel="大会"
       isPractice={false}
-      isPracticeLog={false}
       practiceId=""
       onClose={vi.fn()}
       {...handlers}
@@ -151,7 +151,6 @@ describe("PracticeLogDetail (その他アイテム) 削除ボタンの isTeamCom
         color="#10B981"
         typeLabel="練習"
         isPractice={isPractice}
-        isPracticeLog={false}
         practiceId={item.id}
         onClose={vi.fn()}
         onDeletePractice={onDeletePractice}

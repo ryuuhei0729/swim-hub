@@ -14,7 +14,7 @@
 // エラーにせず0行成功で返すため、記録が保存されずに silent failure になる。
 
 import React from "react";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { renderWithQueryClient as render, screen, waitFor, fireEvent } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Style } from "@apps/shared/types";
 import {
@@ -24,7 +24,7 @@ import {
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
@@ -37,7 +37,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 let fake: RecordSaveSupabaseMock;
 
@@ -83,12 +83,12 @@ function renderRecordClient(
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={activeMembers}
       existingRecords={[]}
       styles={[STYLE_FREE_50]}
       entries={[]}
       bestTimesByUser={{}}
+      selection={{ kind: "individual", styleId: 2 }}
       {...overrides}
     />,
   );
@@ -97,6 +97,7 @@ function renderRecordClient(
 beforeEach(() => {
   fake = buildRecordSaveSupabaseMock();
   mocks.push.mockClear();
+  mocks.replace.mockClear();
 });
 
 describe("[V-05w] entries.id 由来行の誤 UPDATE 防止", () => {
@@ -121,7 +122,7 @@ describe("[V-05w] entries.id 由来行の誤 UPDATE 防止", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     // entries.id ("entry-solo-1") は既存 records.id 集合に無いので INSERT される
@@ -173,7 +174,7 @@ describe("[V-05w] entries.id 由来行の誤 UPDATE 防止", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     // 既存の太郎の行だけが UPDATE され、次郎 (entries 由来) は INSERT される
@@ -227,7 +228,7 @@ describe("[V-05w] entries.id 由来行の誤 UPDATE 防止", () => {
     fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
     await waitFor(() => {
-      expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+      expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
     });
 
     // 太郎 (既存 records.id) だけが UPDATE 対象、次郎 (entries.id) は

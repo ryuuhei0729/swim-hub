@@ -6,15 +6,18 @@ import { useTranslations } from "next-intl";
 import { OAuthButtons } from "@/components/auth";
 import { FullScreenLoading } from "@/components/ui/LoadingSpinner";
 import { useAuth } from "@/contexts";
-import { useRouter, Link } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
+import { useFullPageRouter } from "@/i18n/fullPageNavigation";
 
 export default function SignupPage() {
   const { user, session, loading, signInWithOAuth } = useAuth();
-  const router = useRouter();
+  // ログイン後はページを読み直す (前のユーザーの画面のキャッシュを使い回さない)
+  const router = useFullPageRouter();
   const tSignin = useTranslations("auth.signin");
   const tSignup = useTranslations("auth.signup");
   const tErrors = useTranslations("auth.errors");
   const tAuth = useTranslations("auth");
+  const tLegal = useTranslations("auth.legal");
   const hasRedirectedRef = useRef(false);
 
   const [oauthLoading, setOauthLoading] = useState(false);
@@ -123,6 +126,19 @@ export default function SignupPage() {
             {tAuth("switchToSignin")}
           </Link>
         </div>
+
+        {/* 利用規約・プライバシーポリシーへの同意 (mobile の登録開始画面と同じ文言) */}
+        <p className="text-center text-xs text-gray-500 leading-relaxed" data-testid="signup-legal-notice">
+          {tLegal("agreePrefix")}
+          <Link href="/terms" className="text-blue-600 underline hover:text-blue-800">
+            {tLegal("termsOfService")}
+          </Link>
+          {tLegal("conjunction")}
+          <Link href="/privacy" className="text-blue-600 underline hover:text-blue-800">
+            {tLegal("privacyPolicy")}
+          </Link>
+          {tLegal("agreeSuffix")}
+        </p>
       </div>
     </div>
   );

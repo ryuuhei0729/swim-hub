@@ -1,19 +1,26 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+/**
+ * チーム「出欠」タブ (利用者)
+ *
+ * mobile のチームの出欠タブと同じく、今日〜12 か月先の練習・大会だけを出す (過去のものは出さず、回答もできない)。
+ * 出席 / 欠席 / その他 は押した時点で保存し、備考は入力欄から離れたとき・Enter で保存する (保存ボタンは無い)。
+ * - 月の一覧: 押すとその月の詳細 (モーダル)
+ * - 直近の出欠: 今月 (今日以降)・来月
+ * - 行を押すと、そのイベントの全員の出欠 (出欠状況モーダル)
+ */
+import React, { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/contexts";
 import { useTranslations } from "next-intl";
 import { AttendanceAPI } from "@swim-hub/shared/api/attendance";
-import { TeamAttendancesAPI } from "@apps/shared/api/teams/attendances";
 import { TeamEvent } from "@swim-hub/shared/types";
+import { groupMyAttendanceByMonth, type MyAttendanceItem } from "@/utils/teamAttendance";
 import { MonthList } from "./components/MonthList";
 import { RecentAttendance } from "./components/RecentAttendance";
 import { MonthDetailModal } from "./components/MonthDetailModal";
 import { AttendanceStatusModal } from "./components/AttendanceStatusModal";
-import { useMonthList } from "./hooks/useMonthList";
-import { useRecentAttendance } from "./hooks/useRecentAttendance";
-import { useMonthDetail } from "./hooks/useMonthDetail";
-import { useAttendanceEdit } from "./hooks/useAttendanceEdit";
+import { useMyAttendanceList } from "./hooks/useMyAttendanceList";
+import { useMyAttendanceSaver, type MyAnswerChange } from "./hooks/useMyAttendanceSaver";
 import { useAttendanceStatus } from "./hooks/useAttendanceStatus";
 
 export interface MyMonthlyAttendanceProps {
@@ -21,134 +28,60 @@ export interface MyMonthlyAttendanceProps {
 }
 
 export default function MyMonthlyAttendance({ teamId }: MyMonthlyAttendanceProps) {
-  const { supabase } = useAuth();
+  const { supabase, user } = useAuth();
   const t = useTranslations("teams");
   const attendanceAPI = useMemo(() => new AttendanceAPI(supabase), [supabase]);
-  const attendancesAPI = useMemo(() => new TeamAttendancesAPI(supabase), [supabase]);
+  const userId = user?.id ?? null;
 
-  const [selectedMonth, setSelectedMonth] = useState<{ year: number; month: number } | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
   const [selectedEventForAttendance, setSelectedEventForAttendance] = useState<TeamEvent | null>(
     null,
   );
-  const abortControllerRef = useRef<AbortController | null>(null);
 
+  const { items, queryKey, loading, error } = useMyAttendanceList(teamId, supabase, userId);
   const {
-    monthList,
-    loading: loadingMonthList,
-    error: monthListError,
-    loadMonthList,
-    updateMonthStatus,
-  } = useMonthList(teamId, supabase, attendanceAPI);
-
-  const {
-    events: recentEvents,
-    attendances: recentAttendances,
-    editStates: recentEditStates,
-    loading: loadingRecent,
-    savingEventIds,
-    error: recentError,
-    loadRecentAttendances,
-    handleStatusChange: handleRecentStatusChange,
-    handleNoteChange: handleRecentNoteChange,
-    saveEvent: handleSaveRecentEvent,
-  } = useRecentAttendance(teamId, supabase, attendanceAPI, updateMonthStatus);
-
-  const {
-    events: monthEvents,
-    attendances: monthAttendances,
-    loading: loadingMonth,
-    error: monthError,
-    loadAttendances: loadMonthAttendances,
-  } = useMonthDetail(teamId, supabase, attendanceAPI);
-
-  const {
-    editStates: monthEditStates,
-    saving: savingMonth,
-    error: editError,
-    handleStatusChange: handleMonthStatusChange,
-    handleNoteChange: handleMonthNoteChange,
-    initializeEditStates,
-    saveAll,
-    setEditStates,
-  } = useAttendanceEdit(teamId, supabase, attendanceAPI);
+    saveAnswer,
+    error: saveError,
+    clearError: clearSaveError,
+  } = useMyAttendanceSaver({ supabase, attendanceAPI, userId, listKey: queryKey });
 
   const {
     attendanceData,
     teamMembers,
     loading: loadingAttendance,
     loadAttendanceData,
-  } = useAttendanceStatus(teamId, supabase, attendancesAPI);
+  } = useAttendanceStatus(teamId, supabase, isAttendanceModalOpen);
 
-  useEffect(() => {
-    loadMonthList();
+  const months = useMemo(() => groupMyAttendanceByMonth(items), [items]);
+  // モーダルには一覧のキャッシュの最新の値を渡す (保存後の回答が反映される)
+  const selectedMonth = useMemo(
+    () => months.find((month) => month.key === selectedMonthKey) ?? null,
+    [months, selectedMonthKey],
+  );
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
+  const handleSave = useCallback(
+    (item: MyAttendanceItem, change: MyAnswerChange) => {
+      void saveAnswer(item, change);
+    },
+    [saveAnswer],
+  );
 
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
-    loadRecentAttendances(abortController.signal);
-
-    return () => {
-      abortController.abort();
-    };
-  }, [loadMonthList, loadRecentAttendances]);
-
-  useEffect(() => {
-    if (selectedMonth && isModalOpen) {
-      const loadData = async () => {
-        const result = await loadMonthAttendances(selectedMonth.year, selectedMonth.month);
-        if (result) {
-          initializeEditStates(result.events, result.attendances);
-        }
-      };
-      loadData();
-    }
-  }, [selectedMonth, isModalOpen, loadMonthAttendances, initializeEditStates]);
-
-  const handleMonthClick = (year: number, month: number) => {
-    setSelectedMonth({ year, month });
-    setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setSelectedMonth(null);
-    setEditStates({});
-  };
-
-  const handleSaveAll = async () => {
-    await saveAll(monthEvents, monthAttendances, async () => {
-      if (selectedMonth) {
-        await loadMonthAttendances(selectedMonth.year, selectedMonth.month);
-      }
-      await loadMonthList();
-      handleCloseModal();
-    });
-  };
-
-  const handleOpenAttendanceModal = async (event: TeamEvent) => {
-    setSelectedEventForAttendance(event);
-    setIsAttendanceModalOpen(true);
-    await loadAttendanceData(event);
-  };
+  const handleOpenAttendanceModal = useCallback(
+    (item: MyAttendanceItem) => {
+      setSelectedEventForAttendance(item.event);
+      setIsAttendanceModalOpen(true);
+      void loadAttendanceData(item.event);
+    },
+    [loadAttendanceData],
+  );
 
   const handleCloseAttendanceModal = () => {
     setIsAttendanceModalOpen(false);
     setSelectedEventForAttendance(null);
   };
 
-  const getMonthLabel = (year: number, month: number) => {
-    return t("attendance.monthLabel", { year, month });
-  };
-
-  const error = monthListError || recentError || monthError || editError;
-
-  if (loadingMonthList) {
+  if (loading) {
     return (
       <div className="p-4">
         <div className="text-center py-6">
@@ -171,32 +104,39 @@ export default function MyMonthlyAttendance({ teamId }: MyMonthlyAttendanceProps
 
   return (
     <div className="p-4">
-      <MonthList monthList={monthList} onMonthClick={handleMonthClick} />
+      {saveError && (
+        <div
+          className="mb-4 flex items-start justify-between gap-3 bg-red-50 border border-red-200 rounded-lg p-3"
+          role="alert"
+        >
+          <p className="text-sm text-red-800">{saveError}</p>
+          <button
+            type="button"
+            onClick={clearSaveError}
+            className="text-xs text-red-700 hover:text-red-900 shrink-0"
+          >
+            {t("monthDetail.close")}
+          </button>
+        </div>
+      )}
 
-      <RecentAttendance
-        events={recentEvents}
-        editStates={recentEditStates}
-        savingEventIds={savingEventIds}
-        loading={loadingRecent}
-        onStatusChange={handleRecentStatusChange}
-        onNoteChange={handleRecentNoteChange}
-        onSave={handleSaveRecentEvent}
-        attendances={recentAttendances}
-      />
+      <MonthList months={months} onMonthClick={(month) => setSelectedMonthKey(month.key)} />
+
+      <RecentAttendance months={months} onSave={handleSave} onOpen={handleOpenAttendanceModal} />
 
       <MonthDetailModal
-        isOpen={isModalOpen}
-        onClose={handleCloseModal}
-        title={selectedMonth ? getMonthLabel(selectedMonth.year, selectedMonth.month) : ""}
-        events={monthEvents}
-        editStates={monthEditStates}
-        loading={loadingMonth}
-        error={monthError}
-        saving={savingMonth}
-        onStatusChange={handleMonthStatusChange}
-        onNoteChange={handleMonthNoteChange}
-        onSaveAll={handleSaveAll}
+        isOpen={selectedMonthKey !== null}
+        onClose={() => setSelectedMonthKey(null)}
+        title={
+          selectedMonth
+            ? t("attendance.monthLabel", { year: selectedMonth.year, month: selectedMonth.month })
+            : ""
+        }
+        items={selectedMonth?.items ?? []}
+        onSave={handleSave}
         onEventClick={handleOpenAttendanceModal}
+        error={saveError}
+        onDismissError={clearSaveError}
       />
 
       <AttendanceStatusModal

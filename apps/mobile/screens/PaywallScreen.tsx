@@ -12,7 +12,9 @@ import {
   StyleSheet,
   ScrollView,
   Linking,
+  Platform,
 } from "react-native";
+import { getTrialDaysRemaining } from "@apps/shared/utils/trialDays";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -45,13 +47,8 @@ export const PaywallScreen: React.FC = () => {
   const hasTrialed = subscription?.trialEnd !== null && subscription?.trialEnd !== undefined;
   // 現在トライアル中かどうか
   const isTrialing = subscription?.status === "trialing";
-  // トライアル残日数
-  const trialDaysRemaining = (() => {
-    if (!isTrialing || !subscription?.trialEnd) return 0;
-    const end = new Date(subscription.trialEnd).getTime();
-    const now = Date.now();
-    return Math.max(0, Math.ceil((end - now) / (1000 * 60 * 60 * 24)));
-  })();
+  // トライアル残日数 (web の SubscriptionSettings と同じ関数。最終日は「残り1日」)
+  const trialDaysRemaining = isTrialing ? (getTrialDaysRemaining(subscription?.trialEnd) ?? 0) : 0;
 
   // オファリングを取得
   const fetchOfferings = useCallback(async () => {
@@ -299,7 +296,9 @@ export const PaywallScreen: React.FC = () => {
         )}
 
         <Text style={styles.cancelNote}>
-          {t("paywallMobile.cancelNote")}
+          {Platform.OS === "android"
+            ? t("paywallMobile.cancelNoteAndroid")
+            : t("paywallMobile.cancelNote")}
         </Text>
 
         {/* リストアボタン */}

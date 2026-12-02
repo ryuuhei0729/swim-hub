@@ -6,7 +6,15 @@ import { useAuth } from "@/contexts";
 import CalendarContainer, { type OpenDayRequest } from "../_components/CalendarContainer";
 import DashboardNoticesSection from "../_components/DashboardNoticesSection";
 import NextCompetitionCard from "../_components/NextCompetitionCard";
+import LastPracticeCard from "../_components/LastPracticeCard";
+import DashboardCardCarousel from "../_components/DashboardCardCarousel";
+import {
+  useDashboardInitialCard,
+  useLastPracticeQuery,
+} from "@apps/shared/hooks/queries/dashboard";
 import DashboardBestTimesCard from "../_components/DashboardBestTimesCard";
+import RecordFeedbackArrivalPopup from "@/components/record-feedback/RecordFeedbackArrivalPopup";
+import FocusPointsCard from "@/components/focus-points/FocusPointsCard";
 import GoalCreateModal from "@/app/[locale]/(authenticated)/goals/_components/GoalCreateModal";
 import ReflectionModal from "@/app/[locale]/(authenticated)/goals/_components/ReflectionModal";
 import GoalReflectionModal from "@/app/[locale]/(authenticated)/goals/_components/GoalReflectionModal";
@@ -34,7 +42,6 @@ import {
 } from "@apps/shared/hooks/queries/records";
 import { EntryAPI } from "@apps/shared/api";
 import type { TeamMembership, Team, Style, PracticeTag } from "@apps/shared/types";
-import type { CalendarItem, MonthlySummary } from "@apps/shared/types/ui";
 import { dashboardKeys, notificationKeys } from "@apps/shared/hooks/queries/keys";
 import { usePracticeStore } from "@/stores/practice/practiceStore";
 import { useCompetitionStore } from "@/stores/competition/competitionStore";
@@ -43,11 +50,22 @@ import { FormModals } from "./FormModals";
 import { useDashboardHandlers } from "../_hooks/useDashboardHandlers";
 import { useCalendarHandlers } from "../_hooks/useCalendarHandlers";
 import { useDashboardRefreshOnSave } from "../_hooks/useDashboardRefreshOnSave";
+import {
+  expiredGoalCheckSessionKey,
+  hasCheckedExpiredGoals,
+  markExpiredGoalsChecked,
+  unmarkExpiredGoalsChecked,
+} from "../_hooks/expiredGoalCheckSession";
 
 interface DashboardClientProps {
+  /**
+   * カレンダーの最初の表示月 ("yyyy-MM")。この月のカレンダーデータはサーバーが
+   * React Query のキャッシュに prefetch し、HydrationBoundary で渡している
+   */
+  initialCalendarMonth?: string;
+  /** サーバーの描画ごとの ID (カレンダーの取り直し判定に使う。CalendarProvider を参照) */
+  serverRenderId?: string;
   // サーバー側で取得したデータ
-  initialCalendarItems: CalendarItem[];
-  initialMonthlySummary: MonthlySummary;
   teams: Array<TeamMembership & { team?: Team }>;
   styles: Style[];
   tags: PracticeTag[];
@@ -57,8 +75,8 @@ interface DashboardClientProps {
  * ダッシュボードのインタラクティブ部分を担当するClient Component
  */
 export default function DashboardClient({
-  initialCalendarItems,
-  initialMonthlySummary,
+  initialCalendarMonth,
+  serverRenderId,
   teams,
   styles,
   tags,
@@ -67,7 +85,6 @@ export default function DashboardClient({
   const queryClient = useQueryClient();
   const [expiredGoal, setExpiredGoal] = useState<GoalWithMilestones | null>(null);
   const [expiredMilestone, setExpiredMilestone] = useState<Milestone | null>(null);
-  const hasCheckedExpiredRef = useRef(false);
   // 次の大会の「目標を設定」から開く目標作成。null は閉じている
   const [goalCreateTarget, setGoalCreateTarget] = useState<{
     competitionId?: string;
@@ -75,6 +92,19 @@ export default function DashboardClient({
   } | null>(null);
   // 次の大会のカードから、その日の詳細をカレンダーに開かせる (seq を進めると同じ日でも開き直す)
   const [openDayRequest, setOpenDayRequest] = useState<OpenDayRequest | null>(null);
+  /** 次の大会・前回の練習のカードから、その日の詳細を開く */
+  const openDay = (date: string) =>
+    setOpenDayRequest((prev) => ({ date, seq: (prev?.seq ?? 0) + 1 }));
+  // 前回の練習 (次の大会と並べるカード)。無ければカードを出さない。
+  // 並びは「次の大会 → 前回の練習」で固定し、今日・明日に練習があれば前回の練習を見せた状態で開く
+  // (大会が今日・明日なら次の大会)。どちらを見せるか決まるまでは前回の練習を並べない
+  const lastPracticeQuery = useLastPracticeQuery(supabase, user?.id);
+  // 「チームの大会を見る」は承認済み・有効なチームがあるときだけ出す (参加申請中だけなら出さない。mobile と同じ)
+  const hasApprovedTeam = teams.some((m) => m.status === "approved" && m.is_active);
+  const lastPractice = lastPracticeQuery.data;
+  const initialCard = useDashboardInitialCard(supabase, user?.id);
+  const cardsReady =
+    initialCard.ready && (lastPracticeQuery.data !== undefined || lastPracticeQuery.isError);
 
   // Zustandストア
   const { calendarRefreshKey, refreshCalendar } = useUIStore();
@@ -136,15 +166,27 @@ export default function DashboardClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 期限切れ目標・マイルストーンチェック（ログイン時・1回のみ）
-  // 目標を優先してチェックし、目標がなければマイルストーンをチェック
+  // 期限切れ目標・マイルストーンチェック（ログインしてから1回のみ）
+  // 目標を優先してチェックし、目標がなければマイルストーンをチェック。
+  // 判定済みフラグはページの外 (expiredGoalCheckSession) に持つので、ページを移って戻ってきても
+  // 再確認せず、スキップした振り返りもまた出さない (mobile の useExpiredGoalCheck と同じ)。
+  const userId = user?.id;
+  const lastSignInAt = user?.last_sign_in_at;
+  // 判定はログインごとに1回きりなので、supabase / queryClient は最新を ref で持つ
+  // (参照が変わるたびに effect をやり直して確認し直さないため)
+  const expiredCheckDepsRef = useRef({ supabase, queryClient });
+  expiredCheckDepsRef.current = { supabase, queryClient };
   useEffect(() => {
-    if (!user || hasCheckedExpiredRef.current) return;
-    hasCheckedExpiredRef.current = true;
-    const userId = user.id;
+    if (!userId) return;
+    const sessionKey = expiredGoalCheckSessionKey(userId, lastSignInAt);
+    if (hasCheckedExpiredGoals(sessionKey)) return;
+    markExpiredGoalsChecked(sessionKey);
+    let active = true;
+    let completed = false;
 
     const checkExpired = async () => {
       try {
+        const { supabase, queryClient } = expiredCheckDepsRef.current;
         const goalAPI = new GoalAPI(supabase);
 
         // 代理入力 (チーム管理者による練習・大会記録の代理保存) は保存時点では
@@ -158,22 +200,30 @@ export default function DashboardClient({
         // まず期限切れ目標をチェック（優先）
         const expiredGoals = await goalAPI.getExpiredGoals();
         if (expiredGoals && expiredGoals.length > 0) {
-          setExpiredGoal(expiredGoals[0]!); // expiredGoals.length > 0 を直上の if で確認済み
+          completed = true;
+          if (active) setExpiredGoal(expiredGoals[0]!); // expiredGoals.length > 0 を直上の if で確認済み
           return;
         }
 
         // 期限切れ目標がなければマイルストーンをチェック
         const expiredMilestones = await goalAPI.getExpiredMilestones();
-        if (expiredMilestones && expiredMilestones.length > 0) {
+        completed = true;
+        if (active && expiredMilestones && expiredMilestones.length > 0) {
           setExpiredMilestone(expiredMilestones[0]!); // expiredMilestones.length > 0 を直上の if で確認済み
         }
       } catch (error) {
+        completed = true;
         console.error("期限切れチェックエラー:", error);
       }
     };
 
     checkExpired();
-  }, [user, supabase, queryClient]);
+    return () => {
+      active = false;
+      // 確認が終わる前にページを離れたときは、結果を出せないので次に開いたときにもう一度確認する
+      if (!completed) unmarkExpiredGoalsChecked(sessionKey);
+    };
+  }, [userId, lastSignInAt]);
 
   // カレンダーイベントハンドラーは useCalendarHandlers カスタムフックから取得
 
@@ -390,23 +440,34 @@ export default function DashboardClient({
 
         {/* 次の大会とベストタイム表は xl 以上で横並び (2026-11-09 ユーザー指定)。
             ベストタイム表の方が横幅が要るので 2:3 で分ける。表の文字サイズはカードの幅で切り替わる
-            (BestTimesTable の @container)。xl 未満は縦に積む */}
+            (BestTimesTable の @container)。xl 未満は縦に積む。
+            フォーカスポイントは次の大会の下 (ベストタイム表の方が縦に長く空いていた所) に置く */}
         <div className="grid grid-cols-1 gap-1.5 lg:gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-start">
-          <NextCompetitionCard
-            hasTeams={teams.length > 0}
-            openEntryLogForm={openEntryLogForm}
-            onAddCompetition={() => onAddItem(new Date(), "record")}
-            onSetGoal={setGoalCreateTarget}
-            onOpenDay={(date) => setOpenDayRequest((prev) => ({ date, seq: (prev?.seq ?? 0) + 1 }))}
-          />
+          <div className="flex min-w-0 flex-col gap-1.5 lg:gap-4">
+            {/* 次の大会と前回の練習を横に並べて切り替える。前回の練習が無ければ次の大会だけ */}
+            <DashboardCardCarousel initialIndex={initialCard.initialIndex} ready={cardsReady}>
+              <NextCompetitionCard
+                key="next-competition"
+                hasTeams={hasApprovedTeam}
+                openEntryLogForm={openEntryLogForm}
+                onAddCompetition={() => onAddItem(new Date(), "record")}
+                onSetGoal={setGoalCreateTarget}
+                onOpenDay={openDay}
+              />
+              {lastPractice && (
+                <LastPracticeCard key="last-practice" practice={lastPractice} onOpenDay={openDay} />
+              )}
+            </DashboardCardCarousel>
+            <FocusPointsCard />
+          </div>
           <DashboardBestTimesCard />
         </div>
 
         {/* カレンダー (チームのお知らせは上の「お知らせ」にまとめたので全幅) */}
         <CalendarContainer
           refreshKey={calendarRefreshKey}
-          initialCalendarItems={initialCalendarItems}
-          initialMonthlySummary={initialMonthlySummary}
+          initialMonth={initialCalendarMonth}
+          serverRenderId={serverRenderId}
           onDateClick={onDateClick}
           onAddItem={onAddItem}
           onEditItem={onEditItem}
@@ -470,6 +531,9 @@ export default function DashboardClient({
             }}
           />
         )}
+
+        {/* 未読フィードバックのお知らせ (期限切れ目標・マイルストーンのモーダルが出ている間は出さない) */}
+        <RecordFeedbackArrivalPopup enabled={!expiredGoal && !expiredMilestone} />
 
         {/* 期限切れマイルストーン内省モーダル */}
         {!expiredGoal && expiredMilestone && (

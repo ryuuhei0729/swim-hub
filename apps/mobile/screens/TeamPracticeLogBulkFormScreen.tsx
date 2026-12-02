@@ -8,11 +8,15 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  InputAccessoryView,
+  Keyboard,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRoute, useNavigation, usePreventRemove, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQueryClient } from "@tanstack/react-query";
+import { invalidateCalendarAfterSave } from "@/hooks/dayDetailQueries";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/providers/ToastProvider";
@@ -28,8 +32,11 @@ import {
 import { teamKeys, practiceKeys } from "@apps/shared/hooks/queries/keys";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
+import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
+import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { formatTime } from "@/utils/formatters";
+import { parseTime } from "@apps/shared/utils/time";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
 import { PremiumBadge } from "@/components/shared/PremiumBadge";
@@ -41,6 +48,16 @@ import { DistanceChips } from "@/components/practices/DistanceChips";
 import { NumberStepper } from "@/components/ui/NumberStepper";
 import { ItemTabs } from "@/components/forms/ItemTabs";
 import { PracticeLogTemplateSelectModal } from "@/components/practices/PracticeLogTemplateSelectModal";
+import { TimesheetScanModal } from "@/components/teams/TimesheetScanModal";
+import type { ScanMenuDraft } from "@apps/shared/utils/timesheetScan";
+
+/**
+ * 「AIで画像から読み取る」(タイム表のスキャン) の入口を出すか。
+ * 読み取り後の UI を作り直すまで、mobile では入口を閉じておく (2026-11-30 ユーザー指定)。
+ * 読み取りの処理・モーダル (TimesheetScanModal / handleScanApply) は残してあり、
+ * true に戻せば入口が復活する。web の練習ログ代理入力 (OcrScanModal) は対象外
+ */
+const SHOW_TIMESHEET_SCAN_ENTRY = false;
 import { uploadVideoForTeamMember, MissingThumbnailError } from "@/utils/videoUpload";
 import { useQuickTimeInput } from "@/hooks/useQuickTimeInput";
 import { useTagModalTransition } from "@/hooks/useTagModalTransition";
@@ -49,6 +66,13 @@ import type { PracticeTag } from "@apps/shared/types";
 import type { PracticeLogTemplate } from "@apps/shared/types/practiceLogTemplate";
 
 type RouteProps = RouteProp<MainStackParamList, "TeamPracticeLogBulkForm">;
+const TIME_INPUT_ACCESSORY_ID = "team-practice-bulk-time-next";
+
+/** タイムセルの識別子 (表示中メニュー内で一意) */
+function timeCellKey(userId: string, setNumber: number, repNumber: number): string {
+  return `${userId}:${setNumber}:${repNumber}`;
+}
+
 type NavProps = NativeStackNavigationProp<MainStackParamList>;
 
 /** RN には crypto.randomUUID がないため簡易 ID 生成（クライアント内のみで使用） */
@@ -145,7 +169,10 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
   const isPremium = checkIsPremium(subscription);
-  const { parseInput } = useQuickTimeInput();
+  // メンバー1人・1メニューあたりのタイムの上限。上限は入力者 (管理者) のプランで決まり、
+  // 代理入力でも Free なら PRACTICE_TIMES_PER_LOG まで (DB の enforce_free_practice_times_limit と同じ)
+  const maxTimesPerMember = isPremium ? Infinity : FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
+  const { parseInput, resetContext } = useQuickTimeInput();
 
   // メンバー一覧（権限判定にも使用）
   const { members, isLoading: membersLoading } = useTeamsQuery(supabase, {
@@ -160,7 +187,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   }, [user, members]);
 
   // メンバー選択候補（非泳者を除外）。isCurrentUserAdmin 判定・氏名解決には
-  // 生の members を使い続け、候補提示・デフォルト全選択の直前だけこの配列を使う (PM 裁定 R4)。
+  // 生の members を使い続け、候補提示の直前だけこの配列を使う (PM 裁定 R4)。
   const memberSelectCandidates = useMemo(() => excludeNonSwimmers(members), [members]);
 
   const [practice, setPractice] = useState<PracticeInfo | null>(null);
@@ -196,6 +223,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // targetUserIds/times/videoAssets は一切変更しない)。
   const [templateModalMenuId, setTemplateModalMenuId] = useState<string | null>(null);
   const [showTemplateSelectModal, setShowTemplateSelectModal] = useState(false);
+  const [showScanModal, setShowScanModal] = useState(false);
   // TagSelectModal ⇄ TagManageModal の遷移 (二重マウント競合の修正) は共通フックに集約。
   const {
     showTagManageModal,
@@ -237,7 +265,8 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           circleSec: 30,
           note: "",
           tags: [],
-          targetUserIds: present.length > 0 ? present : memberSelectCandidates.map((m) => m.user_id),
+          // デフォルトの対象は出席者のみ。出席者が 0 人なら空 (ユーザー選択から追加する)
+          targetUserIds: present,
           times: {},
           videoAssets: {},
         },
@@ -247,7 +276,21 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     const menuGroups = new Map<string, PracticeMenu>();
     for (const log of logs) {
       const category: SwimCategory = log.swim_category || "Swim";
-      const key = `${log.style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 古い小文字の値 ("fr") も泳法コードに揃える (PracticeTabFormScreen と同じ。#120)。
+      // 揃えないと泳法チップのどれにも一致せず、同じメニューが別のグループに分かれる
+      const style = toStyleCode(log.style) ?? log.style;
+      const baseKey = `${style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
+      // 2件目を別のメニューにする (web の PracticeLogClient と同じ)。1つにまとめるとタイムが連結されて
+      // 1件のログとして保存し直され、Free の件数上限 (1ログ18件) を超えて保存できなくなる
+      let key = baseKey;
+      for (
+        let occurrence = 1;
+        menuGroups.get(key)?.targetUserIds.includes(log.user_id);
+        occurrence++
+      ) {
+        key = `${baseKey}#${occurrence}`;
+      }
       if (!menuGroups.has(key)) {
         const tags =
           log.practice_log_tags
@@ -255,7 +298,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
             .filter((tag): tag is PracticeTag => tag != null) || [];
         menuGroups.set(key, {
           id: genId(),
-          style: log.style,
+          style,
           swimCategory: category,
           distance: log.distance,
           reps: log.rep_count,
@@ -352,7 +395,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     return () => {
       isMounted = false;
     };
-    // members が確定してから初期メニューのデフォルト対象を決めたいので members も依存に含める
+    // members の取得完了後に再実行させるため members.length も依存に含める (initializedRef で1回のみ)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, practiceId, teamId, members.length]);
 
@@ -405,10 +448,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           circleSec: 30,
           note: "",
           tags: [],
-          targetUserIds:
-            presentUserIds.length > 0
-              ? presentUserIds
-              : memberSelectCandidates.map((m) => m.user_id),
+          targetUserIds: presentUserIds,
           times: {},
           videoAssets: {},
         },
@@ -492,36 +532,169 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     );
   };
 
+  // ---- 写真からタイム表を読み取る (web PracticeLogClient の handleOcrApply と同じ) ----
+  // 読み取った種目ごとのメニューを、開いたままの初期メニューなら置き換え、
+  // 入力済みのメニューがあれば「上書き」か「後ろに追加」かを選んでもらう
+  const handleScanApply = (drafts: ScanMenuDraft[]) => {
+    if (drafts.length === 0) return;
+    // Free の入力者は、メンバー1人・1メニューあたり上限までにする (超えた分は入れず、その場で知らせる)
+    let truncated = false;
+    const limitTimes = <T extends { time: number }>(times: T[]): T[] => {
+      if (!Number.isFinite(maxTimesPerMember)) return times;
+      const filled = times.filter((time) => time.time > 0);
+      if (filled.length <= maxTimesPerMember) return times;
+      truncated = true;
+      const keep = new Set(filled.slice(0, maxTimesPerMember));
+      return times.filter((time) => time.time <= 0 || keep.has(time));
+    };
+    const scannedMenus: PracticeMenu[] = drafts.map((d) => ({
+      id: genId(),
+      style: d.style,
+      swimCategory: "Swim",
+      distance: d.distance,
+      reps: d.reps,
+      sets: d.sets,
+      circleMin: d.circle ? Math.floor(d.circle / 60) : "",
+      circleSec: d.circle ? d.circle % 60 : "",
+      note: d.note,
+      tags: [],
+      targetUserIds: d.members.map((m) => m.userId),
+      times: Object.fromEntries(
+        d.members.map((m) => [
+          m.userId,
+          limitTimes(m.times).map((time) => ({ ...time, displayValue: formatTime(time.time) })),
+        ]),
+      ),
+      videoAssets: {},
+    }));
+    if (truncated) {
+      Alert.alert(
+        t("common.error"),
+        t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember }),
+      );
+    }
+    const overwrite = () => {
+      setMenus(scannedMenus);
+      setActiveMenuIndex(0);
+    };
+    const append = () => {
+      setMenus((prev) => {
+        setActiveMenuIndex(prev.length);
+        return [...prev, ...scannedMenus];
+      });
+    };
+    // 新規作成で開いたまま何も変えていなければ、確認なしで置き換える
+    if (!isEditMode && !hasUnsavedMenus) {
+      overwrite();
+      return;
+    }
+    Alert.alert(
+      t("teamsAdmin.practiceLog.overwriteConfirm.title"),
+      t("teamsAdmin.practiceLog.overwriteConfirm.message"),
+      [
+        { text: t("teamsAdmin.practiceLog.overwriteConfirm.cancelLabel"), style: "cancel" },
+        { text: t("teamsAdmin.practiceLog.overwriteConfirm.tertiaryLabel"), onPress: append },
+        {
+          text: t("teamsAdmin.practiceLog.overwriteConfirm.confirmLabel"),
+          style: "destructive",
+          onPress: overwrite,
+        },
+      ],
+    );
+  };
+
+  /** menu の指定セルのタイムを置き換えた新しい menu を返す */
+  const withCellEntry = (menu: PracticeMenu, userId: string, entry: MemberTimeEntry): PracticeMenu => {
+    const existing = menu.times[userId] ?? [];
+    const idx = existing.findIndex(
+      (e) => e.setNumber === entry.setNumber && e.repNumber === entry.repNumber,
+    );
+    const nextEntries =
+      idx >= 0 ? existing.map((e, i) => (i === idx ? entry : e)) : [...existing, entry];
+    return { ...menu, times: { ...menu.times, [userId]: nextEntries } };
+  };
+
   const setMemberTimeCell = (
     menuId: string,
     userId: string,
     setNumber: number,
     repNumber: number,
     rawValue: string,
+    commit = false,
   ) => {
-    const { time, displayValue } = parseInput(rawValue);
-    setMenus((prev) =>
-      prev.map((menu) => {
-        if (menu.id !== menuId) return menu;
-        const existing = menu.times[userId] ?? [];
-        const idx = existing.findIndex(
-          (e) => e.setNumber === setNumber && e.repNumber === repNumber,
+    // 入力中 (commit=false) は打った文字列をそのまま表示し、整形はフォーカスアウト時のみ行う。
+    // 以前はキー入力ごとに整形結果で上書きしていたため、「32.0」→「32.00」のように
+    // 文字数が戻り、Backspace で削除できなかった。
+    // 入力中の time はコンテキスト非依存の parseTime で仮に同期しておき、
+    // クイック入力 (「2.4」→ 直前の十の位を引き継いで 32.40) の解釈は確定時の parseInput で行う。
+    // 確定せずに保存した場合は handleSubmit 側でフォーカス中のセルを確定し直す。
+    // Free の入力者で、そのメンバーのこのメニューのタイムが上限に達しているときは、
+    // 空のマスに新しく入れようとした時点で止めて知らせる (保存してから DB に止められるより前に)。
+    // 既に入っているマスの書き換えは止めない
+    if (rawValue.trim() && Number.isFinite(maxTimesPerMember)) {
+      const menu = menus.find((m) => m.id === menuId);
+      const entries = menu?.times[userId] ?? [];
+      const isFilled = (e: MemberTimeEntry) => e.time > 0 || e.displayValue.trim() !== "";
+      const current = entries.find((e) => e.setNumber === setNumber && e.repNumber === repNumber);
+      const otherFilled = entries.filter(
+        (e) => !(e.setNumber === setNumber && e.repNumber === repNumber) && isFilled(e),
+      ).length;
+      if (!(current && isFilled(current)) && otherFilled >= maxTimesPerMember) {
+        Alert.alert(
+          t("common.error"),
+          `${getMemberName(userId)}: ${t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember })}`,
         );
-        let nextEntries: MemberTimeEntry[];
-        const entry: MemberTimeEntry = {
-          setNumber,
-          repNumber,
-          time,
-          displayValue: displayValue || rawValue,
-        };
-        if (idx >= 0) {
-          nextEntries = existing.map((e, i) => (i === idx ? entry : e));
-        } else {
-          nextEntries = [...existing, entry];
-        }
-        return { ...menu, times: { ...menu.times, [userId]: nextEntries } };
-      }),
+        return;
+      }
+    }
+    if (!rawValue.trim()) resetContext();
+    const { time, displayValue } = commit
+      ? parseInput(rawValue)
+      : { time: parseTime(rawValue), displayValue: rawValue };
+    const entry: MemberTimeEntry = {
+      setNumber,
+      repNumber,
+      time,
+      displayValue: displayValue || rawValue,
+    };
+    setMenus((prev) =>
+      prev.map((menu) => (menu.id === menuId ? withCellEntry(menu, userId, entry) : menu)),
     );
+  };
+
+  // ---- タイム入力の「次へ」移動 ----
+  // 表示中メニューのセルを「メンバー → セット → 本」の順に並べ、次のセルへフォーカスを移す。
+  // decimal-pad (iOS) には改行キーが無いため、キーボード上部に「次へ」/「完了」バーを出す。
+  const timeInputRefs = useRef<Map<string, TextInput>>(new Map());
+  // フォーカス中のセル。保存ボタンを押した時点で未確定 (blur 前) の入力を確定するために使う
+  const focusedCellRef = useRef<{
+    menuId: string;
+    userId: string;
+    setNumber: number;
+    repNumber: number;
+  } | null>(null);
+  const activeMenu = menus[activeMenuIndex];
+  const activeCellKeys: string[] = [];
+  if (activeMenu) {
+    const sets = Number(activeMenu.sets) || 0;
+    const reps = Number(activeMenu.reps) || 0;
+    for (const userId of activeMenu.targetUserIds) {
+      for (let si = 1; si <= sets; si++) {
+        for (let ri = 1; ri <= reps; ri++) {
+          activeCellKeys.push(timeCellKey(userId, si, ri));
+        }
+      }
+    }
+  }
+  const focusNextTimeCell = (cellKey: string) => {
+    const nextKey = activeCellKeys[activeCellKeys.indexOf(cellKey) + 1];
+    const nextInput = nextKey ? timeInputRefs.current.get(nextKey) : undefined;
+    if (nextInput) {
+      // 移動元のセルは blur 時の onEndEditing で確定される
+      nextInput.focus();
+    } else {
+      Keyboard.dismiss();
+    }
   };
 
   const getCellValue = (
@@ -580,9 +753,29 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     setSaving(true);
 
     try {
+      // フォーカス中のセルは blur (onEndEditing) より先に保存ボタンが押されることがあり、
+      // その場合は入力中の仮の time のままなので、ここで確定し直してから保存する
+      let menusToSave = menus;
+      const focused = focusedCellRef.current;
+      if (focused) {
+        const focusedEntry = menus
+          .find((m) => m.id === focused.menuId)
+          ?.times[focused.userId]?.find(
+            (e) => e.setNumber === focused.setNumber && e.repNumber === focused.repNumber,
+          );
+        if (focusedEntry && focusedEntry.displayValue.trim()) {
+          const { time, displayValue } = parseInput(focusedEntry.displayValue);
+          menusToSave = menus.map((m) =>
+            m.id === focused.menuId
+              ? withCellEntry(m, focused.userId, { ...focusedEntry, time, displayValue })
+              : m,
+          );
+        }
+      }
+
       // RPC へ渡すログデータを準備（空欄/time<=0 はスキップ）
       const logsData: ReplaceLogData[] = [];
-      for (const menu of menus) {
+      for (const menu of menusToSave) {
         const targetMembers = members.filter((m) => menu.targetUserIds.includes(m.user_id));
         for (const member of targetMembers) {
           const memberTimes = (menu.times[member.user_id] ?? []).filter((e) => e.time > 0);
@@ -636,7 +829,14 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           // r.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
           // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
           console.error("練習ログ保存エラー:", r.error);
-          Alert.alert(t("common.error"), t("teamsAdmin.practiceLog.errorSave"));
+          // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
+          const isLimitError = typeof r.error === "string" && r.error.includes("PREMIUM_REQUIRED");
+          Alert.alert(
+            t("common.error"),
+            isLimitError
+              ? t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+              : t("teamsAdmin.practiceLog.errorSave"),
+          );
           setSaving(false);
           return;
         }
@@ -707,7 +907,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         }
       }
 
-      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      void invalidateCalendarAfterSave(queryClient, { practiceId });
       queryClient.invalidateQueries({ queryKey: practiceKeys.lists() });
       queryClient.invalidateQueries({ queryKey: teamKeys.practices(teamId) });
 
@@ -760,7 +960,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
       <View style={styles.container}>
         <View style={styles.permissionContainer}>
           <Feather name="lock" size={40} color="#DC2626" />
-          <Text style={styles.permissionText}>{t("teams.mobile.webGuide")}</Text>
+          <Text style={styles.permissionText}>{t("teams.mobile.bulkRegisterAdminRequired")}</Text>
           <Pressable style={styles.permissionButton} onPress={() => navigation.goBack()}>
             <Text style={styles.permissionButtonText}>{t("teamsAdmin.practiceLog.backButton")}</Text>
           </Pressable>
@@ -794,6 +994,18 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
             </View>
           ) : null}
           <TimeInputHelp showCarryOver style={{ marginTop: 8 }} />
+          {SHOW_TIMESHEET_SCAN_ENTRY && (
+            <Pressable
+              style={[styles.scanButton, saving && styles.scanButtonDisabled]}
+              onPress={() => setShowScanModal(true)}
+              disabled={saving}
+              accessibilityRole="button"
+              testID="team-practice-log-ocr-scan-button"
+            >
+              <Feather name="camera" size={16} color="#FFFFFF" />
+              <Text style={styles.scanButtonText}>{t("teamsAdmin.practiceLog.ocrButton")}</Text>
+            </Pressable>
+          )}
         </View>
 
         {(() => {
@@ -807,6 +1019,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
               activeIndex={activeMenuIndex}
               onSelect={setActiveMenuIndex}
               onAdd={addMenu}
+              addLabel={t("forms.practiceLog.addMenu")}
               onRemove={(i) => {
                 const target = menus[i];
                 if (target) removeMenu(target.id);
@@ -1018,12 +1231,19 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                                   <View style={styles.repRow}>
                                     {Array.from({ length: repCount }, (_, ri) => {
                                       const repNumber = ri + 1;
+                                      const cellKey = timeCellKey(userId, setNumber, repNumber);
+                                      const isLastCell =
+                                        cellKey === activeCellKeys[activeCellKeys.length - 1];
                                       return (
                                         <View key={repNumber} style={styles.repCell}>
                                           <Text style={styles.repCellLabel}>
                                             {t("practice.modal.repLabel", { n: repNumber })}
                                           </Text>
                                           <TextInput
+                                            ref={(ref) => {
+                                              if (ref) timeInputRefs.current.set(cellKey, ref);
+                                              else timeInputRefs.current.delete(cellKey);
+                                            }}
                                             style={styles.repInput}
                                             value={getCellValue(menu, userId, setNumber, repNumber)}
                                             onChangeText={(text) =>
@@ -1034,6 +1254,40 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                                                 repNumber,
                                                 text,
                                               )
+                                            }
+                                            onFocus={() => {
+                                              focusedCellRef.current = {
+                                                menuId: menu.id,
+                                                userId,
+                                                setNumber,
+                                                repNumber,
+                                              };
+                                            }}
+                                            onEndEditing={(e) => {
+                                              if (
+                                                focusedCellRef.current?.menuId === menu.id &&
+                                                focusedCellRef.current.userId === userId &&
+                                                focusedCellRef.current.setNumber === setNumber &&
+                                                focusedCellRef.current.repNumber === repNumber
+                                              ) {
+                                                focusedCellRef.current = null;
+                                              }
+                                              setMemberTimeCell(
+                                                menu.id,
+                                                userId,
+                                                setNumber,
+                                                repNumber,
+                                                e.nativeEvent.text,
+                                                true,
+                                              );
+                                            }}
+                                            onSubmitEditing={() => focusNextTimeCell(cellKey)}
+                                            returnKeyType={isLastCell ? "done" : "next"}
+                                            blurOnSubmit={false}
+                                            inputAccessoryViewID={
+                                              Platform.OS === "ios"
+                                                ? `${TIME_INPUT_ACCESSORY_ID}-${cellKey}`
+                                                : undefined
                                             }
                                             placeholder={t(
                                               "teams.record.timePlaceholder",
@@ -1152,6 +1406,14 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         onDelete={handleDeleteTag}
       />
 
+      {/* 写真からタイム表を読み取る (web OcrScanModal と同じ scan-timesheet を使う) */}
+      <TimesheetScanModal
+        visible={showScanModal}
+        onClose={() => setShowScanModal(false)}
+        members={memberSelectCandidates}
+        onApply={handleScanApply}
+      />
+
       {/* テンプレート選択モーダル (個人側 PracticeTabFormScreen と共通コンポーネント) */}
       <PracticeLogTemplateSelectModal
         visible={showTemplateSelectModal}
@@ -1162,11 +1424,55 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           navigation.navigate("PracticeLogTemplates");
         }}
       />
+
+      {/*
+        キーボード上の「次へ」/「完了」バー (iOS のみ。decimal-pad は改行キーが無いため専用ボタンで代替する)。
+        InputAccessoryView は同一 nativeID を複数の TextInput で共有すると最初にフォーカスした
+        入力欄以外で表示されなくなる既知のバグがあるため、セルごとに一意な nativeID で用意する
+        (PracticeTimeFormScreen と同じ方式)。
+      */}
+      {Platform.OS === "ios" &&
+        activeCellKeys.map((cellKey, index) => {
+          const isLast = index === activeCellKeys.length - 1;
+          return (
+            <InputAccessoryView key={cellKey} nativeID={`${TIME_INPUT_ACCESSORY_ID}-${cellKey}`}>
+              <View style={styles.accessoryBar}>
+                <Pressable
+                  onPress={() => (isLast ? Keyboard.dismiss() : focusNextTimeCell(cellKey))}
+                  style={styles.accessoryNextButton}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.accessoryNextButtonText}>
+                    {isLast ? t("practice.form.timeInputDone") : t("practice.form.timeInputNext")}
+                  </Text>
+                </Pressable>
+              </View>
+            </InputAccessoryView>
+          );
+        })}
     </FormKeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
+  accessoryBar: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: "#F3F4F6",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#D1D5DB",
+  },
+  accessoryNextButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  accessoryNextButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#2563EB",
+  },
   container: { flex: 1, backgroundColor: "#F9FAFB" },
   scrollView: { flex: 1 },
   scrollContent: { padding: 16, paddingBottom: 32 },
@@ -1180,6 +1486,18 @@ const styles = StyleSheet.create({
   practiceSubtitle: { fontSize: 13, color: "#6B7280", marginTop: 4 },
   placeRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 },
   placeText: { fontSize: 13, color: "#6B7280" },
+  scanButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 10,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: "#4F46E5",
+  },
+  scanButtonDisabled: { opacity: 0.5 },
+  scanButtonText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
   field: { marginBottom: 14 },
   fieldHalf: { flex: 1 },
   row: { flexDirection: "row", gap: 12, marginBottom: 14 },

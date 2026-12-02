@@ -1,16 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from "react-native";
-import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthProvider";
+import { ALWAYS_REVALIDATE, getCachedQueryStatus } from "@/hooks/cachedQuery";
+import { teamDetailKeys } from "@/hooks/teamDetailQueries";
 import { formatTimeBest } from "@/utils/formatters";
+import { localizedStyleName } from "@/utils/styleName";
 import { SlideUpModal } from "@/components/ui/SlideUpModal";
 import { useSafeInsets } from "@/hooks/useSafeInsets";
 import { getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import { LapTimeDisplay } from "@/components/records/LapTimeDisplay";
-import { useSignedImageUrl } from "@/hooks/useSignedImageUrl";
+import { MemberAvatar as RowAvatar } from "./MemberAvatar";
 import BestTimeBadge from "@/components/records/BestTimeBadge";
+import { RecordFeedbackSection } from "@/components/record-feedback/RecordFeedbackSection";
+import { RecordFeedbackToggleButton } from "@/components/record-feedback/RecordFeedbackToggleButton";
+import { useRecordFeedbackSummariesQuery } from "@apps/shared/hooks/queries/recordFeedbacks";
+import type { RecordFeedbackSummary } from "@apps/shared/types/recordFeedback";
 import { TeamRelayRecordsAPI } from "@apps/shared/api/teams/relayRecords";
 import type { RelayRecordWithLegs } from "@apps/shared/types/relayRecord";
 import { calcCumulativeTimes } from "@apps/shared/utils/relayEvents";
@@ -33,48 +40,77 @@ interface TeamCompetitionRecordsModalProps {
   onClose: () => void;
   competitionId: string;
   competitionTitle: string;
+  /** 大会のチーム。リレーのレグ (team_id を引いていない) の FB 判定に使う */
+  teamId?: string | null;
+  /** 管理者ビューか。true のときだけ FB の書き込み導線を出す */
+  isAdmin?: boolean;
+  /** 見出しの右 (閉じるボタンの左) に置くもの。管理者の編集・削除アイコン */
+  headerAccessory?: React.ReactNode;
+  /** 見出しの下に横に並べる操作ボタン (記録追加・代理入力・エントリーなど) */
+  actions?: React.ReactNode;
+  /** シートが閉じ終わったとき (SlideUpModal の onClosed)。閉じてから次の画面・シートを開くのに使う */
+  onClosed?: () => void;
 }
+
+/** 行ごとの FB 表示に必要な情報 (モーダル単位で1回だけ集計する) */
+interface FeedbackContext {
+  summaries: Record<string, RecordFeedbackSummary> | undefined;
+  canWrite: boolean;
+  currentUserId: string | undefined;
+}
+
+const EMPTY_FEEDBACK_SUMMARY: RecordFeedbackSummary = { count: 0, hasMine: false, unreadCount: 0 };
+
+/** 行の下に出す FB の開閉ボタン + 開いたときのセクション */
+function useRowFeedback(
+  feedback: FeedbackContext | undefined,
+  recordId: string | null,
+  teamId: string | null | undefined,
+  ownerId: string | null,
+) {
+  const [open, setOpen] = useState(false);
+  if (!feedback || !recordId || !teamId) {
+    return { toggle: null, section: null };
+  }
+  const summary = feedback.summaries?.[recordId] ?? EMPTY_FEEDBACK_SUMMARY;
+  const isOwn = !!feedback.currentUserId && ownerId === feedback.currentUserId;
+  const canWriteNew = feedback.canWrite && !isOwn && !summary.hasMine;
+  return {
+    toggle: (
+      <RecordFeedbackToggleButton
+        testID={`record-feedback-toggle-${recordId}`}
+        count={summary.count}
+        hasMine={summary.hasMine}
+        canWriteNew={canWriteNew}
+        hasUnread={isOwn && summary.unreadCount > 0}
+        open={open}
+        onPress={() => setOpen((prev) => !prev)}
+      />
+    ),
+    section: open ? (
+      <RecordFeedbackSection
+        recordId={recordId}
+        teamId={teamId}
+        recordOwnerId={ownerId}
+        canWrite={feedback.canWrite}
+      />
+    ) : null,
+  };
+}
+
+interface CompetitionRecordsData {
+  competition: CompetitionDetail;
+  records: RecordEntry[];
+  relayRecords: RelayRecordWithLegs[];
+}
+
+const NO_RECORDS: RecordEntry[] = [];
+const NO_RELAY_RECORDS: RelayRecordWithLegs[] = [];
 
 /** 個人行のアバター / リレー展開行のアバターの直径 */
 const AVATAR_SIZE = 28;
 /** リレー折りたたみ行 (チーム行) のアバタースタック1個あたりの直径 */
 const AVATAR_STACK_SIZE = 22;
-
-/**
- * private バケット内相対パスから署名付きURLを解決するアバター (モーダル内ローカル実装)。
- * mobile には汎用 Avatar コンポーネントが存在しないため、
- * WaPointsCompareModal.tsx の WaPointsRankingRow と同じ行単位実装パターンを踏襲する
- * (Out of Scope: 汎用 Avatar.tsx の新設)。
- * path が null (未設定・退会・RLS 0件) でもクラッシュせずイニシャルへフォールバックする。
- */
-function RowAvatar({
-  path,
-  name,
-  size,
-}: {
-  path: string | null;
-  name: string;
-  size: number;
-}) {
-  const { url } = useSignedImageUrl("profile-images", path);
-  const initial = name.trim().charAt(0).toUpperCase() || "?";
-  const dimensionStyle = { width: size, height: size, borderRadius: size / 2 };
-
-  if (url) {
-    return (
-      <Image
-        source={{ uri: url }}
-        style={[styles.avatarImage, dimensionStyle]}
-        contentFit="cover"
-      />
-    );
-  }
-  return (
-    <View style={[styles.avatarPlaceholder, dimensionStyle]}>
-      <Text style={[styles.avatarPlaceholderText, { fontSize: size * 0.45 }]}>{initial}</Text>
-    </View>
-  );
-}
 
 /**
  * リレーのチーム行 (折りたたみ時) 用、4人のアバターを重ね合わせたスタック表示。
@@ -109,12 +145,15 @@ function RecordRow({
   record,
   raceDistance,
   recordDate,
+  feedback,
 }: {
   record: RecordEntry;
   raceDistance: number;
   recordDate: string | null | undefined;
+  feedback?: FeedbackContext;
 }) {
   const { t } = useTranslation();
+  const rowFeedback = useRowFeedback(feedback, record.id, record.team_id, record.user_id);
   const userName = getRecordUserName(record.users, t("teams.competitionRecordsModal.unknownUser"));
   const avatarPath = getRecordUserAvatarPath(record.users);
   const [splitsOpen, setSplitsOpen] = useState(false);
@@ -171,6 +210,7 @@ function RecordRow({
               </Text>
             </Pressable>
           )}
+          {rowFeedback.toggle}
         </View>
         <BestTimeBadge
           recordId={record.id}
@@ -194,6 +234,8 @@ function RecordRow({
       {splitsOpen && hasSplits && (
         <LapTimeDisplay splitTimes={formattedSplits} raceDistance={raceDistance} />
       )}
+
+      {rowFeedback.section}
     </View>
   );
 }
@@ -205,6 +247,8 @@ function RelayLegRow({
   unknownLabel,
   poolType,
   recordDate,
+  feedback,
+  teamId,
 }: {
   leg: RelayLegDisplay;
   legNumberLabel: string;
@@ -212,10 +256,16 @@ function RelayLegRow({
   unknownLabel: string;
   poolType: number;
   recordDate: string | null | undefined;
+  feedback?: FeedbackContext;
+  teamId?: string | null;
 }) {
+  const { t } = useTranslation();
   const displayName = leg.userName ?? unknownLabel;
+  // リレーは個人のレグ (records の行) 単位で FB を付ける
+  const rowFeedback = useRowFeedback(feedback, leg.recordId, teamId, leg.userId);
 
   return (
+    <View style={styles.relayLegWrap}>
     <View style={styles.relayLegRow}>
       <RowAvatar path={leg.profileImagePath} name={displayName} size={AVATAR_SIZE} />
       <View style={styles.relayLegNameBlock}>
@@ -225,7 +275,7 @@ function RelayLegRow({
         </Text>
         {leg.styleNameJp && (
           <Text style={styles.relayLegStyle} numberOfLines={1}>
-            {leg.styleNameJp}
+            {localizedStyleName(leg.styleNameJp, t)}
           </Text>
         )}
       </View>
@@ -250,6 +300,9 @@ function RelayLegRow({
         />
       )}
     </View>
+    {rowFeedback.toggle && <View style={styles.relayLegFeedbackLine}>{rowFeedback.toggle}</View>}
+    {rowFeedback.section && <View style={styles.relayLegFeedbackSection}>{rowFeedback.section}</View>}
+    </View>
   );
 }
 
@@ -257,10 +310,14 @@ function RelayTeamRowCard({
   team,
   eventLabel,
   recordDate,
+  feedback,
+  teamId,
 }: {
   team: RelayTeamRow;
   eventLabel: string;
   recordDate: string | null | undefined;
+  feedback?: FeedbackContext;
+  teamId?: string | null;
 }) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -303,6 +360,8 @@ function RelayTeamRowCard({
               unknownLabel={unknownLabel}
               poolType={team.poolType}
               recordDate={recordDate}
+              feedback={feedback}
+              teamId={teamId}
             />
           ))}
         </View>
@@ -326,85 +385,87 @@ export function TeamCompetitionRecordsModal({
   onClose,
   competitionId,
   competitionTitle,
+  teamId = null,
+  isAdmin = false,
+  headerAccessory,
+  actions,
+  onClosed,
 }: TeamCompetitionRecordsModalProps) {
-  const { supabase } = useAuth();
+  const { supabase, user } = useAuth();
   const { t } = useTranslation();
   // Android edge-to-edge: このシートはフッターを持たないため、ScrollView の
   // 最下段 (最後の記録行) がシステムナビゲーションバーに埋没する。
   // スクロール余白に下部インセットを加算する (パターンB)。
   const insets = useSafeInsets();
 
-  const [competition, setCompetition] = useState<CompetitionDetail | null>(null);
-  const [records, setRecords] = useState<RecordEntry[]>([]);
-  const [relayRecords, setRelayRecords] = useState<RelayRecordWithLegs[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const [compResult, recordsResult, relayRecordsResult] = await Promise.all([
-        supabase
-          .from("competitions")
-          .select("id, title, date, place, pool_type, note")
-          .eq("id", competitionId)
-          .single(),
-        supabase
-          .from("records")
-          .select(
-            `
-            id,
-            user_id,
-            style_id,
-            time,
-            reaction_time,
-            is_relaying,
-            pool_type,
-            note,
-            users!records_user_id_fkey (
-              name,
-              profile_image_path
-            ),
-            styles (
+  // 開くたびに取り直すが、同じ大会を開き直したときは前回の内容をすぐ表示する
+  const recordsQuery = useQuery({
+    queryKey: teamDetailKeys.competitionRecords(competitionId),
+    queryFn: async (): Promise<CompetitionRecordsData> => {
+      try {
+        const [compResult, recordsResult, relayRecordsResult] = await Promise.all([
+          supabase
+            .from("competitions")
+            .select("id, title, date, place, pool_type, note")
+            .eq("id", competitionId)
+            .single(),
+          supabase
+            .from("records")
+            .select(
+              `
               id,
-              name_jp,
-              name,
-              style,
-              distance
-            ),
-            split_times (
-              id,
-              distance,
-              split_time
+              user_id,
+              team_id,
+              style_id,
+              time,
+              reaction_time,
+              is_relaying,
+              pool_type,
+              note,
+              users!records_user_id_fkey (
+                name,
+                profile_image_path
+              ),
+              styles (
+                id,
+                name_jp,
+                name,
+                style,
+                distance
+              ),
+              split_times (
+                id,
+                distance,
+                split_time
+              )
+            `,
             )
-          `,
-          )
-          .eq("competition_id", competitionId)
-          .order("time", { ascending: true }),
-        TeamRelayRecordsAPI.getByCompetition(supabase, competitionId),
-      ]);
+            .eq("competition_id", competitionId)
+            .order("time", { ascending: true }),
+          TeamRelayRecordsAPI.getByCompetition(supabase, competitionId),
+        ]);
 
-      if (compResult.error) throw compResult.error;
-      if (recordsResult.error) throw recordsResult.error;
+        if (compResult.error) throw compResult.error;
+        if (recordsResult.error) throw recordsResult.error;
 
-      setCompetition(compResult.data as CompetitionDetail);
-      setRecords((recordsResult.data || []) as unknown as RecordEntry[]);
-      setRelayRecords(relayRecordsResult);
-    } catch (err) {
-      console.error("TeamCompetitionRecordsModal: failed to load records", err);
-      setError(t("teams.competitionRecordsModal.loadError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [supabase, competitionId, t]);
-
-  useEffect(() => {
-    if (visible) {
-      loadData();
-    }
-  }, [visible, loadData]);
+        return {
+          competition: compResult.data as CompetitionDetail,
+          records: (recordsResult.data || []) as unknown as RecordEntry[],
+          relayRecords: relayRecordsResult,
+        };
+      } catch (err) {
+        console.error("TeamCompetitionRecordsModal: failed to load records", err);
+        throw err;
+      }
+    },
+    enabled: visible,
+    staleTime: ALWAYS_REVALIDATE,
+  });
+  const competition = recordsQuery.data?.competition ?? null;
+  const records = recordsQuery.data?.records ?? NO_RECORDS;
+  const relayRecords = recordsQuery.data?.relayRecords ?? NO_RELAY_RECORDS;
+  const { isLoading: loading, isFailed } = getCachedQueryStatus(recordsQuery);
+  const error = isFailed ? t("teams.competitionRecordsModal.loadError") : null;
 
   // relay_records に取り込み済みのレグ (leg0〜3、is_relaying を問わない) の records.id 集合。
   // 個人一覧・旧来のリレー平置き一覧の両方から除外する (このモジュール冒頭の docstring)。
@@ -415,6 +476,25 @@ export function TeamCompetitionRecordsModal({
   );
   const recordsByStyle = useMemo(() => groupRecordsByStyle(visibleRecords), [visibleRecords]);
   const relayEventGroups = useMemo(() => groupRelayRecordsByEvent(relayRecords), [relayRecords]);
+  // FB の件数・自分が書いたか (チーム記録と、リレーのレグの records 行)
+  const feedbackRecordIds = useMemo(
+    () => [
+      ...visibleRecords.filter((r) => !!r.team_id).map((r) => r.id),
+      ...(teamId ? Array.from(groupedRecordIds) : []),
+    ],
+    [visibleRecords, groupedRecordIds, teamId],
+  );
+  const { data: feedbackSummaries } = useRecordFeedbackSummariesQuery(
+    supabase,
+    feedbackRecordIds,
+    user?.id,
+    { enabled: visible },
+  );
+  const feedbackContext = useMemo<FeedbackContext>(
+    () => ({ summaries: feedbackSummaries, canWrite: isAdmin, currentUserId: user?.id }),
+    [feedbackSummaries, isAdmin, user?.id],
+  );
+
   const relayTeamCount = useMemo(
     () => relayEventGroups.reduce((sum, group) => sum + group.teams.length, 0),
     [relayEventGroups],
@@ -428,12 +508,20 @@ export function TeamCompetitionRecordsModal({
   const isEmpty = recordsByStyle.length === 0 && relayEventGroups.length === 0;
 
   return (
-    <SlideUpModal visible={visible} onClose={onClose} backdropAccessibilityLabel={t("common.close")} overlayColor="rgba(0,0,0,0.4)" sheetStyle={styles.sheet}>
+    <SlideUpModal
+      visible={visible}
+      onClose={onClose}
+      backdropAccessibilityLabel={t("common.close")}
+      overlayColor="rgba(0,0,0,0.4)"
+      sheetStyle={styles.sheet}
+      onClosed={onClosed}
+    >
       <View style={styles.header}>
         <Text style={styles.headerTitle} numberOfLines={1}>
           {competitionTitle}
           {t("teams.competitionRecordsModal.titleSuffix")}
         </Text>
+        {headerAccessory}
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
@@ -443,6 +531,8 @@ export function TeamCompetitionRecordsModal({
           <Feather name="x" size={22} color="#6B7280" />
         </Pressable>
       </View>
+
+      {actions}
 
       <ScrollView
         style={styles.scrollView}
@@ -499,7 +589,7 @@ export function TeamCompetitionRecordsModal({
               <View key={group.style.id} style={styles.styleGroup}>
                 <View style={styles.styleGroupHeader}>
                   <View style={styles.styleGroupBar} />
-                  <Text style={styles.styleGroupTitle}>{group.style.name_jp}</Text>
+                  <Text style={styles.styleGroupTitle}>{localizedStyleName(group.style, t)}</Text>
                   <Text style={styles.styleGroupCount}>
                     {t("common.listToolbar.itemCount", {
                       count: group.individual.length + group.relay.length,
@@ -514,6 +604,7 @@ export function TeamCompetitionRecordsModal({
                       record={record}
                       raceDistance={group.style.distance}
                       recordDate={competition?.date ?? null}
+                      feedback={feedbackContext}
                     />
                   ))}
 
@@ -530,6 +621,7 @@ export function TeamCompetitionRecordsModal({
                           record={record}
                           raceDistance={group.style.distance}
                           recordDate={competition?.date ?? null}
+                          feedback={feedbackContext}
                         />
                       ))}
                     </>
@@ -565,6 +657,8 @@ export function TeamCompetitionRecordsModal({
                           kind: t(`teams.ranking.relay.kind.${group.relayKind}`),
                         })}
                         recordDate={competition?.date ?? null}
+                        feedback={feedbackContext}
+                        teamId={teamId}
                       />
                     )),
                   )}
@@ -768,18 +862,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#2563EB",
   },
-  avatarImage: {
-    backgroundColor: "#E5E7EB",
-  },
-  avatarPlaceholder: {
-    backgroundColor: "#E5E7EB",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarPlaceholderText: {
-    color: "#6B7280",
-    fontWeight: "700",
-  },
   avatarStack: {
     flexDirection: "row",
     alignItems: "center",
@@ -824,6 +906,19 @@ const styles = StyleSheet.create({
   relayLegsContainer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#EFF6FF",
+  },
+  relayLegWrap: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#F3F4F6",
+  },
+  relayLegFeedbackLine: {
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+    marginLeft: AVATAR_SIZE + 10,
+  },
+  relayLegFeedbackSection: {
+    paddingHorizontal: 12,
+    paddingBottom: 10,
   },
   relayLegRow: {
     flexDirection: "row",

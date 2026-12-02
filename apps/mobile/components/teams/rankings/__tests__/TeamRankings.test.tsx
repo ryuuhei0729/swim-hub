@@ -8,9 +8,12 @@
  *           チームの大会 / personalBest / 通算) で RPC を叩く = web/mobile パリティ
  *   [V-M21] ローディング / エラー / 空状態の3つが実装されている
  *   [V-M22] エラー表示に生の PostgrestError 文字列を出さない
- *   [V-M23] 絞り込みシートで「適用」した条件が RPC 引数に反映される
- *   [V-M24] 絞り込みバッジの件数が既定との差分数になる
+ *   [V-M23] スイッチ / 詳細シートで押した条件が、その場で RPC 引数に反映される
+ *           (2026-11 に「シートで draft → 適用」から「押したら即反映」に変更)
+ *   [V-M24] (廃止) 絞り込みバッジ。2026-11 にバッジごと削除したので、復活していないことだけ見る
  *   [V-M25] allCompetitions を選ぶと露出拡大の注意書きが本体側にも出る
+ *   ※ 絞り込みの部品単体 (選択肢の並び・水路変更の正規化・リレーで対象/集計が消える等) は
+ *     RankingFilterBar.test.tsx で見る。ここは TeamRankings に組み込んだ状態 (RPC・見出し) を見る
  *   [V-M26] ソート UI を持たない
  *   [V-M27] styles マスターが取れないときはランキングを出さず RPC も叩かない
  *   [V-M28] 読み込み中に「エラー」表示を出さない (Developer 修正済み・現在 GREEN)
@@ -212,31 +215,63 @@ async function lastRpcArgs(fake: ReturnType<typeof makeSupabase>, atLeast = 1) {
   return fake.rpcCalls.at(-1)?.args as Record<string, unknown>;
 }
 
-const FILTER_LABEL = jaMessages.common.listToolbar.filterButton;
+// ---------------------------------------------------------------------------
+// 絞り込み (RankingFilterBar) の操作ヘルパ
+//
+// 2026-11 に「ツールバーの1行要約 + 絞り込みシート (draft → 適用) + バッジ」から
+// 「性別・水路・種目・距離のスイッチ (押したら即反映) + 期間・対象・集計の『詳細』シート
+// + 結果の上の条件見出し」に作り替えた (web PR #349 と同じ考え方)。
+// 旧ヘルパ `filterButton` / `filterBadgeText` / `openFilterSheet` は対象が無くなったので削除。
+//
+// ⚠️ RN モックでは `testID` が DOM 属性 `testid` になる (data-testid ではない) ので
+//    属性セレクタで引く。選択中は SegmentedSwitch の itemSelected (#FFFFFF) で判定する
+//    (`accessibilityState` は DOM に出ない)。
+// ---------------------------------------------------------------------------
+type FilterGroup = "gender" | "pool-type" | "event" | "distance" | "period" | "scope" | "aggregation";
 
-/**
- * ツールバーの「絞り込み」ボタン。
- * バッジが付くと accessible name が「絞り込み3」になるため前方一致で取る
- * (`accessibilityLabel` は RN の API で、mobile の react-native モックは
- *  DOM の aria-label に変換しないため名前は textContent から計算される)。
- */
-function filterButton(): HTMLElement {
-  const button = screen
-    .getAllByRole("button")
-    .find((node) => (node.textContent ?? "").startsWith(FILTER_LABEL));
-  if (!button) throw new Error("絞り込みボタンが見つからない (テストの前提が崩れている)");
-  return button;
+const byTid = (id: string) => document.querySelector<HTMLElement>(`[testid="${id}"]`);
+function getTid(id: string): HTMLElement {
+  const el = byTid(id);
+  if (!el) throw new Error(`testid="${id}" が見つからない (テストの前提が崩れている)`);
+  return el;
+}
+const optionNodes = (group: FilterGroup) =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(`[testid^="team-rankings-${group}-option-"]`),
+  );
+const filterOption = (group: FilterGroup, value: string | number) =>
+  getTid(`team-rankings-${group}-option-${value}`);
+const isSelectedOption = (node: HTMLElement) => node.style.backgroundColor === "rgb(255, 255, 255)";
+const selectedLabels = (group: FilterGroup) =>
+  optionNodes(group)
+    .filter(isSelectedOption)
+    .map((node) => node.textContent ?? "");
+
+/** スイッチの選択肢を押す (押したら即反映。適用ボタンは無い) */
+function pick(group: FilterGroup, value: string | number) {
+  fireEvent.click(filterOption(group, value));
 }
 
-/** バッジ部分だけを取り出す (バッジ無しなら空文字) */
-function filterBadgeText(): string {
-  return (filterButton().textContent ?? "").slice(FILTER_LABEL.length);
+/** 「詳細」ボタン (期間・対象・集計のシートを開く) */
+const moreToggle = () => getTid("team-rankings-more-filters-toggle");
+
+/** 詳細シートを開いて選び、閉じる (scope / aggregation / period 用) */
+function pickInMore(group: "period" | "scope" | "aggregation", value: string) {
+  fireEvent.click(moreToggle());
+  pick(group, value);
+  fireEvent.click(getTid("team-rankings-more-filters-close"));
 }
 
-/** 絞り込みシートを開く */
-function openFilterSheet() {
-  fireEvent.click(filterButton());
-}
+/** 結果の上の条件見出し (「男子 50m 自由形（長水路）」) */
+const conditionHeading = () => getTid("team-rankings-condition-heading");
+
+/** 期待する見出し。i18n の雛形 (teams.ranking.conditionHeading) にリテラルを埋めて作る */
+const headingOf = (gender: string, distance: string, event: string, pool: string) =>
+  ranking.conditionHeading
+    .replace("{gender}", gender)
+    .replace("{distance}", distance)
+    .replace("{event}", event)
+    .replace("{pool}", pool);
 
 /**
  * ランキング取得 (RPC) 由来のエラー表示が出るまで待つ。
@@ -279,23 +314,51 @@ describe("TeamRankings (mobile)", () => {
     });
   });
 
-  // ⚠️ 第2弾で要約の末尾に**期間**が付いた (`通算` / `2026年度`)。
-  //    `集計` は要約に出ない — 個人種目限定の軸なので、リレーと個人で
-  //    要約の項目数が変わらないようにしてある (PM 未裁定の観察として報告済み)。
-  it("[V-M20] ツールバーの要約に 種目 / 水路 / 性別 / 期間 が出る", async () => {
+  // ⚠️ 2026-11: ツールバーの1行要約 (`50m自由形 / 長水路 / 男子 / 通算`) は廃止。
+  //    同じ情報は「結果の上の条件見出し (性別・距離・種目・水路)」と
+  //    「詳細ボタンの今の値 (期間 · 対象 · 集計)」の2箇所に分かれた。
+  it("[V-M20] 結果の上の見出しに 性別 / 距離 / 種目 / 水路 が出る (既定 = 男子 50m 自由形 長水路)", async () => {
     const fake = makeSupabase({ rankings: [rpcRow()] });
     mocks.supabase.current = fake.client;
 
     renderRankings();
 
-    // 第3弾で「男女すべて」を廃止し男子を既定にした
     await waitFor(() =>
-      expect(
-        screen.getByText(
-          `50m自由形 / ${jaMessages.common.poolTypeLong} / ${ranking.gender.male} / ${ranking.period.allTime}`,
-        ),
-      ).toBeTruthy(),
+      expect(conditionHeading().textContent).toBe(
+        headingOf(ranking.gender.male, "50m", "自由形", jaMessages.common.poolTypeLong),
+      ),
     );
+    // 読み上げで見出しとして扱われる
+    expect(conditionHeading().getAttribute("accessibilityrole")).toBe("header");
+  });
+
+  it("[V-M20] 詳細ボタンに既定の 期間 · 対象 · 集計 が出る (「詳細条件」の文字は出さない)", async () => {
+    const fake = makeSupabase({ rankings: [rpcRow()] });
+    mocks.supabase.current = fake.client;
+
+    renderRankings();
+    await lastRpcArgs(fake);
+
+    expect(moreToggle().textContent).toBe(
+      `${ranking.period.allTime} · ${ranking.scope.teamCompetitions} · ${ranking.aggregation.personalBest}`,
+    );
+    expect(moreToggle().textContent).not.toContain(ranking.filter.more);
+    expect(moreToggle().getAttribute("accessibilitylabel")).toBe(
+      `${ranking.filter.more}: ${moreToggle().textContent}`,
+    );
+  });
+
+  it("[V-M20] スイッチの選択状態が既定条件を指している", async () => {
+    const fake = makeSupabase({ rankings: [rpcRow()] });
+    mocks.supabase.current = fake.client;
+
+    renderRankings();
+    await lastRpcArgs(fake);
+
+    expect(selectedLabels("gender")).toEqual([ranking.gender.male]);
+    expect(selectedLabels("pool-type")).toEqual([jaMessages.common.poolTypeLong]);
+    expect(selectedLabels("event")).toEqual(["自由形"]);
+    expect(selectedLabels("distance")).toEqual(["50m"]);
   });
 
   it("[V-M20] 件数表示に取得件数が出る", async () => {
@@ -322,9 +385,10 @@ describe("TeamRankings (mobile)", () => {
 
     expect(screen.getByText(ranking.loading)).toBeTruthy();
     expect(screen.queryByText(ranking.error)).toBeNull();
-    expect(
-      screen.queryAllByRole("button").filter((node) => (node.textContent ?? "").startsWith(FILTER_LABEL)),
-    ).toHaveLength(0);
+    // 絞り込み (スイッチ・詳細ボタン) も条件見出しもまだ出さない (条件が確定していない)
+    expect(byTid("team-rankings-event")).toBeNull();
+    expect(byTid("team-rankings-more-filters-toggle")).toBeNull();
+    expect(byTid("team-rankings-condition-heading")).toBeNull();
     expect(fake.rpcCalls).toHaveLength(0);
   });
 
@@ -493,9 +557,10 @@ describe("TeamRankings (mobile)", () => {
 
   // ⚠️ **この項目も反転した (2026-09-08)。** 旧: styles 取得失敗 → エラー表示 +
   //    絞り込みボタンも出さない。新: 個人種目だけ不可の通知を出し、**絞り込みは
-  //    出してリレーを選べる**。[V-M30] と対で、こちらは「絞り込みボタンが残る」
+  //    出してリレーを選べる**。[V-M30] と対で、こちらは「絞り込みが残る」
   //    という否定形が本体。
-  it("[V-M27] 🚨 styles マスターが取れなくても絞り込みボタンは出る (リレーを選べる)", async () => {
+  //    2026-11: 絞り込みボタン → 種目スイッチ (常に見える) に置き換え。
+  it("[V-M27] 🚨 styles マスターが取れなくても種目スイッチは出て、リレーを選び直せる", async () => {
     const fake = makeSupabase({ stylesError: { code: "42501", message: "boom" }, rankings: [] });
     mocks.supabase.current = fake.client;
 
@@ -504,17 +569,24 @@ describe("TeamRankings (mobile)", () => {
     await waitFor(() =>
       expect(screen.getByText(ranking.individualUnavailable.fetchFailed)).toBeTruthy(),
     );
-    // 絞り込みボタンが消えていない (消えるとリレーへ切り替える手段が無くなる)
-    expect(
-      screen
-        .queryAllByRole("button")
-        .filter((node) => (node.textContent ?? "").startsWith(FILTER_LABEL)).length,
-    ).toBeGreaterThanOrEqual(1);
+    // 種目スイッチが消えていない (消えるとリレーを切り替える手段が無くなる)。
+    // 個人種目は距離が無いので出さず、リレー2択だけ
+    expect(optionNodes("event").map((node) => node.textContent)).toEqual([
+      ranking.relay.kind.free,
+      ranking.relay.kind.medley,
+    ]);
     // 個人種目の RPC は叩かない / リレーの RPC は叩く
     await waitFor(() =>
       expect(fake.rpcCalls.map((call) => call.name)).toEqual(["get_team_relay_rankings"]),
     );
     expect(screen.queryByText(ranking.error)).toBeNull();
+
+    // 実際に操作できる: メドレーリレーを押すと p_relay_kind が変わる
+    pick("event", "relay:medley");
+    await waitFor(() =>
+      expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_relay_kind: "medley" }),
+    );
+    expect(fake.rpcCalls.every((call) => call.name === "get_team_relay_rankings")).toBe(true);
   });
 
   // -------------------------------------------------------------------------
@@ -540,90 +612,142 @@ describe("TeamRankings (mobile)", () => {
     expect(screen.queryByText(ranking.empty.noMatchTitle)).toBeNull();
   });
 
-  it("[V-M21] 0 件でも絞り込みボタンは操作できる (条件を変えて抜け出せる)", async () => {
+  it("[V-M21] 0 件でも絞り込みは操作できる (条件を変えて抜け出せる)", async () => {
     const fake = makeSupabase({ rankings: [], recordCount: 0 });
     mocks.supabase.current = fake.client;
 
     renderRankings();
 
     await waitFor(() => expect(screen.getByText(ranking.empty.noRecordsTitle)).toBeTruthy());
-    openFilterSheet();
-    expect(screen.getByRole("button", { name: "個人メドレー" })).toBeTruthy();
-  });
-
-  // -------------------------------------------------------------------------
-  // [V-M23][V-M24][V-M25] 絞り込みの適用
-  // -------------------------------------------------------------------------
-  it("[V-M23] シートで適用した条件が RPC 引数に反映される", async () => {
-    const fake = makeSupabase({ rankings: [rpcRow()] });
-    mocks.supabase.current = fake.client;
-
-    renderRankings();
-    await lastRpcArgs(fake);
-
-    openFilterSheet();
-    fireEvent.click(screen.getByRole("button", { name: "個人メドレー" }));
-    fireEvent.click(screen.getByRole("button", { name: "短水路" }));
-    fireEvent.click(screen.getByRole("button", { name: ranking.gender.female }));
-    fireEvent.click(screen.getByRole("button", { name: "すべての大会" }));
-    fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
-
-    const args = await lastRpcArgs(fake, 2);
-    expect(args).toMatchObject({
-      // Fr 100m → 個人メドレー は 100m が存在するので維持 (styles.id = 20)
-      p_style_id: 20,
-      p_pool_type: 0,
-      p_gender: 1,
-      p_scope: "allCompetitions",
-    });
-  });
-
-  it("[V-M23] シートで適用すると要約行も更新される", async () => {
-    const fake = makeSupabase({ rankings: [rpcRow()] });
-    mocks.supabase.current = fake.client;
-
-    renderRankings();
-    await lastRpcArgs(fake);
-
-    openFilterSheet();
-    fireEvent.click(screen.getByRole("button", { name: "バタフライ" }));
-    fireEvent.click(screen.getByRole("button", { name: ranking.gender.male }));
-    fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
-
+    // 空状態でもスイッチは出ていて、押すと実際に条件が変わる
+    pick("event", "IM");
     await waitFor(() =>
-      expect(
-        screen.getByText(
-          `50mバタフライ / ${jaMessages.common.poolTypeLong} / ${ranking.gender.male} / ${ranking.period.allTime}`,
-        ),
-      ).toBeTruthy(),
+      // Fr 50m → 個人メドレー: 50m が無いので長水路の最短 100m (styles.id = 20)
+      expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_style_id: 20 }),
     );
   });
 
-  it("[V-M24] 既定条件では絞り込みバッジを出さない", async () => {
+  // -------------------------------------------------------------------------
+  // [V-M23] 絞り込みの即時反映 (旧: シートで「適用」)
+  // -------------------------------------------------------------------------
+  it("[V-M23] スイッチと詳細シートで選んだ条件が、押すたびに RPC 引数に反映される", async () => {
     const fake = makeSupabase({ rankings: [rpcRow()] });
     mocks.supabase.current = fake.client;
 
     renderRankings();
-
     await lastRpcArgs(fake);
 
-    expect(filterBadgeText()).toBe("");
+    // 適用ボタンは無い: 押した直後に RPC が走る
+    pick("pool-type", 0);
+    await waitFor(() => expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_pool_type: 0 }));
+
+    pick("gender", "female");
+    await waitFor(() => expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_gender: 1 }));
+
+    pick("event", "IM");
+    pick("distance", 200);
+    pickInMore("scope", "allCompetitions");
+    pickInMore("aggregation", "allRaces");
+
+    await waitFor(() =>
+      expect(fake.rpcCalls.at(-1)?.args).toEqual({
+        p_team_id: TEAM_ID,
+        p_scope: "allCompetitions",
+        // IM 200m = styles.id 21 (実 DB の実測値)
+        p_style_id: 21,
+        p_pool_type: 0,
+        p_gender: 1,
+        p_aggregation: "allRaces",
+        p_fiscal_year: null,
+        p_fiscal_year_or_earlier: false,
+        p_limit: 500,
+      }),
+    );
+    // 適用ボタン (旧シート) は存在しない
+    expect(
+      screen.queryByRole("button", { name: jaMessages.common.bottomSheet.apply }),
+    ).toBeNull();
   });
 
-  it("[V-M24] 3 軸を変えるとバッジに 3 が出る", async () => {
+  it("[V-M23] 期間で年度 / 以前を選ぶと p_fiscal_year と p_fiscal_year_or_earlier が変わる", async () => {
     const fake = makeSupabase({ rankings: [rpcRow()] });
     mocks.supabase.current = fake.client;
 
     renderRankings();
     await lastRpcArgs(fake);
 
-    openFilterSheet();
-    fireEvent.click(screen.getByRole("button", { name: "短水路" }));
-    fireEvent.click(screen.getByRole("button", { name: ranking.gender.female }));
-    fireEvent.click(screen.getByRole("button", { name: "すべての大会" }));
-    fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+    fireEvent.click(moreToggle());
+    // 年度は実行日に依存するので、選択肢の並び (通算 → 年度… → 以前) から取る
+    const periodValues = optionNodes("period").map(
+      (node) => (node.getAttribute("testid") ?? "").replace("team-rankings-period-option-", ""),
+    );
+    const latestFiscalYear = periodValues.find((value) => value.startsWith("fy:"));
+    const orEarlier = periodValues.find((value) => value.startsWith("fyle:"));
+    if (!latestFiscalYear || !orEarlier) throw new Error(`期間の選択肢が想定外: ${periodValues.join(",")}`);
 
-    await waitFor(() => expect(filterBadgeText()).toBe("3"));
+    pick("period", latestFiscalYear);
+    await waitFor(() =>
+      expect(fake.rpcCalls.at(-1)?.args).toMatchObject({
+        p_fiscal_year: Number(latestFiscalYear.slice(3)),
+        p_fiscal_year_or_earlier: false,
+      }),
+    );
+
+    pick("period", orEarlier);
+    await waitFor(() =>
+      expect(fake.rpcCalls.at(-1)?.args).toMatchObject({
+        p_fiscal_year: Number(orEarlier.slice(5)),
+        p_fiscal_year_or_earlier: true,
+      }),
+    );
+  });
+
+  it("[V-M23] 条件を変えると結果の上の見出しも更新される", async () => {
+    const fake = makeSupabase({ rankings: [rpcRow()] });
+    mocks.supabase.current = fake.client;
+
+    renderRankings();
+    await lastRpcArgs(fake);
+
+    pick("event", "Fly");
+    pick("gender", "female");
+    pick("pool-type", 0);
+
+    await waitFor(() =>
+      expect(conditionHeading().textContent).toBe(
+        headingOf(ranking.gender.female, "50m", "バタフライ", jaMessages.common.poolTypeShort),
+      ),
+    );
+  });
+
+  // [V-M24] 絞り込みバッジ (既定との差分数) は仕様ごと削除した。
+  //   条件はスイッチの選択状態と見出し・詳細ボタンの値で常に見えるので、
+  //   「何軸変えたか」を数で示す必要が無くなった (`countActiveRankingFilterState` は
+  //   mobile では使わない)。代わりに「バッジが復活していない」ことだけ押さえる。
+  it("[V-M24'] 条件を変えても、数字のバッジは出ない (バッジは廃止)", async () => {
+    const fake = makeSupabase({ rankings: [rpcRow()] });
+    mocks.supabase.current = fake.client;
+
+    renderRankings();
+    await lastRpcArgs(fake);
+
+    pick("pool-type", 0);
+    pick("gender", "female");
+    pickInMore("scope", "allCompetitions");
+    await waitFor(() => expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_scope: "allCompetitions" }));
+
+    // 旧ツールバーの「絞り込み」ボタン自体が無い
+    expect(
+      screen
+        .queryAllByRole("button")
+        .filter((node) =>
+          (node.textContent ?? "").startsWith(jaMessages.common.listToolbar.filterButton),
+        ),
+    ).toHaveLength(0);
+    // 詳細ボタンにも件数は付かない (今の値だけ)
+    expect(moreToggle().textContent).toBe(
+      `${ranking.period.allTime} · ${ranking.scope.allCompetitions} · ${ranking.aggregation.personalBest}`,
+    );
   });
 
   it("[V-M25] すべての大会を選ぶと本体側にも注意書きが出る (既定では出ない)", async () => {
@@ -635,11 +759,38 @@ describe("TeamRankings (mobile)", () => {
 
     expect(screen.queryByText(ranking.scope.allCompetitionsNote)).toBeNull();
 
-    openFilterSheet();
-    fireEvent.click(screen.getByRole("button", { name: "すべての大会" }));
-    fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+    // シートを閉じた状態で、本体側 (結果の上) に出ていることを見る
+    pickInMore("scope", "allCompetitions");
 
     await waitFor(() => expect(screen.getByText(ranking.scope.allCompetitionsNote)).toBeTruthy());
+    expect(byTid("team-rankings-scope")).toBeNull();
+  });
+
+  it("[V-M25] すべての大会 + 年度 で年度注記も本体側に出て、リレーに切り替えると両方消える", async () => {
+    const fake = makeSupabase({
+      rankings: (args) => ("p_relay_kind" in args ? [] : [rpcRow()]),
+    });
+    mocks.supabase.current = fake.client;
+
+    renderRankings();
+    await lastRpcArgs(fake);
+
+    pickInMore("scope", "allCompetitions");
+    fireEvent.click(moreToggle());
+    const fiscalYear = optionNodes("period")
+      .map((node) => (node.getAttribute("testid") ?? "").replace("team-rankings-period-option-", ""))
+      .find((value) => value.startsWith("fy:"));
+    pick("period", fiscalYear!);
+    fireEvent.click(getTid("team-rankings-more-filters-close"));
+
+    await waitFor(() => expect(screen.getByText(ranking.period.fiscalYearNote)).toBeTruthy());
+    expect(screen.getByText(ranking.scope.allCompetitionsNote)).toBeTruthy();
+
+    // リレーは対象の軸を持たない → どちらの注意書きも出さない (state には残っている)
+    pick("event", "relay:free");
+    await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_relay_rankings"));
+    expect(screen.queryByText(ranking.period.fiscalYearNote)).toBeNull();
+    expect(screen.queryByText(ranking.scope.allCompetitionsNote)).toBeNull();
   });
 
   it("[V-M07] ランキング表示で署名付き URL の取得が 1 件も発生しない (アバター撤去)", async () => {
@@ -664,7 +815,7 @@ describe("TeamRankings (mobile)", () => {
   // -------------------------------------------------------------------------
   // [V-M26] ソート UI を持たない
   // -------------------------------------------------------------------------
-  it("[V-M26] ツールバーのボタンは「絞り込み」だけ (並べ替えボタンが無い)", async () => {
+  it("[V-M26] 絞り込みの行にあるボタンはスイッチの選択肢と詳細ボタンだけ (並べ替えボタンが無い)", async () => {
     const fake = makeSupabase({
       rankings: [
         rpcRow({ record_id: "rec-alpha", user_id: "usr-alpha", time: 27.31 }),
@@ -679,39 +830,27 @@ describe("TeamRankings (mobile)", () => {
     await waitFor(() => expect(screen.getByText("3件")).toBeTruthy());
 
     // -----------------------------------------------------------------------
-    // ⚠️ クエリを **ツールバー配下にスコープする**。
+    // ⚠️ クエリを **絞り込みの領域 (RankingFilterBar) 配下にスコープする**。
     //
-    // 第3弾で「個人種目 / リレー」のサブビュー切替が追加された。実装は
-    // `accessibilityRole="radiogroup"` / `"radio"` を使っているが、
-    // `apps/mobile/__mocks__/react-native.ts` の Pressable モックは
-    // accessibilityRole を無視して常に `<button>` を返すため、
-    // `screen.getAllByRole("button")` に切替ボタン2件が混入する
-    // (モックの方が実機より緩い既知のズレ。実機では radio として読まれる)。
-    //
-    // ここで期待値に2件足して逃げると、このテストの意図
-    // 「**ツールバーに並べ替えボタンが無い**」がぼやける
-    // (ツールバーに sort ボタンが増えても、切替ボタンを1つ消せば緑になる)。
-    // ツールバー = 絞り込みボタンを含む行、に限定して数える。
+    // 2026-11 にツールバー (要約 + 「絞り込み」ボタン) を廃止し、スイッチ + 詳細ボタンに
+    // 作り替えた。`__mocks__/react-native.ts` の Pressable は accessibilityRole を無視して
+    // 常に `<button>` を返すので、スイッチの選択肢 (radio) も button として数えられる。
+    // そこで「radio 以外の button は詳細ボタン1つだけ」を見る。並べ替えボタンが増えたら
+    // radio でない button が2つになって赤くなる。
+    // 絞り込みの領域 = 詳細ボタンの親 (RankingFilterBar の container)。種目スイッチと同じ
+    // 領域であることを先に固定する (親を1段たどっただけの別の div を掴んでいないことの担保)。
     // -----------------------------------------------------------------------
-    const filterButton = screen.getByRole("button", {
-      name: jaMessages.common.listToolbar.filterButton,
-    });
-    const toolbar = filterButton.parentElement;
-    if (!toolbar) {
-      throw new Error("絞り込みボタンの親 (ツールバー) が見つかりません");
-    }
+    const filterArea = moreToggle().parentElement;
+    if (!filterArea) throw new Error("詳細ボタンの親 (絞り込みの領域) が見つかりません");
+    expect(filterArea.contains(getTid("team-rankings-event"))).toBe(true);
+    expect(filterArea.contains(getTid("team-rankings-gender"))).toBe(true);
 
-    // スコープが本当にツールバー行かを固定する: 絞り込み条件サマリーが同じ行にある
-    // (親を1段たどっただけの何か別の div を掴んでいないことの担保)
-    const toolbarSummary = within(toolbar).getByText(new RegExp(jaMessages.common.poolTypeLong));
-    expect(toolbarSummary.textContent).toContain(ranking.gender.male);
-
-    const toolbarButtons = within(toolbar)
+    const nonRadioButtons = within(filterArea)
       .getAllByRole("button")
-      .map((node) => node.textContent);
-    expect(toolbarButtons).toEqual([jaMessages.common.listToolbar.filterButton]);
+      .filter((node) => node.getAttribute("accessibilityrole") !== "radio");
+    expect(nonRadioButtons).toEqual([moreToggle()]);
 
-    // 並べ替えに使われうる文言がツールバーに1つも無いこと (否定形)。
+    // 並べ替えに使われうる文言が絞り込みの領域に1つも無いこと (否定形)。
     // 「並べ替え」ボタンが別ラベルで足された場合も拾えるよう文言を列挙する
     for (const label of [
       jaMessages.common.listToolbar.sortButton,
@@ -719,7 +858,7 @@ describe("TeamRankings (mobile)", () => {
       ranking.col.name,
       ranking.col.date,
     ]) {
-      expect(within(toolbar).queryByText(label)).toBeNull();
+      expect(within(filterArea).queryByText(label)).toBeNull();
     }
 
     // ⚠️ **「個人種目 / リレー」のサブビュー切替は廃止された (2026-09-08)。**
@@ -902,9 +1041,7 @@ describe("TeamRankings (mobile)", () => {
     // 対照: teamCompetitions では「チームに記録なし」が正しい
     await waitFor(() => expect(screen.getByText(ranking.empty.noRecordsTitle)).toBeTruthy());
 
-    openFilterSheet();
-    fireEvent.click(screen.getByRole("button", { name: "すべての大会" }));
-    fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+    pickInMore("scope", "allCompetitions");
     await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(2));
     await waitFor(() => expect(screen.getByText(ranking.scope.allCompetitionsNote)).toBeTruthy());
 
@@ -966,9 +1103,7 @@ describe("TeamRankings (mobile)", () => {
         renderRankings();
         await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-        openFilterSheet();
-        fireEvent.click(screen.getByRole("button", { name: "すべての大会" }));
-        fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+        pickInMore("scope", "allCompetitions");
         await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(2));
 
         await waitFor(() => expect(screen.getByText(ranking.empty.noMatchTitle)).toBeTruthy());
@@ -978,12 +1113,13 @@ describe("TeamRankings (mobile)", () => {
   });
 
   // -------------------------------------------------------------------------
-  // [V-M32] 🚨 リレー種目 ⇄ 個人種目の往復 (絞り込みシート経由)
+  // [V-M32] 🚨 リレー種目 ⇄ 個人種目の往復 (種目スイッチ経由)
   //
   // 種目軸の統合 (2026-09-08) で、リレーは「サブビュー切替」ではなく
-  // **種目チップの選択**で表示される。旧 `TeamRelayRankings.test.tsx` の
+  // **種目の選択**で表示される。旧 `TeamRelayRankings.test.tsx` の
   // 絞り込み系 ([V-MR-05] / [V-MR-06]) をここへ移設したもの。
   // web の `TeamRankings.test.tsx [V-RL-F]` と対。
+  // 2026-11: 絞り込みシート + 適用 → 種目スイッチ (押したら即反映) に置き換え。
   // -------------------------------------------------------------------------
   describe("[V-M32] リレー種目 ⇄ 個人種目の往復", () => {
     /** リレー RPC の1行 (個人種目の行とは形が違う) */
@@ -1016,16 +1152,13 @@ describe("TeamRankings (mobile)", () => {
       });
     }
 
-    /** シートを開いてチップを押し、適用する */
-    function applyChips(...labels: string[]) {
-      openFilterSheet();
-      for (const label of labels) {
-        fireEvent.click(screen.getByRole("button", { name: label }));
-      }
-      fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
-    }
+    /** `× 4` を直書きしない (relay.legDistanceOption の補間で組む) */
+    const legLabel = (distance: number, legCount = 4) =>
+      ranking.relay.legDistanceOption
+        .replace("{distance}", String(distance))
+        .replace("{legCount}", String(legCount));
 
-    it("🚨 フリーリレーを選んで適用するとリレーの RPC を叩く (往復の片道)", async () => {
+    it("🚨 フリーリレーを押すとリレーの RPC を叩く (往復の片道)", async () => {
       const fake = makeDualSupabase();
       mocks.supabase.current = fake.client;
 
@@ -1033,7 +1166,7 @@ describe("TeamRankings (mobile)", () => {
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
       expect(fake.rpcCalls[0]?.name).toBe("get_team_record_rankings");
 
-      applyChips("フリーリレー");
+      pick("event", "relay:free");
 
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_relay_rankings"));
       expect(fake.rpcCalls.at(-1)?.args).toMatchObject({
@@ -1045,6 +1178,10 @@ describe("TeamRankings (mobile)", () => {
         p_fiscal_year: null,
         p_fiscal_year_or_earlier: false,
       });
+      // 見出しもリレーの形になる
+      expect(conditionHeading().textContent).toBe(
+        headingOf(ranking.gender.male, legLabel(50), ranking.relay.kind.free, jaMessages.common.poolTypeLong),
+      );
     });
 
     it("🚨 個人種目に戻すと個人の RPC に戻る (往復の帰り道)", async () => {
@@ -1054,41 +1191,33 @@ describe("TeamRankings (mobile)", () => {
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      applyChips("フリーリレー");
+      pick("event", "relay:free");
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_relay_rankings"));
 
-      applyChips("自由形");
+      pick("event", "Fr");
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_record_rankings"));
       expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_style_id: 2 });
     });
 
-    it("メドレーリレーでは 200m のチップが消える (公式種目に無い)", async () => {
+    it("メドレーリレーでは 200m × 4 の選択肢が消える (公式種目に無い)", async () => {
       const fake = makeDualSupabase();
       mocks.supabase.current = fake.client;
 
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      // `× 4` を直書きしない (relay.legDistanceOption の補間で組む)
-      const chipLabel = (distance: number, legCount = 4) =>
-        ranking.relay.legDistanceOption
-          .replace("{distance}", String(distance))
-          .replace("{legCount}", String(legCount));
+      pick("event", "relay:free");
+      await waitFor(() => expect(byTid("team-rankings-distance-option-200")).not.toBeNull());
+      expect(filterOption("distance", 200).textContent).toBe(legLabel(200));
 
-      applyChips("フリーリレー");
-      openFilterSheet();
-      expect(screen.getByRole("button", { name: chipLabel(200) })).toBeTruthy();
+      pick("event", "relay:medley");
 
-      fireEvent.click(screen.getByRole("button", { name: "メドレーリレー" }));
-
-      await waitFor(() =>
-        expect(screen.queryByRole("button", { name: chipLabel(200) })).toBeNull(),
-      );
+      await waitFor(() => expect(byTid("team-rankings-distance-option-200")).toBeNull());
       // ⚠️ 長水路 (既定) では `25m × 4` が元から無い ([V-P2-61])
-      for (const distance of [50, 100]) {
-        expect(screen.getByRole("button", { name: chipLabel(distance) })).toBeTruthy();
-      }
-      expect(screen.queryByRole("button", { name: chipLabel(25) })).toBeNull();
+      expect(optionNodes("distance").map((node) => node.textContent)).toEqual([
+        legLabel(50),
+        legLabel(100),
+      ]);
     });
 
     it("🚨 混合のまま個人種目に戻すと男子に正規化される (画面と条件が食い違わない)", async () => {
@@ -1098,44 +1227,57 @@ describe("TeamRankings (mobile)", () => {
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      applyChips("フリーリレー", "混合");
+      pick("event", "relay:free");
+      pick("gender", "mixed");
       await waitFor(() =>
         expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_gender_category: "mixed" }),
       );
+      expect(conditionHeading().textContent).toContain(ranking.relay.genderCategory.mixed);
 
-      applyChips("自由形");
+      pick("event", "Fr");
 
       // RPC は 0=男子 / 1=女子。mixed が男子に正規化されている
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_gender: 0 }));
-      // シートにも混合チップが無い
-      openFilterSheet();
-      expect(screen.queryByRole("button", { name: "混合" })).toBeNull();
+      // スイッチにも混合が無く、男子が選ばれている。見出しも男子
+      expect(byTid("team-rankings-gender-option-mixed")).toBeNull();
+      expect(selectedLabels("gender")).toEqual([ranking.gender.male]);
+      expect(conditionHeading().textContent).toBe(
+        headingOf(ranking.gender.male, "50m", "自由形", jaMessages.common.poolTypeLong),
+      );
     });
 
-    it("🚨 リレー中の scope 差分はバッジに数えない (消せないバッジを作らない)", async () => {
+    // 旧「リレー中の scope 差分はバッジに数えない」はバッジ廃止で対象が無くなった。
+    // 残る観点「scope はリレー中も state に保持され、個人に戻すと復元される /
+    // リレー中は対象の軸を見せない」を詳細ボタンの表示で見る。
+    it("🚨 リレー中は対象・集計を見せず (詳細ボタンは期間だけ)、個人に戻すと scope が復元される", async () => {
       const fake = makeDualSupabase();
       mocks.supabase.current = fake.client;
 
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      // 個人種目で対象大会を既定から変える → バッジ 1
-      applyChips("すべての大会");
-      await waitFor(() => expect(filterBadgeText()).toBe("1"));
+      pickInMore("scope", "allCompetitions");
+      await waitFor(() =>
+        expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_scope: "allCompetitions" }),
+      );
 
-      // リレーへ切り替える。scope は保持されるが**画面に出ていない**ので
-      // 数えるのは種目の 1 だけ
-      applyChips("フリーリレー");
+      pick("event", "relay:free");
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_relay_rankings"));
-      expect(filterBadgeText()).toBe("1");
+      // リレーの RPC に scope は無い
+      expect(fake.rpcCalls.at(-1)?.args).not.toHaveProperty("p_scope");
+      expect(moreToggle().textContent).toBe(ranking.period.allTime);
+      fireEvent.click(moreToggle());
+      expect(byTid("team-rankings-scope")).toBeNull();
+      expect(byTid("team-rankings-aggregation")).toBeNull();
+      fireEvent.click(getTid("team-rankings-more-filters-close"));
 
-      // 個人に戻すと scope の選択が復元され、バッジも 1 に戻る
-      applyChips("自由形");
+      pick("event", "Fr");
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_record_rankings"));
-      expect(filterBadgeText()).toBe("1");
-      openFilterSheet();
       // 勝手に狭まっていない
-      expect(screen.getByRole("button", { name: "すべての大会" })).toBeTruthy();
+      expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_scope: "allCompetitions" });
+      expect(moreToggle().textContent).toBe(
+        `${ranking.period.allTime} · ${ranking.scope.allCompetitions} · ${ranking.aggregation.personalBest}`,
+      );
     });
   });
 
@@ -1145,13 +1287,20 @@ describe("TeamRankings (mobile)", () => {
   // Reviewer 申し送り。`filterState` (= ユーザーが選んだ生の値) と
   // `active.state` (= 今のマスターで成立する値) は**セッション中に styles が
   // 縮んだときに食い違う**。食い違ったときに片方でも `filterState` を読むと
-  //   - 要約 … 存在しない条件を表示する
-  //   - バッジ … 消せないバッジになる
-  //   - シート seed … 開くと「消えた種目」が選択済みに見える
+  //   - 見出し … 存在しない条件を表示する
+  //   - 詳細ボタン … リレーなのに対象・集計を出す
+  //   - スイッチの選択状態 … 「消えた種目」が選択済みに見える / どれも選ばれていない
   //   - クエリ … 画面に出ている条件と別の条件で問い合わせる
   // のいずれかが起きる。**どれも例外を投げない**ので静かに壊れる。
   //
-  // 食い違う状態の作り方 (4箇所それぞれが**区別できる観測値**を持つ):
+  // 2026-11 の作り替えで消費側が入れ替わった:
+  //   旧 ①要約 → 新 ①条件見出し (+ ①' 詳細ボタンの今の値。旧バッジの位置づけ)
+  //   旧 ②バッジ → 削除 (バッジ廃止)。詳細ボタンが同じ「filterState を読むと見え方が変わる」
+  //                 観測点になる (filterState は個人 = 3項目、active.state はリレー = 期間だけ)
+  //   旧 ③シート seed → 新 ③スイッチの選択状態 (RankingFilterBar に active.state を渡す)
+  //   ④クエリ は変わらず
+  //
+  // 食い違う状態の作り方 (それぞれが**区別できる観測値**を持つ):
   //   selectedState = {Fr, 400m} を作る → styles マスターを空にする
   //   → filterState は {Fr, 400m} のまま / active.state はリレー既定
   //     {free, 100m×4, 長水路, 男子}
@@ -1181,7 +1330,7 @@ describe("TeamRankings (mobile)", () => {
 
     /**
      * `filterState !== active.state` の状態を作る。
-     * 戻り値の `fake` で RPC 名/引数を、DOM で要約・バッジ・シートを観測する。
+     * 戻り値の `fake` で RPC 名/引数を、DOM で見出し・詳細ボタン・スイッチを観測する。
      */
     async function reachDivergedState() {
       let stylesCalls = 0;
@@ -1199,9 +1348,7 @@ describe("TeamRankings (mobile)", () => {
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
       // ユーザーが Fr 400m を選ぶ (= selectedState が非 null になる)
-      openFilterSheet();
-      fireEvent.click(screen.getByRole("button", { name: "400m" }));
-      fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+      pick("distance", 400);
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_style_id: 5 }));
 
       const before = fake.fromCalls.filter((table) => table === "styles").length;
@@ -1217,79 +1364,56 @@ describe("TeamRankings (mobile)", () => {
           "invalidate 後に styles の再取得が起きていない (状態に到達していない)",
         ).toBeGreaterThan(before),
       );
-      // 個人種目のチップが消えている = マスターが空になったことの実証
-      await waitFor(() => expect(screen.queryByText("自由形")).toBeNull());
+      // 個人種目の選択肢が消えている = マスターが空になったことの実証
+      await waitFor(() => expect(byTid("team-rankings-event-option-Fr")).toBeNull());
 
       return fake;
     }
 
-    /**
-     * 要約テキストのノード。`accessibilityLabel` が
-     * 「{ランキング}: {要約}」の形なので、その接頭辞で1つに絞る。
-     *
-     * ⚠️ `getByText` に述語を渡すと祖先の div も全部マッチする
-     *    (textContent は子孫を含むため)。ノードを特定してから中身を見る。
-     */
-    function summaryNode(): HTMLElement {
-      const prefix = `${ranking.title}: `;
-      // ⚠️ RN モックは `accessibilityLabel` を DOM の `aria-label` に変換しないので
-      //    `getByLabelText` では取れない。小文字化された属性で引く
-      const candidates = Array.from(document.querySelectorAll("[accessibilitylabel]")).filter(
-        (el) => (el.getAttribute("accessibilitylabel") ?? "").startsWith(prefix),
+    const RELAY_DEFAULT_HEADING = () =>
+      headingOf(
+        ranking.gender.male,
+        ranking.relay.legDistanceOption.replace("{distance}", "100").replace("{legCount}", "4"),
+        ranking.relay.kind.free,
+        jaMessages.common.poolTypeLong,
       );
-      // 同じラベルが祖先にも付くので、最も内側 (子孫に同属性を持たない) を採る
-      const leaf = candidates.find((el) => el.querySelector("[accessibilitylabel]") === null);
-      if (!leaf) throw new Error("要約ノードが見つからない (テストの前提が崩れている)");
-      return leaf as HTMLElement;
-    }
 
-    it("🚨 消費側①要約: リレー既定を表示する (消えた 400m 自由形を表示しない)", async () => {
+    it("🚨 消費側①見出し: リレー既定を表示する (消えた 400m 自由形を表示しない)", async () => {
       await reachDivergedState();
 
-      // `buildSummary(active.state)` = 100m × 4 / フリーリレー / 長水路 / 男子。
-      // 期待値は本番のビルダーでは作らず、i18n キーの断片で見る。
-      //
-      // 🚨 **表示テキストと `accessibilityLabel` の両方を見る。**
-      //    要約は `buildSummary(...)` を2回呼んでおり (ラベル用と表示用)、
-      //    片方だけ `filterState` に戻すミューテーションは
-      //    もう片方だけを見ていると緑のまま通る (実測で確認した穴)。
-      const node = summaryNode();
-      const expectedDistance = ranking.relay.legDistanceOption
-        .replace("{distance}", "100")
-        .replace("{legCount}", "4");
-
-      for (const [label, text] of [
-        ["表示テキスト", node.textContent ?? ""],
-        ["accessibilityLabel", node.getAttribute("accessibilitylabel") ?? ""],
-      ] as const) {
-        expect(text, label).toContain(ranking.relay.kind.free);
-        expect(text, label).toContain(expectedDistance);
-        // 🚨 `filterState` を読んでいたら「400m」と「自由形」が出る
-        expect(text, label).not.toContain("400m");
-        expect(text, label).not.toContain(jaMessages.practice.styles.Fr);
-      }
-      // ラベルはセクション名を前置する (スクリーンリーダー向け)
-      expect(node.getAttribute("accessibilitylabel")).toContain(`${ranking.title}: `);
+      // 期待値は本番の rankingConditionLabel では作らず、i18n の雛形にリテラルを埋めて作る
+      const text = conditionHeading().textContent ?? "";
+      expect(text).toBe(RELAY_DEFAULT_HEADING());
+      // 🚨 `filterState` を読んでいたら「400m」と「自由形」が出る
+      expect(text).not.toContain("400m");
+      expect(text).not.toContain(jaMessages.practice.styles.Fr);
     });
 
-    it("🚨 消費側②バッジ: リレー既定との差分 0 なのでバッジが付かない", async () => {
+    it("🚨 消費側②詳細ボタン: リレーなので期間だけ (filterState の個人3項目を出さない)", async () => {
       await reachDivergedState();
 
-      // `active.state` はリレー既定そのものなので差分 0。
-      // `filterState` ({Fr,400m}) を読むと既定と違うのでバッジが付く
-      expect(filterBadgeText()).toBe("");
+      // `filterState` ({Fr,400m} = 個人) を読むと「通算 · チームの大会 · 各自のベスト」になる
+      expect(moreToggle().textContent).toBe(ranking.period.allTime);
+      expect(moreToggle().getAttribute("accessibilitylabel")).toBe(
+        `${ranking.filter.more}: ${ranking.period.allTime}`,
+      );
     });
 
-    it("🚨 消費側③シート seed: 開くとリレーが選択済みになる (消えた種目が選択済みに見えない)", async () => {
+    it("🚨 消費側③スイッチ: リレーと 100m × 4 が選択済み (消えた種目・距離が選択済みに見えない)", async () => {
       await reachDivergedState();
 
-      openFilterSheet();
-
-      // シートは `filterState={active.state}` で seed される
-      const relayChip = screen.getByRole("button", { name: ranking.relay.kind.free });
-      expect(relayChip.style.backgroundColor).toBe("rgb(37, 99, 235)"); // chipSelected
-      // 400m のチップは選択肢自体に無い (リレーの距離は 25/50/100/200)
-      expect(screen.queryByRole("button", { name: "400m" })).toBeNull();
+      expect(selectedLabels("event")).toEqual([ranking.relay.kind.free]);
+      expect(selectedLabels("distance")).toEqual([
+        ranking.relay.legDistanceOption.replace("{distance}", "100").replace("{legCount}", "4"),
+      ]);
+      // 400m の選択肢は無い (リレーの距離は 50/100/200 × 4)
+      expect(byTid("team-rankings-distance-option-400")).toBeNull();
+      // リレーの性別は3択 (filterState を読むと個人の2択になる)
+      expect(optionNodes("gender").map((node) => node.textContent)).toEqual([
+        ranking.relay.genderCategory.male,
+        ranking.relay.genderCategory.female,
+        ranking.relay.genderCategory.mixed,
+      ]);
     });
 
     it("🚨 消費側④クエリ: リレーの RPC だけを叩く (個人 RPC を叩かない)", async () => {
@@ -1320,9 +1444,7 @@ describe("TeamRankings (mobile)", () => {
       const { queryClient } = renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      openFilterSheet();
-      fireEvent.click(screen.getByRole("button", { name: "400m" }));
-      fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+      pick("distance", 400);
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_style_id: 5 }));
 
       // 空になる → リレーへ倒れる
@@ -1333,7 +1455,12 @@ describe("TeamRankings (mobile)", () => {
       await queryClient.invalidateQueries({ queryKey: styleKeys.list() });
       await waitFor(() => expect(fake.rpcCalls.at(-1)?.name).toBe("get_team_record_rankings"));
       expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_style_id: 5 });
-      expect(filterBadgeText()).toBe("1");
+      // 旧: バッジ "1"。新: スイッチと見出しが Fr 400m を指す
+      expect(selectedLabels("event")).toEqual(["自由形"]);
+      expect(selectedLabels("distance")).toEqual(["400m"]);
+      expect(conditionHeading().textContent).toBe(
+        headingOf(ranking.gender.male, "400m", "自由形", jaMessages.common.poolTypeLong),
+      );
     });
 
     it("派生フォールバック先が `defaultState` である (無条件のリレーではない)", () => {
@@ -1348,61 +1475,43 @@ describe("TeamRankings (mobile)", () => {
   });
 
   // -------------------------------------------------------------------------
-  // [V-P2-67] 🚨 要約に `集計` は allRaces のときだけ出す
+  // [V-P2-67'] 詳細ボタンの今の値 (旧: 要約の集計は allRaces のときだけ)
   //
-  // PM 裁定 (2026-09-09)。既定の `各自のベスト` は「畳み込んでいない普通の
-  // 順位表」という**不在の情報**しかなく、常時表示にすると要約が5項目になって
-  // 溢れる (App Dev 実測: 4項目で 238dp / 利用可能 218dp)。
-  // 一方 `全レース` は**同一メンバーが複数行に出る**状態で表の意味が変わるため、
-  // シートを閉じると気付けないのは実害。
-  //
-  // ⚠️ 幅の面でも条件付きが有利: 長いのは既定側 (de の `Persönliche Bestzeit`
-  //    20字) で、出す側の `Alle Rennen` は 11字。
-  //
-  // ⚠️ **`期間` は既定 (`通算`) でも常時表示のまま**という非対称が正しい。
-  //    「いつの記録か」は既定でも情報がある。
+  // 旧 PM 裁定 (2026-09-09) は「1行要約に `集計` を出すのは allRaces のときだけ」だった
+  // (要約が5項目になると溢れるため)。2026-11 に要約を廃止し、期間・対象・集計は
+  // 「詳細」ボタンに**常に今の値として**出す形になった (ユーザー指定)。よって
+  //   - 「既定 (personalBest) では『各自のベスト』を含まない」→ 反転 (常に出す)
+  //   - 「numberOfLines={3}」のソース走査 → 要約ごと消えたので削除
+  // 残る観点「allRaces が見えないと同一メンバーが複数行に出る意味に気付けない」
+  // 「戻したら残留しない」「期間は既定でも出す」はそのまま見る。
   // -------------------------------------------------------------------------
-  describe("[V-P2-67] 要約の集計は allRaces のときだけ", () => {
-    function summaryText(): string {
-      const prefix = `${ranking.title}: `;
-      const candidates = Array.from(document.querySelectorAll("[accessibilitylabel]")).filter(
-        (el) => (el.getAttribute("accessibilitylabel") ?? "").startsWith(prefix),
-      );
-      const leaf = candidates.find((el) => el.querySelector("[accessibilitylabel]") === null);
-      if (!leaf) throw new Error("要約ノードが見つからない");
-      return leaf.textContent ?? "";
-    }
-
-    it("🚨 既定 (personalBest) では『各自のベスト』を含まない", async () => {
+  describe("[V-P2-67'] 詳細ボタンの今の値", () => {
+    it("🚨 既定では『通算 · チームの大会 · 各自のベスト』を出す", async () => {
       const fake = makeSupabase({ rankings: [rpcRow()] });
       mocks.supabase.current = fake.client;
 
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      const text = summaryText();
-      expect(text).not.toContain(ranking.aggregation.personalBest);
-      // 他の4項目は出ている (要約そのものが空なのではない)
-      expect(text).toContain(ranking.period.allTime);
-      expect(text).toContain(jaMessages.common.poolTypeLong);
-      expect(text).toContain(ranking.gender.male);
+      expect(moreToggle().textContent).toBe(
+        `${ranking.period.allTime} · ${ranking.scope.teamCompetitions} · ${ranking.aggregation.personalBest}`,
+      );
     });
 
-    it("🚨 allRaces に変えると『全レース』が要約に現れる", async () => {
+    it("🚨 allRaces に変えると『全レース』が詳細ボタンに現れる", async () => {
       const fake = makeSupabase({ rankings: [rpcRow()] });
       mocks.supabase.current = fake.client;
 
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      openFilterSheet();
-      fireEvent.click(screen.getByRole("button", { name: ranking.aggregation.allRaces }));
-      fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+      pickInMore("aggregation", "allRaces");
 
       await waitFor(() =>
         expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_aggregation: "allRaces" }),
       );
-      expect(summaryText()).toContain(ranking.aggregation.allRaces);
+      expect(moreToggle().textContent).toContain(ranking.aggregation.allRaces);
+      expect(moreToggle().textContent).not.toContain(ranking.aggregation.personalBest);
     });
 
     it("🚨 personalBest に戻すと『全レース』が消える (残留しない)", async () => {
@@ -1412,40 +1521,54 @@ describe("TeamRankings (mobile)", () => {
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
 
-      openFilterSheet();
-      fireEvent.click(screen.getByRole("button", { name: ranking.aggregation.allRaces }));
-      fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
-      await waitFor(() => expect(summaryText()).toContain(ranking.aggregation.allRaces));
+      pickInMore("aggregation", "allRaces");
+      await waitFor(() => expect(moreToggle().textContent).toContain(ranking.aggregation.allRaces));
 
-      openFilterSheet();
-      fireEvent.click(screen.getByRole("button", { name: ranking.aggregation.personalBest }));
-      fireEvent.click(screen.getByRole("button", { name: jaMessages.common.bottomSheet.apply }));
+      pickInMore("aggregation", "personalBest");
 
       await waitFor(() =>
         expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_aggregation: "personalBest" }),
       );
-      expect(summaryText()).not.toContain(ranking.aggregation.allRaces);
+      expect(moreToggle().textContent).not.toContain(ranking.aggregation.allRaces);
     });
 
-    it("🚨 `期間` は既定 (通算) でも常時表示 (集計との非対称が意図どおり)", async () => {
-      // 「既定は出さない」を `period` にも広げる退行を検出する。
-      // `通算` は「全期間を見ている」という**実在する情報**なので出す
+    it("🚨 `期間` は既定 (通算) でも出す / 年度を選ぶとその年度に変わる", async () => {
       const fake = makeSupabase({ rankings: [rpcRow()] });
       mocks.supabase.current = fake.client;
 
       renderRankings();
       await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
+      expect(moreToggle().textContent?.startsWith(ranking.period.allTime)).toBe(true);
 
-      expect(summaryText()).toContain(ranking.period.allTime);
+      fireEvent.click(moreToggle());
+      const latest = optionNodes("period").find((node) =>
+        (node.getAttribute("testid") ?? "").includes("-option-fy:"),
+      );
+      if (!latest) throw new Error("年度の選択肢が無い");
+      fireEvent.click(latest);
+      fireEvent.click(getTid("team-rankings-more-filters-close"));
+
+      await waitFor(() =>
+        expect(moreToggle().textContent?.startsWith(latest.textContent ?? "__")).toBe(true),
+      );
+      expect(moreToggle().textContent).not.toContain(ranking.period.allTime);
     });
 
-    it("要約の numberOfLines が 3 である (en/de の最悪ケースで末尾が切れない)", () => {
-      // App Dev 実測: en/de の「2023年度以前 + 全レース」が 500dp / 539dp で
-      // 2行 (436dp) に収まらず、**切れるのは末尾の集計** = 気付けない情報そのもの。
-      // ⚠️ `numberOfLines` は**上限**なので、収まるケース (232〜423dp = 2行) の
-      //    高さは変わらない
-      const source = readFileSync(path.resolve(__dirname, "../TeamRankings.tsx"), "utf8");
-      expect(source).toContain("numberOfLines={3}");
+    it("結果の見出しには期間・対象・集計を混ぜない (詳細ボタンと役割を分ける)", async () => {
+      const fake = makeSupabase({ rankings: [rpcRow()] });
+      mocks.supabase.current = fake.client;
+
+      renderRankings();
+      await waitFor(() => expect(fake.rpcCalls.length).toBeGreaterThanOrEqual(1));
+      pickInMore("aggregation", "allRaces");
+      pickInMore("scope", "allCompetitions");
+      await waitFor(() =>
+        expect(fake.rpcCalls.at(-1)?.args).toMatchObject({ p_scope: "allCompetitions" }),
+      );
+
+      expect(conditionHeading().textContent).toBe(
+        headingOf(ranking.gender.male, "50m", "自由形", jaMessages.common.poolTypeLong),
+      );
     });
   });
 

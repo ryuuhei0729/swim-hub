@@ -23,6 +23,10 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import messages from "@apps/shared/messages/ja.json";
 import type { StyleOption } from "@/components/forms/record-log/types";
 import StyleChipSelector from "@/components/forms/StyleChipSelector";
+import {
+  SEGMENTED_SWITCH_TRACK,
+  SEGMENTED_SWITCH_ITEM_SELECTED,
+} from "@/components/ui/segmentedSwitchStyles";
 
 // styleIdToCodeKey の ID 帯: 1-7 Fr / 8-11 Br / 12-15 Ba / 16-19 Fly / 20-22 IM
 const STYLES: StyleOption[] = [
@@ -141,8 +145,58 @@ describe("StyleChipSelector — チップ行のカルーセル化", () => {
     expect(screen.getByTestId(STROKE_ROW).contains(relay)).toBe(false);
   });
 
-  it("[S-07] チップの focus:ring-2 が残っている (py-1 -my-1 の前提)", () => {
+  it("[S-07] チップの focus-visible:ring-2 が残っている (py-1 -my-1 の前提)", () => {
     renderSelector();
-    expect(classTokens(screen.getByTestId(`${PREFIX}-distance-50`))).toContain("focus:ring-2");
+    expect(classTokens(screen.getByTestId(`${PREFIX}-distance-50`))).toContain("focus-visible:ring-2");
+  });
+});
+
+describe("StyleChipSelector — セグメントスイッチ (グレーの枠 + 選択中だけ青地に白)", () => {
+  const hasAll = (el: HTMLElement, constant: string) =>
+    constant.split(/\s+/).filter(Boolean).every((t) => classTokens(el).includes(t));
+  const isBlue = (el: HTMLElement) => hasAll(el, SEGMENTED_SWITCH_ITEM_SELECTED);
+  const blueTestIds = (rowId: string) =>
+    within(screen.getByTestId(rowId))
+      .getAllByRole("button")
+      .filter(isBlue)
+      .map((b) => b.getAttribute("data-testid"));
+
+  it("[S-SW-01] 距離・泳法の項目はグレーの枠 (SEGMENTED_SWITCH_TRACK) の直接の子", () => {
+    renderSelector();
+    for (const id of [DISTANCE_ROW, STROKE_ROW]) {
+      const row = screen.getByTestId(id);
+      const track = scrollerOf(row);
+      expect(track, `${id}: 枠が無い`).not.toBe(row);
+      expect(hasAll(track, SEGMENTED_SWITCH_TRACK), `${id}: 枠のクラスが無い`).toBe(true);
+    }
+  });
+
+  it("[S-SW-02] 青いのは選択中の距離・泳法だけ (50m自由形)", () => {
+    renderSelector({ value: "2" });
+    expect(blueTestIds(DISTANCE_ROW)).toEqual([`${PREFIX}-distance-50`]);
+    expect(blueTestIds(STROKE_ROW)).toEqual([`${PREFIX}-stroke-Fr`]);
+  });
+
+  it("[S-SW-03] 未選択の項目は青を含まない (bg-blue-600 / text-white が無い)", () => {
+    renderSelector({ value: "2" });
+    for (const id of [DISTANCE_ROW, STROKE_ROW]) {
+      for (const b of within(screen.getByTestId(id)).getAllByRole("button")) {
+        if (b.getAttribute("aria-pressed") === "true") continue;
+        expect(classTokens(b), `${b.getAttribute("data-testid")}`).not.toContain("bg-blue-600");
+        expect(classTokens(b), `${b.getAttribute("data-testid")}`).not.toContain("text-white");
+      }
+    }
+  });
+
+  it("[S-SW-04] 別の種目 (200m個人メドレー) を渡すと青が移る", () => {
+    renderSelector({ value: "21" });
+    expect(blueTestIds(DISTANCE_ROW)).toEqual([`${PREFIX}-distance-200`]);
+    expect(blueTestIds(STROKE_ROW)).toEqual([`${PREFIX}-stroke-IM`]);
+  });
+
+  it("[S-SW-05] 未選択 (value が styles に無い) なら青は1つも無い", () => {
+    renderSelector({ value: "" });
+    expect(blueTestIds(DISTANCE_ROW)).toEqual([]);
+    expect(blueTestIds(STROKE_ROW)).toEqual([]);
   });
 });

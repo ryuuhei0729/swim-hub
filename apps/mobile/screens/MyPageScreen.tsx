@@ -32,6 +32,8 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
 const TERMS_URL = "https://swim-hub.app/terms";
 const PRIVACY_URL = "https://swim-hub.app/privacy";
+const CONTACT_URL = "https://swim-hub.app/contact";
+const TIME_LEVEL_URL = "https://swim-hub.app/time-level";
 
 /**
  * アカウントタブ (旧マイページ + 設定)
@@ -131,6 +133,8 @@ export const MyPageScreen: React.FC = () => {
   // 「プラン」行の右に出す値
   const planValue = useMemo(() => {
     if (subscription?.status === "trialing") return t("account.mobile.planValue.trialing");
+    // 支払い失敗 (past_due) は Free ではないので、プラン画面と同じく支払い未完了と出す
+    if (subscription?.status === "past_due") return t("settings.subscription.badge.pastDue");
     return checkIsPremium(subscription)
       ? t("account.mobile.planValue.premium")
       : t("account.mobile.planValue.free");
@@ -217,18 +221,19 @@ export const MyPageScreen: React.FC = () => {
     );
   }
 
-  // ページヘッダー (スクロール固定)。読み込み中も出し、表示後に中身がずれないようにする
-  const pageHeader = (
-    <View style={styles.pageHeader}>
-      <Text style={styles.pageHeaderTitle}>{t("account.mobile.pageTitle")}</Text>
-    </View>
+  // ページタイトル。上に固定せず、プロフィールと同じ白いカードの先頭に置いて一緒にスクロールさせる。
+  // 読み込み中も出し、表示後に中身がずれないようにする
+  const pageTitle = (
+    <Text style={styles.pageTitle} accessibilityRole="header">
+      {t("account.mobile.pageTitle")}
+    </Text>
   );
 
   // ローディング状態
   if (isLoading && !profile) {
     return (
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-        {pageHeader}
+        <View style={styles.loadingTitle}>{pageTitle}</View>
         <AccountSkeleton />
       </SafeAreaView>
     );
@@ -247,7 +252,6 @@ export const MyPageScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      {pageHeader}
       <StaleDataBanner
         visible={isError}
         onRetry={() => {
@@ -269,8 +273,9 @@ export const MyPageScreen: React.FC = () => {
           />
         }
       >
-        {/* プロフィール */}
+        {/* ページタイトル + プロフィール (1枚のカードにまとめる) */}
         <View style={styles.profileCard}>
+          {pageTitle}
           <ProfileDisplay
             profile={profile}
             teams={teams}
@@ -329,6 +334,20 @@ export const MyPageScreen: React.FC = () => {
             onPress={() => Linking.openURL(PRIVACY_URL)}
             accessibilityHint={PRIVACY_URL}
           />
+          <ListRow
+            label={t("footer.links.contact")}
+            accessory="external"
+            onPress={() => Linking.openURL(CONTACT_URL)}
+            accessibilityHint={CONTACT_URL}
+            testID="account-row-contact"
+          />
+          <ListRow
+            label={t("timeLevel.title")}
+            accessory="external"
+            onPress={() => Linking.openURL(TIME_LEVEL_URL)}
+            accessibilityHint={TIME_LEVEL_URL}
+            testID="account-row-time-level"
+          />
         </ListGroup>
 
         <ListGroup>
@@ -382,28 +401,25 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 16,
     paddingBottom: 24,
     gap: 16,
   },
   profileCard: {
     ...sectionSurface,
-    paddingVertical: 20,
+    borderTopWidth: 0,
+    paddingTop: 12,
+    paddingBottom: 20,
   },
-  pageHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  pageHeaderTitle: {
+  pageTitle: {
     fontSize: 20,
     fontWeight: "600",
     color: "#111827",
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  loadingTitle: {
+    backgroundColor: colors.surface,
+    paddingTop: 12,
   },
   errorContainer: {
     padding: 20,

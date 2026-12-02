@@ -118,16 +118,20 @@ export async function supabaseLogin(
     }
   }
 
-  // localStorage にもセッションを設定（フォールバック）
-  await page.evaluate(
-    ({ key, value }) => {
-      localStorage.setItem(key, value);
-    },
-    { key: cookieBaseName, value: sessionData },
+  // localStorage にもセッションを設定（フォールバック）。
+  // Cookie を入れた直後に、ログイン画面がログイン済みとしてリダイレクトすることがある
+  // (その遷移で evaluate / 次の goto が中断される)。遷移による中断のときだけ待ってやり直す
+  await retryOnNavigation(page, () =>
+    page.evaluate(
+      ({ key, value }) => {
+        localStorage.setItem(key, value);
+      },
+      { key: cookieBaseName, value: sessionData },
+    ),
   );
 
   // 4. ターゲットページに遷移して認証状態を確認
-  await page.goto(navigateTo, { waitUntil: "domcontentloaded" });
+  await retryOnNavigation(page, () => page.goto(navigateTo, { waitUntil: "domcontentloaded" }));
   await page.waitForLoadState("networkidle").catch(() => {
     // networkidle がタイムアウトしても続行（Supabase リアルタイム接続のため）
   });
@@ -139,5 +143,27 @@ export async function supabaseLogin(
     throw new Error(
       `セッション注入後もログインページにリダイレクトされました。URL: ${currentUrl}`,
     );
+  }
+}
+
+/** ページ遷移で中断されたエラー (ほかのエラーはやり直さない) */
+function isNavigationInterruption(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message.includes("Execution context was destroyed") ||
+    message.includes("net::ERR_ABORTED") ||
+    message.includes("interrupted by another navigation")
+  );
+}
+
+/** 遷移で中断されたら、読み込みが落ち着くのを待ってやり直す (最大 3 回) */
+async function retryOnNavigation<T>(page: Page, action: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await action();
+    } catch (error) {
+      if (attempt >= 3 || !isNavigationInterruption(error)) throw error;
+      await page.waitForLoadState("domcontentloaded").catch(() => undefined);
+    }
   }
 }

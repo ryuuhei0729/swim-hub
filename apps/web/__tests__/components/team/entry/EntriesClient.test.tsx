@@ -33,7 +33,7 @@
  */
 
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithQueryClient as render, screen, fireEvent, waitFor } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { BestTime, Style } from "@apps/shared/types";
 import EntriesClient, {
@@ -245,6 +245,35 @@ describe("EntriesClient — 保存フロー回帰テスト", () => {
       expect(mocks.updateEntry).not.toHaveBeenCalled();
       expect(mocks.createBulkEntries).not.toHaveBeenCalled();
       expect(mocks.deleteBulkEntries).not.toHaveBeenCalled();
+    },
+  );
+
+  it(
+    "入力途中にヘッダーの戻るボタンを押すと破棄の確認が出て、「戻る」を選んだときだけ遷移する " +
+      "(swimhub-tasks#70: mobile TeamEntryBulkFormScreen の usePreventRemove と同じく、" +
+      "入力途中のエントリーが確認なしに失われないこと)",
+    async () => {
+      const existingEntries: ExistingEntryDisplay[] = [
+        { id: "entry-X", user_id: "user-1", style_id: 3, entry_time: 60.5, note: null, targetUserName: "選手A" },
+      ];
+      renderEntriesClient(existingEntries);
+
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "9" } });
+      fireEvent.click(screen.getByRole("button", { name: "record.backButton" }));
+
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(screen.getByText("messageBack")).toBeInTheDocument();
+
+      // 「編集を続ける」なら留まる
+      fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+      expect(mocks.push).not.toHaveBeenCalled();
+
+      // もう一度戻るを押して「戻る」を選ぶと遷移する
+      fireEvent.click(screen.getByRole("button", { name: "record.backButton" }));
+      fireEvent.click(screen.getByRole("button", { name: "confirmBack" }));
+      // 破棄して閉じる移動は、目印の履歴を取り除いた後 (popstate を待つ) なので待つ
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1), { timeout: 3000 });
+      expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
     },
   );
 

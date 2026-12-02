@@ -39,8 +39,16 @@ export interface PracticeDetailsProps {
   teamId?: string | null;
   teamName?: string | undefined;
   onShowAttendance?: () => void;
+  /** チーム練習・大会: チーム画面の予定タブでメンバー全員の記録を開く (「チームの記録を見る」) */
+  onShowTeamRecords?: () => void;
   /** カレンダー記録色設定から解決された練習の表示色(hex)。未指定時はデフォルト緑 */
   color?: string;
+  /**
+   * 指定時はこのIDの練習メニュー1件だけを表示する(練習履歴の一覧カードから開いたとき)。
+   * 未指定(ダッシュボードの日別詳細)はその練習の全メニューを表示する。
+   * mobile の DayDetailModal(targetId) と同じ仕様
+   */
+  targetLogId?: string;
 }
 
 // CompetitionDetailsのProps
@@ -64,8 +72,16 @@ export interface CompetitionDetailsProps {
   teamId?: string | null;
   teamName?: string | undefined;
   onShowAttendance?: () => void;
+  /** チーム練習・大会: チーム画面の予定タブでメンバー全員の記録を開く (「チームの記録を見る」) */
+  onShowTeamRecords?: () => void;
   /** カレンダー記録色設定から解決された大会の表示色(hex)。未指定時はデフォルト青 */
   color?: string;
+  /**
+   * 指定時はこのIDの記録1件だけを表示する(大会記録の一覧カードから開いたとき)。
+   * 未指定(ダッシュボードの日別詳細)はその大会の自分の記録をすべて表示する。
+   * mobile の RecordDetail(targetRecordId) と同じ仕様
+   */
+  targetRecordId?: string;
 }
 
 // RecordSplitTimesのProps
@@ -97,6 +113,8 @@ export interface CompetitionWithEntryProps {
   onEditEntry?: () => void;
   onDeleteEntry?: (entryId: string) => void;
   onClose?: () => void;
+  /** チーム練習・大会: チーム画面の予定タブでメンバー全員の記録を開く (「チームの記録を見る」) */
+  onShowTeamRecords?: () => void;
   /** カレンダー記録色設定から解決された大会の表示色(hex)。未指定時はデフォルト青 */
   color?: string;
 }
@@ -112,6 +130,11 @@ export interface AttendanceModalProps {
 
 // AttendanceButtonのProps
 export interface AttendanceButtonProps {
+  onClick: () => void;
+}
+
+// TeamRecordsButtonのProps
+export interface TeamRecordsButtonProps {
   onClick: () => void;
 }
 

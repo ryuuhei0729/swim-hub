@@ -5,7 +5,7 @@
 // 対象: packages/shared/utils/relayRankingAxis.ts
 //
 // このファイルは web (`apps/web/components/team/rankings/RankingFilters.tsx`) と
-// mobile (`apps/mobile/components/teams/rankings/RankingFilterSheet.tsx`) が
+// mobile (`apps/mobile/components/teams/rankings/RankingFilterBar.tsx`) が
 // `rankingEventAxis` 経由で読む**唯一の定義元**。
 // (旧 `RelayRankingFilters.tsx` / `RelayRankingFilterSheet.tsx` は
 //  種目軸の統合で削除された。[V-RA-06] の docstring を参照)
@@ -281,6 +281,7 @@ describe("[V-RA-06] web / mobile が shared の同じ配列を読んでいる", 
    * 消費者は**種目軸の統合 (2026-09-08) で差し替わった**。
    *   web    `RelayRankingFilters.tsx`     → 削除。`RankingFilters.tsx` に統合
    *   mobile `RelayRankingFilterSheet.tsx` → 削除。`RankingFilterSheet.tsx` に統合
+   *          → 2026-11 にシート (適用式) をやめ、スイッチの `RankingFilterBar.tsx` に置き換え
    *
    * 統合後、リレー専用の絞り込み UI は存在しない (個人5種目 + リレー2種類の
    * 7択ラジオ1つが両モードを兼ねる)。よって「リレーの選択肢配列を読む場所」も
@@ -299,8 +300,8 @@ describe("[V-RA-06] web / mobile が shared の同じ配列を読んでいる", 
       file: path.join(REPO_APPS, "web/components/team/rankings/RankingFilters.tsx"),
     },
     {
-      label: "mobile (RankingFilterSheet.tsx)",
-      file: path.join(REPO_APPS, "mobile/components/teams/rankings/RankingFilterSheet.tsx"),
+      label: "mobile (RankingFilterBar.tsx)",
+      file: path.join(REPO_APPS, "mobile/components/teams/rankings/RankingFilterBar.tsx"),
     },
   ] as const;
 
@@ -390,7 +391,7 @@ describe("[V-RA-06] web / mobile が shared の同じ配列を読んでいる", 
       "web/components/team/rankings/RankingFilters.tsx",
       "web/components/team/rankings/TeamRankings.tsx",
       "web/components/team/rankings/TeamRelayRankings.tsx",
-      "mobile/components/teams/rankings/RankingFilterSheet.tsx",
+      "mobile/components/teams/rankings/RankingFilterBar.tsx",
       "mobile/components/teams/rankings/TeamRankings.tsx",
       "mobile/components/teams/rankings/TeamRelayRankings.tsx",
     ] as const;

@@ -10,6 +10,7 @@ import { useLocale } from "next-intl";
 import { getQueryClient } from "@/providers/QueryProvider";
 import { AuthContextType } from "@swim-hub/shared/types/auth";
 import { useSubscription } from "@/hooks/useSubscription";
+import { LOGIN_METHOD_QUERY_PARAM, setLastLoginMethod } from "@/lib/lastLoginMethod";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -63,6 +64,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return { data: null, error: error as import("@supabase/supabase-js").AuthError };
         }
 
+        setLastLoginMethod("email");
         return { data: data ? { user: data.user, session: data.session } : null, error: null };
       } catch (error) {
         if (process.env.NODE_ENV !== "production") {
@@ -120,6 +122,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return { data: null, error: error as import("@supabase/supabase-js").AuthError };
         }
 
+        // Supabase は Confirm Email 有効時、登録済みメールでも error を返さず
+        // identities が空配列の user を返す（メール列挙攻撃対策のデフォルト挙動）。
+        // 確認メールも実際には送信されないため、登録済みとしてエラーにする (mobile と同じ判定)。
+        if (data?.user && (data.user.identities?.length ?? 0) === 0) {
+          const alreadyRegisteredError = Object.assign(new Error("User already registered"), {
+            status: 422,
+            code: "user_already_exists",
+          }) as unknown as import("@supabase/supabase-js").AuthError;
+          return { data: null, error: alreadyRegisteredError };
+        }
+
         return { data: data ? { user: data.user, session: data.session } : null, error: null };
       } catch (error) {
         if (process.env.NODE_ENV !== "production") {
@@ -155,8 +168,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         // 重要: redirectToはルートパス(/)に設定し、Middlewareで/api/auth/callbackにリダイレクトさせる
         // これにより、PKCE code verifier Cookieが確実に転送される
+        // login_method は /api/auth/callback がセッション確立時に「直近で利用」を記録するために使う。
+        // redirectTo を明示する呼び出し (Googleカレンダー連携など) はログインではないため付けない。
         const redirectTo =
-          options?.redirectTo || `${window.location.origin}/?redirect_to=/${locale}/onboarding`;
+          options?.redirectTo ||
+          `${window.location.origin}/?redirect_to=/${locale}/onboarding&${LOGIN_METHOD_QUERY_PARAM}=${provider}`;
 
         const { data, error } = await supabaseClient.auth.signInWithOAuth({
           provider,
@@ -206,9 +222,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           useCompetitionRecordStore,
           useCommonFormStore,
           useAttendanceTabStore,
-          useTeamDetailStore,
-          useTeamAdminStore,
           useModalStore,
+          useTeamViewStore,
+          useBulkRegisterDraftStore,
         } = await import("@/stores");
 
         useProfileStore.getState().reset();
@@ -220,9 +236,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         useCompetitionRecordStore.getState().reset();
         useCommonFormStore.getState().reset();
         useAttendanceTabStore.getState().reset();
-        useTeamDetailStore.getState().reset();
-        useTeamAdminStore.getState().reset();
         useModalStore.getState().reset();
+        // 最後に開いたチーム・チームごとのビューとタブ。残すと次のユーザーで set したときに
+        // 前のユーザーの値が localStorage へ書き戻される
+        useTeamViewStore.getState().reset();
+        // 一括登録のカレンダーで入力中の内容 (メモリ上だけ)
+        useBulkRegisterDraftStore.getState().reset();
       } catch (error) {
         if (process.env.NODE_ENV !== "production") {
           console.warn("ストアのリセットに失敗:", error);
@@ -385,12 +404,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     let isMounted = true;
+    // このタブで最後にログインしていたユーザー。ログアウトしても覚えておき、
+    // 次にログインしたのが別のユーザーかどうかの判定に使う
+    let lastSignedInUserId: string | null = null;
 
     // 認証状態の変更を監視
     const {
       data: { subscription: authSubscription },
     } = supabaseClient.auth.onAuthStateChange(async (event: string, session: Session | null) => {
       if (!isMounted) return;
+
+      const nextUserId = session?.user?.id ?? null;
+      const isDifferentUser =
+        nextUserId !== null && lastSignedInUserId !== null && nextUserId !== lastSignedInUserId;
+      if (nextUserId !== null) lastSignedInUserId = nextUserId;
 
       // loading: false — subscription を待たずに即座に認証状態を確定
       setCoreState({
@@ -409,7 +436,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const isAuthPage = authPages.some((page) => currentPath.startsWith(page));
 
         if (!isAuthPage) {
-          router.refresh();
+          if (event === "SIGNED_IN" && isDifferentUser) {
+            // 別のタブでログアウトして別のユーザーでログインした場合など。ページ遷移の
+            // キャッシュ (next.config.mjs の staleTimes) に前のユーザーの画面が残っているので、
+            // 今の画面だけを描画し直す router.refresh() では足りない。ページごと読み直す
+            window.location.reload();
+          } else {
+            router.refresh();
+          }
         }
       }
     });

@@ -12,16 +12,28 @@
  *     `toBeGreaterThanOrEqual(2)` ではプリセットが1個に減っても気づけなかった。
  *   - 内側ラッパー追加に耐えるよう、チップの親は実測で辿る
  *
+ * ■ セグメントスイッチ化 (距離・種目を「グレーの枠 + 選択中だけ青地に白」に)
+ *   - チップの直接の親は行ではなく枠 (SEGMENTED_SWITCH_TRACK)。scrollerOf はその枠を返す
+ *   - 距離の「その他」はスイッチの1項目として残り、数値入力は枠の外に出る ([M-10] / DistanceInput)
+ *   - 見た目のクラスは components/ui/segmentedSwitchStyles.ts の定数と比べる (定義元を1つに)
+ *
  * ■ 既存の PracticeMenuItemRegression.test.tsx は「チップが動くか」を見ている。
  *   本ファイルは「行コンテナの構造と a11y が維持されているか」だけを追加で見る。
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { renderWithI18n as render, screen, fireEvent, within } from "../../utils/render";
 import PracticeMenuItem from "../../../components/forms/practice-log/components/PracticeMenuItem";
 import { SelectChips, chipClass } from "../../../components/forms/practice-log/components/SelectChips";
+import DistanceInput from "../../../components/forms/practice-log/components/DistanceInput";
 import { DISTANCE_PRESETS } from "../../../components/forms/practice-log/types";
+import {
+  SEGMENTED_SWITCH_TRACK,
+  SEGMENTED_SWITCH_ITEM_BASE,
+  SEGMENTED_SWITCH_ITEM_SELECTED,
+  SEGMENTED_SWITCH_ITEM_UNSELECTED,
+} from "../../../components/ui/segmentedSwitchStyles";
 import type { PracticeMenu, Tag } from "../../../components/forms/practice-log/types";
 
 vi.mock("../../../components/forms/TagInput", () => ({
@@ -64,6 +76,12 @@ const CATEGORY_ROW = "chiprow-practice-swim-category";
 const DISTANCE_ROW = "chiprow-practice-distance-preset";
 
 const classTokens = (el: HTMLElement) => el.className.split(/\s+/).filter(Boolean);
+const splitTokens = (cls: string) => cls.split(/\s+/).filter(Boolean);
+/** cls に定数 constant のトークンが全部入っている */
+const hasAll = (cls: string, constant: string) =>
+  splitTokens(constant).every((t) => splitTokens(cls).includes(t));
+/** 選択中の青 (SEGMENTED_SWITCH_ITEM_SELECTED) を持つ */
+const isBlue = (el: HTMLElement) => hasAll(el.className, SEGMENTED_SWITCH_ITEM_SELECTED);
 
 /** チップの直接の親 = flex / スクロール容器 (内側ラッパーの有無に依存しない) */
 function scrollerOf(row: HTMLElement): HTMLElement {
@@ -108,13 +126,20 @@ describe("SelectChips — ChipScrollRow 置換後の契約", () => {
     expect(tokens).toContain("sm:flex-wrap");
   });
 
-  it("[M-03] chipClass の文字列が変更されていない (既存テストの assert を壊さないため)", () => {
-    // Contract:「chipClass は一切変更しない ([&>*]:shrink-0 で吸収)」の golden pin
-    expect(chipClass(false)).toBe(
-      "h-8 sm:h-10 px-3 rounded-md border text-sm font-medium transition-colors border-gray-300 bg-white text-gray-700 hover:bg-gray-50",
-    );
-    expect(chipClass(true)).toBe(
-      "h-8 sm:h-10 px-3 rounded-md border text-sm font-medium transition-colors border-blue-600 bg-blue-600 text-white",
+  it("[M-03] chipClass はセグメントスイッチの共通クラスから作られ、高さ h-8 sm:h-10 を保つ", () => {
+    // 旧: 文字列の golden pin (枠線つきチップ)。見た目をスイッチに変えたので、
+    // 「定義元 segmentedSwitchStyles.ts の定数を読んでいる」+「高さの下限を落としていない」に置き換える
+    for (const selected of [true, false]) {
+      const cls = chipClass(selected);
+      expect(hasAll(cls, SEGMENTED_SWITCH_ITEM_BASE), `base (selected=${selected})`).toBe(true);
+      expect(
+        hasAll(cls, selected ? SEGMENTED_SWITCH_ITEM_SELECTED : SEGMENTED_SWITCH_ITEM_UNSELECTED),
+        `state (selected=${selected})`,
+      ).toBe(true);
+      expect(splitTokens(cls)).toEqual(expect.arrayContaining(["h-8", "sm:h-10"]));
+    }
+    expect(hasAll(chipClass(false), SEGMENTED_SWITCH_ITEM_SELECTED), "未選択に青が入っている").toBe(
+      false,
     );
   });
 
@@ -181,10 +206,9 @@ describe("PracticeMenuItem — チップ行のカルーセル化", () => {
     }
   });
 
-  it("[M-10] 「その他」で数値入力に切り替えても行構造が保たれる (autoFocus 経路)", () => {
-    // Contract Boundary Case: 「その他」→数値入力への遷移がカルーセル内で崩れないこと。
-    // jsdom では見た目は測れないので「入力欄が距離行のスクロール容器の直接の子として
-    // 現れる」ことだけを見る。
+  it("[M-10] 「その他」を押すと数値入力が出るが、入力欄は距離行 (枠) の外に置かれ、行の構造は保たれる", () => {
+    // 旧: 「その他」がその場で入力欄に置き換わり、入力欄が行の中に入る前提だった。
+    // 新: 「その他」はスイッチの1項目として残り (選択中)、入力欄は枠の外 (隣の div)。
     render(<PracticeMenuItem {...DEFAULT_PROPS} />);
     const row = screen.getByTestId(DISTANCE_ROW);
     const scroller = scrollerOf(row);
@@ -194,8 +218,165 @@ describe("PracticeMenuItem — チップ行のカルーセル化", () => {
     fireEvent.click(otherButton);
 
     const input = screen.getByTestId("practice-distance");
-    expect(input.parentElement, "数値入力が距離行の中に現れない").toBe(scroller);
-    // 「その他」ボタンは入力欄に置き換わる (両方は出ない)
-    expect(screen.queryByTestId("practice-distance-other")).toBeNull();
+    expect(row.contains(input), "数値入力が距離行 (横スクロールの中) に入っている").toBe(false);
+    // 「その他」は消えずに同じ枠の中に残る (行のボタン数も変わらない)
+    expect(screen.getByTestId("practice-distance-other").parentElement).toBe(scrollerOf(row));
+    expect(within(row).getAllByRole("button")).toHaveLength(DISTANCE_PRESETS.length + 1);
+  });
+
+});
+
+// ---------------------------------------------------------------------------
+// 距離・種目のセグメントスイッチ化 (選択中だけ青地に白、グレーの枠の中、「その他」も1項目)
+// ---------------------------------------------------------------------------
+describe("PracticeMenuItem — 距離・種目・カテゴリのセグメントスイッチ", () => {
+  it("[SW-01] 3行とも項目はグレーの枠 (SEGMENTED_SWITCH_TRACK) の直接の子で、枠は行の中にある", () => {
+    render(<PracticeMenuItem {...DEFAULT_PROPS} />);
+    for (const id of [STYLE_ROW, CATEGORY_ROW, DISTANCE_ROW]) {
+      const row = screen.getByTestId(id);
+      const track = scrollerOf(row);
+      expect(track, `${id}: 枠が行そのものになっている (枠が無い)`).not.toBe(row);
+      expect(hasAll(track.className, SEGMENTED_SWITCH_TRACK), `${id}: 枠のクラスが無い`).toBe(true);
+    }
+  });
+
+  it("[SW-02] 各行で青いのは選択中の1項目だけ (種目 Fr / カテゴリ Swim / 距離 100)", () => {
+    render(<PracticeMenuItem {...DEFAULT_PROPS} />);
+    const blueOf = (id: string) =>
+      within(screen.getByTestId(id))
+        .getAllByRole("button")
+        .filter(isBlue)
+        .map((b) => b.getAttribute("data-testid"));
+    expect(blueOf(STYLE_ROW)).toEqual(["practice-style-Fr"]);
+    expect(blueOf(CATEGORY_ROW)).toEqual(["practice-swim-category-Swim"]);
+    expect(blueOf(DISTANCE_ROW)).toEqual(["practice-distance-preset-100"]);
+    // 青いものは aria-pressed=true と一致する
+    for (const id of [STYLE_ROW, CATEGORY_ROW, DISTANCE_ROW]) {
+      for (const b of within(screen.getByTestId(id)).getAllByRole("button")) {
+        expect(isBlue(b), `${b.getAttribute("data-testid")}`).toBe(
+          b.getAttribute("aria-pressed") === "true",
+        );
+      }
+    }
+  });
+
+  it("[SW-03] 未選択の項目は青を含まない (bg-blue-600 / text-white が無い)", () => {
+    render(<PracticeMenuItem {...DEFAULT_PROPS} />);
+    for (const id of [STYLE_ROW, CATEGORY_ROW, DISTANCE_ROW]) {
+      for (const b of within(screen.getByTestId(id)).getAllByRole("button")) {
+        if (b.getAttribute("aria-pressed") === "true") continue;
+        expect(classTokens(b), `${b.getAttribute("data-testid")}`).not.toContain("bg-blue-600");
+        expect(classTokens(b), `${b.getAttribute("data-testid")}`).not.toContain("text-white");
+      }
+    }
+  });
+});
+
+/** 親と同じく値を持ち、onChange を書き戻す (PracticeMenuItem の onUpdate → menu.distance と同じ往復) */
+function StatefulDistanceInput({
+  initial,
+  onChangeSpy,
+}: {
+  initial: number | "";
+  onChangeSpy?: (v: string) => void;
+}) {
+  const [value, setValue] = useState<number | "">(initial);
+  return (
+    <DistanceInput
+      value={value}
+      onChange={(v) => {
+        onChangeSpy?.(v);
+        setValue(v === "" ? "" : Number(v));
+      }}
+      label="距離"
+      otherLabel="その他"
+      testIdPrefix="d"
+      autoFocusCustomInput={false}
+    />
+  );
+}
+
+describe("DistanceInput — 「その他」もスイッチの1項目", () => {
+  const ROW = "chiprow-d-preset";
+
+  it("[DI-01] 初期 (プリセット 100) では「その他」は未選択 (aria-pressed=false・青でない) で、入力欄は無い", () => {
+    render(<StatefulDistanceInput initial={100} />);
+    const other = screen.getByTestId("d-other");
+    expect(other).toHaveAttribute("aria-pressed", "false");
+    expect(isBlue(other)).toBe(false);
+    expect(screen.queryByTestId("d")).toBeNull();
+  });
+
+  it("[DI-02] 「その他」を押すとその他が選択状態 (aria-pressed=true・青) になり、プリセットは全部外れる", () => {
+    render(<StatefulDistanceInput initial={100} />);
+    fireEvent.click(screen.getByTestId("d-other"));
+
+    const other = screen.getByTestId("d-other");
+    expect(other).toHaveAttribute("aria-pressed", "true");
+    expect(isBlue(other)).toBe(true);
+    for (const p of DISTANCE_PRESETS) {
+      const chip = screen.getByTestId(`d-preset-${p}`);
+      expect(chip, `${p}`).toHaveAttribute("aria-pressed", "false");
+      expect(isBlue(chip), `${p}`).toBe(false);
+    }
+  });
+
+  it("[DI-03] 入力欄は枠 (SEGMENTED_SWITCH_TRACK) の外・距離行の外に出る", () => {
+    render(<StatefulDistanceInput initial={100} />);
+    fireEvent.click(screen.getByTestId("d-other"));
+
+    const row = screen.getByTestId(ROW);
+    const track = screen.getByTestId("d-other").parentElement!;
+    expect(hasAll(track.className, SEGMENTED_SWITCH_TRACK)).toBe(true);
+    const input = screen.getByTestId("d");
+    expect(track.contains(input), "入力欄が枠の中にある").toBe(false);
+    expect(row.contains(input), "入力欄が横スクロールの行の中にある").toBe(false);
+    // 入力欄自体はスイッチ項目の見た目 (青地) を持たない
+    expect(classTokens(input)).not.toContain("bg-blue-600");
+  });
+
+  it("[DI-04] 「その他」をもう一度押しても入力した値は消えない (onChange('') が呼ばれない)", () => {
+    const spy = vi.fn();
+    render(<StatefulDistanceInput initial={100} onChangeSpy={spy} />);
+    fireEvent.click(screen.getByTestId("d-other"));
+    expect(spy).toHaveBeenLastCalledWith(""); // 1回目は空にして入力を促す (従来どおり)
+
+    fireEvent.change(screen.getByTestId("d"), { target: { value: "400" } });
+    expect(screen.getByTestId("d")).toHaveValue(400);
+    spy.mockClear();
+
+    fireEvent.click(screen.getByTestId("d-other"));
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.getByTestId("d")).toHaveValue(400);
+    expect(screen.getByTestId("d-other")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("[DI-05] プリセット外 (400) で開くと、最初から「その他」が選択中で入力欄に 400 が入っている", () => {
+    render(<StatefulDistanceInput initial={400} />);
+    expect(screen.getByTestId("d-other")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("d")).toHaveValue(400);
+    for (const p of DISTANCE_PRESETS) {
+      expect(screen.getByTestId(`d-preset-${p}`)).toHaveAttribute("aria-pressed", "false");
+    }
+  });
+
+  it("[DI-06] 「その他」からプリセットを押すと入力欄が消え、そのプリセットだけが選択中になる", () => {
+    const spy = vi.fn();
+    render(<StatefulDistanceInput initial={400} onChangeSpy={spy} />);
+    fireEvent.click(screen.getByTestId("d-preset-50"));
+
+    expect(spy).toHaveBeenLastCalledWith("50");
+    expect(screen.queryByTestId("d")).toBeNull();
+    expect(screen.getByTestId("d-other")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("d-preset-50")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("[DI-07] 入力欄の高さは枠の外形 (項目 h-8 sm:h-10 + 枠 p-1) に合わせた h-10 sm:h-12", () => {
+    render(<StatefulDistanceInput initial="" />);
+    const tokens = classTokens(screen.getByTestId("d"));
+    expect(tokens).toEqual(expect.arrayContaining(["h-10", "sm:h-12"]));
+    // 前提: 枠は p-1 (上下 4px ずつ)
+    expect(splitTokens(SEGMENTED_SWITCH_TRACK)).toContain("p-1");
   });
 });

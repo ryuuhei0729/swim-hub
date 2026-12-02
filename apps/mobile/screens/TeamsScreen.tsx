@@ -20,6 +20,7 @@ import type { TabParamList } from "@/navigation/types";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { useTeamViewHydrated } from "@/hooks/useTeamViewHydrated";
 import { useTeamViewStore } from "@/stores/teamViewStore";
+import { useTeamBadgeCounts } from "@/hooks/useTeamBadgeCounts";
 import { groupTeamMemberships, resolveSelectedTeam } from "@/utils/teamMembershipGroups";
 import { Feather } from "@expo/vector-icons";
 
@@ -55,6 +56,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   const selectTeam = useTeamViewStore((state) => state.selectTeam);
   const setTab = useTeamViewStore((state) => state.setTab);
   const setAdminView = useTeamViewStore((state) => state.setAdminView);
+  const requestOpenEvent = useTeamViewStore((state) => state.requestOpenEvent);
 
   // チーム一覧取得
   const {
@@ -73,26 +75,46 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
     [teams, leftTeamIds],
   );
 
+  // チーム切替シートに出す、チームごとの未対応件数 (出欠未回答 + 承認待ち)
+  const { byTeam: badgeByTeam } = useTeamBadgeCounts();
+  const switcherBadgeCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(badgeByTeam).map(([teamId, c]) => [teamId, c.unanswered + c.pendingMembers]),
+      ),
+    [badgeByTeam],
+  );
+
   // 他画面からの指定を表示状態ストアへ移す。
   // 端末からの読み込み前に書くと、読み込み結果で上書きされて指定が消えるので待つ。
   // 描画前に反映させるため useLayoutEffect (前のチーム・タブが一瞬見えないように)
   const requestedTeamId = route.params?.teamId;
   const requestedTab = route.params?.initialTab;
   const requestedAsMember = route.params?.asMember === true;
+  // 予定タブで開く詳細 (日付詳細の「チームの記録を見る」から)
+  const requestedOpenEvent = route.params?.openEvent;
   useLayoutEffect(() => {
     if (!hydrated || !requestedTeamId) return;
     selectTeam(requestedTeamId);
     if (requestedTab) setTab(requestedTeamId, requestedTab);
     if (requestedAsMember) setAdminView(requestedTeamId, false);
-    navigation.setParams({ teamId: undefined, initialTab: undefined, asMember: undefined });
+    if (requestedOpenEvent) requestOpenEvent({ teamId: requestedTeamId, ...requestedOpenEvent });
+    navigation.setParams({
+      teamId: undefined,
+      initialTab: undefined,
+      asMember: undefined,
+      openEvent: undefined,
+    });
   }, [
     hydrated,
     requestedTeamId,
     requestedTab,
     requestedAsMember,
+    requestedOpenEvent,
     selectTeam,
     setTab,
     setAdminView,
+    requestOpenEvent,
     navigation,
   ]);
 
@@ -276,6 +298,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
         onSelect={handleSelectTeam}
         onCreate={() => openFromSwitcher("create")}
         onJoin={() => openFromSwitcher("join")}
+        badgeCounts={switcherBadgeCounts}
       />
       {modals}
     </SafeAreaView>

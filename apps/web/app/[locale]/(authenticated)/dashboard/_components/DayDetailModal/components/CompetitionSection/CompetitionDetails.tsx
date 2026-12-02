@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
 import {
   PencilIcon,
@@ -11,8 +11,7 @@ import {
   PlusIcon,
 } from "@heroicons/react/24/outline";
 import { TrophyIcon } from "@heroicons/react/24/solid";
-import { format } from "date-fns";
-import { ja } from "date-fns/locale";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { useTranslations } from "next-intl";
 
 const ShareCardModal = dynamic(
@@ -31,6 +30,9 @@ import { styleIdToCodeKey, nameJpToCodeKey, buildSwimStyleLabel } from "@/utils/
 import { useLocale } from "next-intl";
 import { useAuth } from "@/contexts";
 import RecordBestBadge from "@/components/ui/RecordBestBadge";
+import RecordFeedbackCountBadge from "@/components/record-feedback/RecordFeedbackCountBadge";
+import RecordFeedbackSection from "@/components/record-feedback/RecordFeedbackSection";
+import { useRecordFeedbackSummaries } from "@/components/record-feedback/useRecordFeedbackSummaries";
 import ImageGallery, { GalleryImage } from "@/components/ui/ImageGallery";
 import { resolveGalleryImages } from "@/lib/image-url";
 import type {
@@ -40,12 +42,20 @@ import type {
   PoolType,
 } from "@apps/shared/types";
 import { AttendanceButton } from "../AttendanceSection";
+import { TeamRecordsButton } from "../TeamRecordsSection";
 import { RecordSplitTimes } from "./RecordSplitTimes";
 import type { CompetitionDetailsProps } from "../../types";
 import { RecordAPI } from "@apps/shared/api/records";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { hexToRgba, mixWithWhite, CALENDAR_COLOR_ALPHA } from "@apps/shared/utils/colorAlpha";
 import { DEFAULT_COMPETITION_COLOR } from "@apps/shared/utils/calendarColorResolver";
 import { formatStyleAbbrev } from "@apps/shared/utils/swimStyles";
+import {
+  DayDetailTimeoutError,
+  useCompetitionRecordsQuery,
+} from "@/hooks/queries/dayDetailQueries";
+
+const EMPTY_RECORDS: CalendarItem[] = [];
 
 // 色の明度に基づいてテキスト色を決定する関数(PracticeDetails.tsx と同一アルゴリズム)
 const getTextColor = (backgroundColor: string) => {
@@ -74,7 +84,9 @@ export function CompetitionDetails({
   teamId,
   teamName,
   onShowAttendance,
+  onShowTeamRecords,
   color,
+  targetRecordId,
 }: CompetitionDetailsProps) {
   const t = useTranslations("dashboard");
   const tPractice = useTranslations("practice");
@@ -83,6 +95,7 @@ export function CompetitionDetails({
   // 既存ユーザーの見た目をピクセル一致で維持する。カスタム色時のみ動的着色する(C2/C5対応)。
   const isDefaultColor = wrapperColor === DEFAULT_COMPETITION_COLOR;
   const tCompetition = useTranslations("competition");
+  const tCommon = useTranslations("common");
   const tStyles = useTranslations("practice.styles");
   const locale = useLocale();
   const { supabase, user } = useAuth();
@@ -136,167 +149,62 @@ export function CompetitionDetails({
       name_jp: nameJp ?? fallback,
     });
   };
-  const [actualRecords, setActualRecords] = useState<CalendarItem[]>([]);
   const [competitionImages, setCompetitionImages] = useState<GalleryImage[]>(
     [],
   );
-
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareRecordData, setShareRecordData] =
     useState<CompetitionShareData | null>(null);
+  // 削除確認中の記録ID(null は確認ダイアログを閉じている状態。mobile と同じく削除前に確認する)
+  const [pendingDeleteRecordId, setPendingDeleteRecordId] = useState<string | null>(null);
+  // ConfirmDialog は onCancel の参照が変わるたびにフォーカス移動をやり直すため、参照を固定する
+  const closeDeleteRecordConfirm = useCallback(() => setPendingDeleteRecordId(null), []);
 
+  // 大会の記録 (開くたびに取り直す。同じ大会を開き直したときは前回の内容を先に表示する)
+  const { data: competitionRecords, error: recordsError } =
+    useCompetitionRecordsQuery(supabase, {
+      competitionId,
+      isTeamCompetition,
+      userId: user?.id ?? null,
+    });
+  const allRecords = competitionRecords?.records ?? EMPTY_RECORDS;
+  // 一覧カードから開いたとき(targetRecordId 指定)は押した記録1件だけを出す(同じ大会の他種目は出さない)
+  const actualRecords = useMemo(
+    () =>
+      targetRecordId
+        ? allRecords.filter((record) => record.id === targetRecordId)
+        : allRecords,
+    [allRecords, targetRecordId],
+  );
+  // フィードバック件数 (閲覧できるものだけ)。件数がある記録にだけ一覧を出す
+  const feedbackSummaries = useRecordFeedbackSummaries(actualRecords.map((r) => r.id));
+  // データが無いときだけ読み込み中・エラーを表示する (裏での取り直し中・その失敗では隠さない)。
+  // タイムアウト以外の失敗は従来どおり「記録なし」の表示にする
+  const loading = !competitionRecords && !recordsError;
+  const loadError =
+    !competitionRecords && recordsError instanceof DayDetailTimeoutError
+      ? t("competition.loadTimeout")
+      : null;
+
+  // 画像の署名URL解決は本文表示をブロックしない（fire-and-forget）。
+  // 署名付きURLは期限があるのでクエリデータには入れず、表示のたびに解決する
+  const imagePathsKey = competitionRecords
+    ? JSON.stringify(competitionRecords.imagePaths)
+    : null;
   useEffect(() => {
+    if (imagePathsKey === null) return;
     let cancelled = false;
-    const timeoutId = window.setTimeout(() => {
-      if (cancelled) return;
-      setLoading(false);
-      setLoadError(t("competition.loadTimeout"));
-    }, 15000);
-
-    const loadRecords = async () => {
-      try {
-        setLoading(true);
-        setLoadError(null);
-        setActualRecords([]);
-        setCompetitionImages([]);
-
-        // 大会画像パスとレコードを並行取得
-        let recordQuery = supabase
-          .from("records")
-          .select(
-            `
-              *,
-              style:styles(*),
-              competition:competitions(*),
-              split_times(*)
-            `,
-          )
-          .eq("competition_id", competitionId);
-
-        // チーム大会の場合は自分の記録だけを表示
-        if (isTeamCompetition && user?.id) {
-          recordQuery = recordQuery.eq("user_id", user.id);
-        }
-
-        const [{ data: competitionData }, { data, error }] = await Promise.all([
-          supabase
-            .from("competitions")
-            .select("image_paths")
-            .eq("id", competitionId)
-            .single(),
-          recordQuery,
-        ]);
-
-        if (error) throw error;
-
-        // 画像の署名URL解決は本文表示をブロックしない（fire-and-forget）
-        const competition = competitionData as {
-          image_paths?: string[] | null;
-        } | null;
-        const imagePaths = competition?.image_paths || [];
-        resolveGalleryImages("competition-images", imagePaths).then(
-          (images: GalleryImage[]) => {
-            if (cancelled) return;
-            setCompetitionImages(images);
-          },
-        );
-
-        // calendar_view形式に変換
-        type RecordFromDB = {
-          id: string;
-          competition_id: string | null;
-          style_id: number;
-          time: number;
-          video_path: string | null;
-          video_thumbnail_path: string | null;
-          note: string | null;
-          is_relaying: boolean;
-          reaction_time?: number | null;
-          competition?: {
-            id: string;
-            title: string;
-            date: string;
-            place: string | null;
-            pool_type: number;
-          } | null;
-          style?: {
-            id: number;
-            name_jp: string;
-            distance: number;
-          } | null;
-          split_times?: Array<{
-            id: string;
-            record_id: string;
-            distance: number;
-            split_time: number;
-            created_at: string;
-          }>;
-        };
-        const formattedRecords = ((data || []) as RecordFromDB[]).map(
-          (record): CalendarItem => ({
-            id: record.id,
-            type: "record" as const,
-            date: record.competition?.date || "",
-            title: record.competition?.title || "",
-            place: record.competition?.place || "",
-            note: record.note || undefined,
-            metadata: {
-              record: {
-                time: record.time,
-                is_relaying: record.is_relaying,
-                video_path: record.video_path || undefined,
-                video_thumbnail_path: record.video_thumbnail_path || undefined,
-                reaction_time: record.reaction_time ?? null,
-                style: record.style
-                  ? {
-                      id: record.style.id.toString(),
-                      name_jp: record.style.name_jp,
-                      distance: record.style.distance,
-                    }
-                  : {
-                      id: record.style_id.toString(),
-                      name_jp: "",
-                      distance: 0,
-                    },
-                competition_id: record.competition_id || undefined,
-                split_times: record.split_times || [],
-              },
-              competition: record.competition || undefined,
-              style: record.style || undefined,
-              // PM報告(Warning2トリアージ): record.competition は RecordFromDB 上 optional。
-              // このクエリは .eq("competition_id", competitionId) で現在表示中の大会に紐づく
-              // record のみを取得するため通常は必ず join されるが、表示中に大会が削除される
-              // 競合（レース）では null になり得る。この値は line ~508 の onEditRecord 経路で
-              // editData.pool_type として記録編集フォームに渡り、そのまま保存され得るため
-              // 「0が業務的に正しいデフォルトか」を独断で決めず残す。
-              pool_type: record.competition?.pool_type || 0,
-            },
-          }),
-        );
-
+    const imagePaths = JSON.parse(imagePathsKey) as string[];
+    resolveGalleryImages("competition-images", imagePaths).then(
+      (images: GalleryImage[]) => {
         if (cancelled) return;
-        setActualRecords(formattedRecords);
-        clearTimeout(timeoutId);
-      } catch (err) {
-        clearTimeout(timeoutId);
-        console.error("記録の取得エラー:", err);
-        if (cancelled) return;
-        setActualRecords([]);
-        setCompetitionImages([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    loadRecords();
-
+        setCompetitionImages(images);
+      },
+    );
     return () => {
       cancelled = true;
-      clearTimeout(timeoutId);
     };
-  }, [competitionId, supabase, isTeamCompetition, user?.id, t]);
+  }, [imagePathsKey]);
 
   const _getPoolTypeText = (poolType: number) => {
     return poolType === 1
@@ -319,9 +227,9 @@ export function CompetitionDetails({
         {/* Competition全体のヘッダー */}
         <div className="flex items-start justify-between">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
               <span
-                className={`text-lg font-semibold px-3 py-1 rounded-lg flex items-center gap-2 ${
+                className={`text-sm sm:text-lg font-semibold px-2 sm:px-3 py-0.5 sm:py-1 rounded-lg flex items-center gap-1 sm:gap-2 ${
                   isDefaultColor
                     ? isTeamCompetition
                       ? "text-violet-800 bg-violet-200"
@@ -341,7 +249,7 @@ export function CompetitionDetails({
                 }
                 data-testid="competition-title-display"
               >
-                <TrophyIcon className="h-5 w-5" />
+                <TrophyIcon className="h-4 w-4 sm:h-5 sm:w-5" />
                 {competitionName || t("competition.defaultName")}
                 {isTeamCompetition && teamName && (
                   <span className="text-sm">({teamName})</span>
@@ -349,6 +257,9 @@ export function CompetitionDetails({
               </span>
               {isTeamCompetition && teamId && onShowAttendance && (
                 <AttendanceButton onClick={onShowAttendance} />
+              )}
+              {isTeamCompetition && teamId && onShowTeamRecords && (
+                <TeamRecordsButton onClick={onShowTeamRecords} />
               )}
             </div>
             {(place || poolType != null || note) && (
@@ -595,17 +506,9 @@ export function CompetitionDetails({
                                 competition?.title ||
                                 t("competition.defaultName"),
                               date: competition?.date
-                                ? format(
-                                    new Date(competition.date),
-                                    "yyyy年M月d日",
-                                    { locale: ja },
-                                  )
+                                ? formatDate(competition.date, "long", locale as SupportedLocale)
                                 : record.date
-                                  ? format(
-                                      new Date(record.date),
-                                      "yyyy年M月d日",
-                                      { locale: ja },
-                                    )
+                                  ? formatDate(record.date, "long", locale as SupportedLocale)
                                   : "",
                               place: place || competition?.place || "",
                               poolType:
@@ -640,7 +543,7 @@ export function CompetitionDetails({
                           <PencilIcon className="h-4 w-4" />
                         </button>
                         <button
-                          onClick={() => onDeleteRecord?.(record.id)}
+                          onClick={() => setPendingDeleteRecordId(record.id)}
                           className="p-1 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
                           title={t("competition.deleteRecord")}
                           data-testid="delete-record-button"
@@ -715,6 +618,14 @@ export function CompetitionDetails({
                           : ""}
                       </div>
                     </div>
+                    {(feedbackSummaries[record.id]?.count ?? 0) > 0 && (
+                      <div className="mt-1 flex justify-end">
+                        <RecordFeedbackCountBadge
+                          count={feedbackSummaries[record.id]?.count}
+                          hasUnread={(feedbackSummaries[record.id]?.unreadCount ?? 0) > 0}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* スプリットタイム */}
@@ -748,6 +659,11 @@ export function CompetitionDetails({
                       <div className="text-sm text-gray-700">{record.note}</div>
                     </div>
                   )}
+
+                  {/* フィードバック */}
+                  {(feedbackSummaries[record.id]?.count ?? 0) > 0 && (
+                    <RecordFeedbackSection recordId={record.id} className="mt-2" />
+                  )}
                 </div>
               );
             })}
@@ -779,6 +695,23 @@ export function CompetitionDetails({
           </div>
         )}
       </div>
+
+      {/* 大会記録の削除確認 */}
+      <ConfirmDialog
+        isOpen={pendingDeleteRecordId !== null}
+        onConfirm={() => {
+          const recordId = pendingDeleteRecordId;
+          setPendingDeleteRecordId(null);
+          if (recordId) onDeleteRecord?.(recordId);
+        }}
+        onCancel={closeDeleteRecordConfirm}
+        title={t("mobile.deleteRecordConfirmTitle")}
+        message={t("mobile.deleteRecordConfirmMessage")}
+        confirmLabel={t("mobile.deleteButton")}
+        cancelLabel={tCommon("cancel")}
+        variant="danger"
+        initialFocus="cancel"
+      />
 
       {/* シェアカードモーダル */}
       {showShareModal && shareRecordData && (

@@ -32,6 +32,8 @@ export interface TeamMembership {
   is_active: boolean | null;
   joined_at: string | null;
   left_at: string | null;
+  /** 管理者に除名された日時 (自己退会では null)。DB のトリガが付ける */
+  removed_at?: string | null;
   is_swimmer: boolean;
   created_at: string | null;
   updated_at: string | null;

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-server";
+import { rejectIfGuardian } from "@/lib/guardian-guard";
 
 const DELETE_STORAGE_MAX_ATTEMPTS = 3;
 const DELETE_STORAGE_RETRY_BASE_DELAY_MS = 500;
@@ -103,10 +104,13 @@ async function invokeDeleteUserStorageWithRetry(
  * アカウント削除API
  *
  * 削除フロー:
- * 1. 個人データ（team_id IS NULL の練習・大会）を手動削除
+ * 1. 個人の大会（team_id IS NULL）を手動削除
  * 2. delete-user-storage Edge Function でストレージ（画像・動画）を削除。
  *    リトライしても失敗したら中断し、auth user は削除しない（孤児ストレージ防止）
  * 3. 2 が成功して初めて auth user を削除する（CASCADE + SET NULLで残りを処理）
+ *    個人の練習は users の削除トリガ (delete_personal_events_of_deleted_user) が消す。
+ *    チーム削除で個人練習になった元チーム練習に他のメンバーのログが付いていれば、その練習は消さずに残す
+ *    (ここで練習を消すとメンバーのログが CASCADE で消える)。
  */
 export async function DELETE(request: NextRequest) {
   try {
@@ -115,22 +119,14 @@ export async function DELETE(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
+    const guardianDenied = await rejectIfGuardian(user.id);
+    if (guardianDenied) return guardianDenied;
 
     const userId = user.id;
     const adminClient = createAdminClient();
 
-    // 個人の練習・大会を手動削除（team_id IS NULLのもの）
+    // 個人の大会を手動削除（team_id IS NULLのもの）
     // チームの練習・大会はSET NULLで保持される（マイグレーション済み）
-    const { error: practiceDeleteError } = await adminClient
-      .from("practices")
-      .delete()
-      .eq("user_id", userId)
-      .is("team_id", null);
-
-    if (practiceDeleteError) {
-      console.error("個人練習の削除エラー:", practiceDeleteError);
-    }
-
     const { error: competitionDeleteError } = await adminClient
       .from("competitions")
       .delete()

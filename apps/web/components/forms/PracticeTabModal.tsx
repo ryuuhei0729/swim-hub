@@ -8,7 +8,7 @@ import React, {
   useMemo,
 } from "react";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { format } from "date-fns";
 import { XMarkIcon, ClipboardDocumentListIcon } from "@heroicons/react/24/outline";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
@@ -25,9 +25,13 @@ import { PracticeMenuItem } from "@/components/forms/practice-log/components";
 import { PracticeLogTemplateSelectModal } from "@/components/practice-log-templates/PracticeLogTemplateSelectModal";
 import { usePracticeLogForm } from "@/components/forms/practice-log/hooks";
 import { useAuth } from "@/contexts";
-import { checkIsPremium, canUploadImage } from "@swim-hub/shared/utils/premium";
+import {
+  checkIsPremium,
+  canUploadImage,
+  countEnteredPracticeTimes,
+  findLogsOverPracticeTimeLimit,
+} from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
-import { validatePracticeTimeLimit } from "@swim-hub/shared/utils/validators";
 import { useCreatePracticeLogTemplateMutation } from "@swim-hub/shared/hooks";
 import { PracticeAPI } from "@apps/shared/api";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
@@ -120,6 +124,14 @@ export interface PracticeTabModalProps {
    * 渡す allowParentUpdate と同じ値を渡すこと (Sprint Contract 2, Reviewer 指摘 F1-3)。
    */
   allowParentUpdate?: boolean;
+  /**
+   * 指定したとき、編集モードで読み込む既存の練習ログをこのユーザーのものだけに絞る。
+   * チーム練習には他のメンバーのログも付くため、自分の画面 (ダッシュボード・練習一覧・
+   * チーム画面の「記録追加」) から開くときは自分の user_id を渡す。
+   * 絞らないと他メンバーのログもメニューとして読み込まれ、保存時の diff で
+   * 他メンバーのログを更新・削除しようとしてしまう (swimhub-tasks#140)。
+   */
+  logOwnerUserId?: string;
 }
 
 // =============================================================================
@@ -138,11 +150,13 @@ export default function PracticeTabModal({
   isLoading,
   initialTab = "practice",
   allowParentUpdate = true,
+  logOwnerUserId,
 }: PracticeTabModalProps) {
   const t = useTranslations("forms.practice");
   const tTabModal = useTranslations("forms.tabModal");
   const tPracticeLog = useTranslations("forms.practiceLog");
   const tPremium = useTranslations("forms.premium");
+  const formatter = useFormatter();
   const tCommon = useTranslations("common");
   const { subscription, supabase } = useAuth();
   const isPremium = checkIsPremium(subscription);
@@ -228,14 +242,23 @@ export default function PracticeTabModal({
   const createTemplateMutation = useCreatePracticeLogTemplateMutation(supabase);
 
   // Practice time limit check
-  const getTotalPracticeTimesCount = useCallback(() => {
-    return menus.reduce((total, menu) => {
-      return total + (menu.times || []).filter((t) => t.time > 0).length;
-    }, 0);
-  }, [menus]);
+  // 上限は「1メニュー(= 1練習ログ)あたり」で、入力済みの件数で数える。練習全体の合計・マスの位置では
+  // 数えない (モバイルの PracticeTimeFormScreen・料金表の「1ログあたり」と同じ数え方)。
+  // Premium の期間に上限を超えて保存したログは、保存済みの件数まではそのまま保存できる
+  // (増やすのは不可。DB 側のトリガも同じ方針)。
+  /** DB から読み込んだ既存ログの、保存済みタイム件数 (menu.id = 練習ログ ID → 件数) */
+  const [savedTimeCountsByMenuId, setSavedTimeCountsByMenuId] = useState<Record<string, number>>({});
+  const overLimitMenuIndices = useMemo(
+    () =>
+      findLogsOverPracticeTimeLimit(
+        menus.map((menu) => countEnteredPracticeTimes(menu.times)),
+        isPremium,
+        menus.map((menu) => savedTimeCountsByMenuId[menu.id] ?? 0),
+      ),
+    [menus, isPremium, savedTimeCountsByMenuId],
+  );
 
-  const isPracticeTimeLimitReached =
-    !isPremium && getTotalPracticeTimesCount() > FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
+  const isPracticeTimeLimitReached = overLimitMenuIndices.length > 0;
 
   // ---------------------------------------------------------------------------
   // Initialization
@@ -256,6 +279,8 @@ export default function PracticeTabModal({
    */
   const [logsFetchSettled, setLogsFetchSettled] = useState(false);
   const needsLogsFetch = !!editingPracticeId && isDbUuid(editingPracticeId);
+  /** 既存の練習 (DB にある練習) を編集しているか。「テンプレートとして保存」は新規作成のときだけ出す */
+  const isEditingExistingPractice = needsLogsFetch;
   const isHydrating = isOpen && needsLogsFetch && !logsFetchSettled;
 
   useEffect(() => {
@@ -272,6 +297,7 @@ export default function PracticeTabModal({
       setSaveAsTemplate(false);
       setTemplateName("");
       setOriginalLogIds([]);
+      setSavedTimeCountsByMenuId({});
       setActivePracticeIndex(0);
       pendingVideosRef.current.clear();
       isSubmittingRef.current = false;
@@ -335,11 +361,12 @@ export default function PracticeTabModal({
 
     const load = async () => {
       try {
-        const { data, error } = await supabase
+        let query = supabase
           .from("practice_logs")
           .select("id, style, swim_category, distance, rep_count, set_count, circle, note, video_path, video_thumbnail_path, practice_log_tags(practice_tag_id), practice_times(set_number, rep_number, time)")
-          .eq("practice_id", editingPracticeId)
-          .order("created_at", { ascending: true });
+          .eq("practice_id", editingPracticeId);
+        if (logOwnerUserId) query = query.eq("user_id", logOwnerUserId);
+        const { data, error } = await query.order("created_at", { ascending: true });
         if (cancelled) return;
         // 失敗しても入力不能のまま固めない (既存どおり menus は既定値のまま編集できる)
         if (error || !data) return;
@@ -382,6 +409,9 @@ export default function PracticeTabModal({
               videoThumbnailPath: (row.video_thumbnail_path as string | null) ?? null,
             };
           });
+          setSavedTimeCountsByMenuId(
+            Object.fromEntries(newMenus.map((menu) => [menu.id, countEnteredPracticeTimes(menu.times)])),
+          );
           // テンプレート追記モード: 既存ログの末尾にテンプレ行を1件追加
           let finalMenus: PracticeMenu[] = newMenus.length > 0 ? newMenus : [];
           if (isTemplateAppendMode && !templateAppendedRef.current && editingDataRef.current && typeof editingDataRef.current === "object") {
@@ -427,7 +457,7 @@ export default function PracticeTabModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isInitialized, editingPracticeId, logsFetchSettled, supabase, setMenus, isTemplateAppendMode]);
+  }, [isOpen, isInitialized, editingPracticeId, logOwnerUserId, logsFetchSettled, supabase, setMenus, isTemplateAppendMode]);
 
   // Fetch place suggestions when modal opens
   useEffect(() => {
@@ -511,10 +541,12 @@ export default function PracticeTabModal({
   const isSubmittingRef = useRef(false);
 
   const executeSave = useCallback(async () => {
-    if (!isPremium) {
-      const total = getTotalPracticeTimesCount();
-      const validation = validatePracticeTimeLimit(total, false);
-      if (!validation.valid) return;
+    const [firstOverLimitMenuIndex] = overLimitMenuIndices;
+    if (firstOverLimitMenuIndex !== undefined) {
+      // 上限超えの理由が見えるよう、超えている最初のメニューを開いてから止める
+      setActiveTab("practiceLog");
+      setActivePracticeIndex(firstOverLimitMenuIndex);
+      return;
     }
 
     // 未編集かつログ未保存の場合、デフォルトメニュー(100m×4)を保存しない。練習ログは opt-in。
@@ -538,8 +570,7 @@ export default function PracticeTabModal({
     });
     pendingVideosRef.current.clear();
   }, [
-    isPremium,
-    getTotalPracticeTimesCount,
+    overLimitMenuIndices,
     hasMenuChanges,
     prepareSubmitData,
     menus,
@@ -973,22 +1004,30 @@ export default function PracticeTabModal({
                   </ItemTabs>
                 );
               })()}
-
-              {isPracticeTimeLimitReached && (
-                <PremiumBadge
-                  message={tPremium("practiceTimeLimit", {
-                    limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG,
-                  })}
-                />
-              )}
             </div>
           </div>
           </div>
 
+          {/* 上限超えで保存できない理由は、どのタブを開いていても見えるようフッターの直前に出す */}
+          {isPracticeTimeLimitReached && (
+            <div className="shrink-0 px-4 pt-3 sm:px-6" data-testid="practice-time-limit-message">
+              <PremiumBadge
+                message={tPremium("practiceTimeLimitPerMenu", {
+                  menus: formatter.list(
+                    overLimitMenuIndices.map((index) => tPracticeLog("menuHeader", { n: index + 1 })),
+                    { type: "conjunction" },
+                  ),
+                  limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG,
+                })}
+              />
+            </div>
+          )}
+
           {/* Footer */}
           <div className="shrink-0 bg-gray-50 px-4 py-3 sm:px-6 border-t border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            {/* Template checkbox — only on log tab, new mode */}
-            {activeTab === "practiceLog" && !logEditData ? (
+            {/* Template checkbox — only on log tab, new mode
+                (既存の練習の編集では出さない。mobile PracticeTabFormScreen の「新規作成のときだけ」と同じ) */}
+            {activeTab === "practiceLog" && !logEditData && !isEditingExistingPractice ? (
               <div className="flex items-center">
                 <input
                   type="checkbox"

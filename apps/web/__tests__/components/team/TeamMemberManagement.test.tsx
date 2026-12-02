@@ -20,7 +20,7 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { renderWithQueryClient as render, screen } from "@/__tests__/helpers/teamQueryTestUtils";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -58,6 +58,28 @@ vi.mock("../../../components/team/member-management/hooks", () => ({
 const useMemberBestTimesMock = vi.fn();
 vi.mock("../../../components/team/shared/hooks/useMemberBestTimes", () => ({
   useMemberBestTimes: (...args: unknown[]) => useMemberBestTimesMock(...args),
+  pickBestTime: () => null,
+}));
+
+// メンバー一覧・ベストタイム表の取得は React Query (hooks/queries/teamMemberQueries) に
+// 移った。既存の useMembersMock の戻り値 (members / loading / error) を useQuery の
+// 結果の形に写して返す (テストが与えるデータと表示の対応は以前と同じ)
+vi.mock("@/hooks/queries/teamMemberQueries", () => ({
+  useApprovedTeamMembersQuery: () => {
+    const result = useMembersMock() as {
+      members: unknown[];
+      loading: boolean;
+      error: string | null;
+    };
+    return {
+      data: result.loading ? undefined : result.members,
+      isPending: result.loading,
+      isError: result.error !== null,
+      error: result.error,
+      refetch: vi.fn(),
+    };
+  },
+  useTeamMemberBestTimesQuery: () => ({ data: {}, isFetching: false, error: null }),
 }));
 
 import TeamMemberManagement from "../../../components/team/member-management/TeamMemberManagement";
@@ -189,4 +211,44 @@ describe("TeamMemberManagement", () => {
     });
   });
 
+
+  describe("承認待ちの取得に失敗したとき (「いません」と出さない)", () => {
+    it("管理者ビューでは、承認待ちの欄にエラーと再試行を出す", () => {
+      const refresh = vi.fn();
+      usePendingMembersMock.mockReturnValue({
+        pendingMembers: [],
+        loading: false,
+        error: "承認待ちメンバー情報の取得に失敗しました",
+        refresh,
+        loadPendingMembers: vi.fn(),
+      });
+      useMembersMock.mockReturnValue({
+        members: [buildMember()],
+        loading: false,
+        error: null,
+        loadMembers: vi.fn(),
+      });
+      useMemberGroupSortMock.mockReturnValue({
+        categories: [],
+        activeCategory: null,
+        toggleCategory: vi.fn(),
+        groupMembers: vi.fn(() => null),
+        getCategoryLabel: vi.fn((c: string) => c),
+      });
+
+      renderWithLocale(
+        <TeamMemberManagement
+          teamId="team-1"
+          currentUserId="user-1"
+          isCurrentUserAdmin={true}
+          onMemberClick={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByTestId("pending-members-empty")).toBeNull();
+      expect(screen.getByTestId("pending-members-load-error")).toBeInTheDocument();
+      screen.getByTestId("pending-members-retry").click();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+  });
 });

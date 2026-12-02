@@ -131,4 +131,43 @@ describe("DeleteConfirmModal", () => {
     await user.click(confirmButton);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it("ダイアログとして名前を持ち、開いたらキャンセルにフォーカス・Tab は中だけを巡回・Esc でキャンセル・閉じたら元の要素へ戻す", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    const Harness = ({ open }: { open: boolean }) => (
+      <>
+        <button type="button">opener</button>
+        <DeleteConfirmModal isOpen={open} onConfirm={vi.fn()} onCancel={onCancel} />
+      </>
+    );
+    const view = renderWithIntl(<Harness open={false} />);
+    screen.getByText("opener").focus();
+    view.rerender(
+      <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
+        <Harness open={true} />
+      </NextIntlClientProvider>,
+    );
+
+    const dialog = screen.getByRole("alertdialog", { name: messages.dashboard.deleteConfirm.title });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    // 取り消せない操作なので、最初のフォーカスは確認ではなくキャンセル
+    expect(screen.getByTestId("cancel-delete-button")).toHaveFocus();
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
+        <Harness open={false} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText("opener")).toHaveFocus();
+  });
 });

@@ -2,8 +2,9 @@ import React from "react";
 import { enableScreens } from "react-native-screens";
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, StyleSheet, Text } from "react-native";
+import { View, ActivityIndicator, StyleSheet, Text, Pressable } from "react-native";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useTranslation } from "react-i18next";
 import * as Font from "expo-font";
 import { ChakraPetch_700Bold } from "@expo-google-fonts/chakra-petch";
@@ -14,15 +15,22 @@ import { isNetInfoOnline } from "./hooks/useNetworkStatus";
 import { I18nProvider } from "./providers/I18nProvider";
 import { ToastProvider } from "./providers/ToastProvider";
 import { OfflineBanner } from "./components/layout/OfflineBanner";
+import { UpdateAvailableBanner } from "./components/layout/UpdateAvailableBanner";
 import { AuthStack } from "./navigation/AuthStack";
 import { MainStack } from "./navigation/MainStack";
+import { GuardianStack } from "./navigation/GuardianStack";
 import { OnboardingStack } from "./navigation/OnboardingStack";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MilestoneAchievementPrompter } from "./components/goals/MilestoneAchievementPrompter";
 import { supabase } from "./lib/supabase";
 import { env } from "./lib/env";
 import { configureMilestoneJudgment } from "@apps/shared/api/goals";
-import { configureNetworkErrorMessage } from "@apps/shared/utils/userFacingError";
+import {
+  configureNetworkErrorMessage,
+  configurePlanLimitErrorMessage,
+} from "@apps/shared/utils/userFacingError";
+import { FREE_PLAN_LIMITS } from "@apps/shared/constants/premium";
+import i18n from "@/i18n";
 import { getNetworkErrorMessage } from "./lib/networkErrorMessage";
 
 // ChakraPetch_700Bold is used for the brand wordmark on the welcome/onboarding screens.
@@ -45,6 +53,13 @@ configureMilestoneJudgment({ autoAchieve: false });
 // 「保存に失敗しました」ではなく「通信できませんでした」系の文言を出す
 configureNetworkErrorMessage((error) => getNetworkErrorMessage(error));
 
+// DB のトリガが Free の件数上限で保存を拒否したときは、画面の上限と同じ文言を出す
+configurePlanLimitErrorMessage((kind) =>
+  kind === "practice_times"
+    ? i18n.t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+    : i18n.t("forms.premium.splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD }),
+);
+
 /**
  * Supabase未初期化時のエラー画面
  */
@@ -63,7 +78,15 @@ const SupabaseErrorScreen: React.FC = () => {
  */
 const AppNavigator: React.FC = () => {
   // React Hooksは常に同じ順序で呼ばれる必要があるため、条件分岐の前に呼ぶ
-  const { isAuthenticated, loading, onboardingCompleted } = useAuth();
+  const {
+    isAuthenticated,
+    loading,
+    onboardingCompleted,
+    isGuardian,
+    guardianCheckOffline,
+    retryGuardianCheck,
+    signOut,
+  } = useAuth();
   const { isConnected, isInternetReachable } = useNetwork();
   const { t } = useTranslation();
 
@@ -73,6 +96,7 @@ const AppNavigator: React.FC = () => {
       "[AppNavigator] render — loading:", loading,
       "isAuthenticated:", isAuthenticated,
       "onboardingCompleted:", onboardingCompleted,
+      "isGuardian:", isGuardian,
       "supabase:", !!supabase,
     );
   }
@@ -82,8 +106,37 @@ const AppNavigator: React.FC = () => {
     return <SupabaseErrorScreen />;
   }
 
-  // 認証状態 or オンボーディング状態の確認中 (loading または null)
-  if (loading || (isAuthenticated && onboardingCompleted === null)) {
+  // 圏外で保護者かどうかを確定できなかった (この端末で使ったことが無い)。保護者に通常版を
+  // 出さないよう、確認できるまで待つ。電波が戻れば AuthProvider が自動で問い合わせ直す
+  if (!loading && isAuthenticated && isGuardian === null && guardianCheckOffline) {
+    return (
+      <View style={styles.errorContainer} testID="account-check-offline">
+        <Text style={styles.offlineTitle}>{t("common.app.accountCheckOfflineTitle")}</Text>
+        <Text style={styles.errorMessage}>{t("common.app.accountCheckOfflineMessage")}</Text>
+        <Pressable
+          style={styles.retryButton}
+          onPress={retryGuardianCheck}
+          accessibilityRole="button"
+          testID="account-check-retry"
+        >
+          <Text style={styles.retryButtonText}>{t("common.retry")}</Text>
+        </Pressable>
+        <Pressable
+          style={styles.signOutLink}
+          onPress={() => void signOut()}
+          accessibilityRole="button"
+          testID="account-check-signout"
+        >
+          <Text style={styles.signOutLinkText}>{t("teams.mobile.guardian.logoutButton")}</Text>
+        </Pressable>
+        <StatusBar style="auto" />
+      </View>
+    );
+  }
+
+  // 認証状態 or オンボーディング状態 or 保護者かどうかの確認中 (loading または null)。
+  // 保護者かどうかが決まる前に通常の画面を出すと、保護者に一瞬ボトムタブが見えるため待つ
+  if (loading || (isAuthenticated && (onboardingCompleted === null || isGuardian === null))) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2563EB" />
@@ -97,9 +150,14 @@ const AppNavigator: React.FC = () => {
   // React Query の onlineManager と同じ基準 (isNetInfoOnline) で判定する
   const isOffline = !isNetInfoOnline({ isConnected, isInternetReachable });
 
+  // 保護者アカウント (閲覧専用) はチーム画面だけの専用スタックにする。
+  // オンボーディング (プロフィールの保存) も書き込みなので、保護者には出さない
+  const showGuardian = isAuthenticated && isGuardian === true;
+
   // 認証状態 × オンボーディング状態に応じてスタックを切り替え
   const renderStack = () => {
     if (!isAuthenticated) return <AuthStack />;
+    if (showGuardian) return <GuardianStack />;
     if (!onboardingCompleted) return <OnboardingStack />;
     return <MainStack />;
   };
@@ -107,10 +165,14 @@ const AppNavigator: React.FC = () => {
   return (
     <View style={styles.container}>
       <OfflineBanner visible={isOffline} />
+      {/* ダウンロード済みの OTA があれば「再起動して更新」を案内する (開発中・updates 無効時は出ない) */}
+      <UpdateAvailableBanner atTop={!isOffline} />
       <NavigationContainer>
         {renderStack()}
-        {isAuthenticated && onboardingCompleted && <MilestoneAchievementPrompter />}
-        <StatusBar style={isAuthenticated && !onboardingCompleted ? "light" : "auto"} />
+        {isAuthenticated && onboardingCompleted && !showGuardian && <MilestoneAchievementPrompter />}
+        <StatusBar
+          style={isAuthenticated && !onboardingCompleted && !showGuardian ? "light" : "auto"}
+        />
       </NavigationContainer>
     </View>
   );
@@ -122,20 +184,27 @@ const AppNavigator: React.FC = () => {
 export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <I18nProvider>
-        <ErrorBoundary>
-          <QueryProvider>
-            <NetworkProvider>
-              <AuthProvider>
-                {/* トーストは画面全体の上に出すため、ナビゲーターの外側で 1 つだけ持つ */}
-                <ToastProvider>
-                  <AppNavigator />
-                </ToastProvider>
-              </AuthProvider>
-            </NetworkProvider>
-          </QueryProvider>
-        </ErrorBoundary>
-      </I18nProvider>
+      {/* Android のキーボードの高さを表示中もずっと追いかける (FormKeyboardAvoidingView・ホームの入力モード)。
+          RN 標準は表示/非表示の切り替わりで 1 回だけ高さを通知するため、タイミングで低い値のまま固まっていた。
+          アプリは edge-to-edge (Expo) だが keyboard-controller の自動判定 (react-native-is-edge-to-edge) では
+          検出されず、ナビゲーションバーを差し引いた高さになって画面下がその分隠れていたため明示する。
+          preserveEdgeToEdge: keyboard-controller にウィンドウの設定を変えさせない */}
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent preserveEdgeToEdge>
+        <I18nProvider>
+          <ErrorBoundary>
+            <QueryProvider>
+              <NetworkProvider>
+                <AuthProvider>
+                  {/* トーストは画面全体の上に出すため、ナビゲーターの外側で 1 つだけ持つ */}
+                  <ToastProvider>
+                    <AppNavigator />
+                  </ToastProvider>
+                </AuthProvider>
+              </NetworkProvider>
+            </QueryProvider>
+          </ErrorBoundary>
+        </I18nProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }
@@ -168,5 +237,34 @@ const styles = StyleSheet.create({
     color: "#374151",
     textAlign: "center",
     lineHeight: 24,
+  },
+  offlineTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#111827",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  retryButton: {
+    marginTop: 24,
+    minWidth: 160,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+    backgroundColor: "#2563EB",
+    alignItems: "center",
+  },
+  retryButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#FFFFFF",
+  },
+  signOutLink: {
+    marginTop: 16,
+    padding: 8,
+  },
+  signOutLinkText: {
+    fontSize: 14,
+    color: "#6B7280",
   },
 });

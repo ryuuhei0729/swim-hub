@@ -2,6 +2,8 @@
 // ユーザー提示用エラー - Swim Hub 共通パッケージ
 // =============================================================================
 
+import { detectPlanLimitError, type PlanLimitKind } from "./planLimitError";
+
 /**
  * ユーザーに表示してよいメッセージであることを型で表明するエラー。
  *
@@ -32,6 +34,12 @@ export class UserFacingError extends Error {
  */
 export function toUserFacingMessage(error: unknown, fallback: string): string {
   if (error instanceof UserFacingError) return error.message;
+  // DB が Free の件数上限で拒否したエラーは、アプリの上限メッセージにする (planLimitError.ts)
+  const limitKind = planLimitMessageResolver ? detectPlanLimitError(error) : null;
+  if (limitKind) {
+    const limitMessage = planLimitMessageResolver?.(limitKind);
+    if (limitMessage) return limitMessage;
+  }
   const networkMessage = networkMessageResolver?.(error);
   if (networkMessage) return networkMessage;
   return fallback;
@@ -56,4 +64,21 @@ export function configureNetworkErrorMessage(
   resolver: NetworkErrorMessageResolver | null,
 ): void {
   networkMessageResolver = resolver;
+}
+
+/** Free の件数上限のエラーに対して表示する文言を返す関数 (null なら fallback を使う) */
+export type PlanLimitErrorMessageResolver = (kind: PlanLimitKind) => string | null;
+
+let planLimitMessageResolver: PlanLimitErrorMessageResolver | null = null;
+
+/**
+ * DB のトリガが Free の件数上限 (練習タイム 18 件・スプリット 3 件) で拒否したとき、
+ * toUserFacingMessage が汎用の「保存に失敗しました」ではなく上限の文言を返すようにする設定。
+ * 判別は detectPlanLimitError (緩めの判定)。文言の翻訳はアプリごとに持つので、
+ * アプリ起動時 (web はロケールが決まった後) に登録する。
+ */
+export function configurePlanLimitErrorMessage(
+  resolver: PlanLimitErrorMessageResolver | null,
+): void {
+  planLimitMessageResolver = resolver;
 }

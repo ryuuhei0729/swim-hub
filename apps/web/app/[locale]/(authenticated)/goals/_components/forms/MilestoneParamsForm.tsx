@@ -106,14 +106,14 @@ export function PracticeTimeParamsForm({
 
       {/* 種目、Swim/Pull/Kick、サークル（分・秒） */}
       <div className="grid grid-cols-4 gap-2">
-        <div>
+        <div className="col-span-4">
           <label className="block text-sm font-medium text-gray-700 mb-2">{t("paramsForm.styleLabel")}</label>
           <StyleSelector
             value={params.style}
             onChange={(value) => onChange({ ...params, style: value })}
           />
         </div>
-        <div>
+        <div className="col-span-2">
           <label className="block text-sm font-medium text-gray-700 mb-2">{t("paramsForm.swimCategoryLabel")}</label>
           <SwimCategorySelector
             value={params.swim_category}
@@ -225,14 +225,14 @@ export function SetParamsForm({ params, onChange }: SetParamsFormProps) {
 
       {/* 種目、S/P/K、サークル（分・秒） */}
       <div className="grid grid-cols-4 gap-2">
-        <div>
+        <div className="col-span-4">
           <label className="block text-sm font-medium text-gray-700 mb-2">{t("paramsForm.styleLabel")}</label>
           <StyleSelector
             value={params.style}
             onChange={(value) => onChange({ ...params, style: value })}
           />
         </div>
-        <div>
+        <div className="col-span-2">
           <label className="block text-sm font-medium text-gray-700 mb-2">{t("paramsForm.swimCategoryLabel")}</label>
           <SwimCategorySelector
             value={params.swim_category}

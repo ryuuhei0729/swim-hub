@@ -7,10 +7,10 @@
  *    data-testid="goal-best-time-label"、文言は「forms.recordLog.<labelKey>: <formatTimeBest(time)>」、緑の丸いラベル。
  *    同じ水路 → 別の水路 (bestTimeLong / bestTimeShort) の順。目標タイム入力欄の右 (狭い幅では下に折り返す)。
  *    種目が未選択・水路が未確定・ベスト一覧が取得中 / 失敗・該当なしのときは要素ごと出さない (「記録なし」「—」は無い)
- *  - V4-2 新規大会の入力: 1行目に開始日・終了日、2行目に大会名 (1行全部)、3行目に場所と水路の切り替えボタン
+ *  - V4-2 新規大会の入力: 1行目に開始日・日数、2行目に大会名 (1行全部)、3行目に場所と水路の切り替えボタン
  *    (大会記録の登録と同じ並び。水路の select は無い)。
- *    終了日を保存する (作成: competitionData.endDate / 編集: createCompetition・updateCompetition の end_date)。
- *    終了日 < 開始日は alert(forms.competition.end_date_error) で保存しない
+ *    日数から求めた終了日を保存する (作成: competitionData.endDate / 編集: createCompetition・updateCompetition の end_date)。
+ *    日数で入力するため「終了日 < 開始日」は起きない
  *  - 残す観点: 大会作成 (既存・新規)、大会未選択では保存しない、保存失敗時の再送、開き直し・別の目標の編集
  *
  * RecordAPI.getBestTimes は BestTime[] (aggregateBestTimes の形) を返すモック。DatePicker は値を変えられる入力欄に差し替える。
@@ -120,7 +120,9 @@ const targetInput = () => screen.getByPlaceholderText("goals.form.targetTimePlac
 const compSelect = () => screen.getAllByRole("combobox")[0]!;
 const poolButton = (value: 0 | 1) => screen.getByTestId(`goal-new-competition-pool-type-${value}`);
 const startDate = () => screen.getByTestId("goal-new-competition-date") as HTMLInputElement;
-const endDate = () => screen.getByTestId("goal-new-competition-end-date") as HTMLInputElement;
+const daysInput = () => screen.getByTestId("goal-new-competition-days") as HTMLInputElement;
+/** 開催日数を入れる (終了日 = 開始日 + 日数 - 1) */
+const setDays = (n: number) => act(async () => { fireEvent.change(daysInput(), { target: { value: String(n) } }); });
 const today = () => format(new Date(), "yyyy-MM-dd");
 
 let qc: QueryClient;
@@ -246,7 +248,7 @@ describe("GoalCreateModal", () => {
       expect(document.body.textContent).not.toMatch(/goals\.detail\.noRecord|—/);
     });
 
-    it("種目を変えるとその種目のベストに切り替わり、目標タイム欄の値は変わらない", async () => {
+    it("種目を変えるとその種目のベストに切り替わり、目標タイム欄は空になる (mobile と同じ。swimhub-tasks#129)", async () => {
       const user = userEvent.setup();
       await open();
       await pickCompetition(user, "c2");
@@ -255,7 +257,7 @@ describe("GoalCreateModal", () => {
       expect(labelText()).toBe(bestLabel("bestTimeLabel", "58.00"));
       await pickStyle(user, 50, "Fr");
       expect(labelText()).toBe(bestLabel("bestTimeLabel", "27.00"));
-      expect(targetInput().value).toBe("1:00.00");
+      expect(targetInput().value).toBe("");
     });
 
     it("新規大会 (既定は短水路) でも出て、水路ボタンで入れ替わる (55 → 58 → 55)。目標タイム欄の値は変わらない", async () => {
@@ -337,6 +339,8 @@ describe("GoalCreateModal", () => {
       await pickStyle(user, 100, "Fr");
       expect(labelText()).toBe(bestLabel("bestTimeLabel", "58.00"));
       await user.click(screen.getByRole("button", { name: "goals.create.closeAriaLabel" }));
+      // 入力途中なので破棄の確認が出る (swimhub-tasks#90)。閉じるを選ぶ
+      await user.click(screen.getByRole("button", { name: "forms.unsavedChanges.confirmClose" }));
       rerender(ui(false));
       await settle();
       rerender(ui(true));
@@ -349,15 +353,16 @@ describe("GoalCreateModal", () => {
   });
 
   describe("V4-2 新規大会の入力", () => {
-    it("1行目に開始日・終了日 (grid-cols-2)、2行目に大会名 (1行全部)、3行目に場所と水路の切り替えボタン。水路の select は無い", async () => {
+    it("1行目に開始日・日数、2行目に大会名 (1行全部)、3行目に場所と水路の切り替えボタン。水路の select と終了日の入力欄は無い", async () => {
       const user = userEvent.setup();
       await openNewCompetition(user);
       const start = startDate();
-      const end = endDate();
+      const end = daysInput();
       expect(start.getAttribute("aria-label")).toBe("forms.competition.start_date_label");
-      expect(end.getAttribute("aria-label")).toBe("forms.competition.end_date_label");
-      expect(start.parentElement).toBe(end.parentElement);
-      expect(start.parentElement!.className.split(/\s+/)).toContain("grid-cols-2");
+      expect(end.getAttribute("aria-label")).toBe("forms.competition.days_label");
+      expect(end.value).toBe("1");
+      expect(screen.queryByTestId("goal-new-competition-end-date")).toBeNull();
+      expect(start.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       const name = screen.getByPlaceholderText("goals.form.competitionNamePlaceholder");
       const place = screen.getByPlaceholderText("goals.form.competitionPlacePlaceholder");
@@ -389,13 +394,12 @@ describe("GoalCreateModal", () => {
       expect(poolButton(1).getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("開始日の minDate は今日、終了日の minDate は開始日", async () => {
+    it("開始日の minDate は今日", async () => {
       const user = userEvent.setup();
       await openNewCompetition(user);
       await setDate(startDate(), "2099-12-01");
       const lastOf = (id: string) => [...mocks.datePickerProps].reverse().find((p) => p.testId === id)!;
       expect(format(lastOf("goal-new-competition-date").minDate!, "yyyy-MM-dd")).toBe(today());
-      expect(format(lastOf("goal-new-competition-end-date").minDate!, "yyyy-MM-dd")).toBe("2099-12-01");
     });
   });
 
@@ -465,13 +469,13 @@ describe("GoalCreateModal", () => {
       expect(arg).not.toHaveProperty("poolType");
     });
 
-    it("[V4-2] 新規大会の終了日を保存する (competitionData.endDate)。終了日 = 開始日も保存できる", async () => {
+    it("[V4-2] 日数から求めた終了日を保存する (competitionData.endDate)。1日なら endDate=null", async () => {
       const user = userEvent.setup();
       await openNewCompetition(user);
       await user.type(screen.getByPlaceholderText("goals.form.competitionNamePlaceholder"), "2日間杯");
       await user.type(screen.getByPlaceholderText("goals.form.competitionPlacePlaceholder"), "県立プール");
       await setDate(startDate(), "2099-12-01");
-      await setDate(endDate(), "2099-12-03");
+      await setDays(3);
       await pickStyle(user, 100, "Fr");
       await user.type(targetInput(), "1:00.00");
       await submit(user);
@@ -484,30 +488,27 @@ describe("GoalCreateModal", () => {
       await openNewCompetition(user);
       await user.type(screen.getByPlaceholderText("goals.form.competitionNamePlaceholder"), "単日杯");
       await setDate(startDate(), "2099-12-01");
-      await setDate(endDate(), "2099-12-01");
+      await setDays(2);
+      await setDays(1);
       await pickStyle(user, 100, "Fr");
       await user.type(targetInput(), "1:00.00");
       await submit(user);
       expect(mocks.createGoal).toHaveBeenCalledTimes(1);
-      expect(mocks.createGoal.mock.calls[0]![0].competitionData.endDate).toBe("2099-12-01");
+      expect(mocks.createGoal.mock.calls[0]![0].competitionData.endDate).toBeNull();
     });
 
-    it("[V4-2] 終了日 < 開始日は alert(forms.competition.end_date_error) で保存しない。直せば保存できる", async () => {
+    it("[V4-2] 開始日を変えても日数は保たれ、終了日が同じだけずれる", async () => {
       const user = userEvent.setup();
       await openNewCompetition(user);
-      await user.type(screen.getByPlaceholderText("goals.form.competitionNamePlaceholder"), "逆転杯");
-      await setDate(startDate(), "2099-12-03");
-      await setDate(endDate(), "2099-12-01");
+      await user.type(screen.getByPlaceholderText("goals.form.competitionNamePlaceholder"), "移動杯");
+      await setDate(startDate(), "2099-12-01");
+      await setDays(2);
+      await setDate(startDate(), "2099-12-10");
+      expect(daysInput().value).toBe("2");
       await pickStyle(user, 100, "Fr");
       await user.type(targetInput(), "1:00.00");
       await submit(user);
-      expect(window.alert).toHaveBeenCalledWith("forms.competition.end_date_error");
-      expect(mocks.createGoal).not.toHaveBeenCalled();
-
-      await setDate(endDate(), "2099-12-04");
-      await submit(user);
-      expect(mocks.createGoal).toHaveBeenCalledTimes(1);
-      expect(mocks.createGoal.mock.calls[0]![0].competitionData).toMatchObject({ date: "2099-12-03", endDate: "2099-12-04" });
+      expect(mocks.createGoal.mock.calls[0]![0].competitionData).toMatchObject({ date: "2099-12-10", endDate: "2099-12-11" });
     });
 
     it("大会未選択では保存しない (大会の select は required。ネイティブ検証か competitionRequired のどちらかで止まる)", async () => {
@@ -577,14 +578,15 @@ describe("GoalEditModal", () => {
     expect(labelText()).toBe(bestLabel("bestTimeLabel", "55.00"));
   });
 
-  it("[V4-1] 大会を長水路杯に変えると 58.00、種目を 50m Fr に変えると 27.00。目標タイム欄は 1:00.00 のまま", async () => {
+  it("[V4-1] 大会を長水路杯に変えると 58.00、種目を 50m Fr に変えると 27.00。大会の変更では目標タイム欄は 1:00.00 のまま、種目を変えると空になる", async () => {
     const user = userEvent.setup();
     await open();
     await pickCompetition(user, "c2");
     expect(labelText()).toBe(bestLabel("bestTimeLabel", "58.00"));
+    expect(targetInput().value).toBe("1:00.00");
     await pickStyle(user, 50, "Fr");
     expect(labelText()).toBe(bestLabel("bestTimeLabel", "27.00"));
-    expect(targetInput().value).toBe("1:00.00");
+    expect(targetInput().value).toBe("");
   });
 
   it("[V4-1] 別の目標 (50m Fr / 長水路杯) で開き直すと、その目標のベスト (27.00) を出す (前の目標の 55.00 ではない)", async () => {
@@ -620,11 +622,11 @@ describe("GoalEditModal", () => {
   });
 
   describe("[V4-2] 新規大会の終了日 (createCompetition / updateCompetition の end_date)", () => {
-    it("終了日あり: createCompetition の入力に end_date が入り、updateGoal は作成した大会の id を使う。終了日なしは end_date=null", async () => {
+    it("複数日: createCompetition の入力に end_date が入り、updateGoal は作成した大会の id を使う。1日なら end_date=null", async () => {
       const user = userEvent.setup();
       await openNewCompetition(user);
       await setDate(startDate(), "2099-12-01");
-      await setDate(endDate(), "2099-12-03");
+      await setDays(3);
       await submit(user);
       expect(mocks.createCompetition).toHaveBeenCalledTimes(1);
       expect(mocks.createCompetition.mock.calls[0]![0]).toMatchObject({ title: "新大会", date: "2099-12-01", end_date: "2099-12-03", pool_type: 0 });
@@ -638,27 +640,16 @@ describe("GoalEditModal", () => {
       expect(mocks.createCompetition.mock.calls[0]![0]).toMatchObject({ date: "2099-12-01", end_date: null });
     });
 
-    it("終了日 < 開始日は alert(forms.competition.end_date_error) で、大会も目標も保存しない", async () => {
-      const user = userEvent.setup();
-      await openNewCompetition(user);
-      await setDate(startDate(), "2099-12-03");
-      await setDate(endDate(), "2099-12-01");
-      await submit(user);
-      expect(window.alert).toHaveBeenCalledWith("forms.competition.end_date_error");
-      expect(mocks.createCompetition).not.toHaveBeenCalled();
-      expect(mocks.updateGoal).not.toHaveBeenCalled();
-    });
-
-    it("updateGoal 失敗後に終了日だけ直して再送: createCompetition は1回のまま、updateCompetition(作成済み id, { end_date: 新しい値 })", async () => {
+    it("updateGoal 失敗後に日数だけ直して再送: createCompetition は1回のまま、updateCompetition(作成済み id, { end_date: 新しい値 })", async () => {
       mocks.updateGoal.mockRejectedValueOnce(new Error("rls"));
       const user = userEvent.setup();
       await openNewCompetition(user);
       await setDate(startDate(), "2099-12-01");
-      await setDate(endDate(), "2099-12-02");
+      await setDays(2); // 〜12/02
       await submit(user);
       expect(mocks.createCompetition).toHaveBeenCalledTimes(1);
       expect(mocks.updateCompetition).not.toHaveBeenCalled();
-      await setDate(endDate(), "2099-12-05");
+      await setDays(5); // 〜12/05
       await submit(user);
       expect(mocks.createCompetition).toHaveBeenCalledTimes(1);
       expect(mocks.updateCompetition).toHaveBeenCalledTimes(1);
@@ -687,5 +678,75 @@ describe("GoalCreateModal — 種目未選択", () => {
     await settle();
     expect(mocks.createGoal).not.toHaveBeenCalled();
     expect(window.alert).toHaveBeenCalledWith("goals.edit.validation.styleNotSelected");
+  });
+});
+
+// ============================== 入力途中で閉じるときの破棄確認 (swimhub-tasks#90) ==============================
+describe("目標フォームの破棄確認", () => {
+  const confirmButton = () => screen.queryByRole("button", { name: "forms.unsavedChanges.confirmClose" });
+  const keepEditingButton = () => screen.getByRole("button", { name: "forms.unsavedChanges.cancel" });
+
+  it("作成: 何も入力していなければ確認なしで閉じる", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={qc}>
+        <GoalCreateModal isOpen onClose={onClose} onSuccess={async () => {}} styles={STYLES} />
+      </QueryClientProvider>,
+    );
+    await settle();
+    await user.click(screen.getByRole("button", { name: "goals.create.cancelButton" }));
+    expect(confirmButton()).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("作成: 入力途中で閉じると確認を出し、「編集を続ける」なら閉じない。「閉じる」で閉じる", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={qc}>
+        <GoalCreateModal isOpen onClose={onClose} onSuccess={async () => {}} styles={STYLES} />
+      </QueryClientProvider>,
+    );
+    await settle();
+    await user.type(targetInput(), "1:00.00");
+    await user.click(screen.getByRole("button", { name: "goals.create.cancelButton" }));
+    expect(confirmButton()).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(keepEditingButton());
+    expect(confirmButton()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(targetInput().value).toBe("1:00.00");
+
+    await user.click(screen.getByRole("button", { name: "goals.create.closeAriaLabel" }));
+    await user.click(confirmButton()!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("編集: 開いたままの値なら確認なしで閉じ、目標タイムを変えたら確認を出す", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const goal = {
+      id: "g1", user_id: "u1", competition_id: "c1", style_id: 2, target_time: 60, status: "active",
+      achieved_at: null, reflection_note: null, created_at: "", updated_at: "",
+      competition: COMP_SHORT, style: S_100FR, milestones: [],
+    } as unknown as GoalWithMilestones & { competition: Competition };
+    render(
+      <QueryClientProvider client={qc}>
+        <GoalEditModal isOpen onClose={onClose} onSuccess={async () => {}} goal={goal} styles={STYLES} />
+      </QueryClientProvider>,
+    );
+    await settle();
+    await settle();
+    await user.click(screen.getByRole("button", { name: "goals.edit.cancelButton" }));
+    expect(confirmButton()).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.clear(targetInput());
+    await user.type(targetInput(), "59.00");
+    await user.click(screen.getByRole("button", { name: "goals.edit.cancelButton" }));
+    expect(confirmButton()).not.toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

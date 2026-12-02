@@ -16,7 +16,7 @@
  */
 
 import React from "react";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { renderWithQueryClient as render, screen, waitFor, fireEvent } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Style } from "@apps/shared/types";
 import {
@@ -24,13 +24,14 @@ import {
   type RecordSaveSupabaseMock,
 } from "../utils/supabaseRecordSaveMock";
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
+import { selectionOfFirstEvent } from "../utils/recordEventSelection";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({
   default: () => null,
 }));
 
 vi.mock("@/i18n/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 
 vi.mock("next-intl", async (importOriginal) => {
@@ -59,7 +60,7 @@ vi.mock("next-intl", async (importOriginal) => {
 //    `__tests__/utils/supabaseRecordSaveMock.ts` に差し替え、`.eq()` を任意段
 //    チェーンできるようにしたうえで **引数を捨てず** `eqCalls` に記録する。
 // ---------------------------------------------------------------------------
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 /** 各テストの beforeEach で作り直す (呼び出し記録がテスト間で漏れないように) */
 let fake: RecordSaveSupabaseMock;
@@ -104,12 +105,12 @@ function renderRecordClient(existingRecords: Parameters<typeof RecordClient>[0][
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={activeMembers}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
       entries={[]}
       bestTimesByUser={{}}
+      selection={selectionOfFirstEvent(existingRecords, [STYLE_FREE_50])}
     />,
   );
 }
@@ -146,6 +147,7 @@ describe("RecordClient — リレー split の事前バリデーション (D3・
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   it(
@@ -180,7 +182,9 @@ describe("RecordClient — リレー split の事前バリデーション (D3・
       ).toBe(true);
 
       expect(fake.insertCalls).toHaveLength(0);
+      // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
       expect(mocks.push).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
 
       alertSpy.mockRestore();
     },
@@ -208,7 +212,7 @@ describe("RecordClient — リレー split の事前バリデーション (D3・
         // teams-admin/ からしか到達できない admin 専用画面のため、保存成功後の遷移先は
         // 無条件に /teams-admin/ に固定される。本テストの主眼は D3 バリデーションの検証だが、
         // 「保存が成功したこと」の確認として push 先も実測しているため、方式E に合わせて更新する。
-        expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+        expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
       });
 
       // fixture (existingRecords) は保存前から存在する4行なので upsert 化後は

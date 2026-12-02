@@ -7,9 +7,23 @@
  * - 「大会記録を追加」の + アイコンは黒 (背景が淡い青なので白だと見えない)
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import { renderWithQuery as render } from "@/__tests__/helpers/testUtils";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { CalendarItem } from "@apps/shared/types/ui";
+
+// ImageViewerModal (大会画像の拡大表示) が Dimensions.get("window") を参照するため追加する
+// (RecordDetail.share.test.tsx と同じパターン)
+vi.mock("react-native", async (importOriginal) => {
+  const original = await importOriginal<typeof import("react-native")>();
+  return {
+    ...original,
+    Dimensions: {
+      get: vi.fn((_dim: string) => ({ width: 375, height: 667 })),
+      addEventListener: vi.fn(() => ({ remove: vi.fn() })),
+    },
+  };
+});
 
 vi.mock("@/contexts/AuthProvider");
 import { useAuth } from "@/contexts/AuthProvider";
@@ -52,7 +66,7 @@ function renderEntryDetail(props: Partial<EntryDetailProps> = {}) {
         Promise.resolve({ data: ENTRY_ROWS, error: null }).then(resolve),
     })),
   };
-  vi.mocked(useAuth).mockReturnValue(buildAuthContext({ user: null, supabase }));
+  vi.mocked(useAuth).mockReturnValue(buildAuthContext({ user: { id: "user-1" }, supabase }));
 
   const entries = [
     { id: "entry-1", type: "entry", date: "2026-11-14", title: "こずみっくTy", metadata: {} },

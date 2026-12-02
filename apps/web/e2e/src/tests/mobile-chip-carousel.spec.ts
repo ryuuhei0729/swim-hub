@@ -175,11 +175,14 @@ async function measureRow(page: Page, rowTestId: string): Promise<RowMetrics> {
     // 高さ・行間は外側ボックスで測る (内側は py-1 の分 +8px ずれる)
     const box = document.querySelector<HTMLElement>(`[data-testid="${testId}-box"]`);
 
-    // ChipScrollRow は行間 Critical の対策で内側ラッパーを持ちうる。
-    // 測るべきは「チップの直接の親」= flex / スクロール容器であって、
-    // data-testid が付いた外側とは限らない。実測で辿る。
-    const firstChip = outer.querySelector<HTMLElement>("button, input");
-    const el = firstChip?.parentElement ?? outer;
+    // 測るのは ChipScrollRow のスクロール容器 = data-testid が付いた要素そのもの
+    // (外側の `${testId}-box` は margin を持たないレイアウト用ラッパー)。
+    // 2026-11 に距離・種目の行をセグメントスイッチ (グレーの枠) にしてから、チップの直接の親は
+    // スクロール容器ではなく枠 (`SEGMENTED_SWITCH_TRACK`) になった。以前の
+    // 「最初のチップの parentElement」を測ると枠を測ってしまう (Reviewer 指摘) ので、
+    // スクロール容器を直接測る。スイッチの行では子は枠1つ (= 行の高さ・縮まないかの対象)、
+    // タグ行などの素のチップ行では子はチップそのもの。
+    const el = outer;
 
     const cs = window.getComputedStyle(el);
     const children = Array.from(el.children) as HTMLElement[];

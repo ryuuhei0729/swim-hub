@@ -8,6 +8,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, UserProfile } from "@swim-hub/shared/types";
 import type { SubscriptionInfo, UserPlan } from "@swim-hub/shared/types/auth";
+import { toSubscriptionProvider } from "@swim-hub/shared/utils/subscriptionProvider";
 import { cookies } from "next/headers";
 
 /**
@@ -101,7 +102,7 @@ export const getServerSubscription = cache(
       const supabase = await createAuthenticatedServerClient();
       const { data, error } = await supabase
         .from("user_subscriptions")
-        .select("plan, status, cancel_at_period_end, premium_expires_at, trial_end")
+        .select("plan, status, cancel_at_period_end, premium_expires_at, trial_end, provider")
         .eq("id", userId)
         .single();
 
@@ -115,6 +116,7 @@ export const getServerSubscription = cache(
         cancelAtPeriodEnd: (data.cancel_at_period_end as boolean) ?? false,
         premiumExpiresAt: (data.premium_expires_at as string) ?? null,
         trialEnd: (data.trial_end as string) ?? null,
+        provider: toSubscriptionProvider(data.provider),
       };
     } catch {
       return defaultSubscription;

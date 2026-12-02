@@ -34,7 +34,8 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      reporter: ["text", "json", "html"],
+      // lcov は test.yml の Codecov アップロード (packages/shared/coverage/lcov.info) が読む
+      reporter: ["text", "json", "html", "lcov"],
       exclude: [
         "node_modules/",
         "dist/",

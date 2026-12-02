@@ -15,6 +15,7 @@ import {
   Platform,
   Dimensions,
 } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { addMonths, parseISO, subMonths, format as formatDate } from "date-fns";
@@ -23,6 +24,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQueryClient } from "@tanstack/react-query";
 import { goalKeys } from "@apps/shared/hooks/queries/goals";
+import { recordFeedbackKeys } from "@apps/shared/hooks/queries/recordFeedbacks";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useCalendarQuery } from "@/hooks/useCalendarQuery";
 import { CalendarView } from "@/components/calendar";
@@ -35,6 +37,7 @@ import { useCalendarColorSettingsQuery } from "@apps/shared/hooks/queries/calend
 import {
   announcementKeys,
   dashboardKeys,
+  focusPointKeys,
   notificationKeys,
   recordKeys,
   userKeys,
@@ -43,6 +46,13 @@ import type { CalendarColorSettings } from "@apps/shared/types/calendarColors";
 import { useDayDetailHandlers } from "@/hooks/useDayDetailHandlers";
 import { DashboardNoticesSection } from "@/components/dashboard/DashboardNoticesSection";
 import { NextCompetitionCard } from "@/components/dashboard/NextCompetitionCard";
+import { LastPracticeCard } from "@/components/dashboard/LastPracticeCard";
+import { DashboardCardCarousel } from "@/components/dashboard/DashboardCardCarousel";
+import { FocusPointCard } from "@/components/focusPoints/FocusPointCard";
+import {
+  useDashboardInitialCard,
+  useLastPracticeQuery,
+} from "@apps/shared/hooks/queries/dashboard";
 import { DashboardBestTimesSection } from "@/components/dashboard/DashboardBestTimesSection";
 import {
   BottomDockHost,
@@ -54,6 +64,7 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useExpiredGoalCheck } from "@/hooks/useExpiredGoalCheck";
 import { GoalReflectionModal } from "@/components/goals/GoalReflectionModal";
 import { ReflectionModal } from "@/components/goals/ReflectionModal";
+import { RecordFeedbackArrivalHost } from "@/components/record-feedback/RecordFeedbackArrivalHost";
 import type { MainStackParamList } from "@/navigation/types";
 
 // 未設定 (取得前・未カスタマイズ) の色設定。resolver がデフォルト色にフォールバックするための空値。
@@ -99,6 +110,15 @@ export const DashboardScreen: React.FC = () => {
     enableRealtime: false,
   });
 
+  // 前回の練習 (次の大会と並べるカード)。無ければカードを出さない。
+  // 並びは「次の大会 → 前回の練習」で固定し、今日・明日に練習があれば前回の練習を見せた状態で開く
+  // (大会が今日・明日なら次の大会)。どちらを見せるか決まるまでは前回の練習を並べない
+  const lastPracticeQuery = useLastPracticeQuery(supabase, user?.id);
+  const lastPractice = lastPracticeQuery.data;
+  const initialCard = useDashboardInitialCard(supabase, user?.id);
+  const cardsReady =
+    initialCard.ready && (lastPracticeQuery.data !== undefined || lastPracticeQuery.isError);
+
   // カレンダーデータ取得
   const {
     data: calendarData,
@@ -139,11 +159,16 @@ export const DashboardScreen: React.FC = () => {
   // - ScrollView の automaticallyAdjustKeyboardInsets は使わない。フォーカスした入力欄へ
   //   自前でスクロールするため、こちらの送りと二重になり「一度上に動いてから下に動く」挙動になった
   // - 送るのはキーボードと入力欄の分の余白が下端に足された後 (足す前だと末尾が足りず途中で止まる)
-  // - Android はウィンドウ自体が縮む (adjustResize) のでキーボード分の余白は足さない
+  // - Android もウィンドウは縮まない (edge-to-edge では adjustResize が効かない) ため、iOS と同じく
+  //   キーボードの高さで入力欄を持ち上げる。キーボード表示中はタブバーを隠す (tabBar.native.tsx)。
+  //   高さは react-native-keyboard-controller から取る (RN 標準は Android で高さを 1 回しか通知せず、
+  //   低い値のまま固まって入力欄の下半分がキーボードに隠れることがあった。こちらはナビゲーションバー込み)
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const containerRef = useRef<View>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [iosKeyboardHeight, setIosKeyboardHeight] = useState(0);
+  const androidKeyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  const keyboardHeight = Platform.OS === "android" ? androidKeyboardHeight : iosKeyboardHeight;
   const [containerBottomGap, setContainerBottomGap] = useState(0);
   const [dockHeight, setDockHeight] = useState(0);
   const keyboardVisibleRef = useRef(false);
@@ -184,18 +209,15 @@ export const DashboardScreen: React.FC = () => {
       isIOS ? "keyboardWillShow" : "keyboardDidShow",
       (e) => {
         keyboardVisibleRef.current = true;
-        if (isIOS) {
-          setKeyboardHeight(e.endCoordinates.height);
-        } else if (pendingRevealRef.current) {
-          scrollToBestTimes();
-        }
+        // 余白が足されて中身の大きさが変わった後に handleContentSizeChange が送る
+        if (isIOS) setIosKeyboardHeight(e.endCoordinates.height);
       },
     );
     const hideSub = Keyboard.addListener(
       isIOS ? "keyboardWillHide" : "keyboardDidHide",
       () => {
         keyboardVisibleRef.current = false;
-        setKeyboardHeight(0);
+        setIosKeyboardHeight(0);
       },
     );
     return () => {
@@ -213,8 +235,8 @@ export const DashboardScreen: React.FC = () => {
     }
   }, [scrollToBestTimes]);
 
-  // 入力モードに入ったら、表全体 (下の「キャンセル / 登録」まで) が見える位置へ送る。
-  // ホームの最後の欄なので、そのままだと下の段がタブバーの裏に隠れることがある
+  // 入力モードに入ったら、表全体が見える位置へ送る (「キャンセル / 登録」は入力欄と一緒に
+  // 下に固定されるので、表の下までは送らなくてよい)
   const handleBestTimesEditingChange = useCallback(
     (editing: boolean) => {
       setIsBestTimesEditing(editing);
@@ -228,23 +250,33 @@ export const DashboardScreen: React.FC = () => {
       scrollToBestTimes();
   }, [scrollToBestTimes]);
 
-  // 画面 (SafeAreaView) の下端と端末の下端の差。入力欄をキーボードの真上に置くのに使う
+  // 画面 (SafeAreaView) の下端と端末の下端の差。入力欄をキーボードの真上に置くのに使う。
+  // Android: キーボードの高さ (keyboard-controller) は画面全体基準。measureInWindow は
+  // ステータスバーの下を 0 とする座標で返すため、ステータスバーの高さを足して画面の高さと比べる
+  const statusBarHeight = insets.top;
   const measureContainer = useCallback(() => {
     containerRef.current?.measureInWindow((_x, y, _w, h) => {
-      setContainerBottomGap(
-        Math.max(0, Dimensions.get("window").height - (y + h)),
-      );
+      if (Platform.OS === "android") {
+        const screenBottom = y + statusBarHeight + h;
+        setContainerBottomGap(Math.max(0, Dimensions.get("screen").height - screenBottom));
+        return;
+      }
+      setContainerBottomGap(Math.max(0, Dimensions.get("window").height - (y + h)));
     });
-  }, []);
+  }, [statusBarHeight]);
   // キーボードが出ていない (ハードウェアキーボードなど) ときは、iOS のネイティブのタブバーの裏に
   // 隠れないよう、ホームインジケータ + タブバーの上に出す。
-  // Android のタブバーは画面の外側に置かれるので 0 でよい
+  // Android: キーボードが出ていないときは中身がタブバーの上に収まる (tabBar.native.tsx) ので 0
   const dockBottom =
-    Platform.OS !== "ios"
-      ? 0
-      : keyboardHeight > 0
+    Platform.OS === "android"
+      ? keyboardHeight > 0
         ? Math.max(0, keyboardHeight - containerBottomGap)
-        : Math.max(0, insets.bottom + IOS_TAB_BAR_HEIGHT - containerBottomGap);
+        : 0
+      : Platform.OS !== "ios"
+        ? 0
+        : keyboardHeight > 0
+          ? Math.max(0, keyboardHeight - containerBottomGap)
+          : Math.max(0, insets.bottom + IOS_TAB_BAR_HEIGHT - containerBottomGap);
 
   // この画面と子孫(DashboardNoticesSection・NextCompetitionCard・DashboardBestTimesSection)が
   // 依存する全クエリを尽くす。
@@ -264,6 +296,10 @@ export const DashboardScreen: React.FC = () => {
       }),
       // ベストタイム表の WA ポイント・区分記録に使う性別と生年月日
       queryClient.invalidateQueries({ queryKey: userKeys.currentProfile() }),
+      // チーム内フィードバックの未読 (受信ポップアップ)。ダッシュボードを表示するたびに確認する
+      queryClient.invalidateQueries({ queryKey: recordFeedbackKeys.unread(user?.id) }),
+      // フォーカスポイント (別端末・Web での追加・編集を拾う)
+      queryClient.invalidateQueries({ queryKey: focusPointKeys.all }),
     ]);
   }, [refetch, refetchTeams, refetchColorSettings, queryClient, user?.id]);
 
@@ -307,6 +343,12 @@ export const DashboardScreen: React.FC = () => {
     handleDateClick(day);
   };
 
+  // 詳細モーダルで削除したあと、カレンダーに加えて次の大会・前回の練習のカードも取り直す
+  const refetchAfterDayChange = useCallback(() => {
+    void refetch();
+    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+  }, [refetch, queryClient]);
+
   // DayDetailModal の編集/削除/追加ハンドラ（練習履歴/大会記録履歴タブと共通）
   const {
     isDeleting,
@@ -325,7 +367,7 @@ export const DashboardScreen: React.FC = () => {
     handleAddEntry,
     handleEditCompetition,
     handleDeleteCompetition,
-  } = useDayDetailHandlers(supabase, refetch);
+  } = useDayDetailHandlers(supabase, refetchAfterDayChange);
 
   // エラー状態 (表示できるデータが無いときだけ全画面エラーにする)
   if (isError && error && !hasCachedEntries) {
@@ -388,10 +430,29 @@ export const DashboardScreen: React.FC = () => {
             onRetry={() => refetch()}
           />
           <DashboardNoticesSection teams={teams} />
-          <NextCompetitionCard
-            hasTeams={teams.some((m) => m.status === "approved" && m.is_active)}
-            onOpenDay={handleOpenCompetitionDay}
-          />
+          {/* フォーカスポイントは泳ぐ前に毎回目に入るよう、カルーセルに入れず常に出す */}
+          <FocusPointCard compactEmpty style={styles.focusPointCard} />
+          {/* 次の大会・前回の練習を横に並べ、スワイプで切り替える。
+              前回の練習が無ければ出さない。最初に見せるカードは useDashboardInitialCard が選ぶ */}
+          <DashboardCardCarousel
+            initialIndex={lastPractice ? initialCard.initialIndex : 0}
+            ready={cardsReady}
+          >
+            <NextCompetitionCard
+              key="next-competition"
+              hasTeams={teams.some((m) => m.status === "approved" && m.is_active)}
+              onOpenDay={handleOpenCompetitionDay}
+              style={styles.carouselCard}
+            />
+            {lastPractice && (
+              <LastPracticeCard
+                key="last-practice"
+                practice={lastPractice}
+                onOpenDay={handleOpenCompetitionDay}
+                style={styles.carouselCard}
+              />
+            )}
+          </DashboardCardCarousel>
           <View style={styles.calendar}>
             <CalendarView
               currentDate={currentDate}
@@ -489,6 +550,10 @@ export const DashboardScreen: React.FC = () => {
             goal={expiredGoal}
             onSkip={skipGoal}
             onSaved={handleGoalSaved}
+            onGoToGoals={() => {
+              skipGoal();
+              navigation.navigate("MainTabs", { screen: "Goals" });
+            }}
           />
         )}
 
@@ -505,6 +570,11 @@ export const DashboardScreen: React.FC = () => {
             }}
           />
         )}
+
+        {/* チーム内フィードバックの受信ポップアップ (振り返り・日付詳細を出している間は重ねない) */}
+        <RecordFeedbackArrivalHost
+          enabled={!expiredGoal && !expiredMilestone && !showDayDetail}
+        />
 
         {/* 日付詳細モーダル */}
         {selectedDate && (
@@ -551,6 +621,14 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingTop: 8,
     paddingBottom: 16,
+  },
+  carouselCard: {
+    flex: 1,
+  },
+  // FocusPointCard は外側の余白を持たないので、ホームの他のカードと同じ余白をここで付ける
+  focusPointCard: {
+    marginHorizontal: 16,
+    marginTop: 12,
   },
   calendar: {
     marginTop: 12,

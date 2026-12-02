@@ -20,6 +20,7 @@ import { TeamSettingsScreen } from "@/screens/TeamSettingsScreen";
 import { TeamAnnouncementsScreen } from "@/screens/TeamAnnouncementsScreen";
 import { TeamRankingsScreen } from "@/screens/TeamRankingsScreen";
 import { TeamMemberGoalsScreen } from "@/screens/TeamMemberGoalsScreen";
+import { TeamMemberGoalDetailScreen } from "@/screens/TeamMemberGoalDetailScreen";
 import { AccountPlanScreen } from "@/screens/AccountPlanScreen";
 import { AccountCalendarScreen } from "@/screens/AccountCalendarScreen";
 import { AccountSecurityScreen } from "@/screens/AccountSecurityScreen";
@@ -28,6 +29,7 @@ import { PaywallScreen } from "@/screens/PaywallScreen";
 import { GoalDetailScreen } from "@/screens/GoalDetailScreen";
 import { GoalFormScreen } from "@/screens/GoalFormScreen";
 import { MilestoneFormScreen } from "@/screens/MilestoneFormScreen";
+import { FocusPointFormScreen } from "@/screens/FocusPointFormScreen";
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
@@ -204,6 +206,14 @@ export const MainStack: React.FC = () => {
         }}
       />
       <Stack.Screen
+        name="TeamMemberGoalDetail"
+        component={TeamMemberGoalDetailScreen}
+        options={({ route }) => ({
+          ...baseHeaderOptions,
+          title: route.params.memberName,
+        })}
+      />
+      <Stack.Screen
         name="AccountPlan"
         component={AccountPlanScreen}
         options={{
@@ -259,6 +269,16 @@ export const MainStack: React.FC = () => {
           title: route.params?.milestoneId
             ? t("goals.milestoneEdit.title")
             : t("goals.milestoneCreate.title"),
+        })}
+      />
+      <Stack.Screen
+        name="FocusPointForm"
+        component={FocusPointFormScreen}
+        options={({ route }) => ({
+          ...baseHeaderOptions,
+          title: route.params?.focusPointId
+            ? t("focusPoints.form.editTitle")
+            : t("focusPoints.form.createTitle"),
         })}
       />
       <Stack.Screen

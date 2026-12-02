@@ -137,6 +137,8 @@ vi.mock("@apps/shared/hooks/queries/practices", () => ({
 
 vi.mock("@/components/shared/VideoUploader", () => ({ VideoUploader: () => null }));
 vi.mock("@/components/shared/ImageUploader", () => ({ ImageUploader: () => null }));
+// 写真からの読み取り (expo-image-picker 等を読み込む) も同じ理由で差し替える
+vi.mock("@/components/teams/TimesheetScanModal", () => ({ TimesheetScanModal: () => null }));
 
 // PracticeLogTemplateSelectModal (実物) が内部で呼ぶクエリ/ミューテーションフックのみモックする。
 // モーダル自体・handleTemplateSelect (画面本体) はどちらも実物のまま render する
@@ -189,11 +191,11 @@ async function renderScreenAndWaitForLoad() {
   return result;
 }
 
-/** ItemTabs の「+ (追加)」ボタンを accessibilityLabel="add item" で取得する
+/** ItemTabs の「+ (追加)」ボタンを accessibilityLabel="メニューを追加" で取得する
  *  (ItemTabs.tsx のハードコード文字列。testID は View/Pressable のため getByTestId 不可) */
 function getAddMenuTabButton(container: HTMLElement): HTMLElement {
-  const el = container.querySelector('[accessibilitylabel="add item"]');
-  if (!el) throw new Error("ItemTabs の追加ボタン (accessibilityLabel=add item) が見つからない");
+  const el = container.querySelector('[accessibilitylabel="メニューを追加"]');
+  if (!el) throw new Error("ItemTabs の追加ボタン (accessibilityLabel=メニューを追加) が見つからない");
   return el as HTMLElement;
 }
 

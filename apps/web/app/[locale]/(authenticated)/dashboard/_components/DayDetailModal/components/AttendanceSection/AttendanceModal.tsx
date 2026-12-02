@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React from "react";
 import { useTranslations } from "next-intl";
 import { XMarkIcon, ClipboardDocumentCheckIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "@/contexts";
-import { AttendanceAPI } from "@swim-hub/shared/api/attendance";
+import { useDayDetailAttendanceQuery } from "@/hooks/queries/dayDetailQueries";
 import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
 import Link from "next/link";
 import type { TeamAttendanceWithDetails } from "@apps/shared/types";
 import type { AttendanceModalProps } from "../../types";
+
+const EMPTY_ATTENDANCES: TeamAttendanceWithDetails[] = [];
 
 export function AttendanceModal({
   isOpen,
@@ -19,33 +21,26 @@ export function AttendanceModal({
 }: AttendanceModalProps) {
   const { supabase } = useAuth();
   const t = useTranslations("dashboard");
-  const [attendances, setAttendances] = useState<TeamAttendanceWithDetails[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const attendanceAPI = useMemo(() => new AttendanceAPI(supabase), [supabase]);
-
-  const loadAttendances = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data =
-        eventType === "practice"
-          ? await attendanceAPI.getAttendanceByPractice(eventId)
-          : await attendanceAPI.getAttendanceByCompetition(eventId);
-      setAttendances(data);
-    } catch (err) {
-      console.error("出欠情報の取得に失敗:", err);
-      setError(toUserFacingMessage(err, t("attendance.fetchFailed")));
-    } finally {
-      setLoading(false);
-    }
-  }, [eventType, eventId, attendanceAPI, t]);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadAttendances();
-    }
-  }, [isOpen, eventId, eventType, loadAttendances]);
+  const tCommon = useTranslations("common");
+  // 出欠 (開くたびに取り直す。同じ予定を開き直したときは前回の内容を先に表示する)
+  const {
+    data,
+    error: queryError,
+    isFetching,
+    refetch,
+  } = useDayDetailAttendanceQuery(supabase, {
+    eventType,
+    eventId,
+    enabled: isOpen,
+  });
+  const attendances = data ?? EMPTY_ATTENDANCES;
+  // データが無いときだけ読み込み中・エラーを表示する (裏での取り直し中・その失敗では隠さない)
+  // 再試行中は (エラーではなく) 読み込み中を表示する
+  const loading = !data && (!queryError || isFetching);
+  const error =
+    !data && !isFetching && queryError
+      ? toUserFacingMessage(queryError, t("attendance.fetchFailed"))
+      : null;
 
   if (!isOpen) return null;
 
@@ -91,10 +86,10 @@ export function AttendanceModal({
                 <p className="text-red-600 mb-4">{error}</p>
                 <button
                   type="button"
-                  onClick={loadAttendances}
+                  onClick={() => void refetch()}
                   className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
                 >
-                  再試行
+                  {tCommon("retry")}
                 </button>
               </div>
             ) : (
@@ -125,13 +120,13 @@ export function AttendanceModal({
                     <thead className="bg-gray-50">
                       <tr>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                          名前
+                          {t("attendance.nameCol")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                          ステータス
+                          {t("attendance.statusCol")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                          備考
+                          {t("attendance.noteCol")}
                         </th>
                       </tr>
                     </thead>
@@ -144,22 +139,22 @@ export function AttendanceModal({
                           <td className="px-4 py-3 text-sm">
                             {attendance.status === "present" && (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                出席
+                                {t("attendance.present")}
                               </span>
                             )}
                             {attendance.status === "absent" && (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                欠席
+                                {t("attendance.absent")}
                               </span>
                             )}
                             {attendance.status === "other" && (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                その他
+                                {t("attendance.other")}
                               </span>
                             )}
                             {!attendance.status && (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                未回答
+                                {t("attendance.pending")}
                               </span>
                             )}
                           </td>
@@ -182,14 +177,14 @@ export function AttendanceModal({
               className="w-full inline-flex justify-center items-center gap-2 rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-auto sm:text-sm"
             >
               <ClipboardDocumentCheckIcon className="h-4 w-4" />
-              出欠を変更する
+              {t("attendance.changeButton")}
             </Link>
             <button
               type="button"
               className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:mt-0 sm:w-auto sm:text-sm"
               onClick={onClose}
             >
-              閉じる
+              {t("attendance.closeButton")}
             </button>
           </div>
         </div>

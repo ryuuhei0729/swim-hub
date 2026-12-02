@@ -25,6 +25,7 @@ import {
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQueryClient } from "@tanstack/react-query";
+import { invalidateCalendarAfterSave } from "@/hooks/dayDetailQueries";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/providers/ToastProvider";
@@ -100,6 +101,37 @@ type RouteProps = RouteProp<MainStackParamList, "TeamRecordBulkFormDetail">;
 type NavProps = NativeStackNavigationProp<MainStackParamList>;
 
 const RELAY_FREE_PLAN_MAX_SPLITS = FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD * 4;
+
+/**
+ * リレーの各レグに入る、ゴール (レグの境界) を除いたスプリットの数。
+ * 保存時 (saveStyleRecords) はリレーのスプリットをレグの区間ごとに各レグの記録へ分け、
+ * レグの境界 = そのレグのゴールは保存しない。DB の上限 (enforce_free_split_times_limit) は
+ * 記録1件ごとに数えるので、Free の入力者はレグごとに SPLIT_TIMES_PER_RECORD 件までになる (web と同じ)
+ */
+function countRelaySplitsPerLeg(relayEventId: RelayEventId, splits: SplitTimeEntry[]): number[] {
+  const boundaries = getRelayLegBoundaries(relayEventId);
+  return boundaries.map((high, legIdx) => {
+    const low = legIdx === 0 ? 0 : (boundaries[legIdx - 1] ?? 0);
+    return splits.filter((st) => st.distance > low && st.distance < high).length;
+  });
+}
+
+/**
+ * Free の上限 (レグごと) を超えているレグの番号 (0 始まり)。
+ * baseline は読み込んだ時点のレグごとの件数。Premium の期間に入れた既存のデータは DB の免除で
+ * 保存し直せるので、読み込んだ時点の件数までは超えていても止めない (増やしたときだけ止める。web と同じ)
+ */
+function relayLegsOverFreeLimit(
+  relayEventId: RelayEventId,
+  splits: SplitTimeEntry[],
+  baseline?: readonly number[],
+): number[] {
+  return countRelaySplitsPerLeg(relayEventId, splits).flatMap((count, legIdx) =>
+    count > Math.max(FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD, baseline?.[legIdx] ?? 0)
+      ? [legIdx]
+      : [],
+  );
+}
 
 /** RN には crypto.randomUUID がないため簡易 ID 生成（クライアント内のみで使用） */
 let idCounter = 0;
@@ -240,6 +272,8 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
   // この種目 (styleId or relayEventId) に属する「組」の一覧。個人種目は通常1本、
   // リレーは同一種目に複数チーム (組) が既存データとして存在しうる (事実4)。
   const [entries, setEntries] = useState<StyleEntry[]>([]);
+  // 読み込んだ時点の、リレーの組ごと・レグごとのスプリットの件数 (Free の上限の基準。relayLegsOverFreeLimit)
+  const relaySplitBaselineRef = useRef<Map<string, readonly number[]>>(new Map());
   // 個人種目とリレー種目でこの2つの意味が分かれる:
   //  - リレー: activeGroupIndex = entries 配列上のアクティブな「組」(Aチーム/Bチーム等)
   //  - 個人種目: entries は常に1件 (事実: buildStyleEntriesFromExisting が同一 style_id を
@@ -370,6 +404,13 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
 
       snapshotRef.current = JSON.stringify(initialEntries);
       setData(result);
+      relaySplitBaselineRef.current = new Map(
+        initialEntries.flatMap((e) =>
+          e.relayEventId
+            ? [[e.id, countRelaySplitsPerLeg(e.relayEventId, e.relaySplitTimes ?? [])] as const]
+            : [],
+        ),
+      );
       setEntries(initialEntries);
       setActiveGroupIndex(0);
       setActivePlayerIndex(0);
@@ -994,9 +1035,24 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
       }
       if (newSplits.length === 0) return prev;
       if (!isPremium) {
-        const max = RELAY_FREE_PLAN_MAX_SPLITS - currentSplits.length;
-        if (max <= 0) return prev;
-        newSplits = newSplits.slice(0, max);
+        // Free の入力者は、リレー全体の上限に加えて、レグごとの上限 (ゴールを除いて
+        // SPLIT_TIMES_PER_RECORD 件) に収まる分だけを足す
+        const relayEventId = prev.relayEventId;
+        const accepted: SplitTimeEntry[] = [];
+        for (const split of newSplits) {
+          if (currentSplits.length + accepted.length >= RELAY_FREE_PLAN_MAX_SPLITS) break;
+          if (
+            relayLegsOverFreeLimit(
+              relayEventId,
+              [...currentSplits, ...accepted, split],
+              relaySplitBaselineRef.current.get(prev.id),
+            ).length === 0
+          ) {
+            accepted.push(split);
+          }
+        }
+        if (accepted.length === 0) return prev;
+        newSplits = accepted;
       }
       return { ...prev, relaySplitTimes: [...currentSplits, ...newSplits] };
     });
@@ -1200,7 +1256,8 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
   };
 
   // ---- 保存 ----
-  const handleSubmit = async () => {
+  // confirmedDeleteAll: 入力0件でこの種目の記録を全部消すことを確認済み (確認ダイアログから)
+  const handleSubmit = async (confirmedDeleteAll = false) => {
     if (saving || entries.length === 0 || !data) return;
     setSaving(true);
     try {
@@ -1218,13 +1275,14 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
         styles: data.styles,
         isPremium,
         getAccessToken,
+        confirmedDeleteAll,
       });
 
       // saveStyleRecords は DB 書き込み (records/split_times/relay_records) と
       // 動画アップロードの両方を内部で完結させてから返る。段階を分けて2回
       // invalidate していた旧実装と異なり、ここは戻り値を受け取った後に
       // 1回だけ呼べば両方の書き込みを反映できる。
-      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      void invalidateCalendarAfterSave(queryClient, { competitionId });
       queryClient.invalidateQueries({
         queryKey: teamKeys.competitions(teamId),
       });
@@ -1262,6 +1320,22 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
 
       setIsSaved(true);
     } catch (err) {
+      if (err instanceof SaveStyleRecordsValidationError && err.code === "confirmDeleteAll") {
+        // 既存の記録がある種目を0件で保存しようとした = 全削除。確認してから保存し直す
+        Alert.alert(
+          t("competition.records.deleteAllConfirm.title"),
+          t("competition.records.deleteAllConfirm.message"),
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("competition.records.deleteAllConfirm.confirmButton"),
+              style: "destructive",
+              onPress: () => void handleSubmit(true),
+            },
+          ],
+        );
+        return;
+      }
       if (err instanceof SaveStyleRecordsValidationError) {
         Alert.alert(
           t("common.error"),
@@ -1308,7 +1382,7 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
         <View style={styles.permissionContainer}>
           <Feather name="lock" size={40} color="#DC2626" />
           <Text style={styles.permissionText}>
-            {t("teams.mobile.webGuide")}
+            {t("teams.mobile.bulkRegisterAdminRequired")}
           </Text>
           <Pressable
             style={styles.permissionButton}
@@ -1329,6 +1403,16 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
     ? relayEvents.find((r) => r.id === entry.relayEventId)
     : undefined;
   const isRelayEntry = !!entry.relayEventId;
+  // Free の入力者で、どれかのリレーの組のレグがスプリットの上限を超えているか (超えている間は保存できない)
+  const relayOverFreeLimitLegsFor = (target: StyleEntry): number[] =>
+    !isPremium && target.relayEventId
+      ? relayLegsOverFreeLimit(
+          target.relayEventId,
+          target.relaySplitTimes ?? [],
+          relaySplitBaselineRef.current.get(target.id),
+        )
+      : [];
+  const relayOverFreeLimit = entries.some((e) => relayOverFreeLimitLegsFor(e).length > 0);
 
   // ItemTabs の props はリレー(組の切り替え)と個人種目(選手の切り替え)で意味が異なるため
   // ここで出し分ける。children は活性タブに関わらず常に同じもの (両ブロックとも) が
@@ -1545,6 +1629,19 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
                     {!isPremium &&
                       ` ${(entry.relaySplitTimes ?? []).length}/${RELAY_FREE_PLAN_MAX_SPLITS}`}
                   </Text>
+                  {relayOverFreeLimitLegsFor(entry).map((legIdx) => (
+                    <Text
+                      key={`relay-split-limit-${legIdx}`}
+                      style={styles.limitErrorText}
+                      accessibilityRole="alert"
+                      testID={`relay-split-limit-error-${legIdx}`}
+                    >
+                      {t("competition.records.relayLegShort", { num: legIdx + 1 })}:{" "}
+                      {t("forms.premium.splitTimeLimit", {
+                        limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD,
+                      })}
+                    </Text>
+                  ))}
                   <View style={styles.splitTimeButtons}>
                     <Pressable
                       style={[
@@ -1968,9 +2065,10 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
           </Text>
         </Pressable>
         <Pressable
-          style={[styles.saveButton, saving && styles.disabledBtn]}
-          onPress={handleSubmit}
-          disabled={saving}
+          style={[styles.saveButton, (saving || relayOverFreeLimit) && styles.disabledBtn]}
+          // 引数 (イベント) を confirmedDeleteAll に渡さない
+          onPress={() => void handleSubmit()}
+          disabled={saving || relayOverFreeLimit}
         >
           {saving ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
@@ -2093,6 +2191,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#6B7280",
+    marginBottom: 4,
+  },
+  limitErrorText: {
+    fontSize: 12,
+    color: "#DC2626",
     marginBottom: 4,
   },
   pickerButton: {

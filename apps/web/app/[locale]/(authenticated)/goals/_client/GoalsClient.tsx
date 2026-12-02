@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
-import type { Goal, Style, GoalWithMilestones, Competition } from "@apps/shared/types";
+import type { Style, GoalWithMilestones, Competition } from "@apps/shared/types";
 import { useGoalsQuery, useGoalDetailQuery } from "@apps/shared/hooks/queries/goals";
 import { GoalAPI } from "@apps/shared/api/goals";
 import { selectUpcomingGoals } from "@apps/shared/utils/upcomingGoals";
@@ -12,11 +12,12 @@ import GoalList from "../_components/GoalList";
 import GoalDetail from "../_components/GoalDetail";
 import GoalCreateModal from "../_components/GoalCreateModal";
 import GoalEditModal from "../_components/GoalEditModal";
+import FocusPointsCard from "@/components/focus-points/FocusPointsCard";
 import { PlusIcon } from "@heroicons/react/24/outline";
 
 interface GoalsClientProps {
-  initialGoals: Goal[];
-  initialCompetitions: Competition[];
+  // 目標一覧はサーバーが React Query のキャッシュ (goalKeys.list()) に prefetch し、
+  // HydrationBoundary で渡している (props では受け取らない)
   styles: Style[];
   /** 最初に選んでおく目標。一覧に無ければ (大会終了・削除済み) 一覧の先頭を選ぶ */
   initialGoalId?: string;
@@ -26,8 +27,6 @@ interface GoalsClientProps {
  * 目標管理ページのインタラクティブ部分を担当するClient Component
  */
 export default function GoalsClient({
-  initialGoals,
-  initialCompetitions,
   styles,
   initialGoalId,
 }: GoalsClientProps) {
@@ -48,13 +47,7 @@ export default function GoalsClient({
     data: goals = [],
     error: goalsError,
     invalidate: invalidateGoals,
-  } = useGoalsQuery(supabase, {
-    styles,
-    initialData:
-      initialGoals.length > 0 || initialCompetitions.length > 0
-        ? { goals: initialGoals, competitions: initialCompetitions }
-        : undefined,
-  });
+  } = useGoalsQuery(supabase, { styles });
 
   // 大会が終わった目標は出さない (大会情報なしの目標は削除できるよう残す)。
   // 複数日開催は終了日で判定する。今日が決まるまで (サーバー描画中) は null
@@ -113,7 +106,7 @@ export default function GoalsClient({
   };
 
   // 目標編集ボタンが押されたときのハンドラー
-  // 大会情報が無い目標 (goal.competition === null) は GoalList 側で
+  // 大会情報が無い目標 (goal.competition === null) は GoalDetail 側で
   // 編集導線自体を出していないため通常は起こらないが、一覧取得後に大会削除・
   // チーム退会が発生する競合を考慮し、フェッチ結果側でも保険的に確認する
   const handleEditGoal = async (goalId: string) => {
@@ -154,6 +147,10 @@ export default function GoalsClient({
         <p className="text-sm sm:text-base text-gray-600">{t("page.description")}</p>
       </div>
 
+      {/* フォーカスポイント (数字で測らない泳ぎの意識ポイント)。ダッシュボードと同じカードで、
+          こちらは身についたものの一覧も出す */}
+      <FocusPointsCard showMastered />
+
       {/* メインコンテンツ: リスト+詳細レイアウト */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-6">
         {/* 左側: 大会目標リスト */}
@@ -181,8 +178,6 @@ export default function GoalsClient({
                 goals={visibleGoals}
                 selectedGoalId={activeGoalId}
                 onSelectGoal={setSelectedGoalId}
-                onDeleteGoal={handleGoalDeleted}
-                onEditGoal={handleEditGoal}
               />
               {/* 新規目標作成ボタン: 一覧 (0件時は空の案内カード) の下に置く。
                   一覧とボタンの間隔は lg:col-span-1 の space-y-3 により一覧内の
@@ -226,6 +221,7 @@ export default function GoalsClient({
               styles={styles}
               onUpdate={handleGoalUpdated}
               onDelete={handleGoalDeleted}
+              onEdit={handleEditGoal}
             />
           ) : (
             <div className="bg-white rounded-lg shadow p-6 sm:p-12 text-center">

@@ -244,7 +244,7 @@ describe("useUnansweredAttendancesQuery (受付中で未回答)", () => {
     attendance_status,
   });
 
-  it("今日以降の受付中の未回答を、来月以降も含めて返す (昨日以前は含めない)", async () => {
+  it("今日〜12 か月先の月末までの受付中の未回答を返す (昨日以前・それより先は含めない。出欠タブと同じ範囲)", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 28, 9, 0, 0));
 
@@ -254,6 +254,8 @@ describe("useUnansweredAttendancesQuery (受付中で未回答)", () => {
         practice("p-today", "2026-11-28"),
         practice("p-month-end", "2026-11-30"),
         practice("p-next-month", "2026-12-01"),
+        practice("p-12-months-end", "2027-11-30"),
+        practice("p-13-months", "2027-12-01"),
       ],
       competitions: [],
       team_attendance: [],
@@ -269,9 +271,12 @@ describe("useUnansweredAttendancesQuery (受付中で未回答)", () => {
       "p-today",
       "p-month-end",
       "p-next-month",
+      "p-12-months-end",
     ]);
-    // 期間の上限は設けない
-    expect(calls.filter((c) => c.method === "lte")).toEqual([]);
+    expect(calls.filter((c) => c.method === "lte").map((c) => c.args)).toContainEqual([
+      "date",
+      "2027-11-30",
+    ]);
   });
 
   it("締切のイベントは数えず、未設定 (null) は受付中として数える", async () => {

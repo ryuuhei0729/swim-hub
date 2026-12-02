@@ -22,7 +22,7 @@
  */
 
 import React from "react";
-import { renderWithI18n as render, screen, waitFor } from "../../utils/render";
+import { renderWithI18n as render, screen, waitFor } from "@/__tests__/helpers/teamQueryTestUtils";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { buildSupabaseCompetitionsMock, type CompetitionMockRow } from "../../utils/supabaseCompetitionsMock";
@@ -94,7 +94,8 @@ vi.mock("@/contexts/AuthProvider");
 import { useAuth } from "@/contexts/AuthProvider";
 import { buildAuthContext } from "@/__tests__/utils/authContext";
 
-import TeamCompetitions from "@/components/team/TeamCompetitions";
+// 大会カードと操作は予定タブ (TeamSchedule) と同じ useTeamCompetitionActions。一覧の取得はテスト用の描画側
+import { TeamCompetitions } from "@/__tests__/utils/teamScheduleCardRenderers";
 
 const openSelfRecordForm = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByText("県大会");

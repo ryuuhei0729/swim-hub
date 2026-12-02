@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useAuth } from "@/contexts/AuthProvider";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
+import { GenderToggle } from "@/components/ui/GenderToggle";
+import { BirthdayInput } from "@/components/ui/BirthdayInput";
 import { validatePassword, type PasswordChecks } from "@/utils/validatePassword";
 
 interface SignupFormProps {
@@ -78,6 +80,11 @@ function formatSignupError(t: TFunction, err: unknown): string {
 
 export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin }) => {
   const [name, setName] = useState("");
+  /** 0: 男性, 1: 女性 (web の新規登録と同じく初期値は男性) */
+  const [gender, setGender] = useState<number>(0);
+  const [birthday, setBirthday] = useState("");
+  /** 生年月日に「存在しない日付」などのエラーが出ているか (エラーのときの birthday は "") */
+  const [birthdayHasError, setBirthdayHasError] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -92,6 +99,12 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
   const validateForm = (): boolean => {
     if (!name.trim()) {
       setError(t("auth.validation.nameRequired"));
+      return false;
+    }
+
+    // 生年月日は任意だが、エラーが出たまま登録すると生年月日が保存されないので止める (#132)
+    if (birthdayHasError) {
+      setError(t("auth.validation.birthdayInvalid"));
       return false;
     }
 
@@ -147,11 +160,11 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
     setMessage(null);
 
     try {
-      const { error } = await signUp(email, password, name);
+      const { error } = await signUp(email, password, name, gender, birthday || undefined);
       if (error) {
         setError(formatSignupError(t, error));
       } else {
-        setMessage(t("auth.success.emailConfirmation"));
+        setMessage(t("auth.success.emailConfirmationApp"));
         onSuccess?.();
       }
     } catch {
@@ -221,6 +234,16 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
               editable={!loading}
             />
           </View>
+
+          <GenderToggle value={gender} onChange={setGender} disabled={loading} />
+
+          <BirthdayInput
+            label={t("auth.fields.birthday")}
+            value={birthday}
+            onChange={setBirthday}
+            onErrorChange={setBirthdayHasError}
+            disabled={loading}
+          />
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>{t("auth.fields.email")}</Text>
