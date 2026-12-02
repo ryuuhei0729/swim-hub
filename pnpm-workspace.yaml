@@ -13,3 +13,7 @@ minimumReleaseAgeExclude:
   - body-parser
   # GHSA-7wch-p9px-956x ほか high 5 件の修正版 1.4.2 (2026-10-27 公開)。2026-11-04 以降に外す
   - node-forge
+  # GHSA-ghv9-86vm-4v8m (critical) の修正版 7.1.0 (2026-11-28 公開)。2026-12-05 以降に外す
+  - cross-spawn
+  # GHSA-7c32-79xj-j3jp ほか high 17 件の修正版 8.0.2 (2026-11-28 公開)。2026-12-05 以降に外す
+  - tar
