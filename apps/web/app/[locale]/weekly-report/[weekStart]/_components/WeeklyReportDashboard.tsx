@@ -69,7 +69,7 @@ function ComparisonRows({ rows }: { rows: Comparable[] }) {
           key={row.label}
           className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto]"
         >
-          <span className="text-sm text-gray-700">{row.label}</span>
+          <span className="text-sm text-gray-700 wrap-anywhere">{row.label}</span>
           <div
             className="order-last col-span-2 sm:order-none sm:col-span-1"
             aria-hidden="true"

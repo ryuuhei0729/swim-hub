@@ -181,6 +181,12 @@ export function formatPeriodLabel(report: Pick<WeeklyReportPayload, "period_star
   return `${ymd(start)} 〜 ${ymd(end)}`;
 }
 
+/** 生成時刻 (JST)。例: 2026/11/21 07:00 */
+export function formatGeneratedLabel(report: Pick<WeeklyReportPayload, "generated_at">): string {
+  const generated = toJst(new Date(report.generated_at).getTime());
+  return `${ymd(generated)} ${generated.hour}:${generated.minute}`;
+}
+
 export interface MetricRow {
   key: string;
   /** 動的なキーは「表示名 / 接尾辞」 */
@@ -229,6 +235,21 @@ export function hasBillingFlow(metrics: WeeklyMetrics): boolean {
   return metrics["billing.new_cancel_pending"] !== undefined || metrics["billing.churned"] !== undefined;
 }
 
+export type MetricPicker = (metrics: WeeklyMetrics) => number | null;
+
+// 集計の SQL は、provider・app 別の件数が 0 の週はキー自体を作らない。行がある週なら、キーが無くても合計は 0
+function sumByPrefix(metrics: WeeklyMetrics, prefix: string): number {
+  return Object.entries(metrics).reduce((total, [key, value]) => (key.startsWith(prefix) ? total + value : total), 0);
+}
+
+/** 主要指標 (HTML メールと Web のページの先頭のタイル)。pick がキーの無い週に null を返すと「新規指標」扱い */
+export const KEY_METRICS: ReadonlyArray<{ label: string; pick: MetricPicker }> = [
+  { label: "新規登録", pick: (m) => m["account.users_new"] ?? null },
+  { label: "アクティブユーザー", pick: (m) => m["account.active_users"] ?? null },
+  { label: "有料会員 (3アプリ)", pick: (m) => sumByPrefix(m, "billing.premium_total.") },
+  { label: "AI 読み取り回数", pick: (m) => sumByPrefix(m, "token.") },
+];
+
 /** コホート人数に対する割合 (%)。コホートが無い・0 人なら null */
 export function percentOfCohort(metrics: WeeklyMetrics, value: number): number | null {
   const cohort = metrics["funnel.cohort_size"];
@@ -256,8 +277,7 @@ export function formatWeeklyReport(
   const lines: string[] = [];
   lines.push("SwimHub 週次利用レポート");
   lines.push(`集計期間 (JST): ${formatPeriodLabel(report)}`);
-  const generated = toJst(new Date(report.generated_at).getTime());
-  lines.push(`生成: ${ymd(generated)} ${generated.hour}:${generated.minute} (JST)`);
+  lines.push(`生成: ${formatGeneratedLabel(report)} (JST)`);
   if (viewUrl !== null) {
     lines.push(`グラフで見る: ${viewUrl}`);
   }

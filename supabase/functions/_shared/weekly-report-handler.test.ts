@@ -13,6 +13,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createWeeklyReportHandler } from "./weekly-report-handler.ts";
 import { formatWeeklyReport, type WeeklyReportPayload } from "./weekly-report-format.ts";
+import { formatWeeklyReportHtml } from "./weekly-report-html.ts";
 import { verifyWeekStart } from "./weekly-report-signature.ts";
 
 const CRON_SECRET = "test-weekly-report-cron-secret";
@@ -75,7 +76,7 @@ function makeReport(overrides: Partial<WeeklyReportPayload> = {}): WeeklyReportP
 
 interface ResendCall {
   headers: Headers;
-  body: { from: string; to: string; subject: string; text: string };
+  body: { from: string; to: string; subject: string; text: string; html: string };
   signal: AbortSignal | null | undefined;
 }
 
@@ -555,3 +556,27 @@ for (const [label, secret] of [["未設定", undefined], ["空文字", ""]] as c
     assertEquals(viewLinkOf(mock.resendCalls[0]!.body.text), null);
   });
 }
+
+// --- HTML メール ---
+
+Deno.test("text と並べて HTML も送り、HTML のボタンにも text と同じ署名付きリンクを載せる", async () => {
+  const report = makeReport();
+  const { res, mock } = await run(makeRequest({ body: { week_start: "2026-10-31" } }), {
+    ...BASE_ENV,
+    WEEKLY_REPORT_VIEW_SECRET: VIEW_SECRET,
+  }, { report: () => report });
+  assertEquals(res.status, 200);
+  const body = mock.resendCalls[0]!.body;
+  const link = viewLinkOf(body.text);
+  assert(link !== null, "text にリンクが無い");
+  assertEquals(body.html, formatWeeklyReportHtml(report, link));
+  assert(body.html.includes(`href="${link}"`), "HTML にリンクが無い");
+});
+
+Deno.test("WEEKLY_REPORT_VIEW_SECRET が無くても HTML は送り、リンクだけ載せない", async () => {
+  const report = makeReport();
+  const { mock } = await run(makeRequest({ body: { week_start: "2026-10-31" } }), BASE_ENV, {
+    report: () => report,
+  });
+  assertEquals(mock.resendCalls[0]!.body.html, formatWeeklyReportHtml(report, null));
+});

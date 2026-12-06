@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { formatWeeklyReport, type WeeklyReportPayload } from "./weekly-report-format.ts";
+import { formatWeeklyReportHtml } from "./weekly-report-html.ts";
 import { signWeekStart } from "./weekly-report-signature.ts";
 
 // 仕様: docs/specs/weekly-usage-report.md の「Edge Function の入出力」。
@@ -67,6 +68,7 @@ async function sendEmail(
   to: string,
   subject: string,
   text: string,
+  html: string,
 ): Promise<boolean> {
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -75,7 +77,7 @@ async function sendEmail(
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from: "SwimHub <noreply@swim-hub.app>", to, subject, text }),
+      body: JSON.stringify({ from: "SwimHub <noreply@swim-hub.app>", to, subject, text, html }),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
@@ -159,8 +161,10 @@ export function createWeeklyReportHandler(): (req: Request) => Promise<Response>
         return jsonResponse({ week_start: reportWeek, sent: false, reason: "not_configured" }, 200);
       }
 
-      const { subject, text } = formatWeeklyReport(report, await buildViewUrl(reportWeek));
-      const sent = await sendEmail(apiKey, to, subject, text);
+      // text は HTML を表示しないメーラー向け。Resend は両方を multipart/alternative で送る
+      const viewUrl = await buildViewUrl(reportWeek);
+      const { subject, text } = formatWeeklyReport(report, viewUrl);
+      const sent = await sendEmail(apiKey, to, subject, text, formatWeeklyReportHtml(report, viewUrl));
       if (!sent) {
         return jsonResponse({ week_start: reportWeek, sent: false, reason: "send_failed" }, 502);
       }

@@ -1,6 +1,6 @@
 // 週次レポートのページ (/{locale}/weekly-report/{week_start}) の表示データを、weekly_usage_reports の行から組み立てる (純関数)。
 // 区分の行の表示名・並び・動線の割合は、メールと同じ Edge Function の整形モジュールから取る (唯一の定義元)。
-// 主要指標のタイルと推移のグラフの短い名前だけは、このファイルで持つ。
+// 主要指標のタイルの定義も整形モジュールの KEY_METRICS (HTML メールと共有)。推移のグラフの短い名前だけは、このファイルで持つ。
 
 import { format, parseISO, subDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
@@ -9,6 +9,8 @@ import {
   formatPeriodLabel,
   groupMetrics,
   hasBillingFlow,
+  KEY_METRICS,
+  type MetricPicker,
   percentOfCohort,
   type WeeklyMetrics,
 } from "../../../../supabase/functions/_shared/weekly-report-format";
@@ -78,39 +80,19 @@ export function shiftDate(weekStart: string, days: number): string {
   return format(subDays(parseISO(weekStart), days), "yyyy-MM-dd");
 }
 
-// 集計の SQL は、provider・app 別の件数が 0 の週はキー自体を作らない。行がある週なら、キーが無くても合計は 0
-function sumByPrefix(metrics: WeeklyMetrics, prefix: string): number {
-  return Object.entries(metrics).reduce(
-    (total, [key, value]) => (key.startsWith(prefix) ? total + value : total),
-    0,
-  );
-}
-
-type Picker = (metrics: WeeklyMetrics) => number | null;
-
 const byKey =
-  (key: string): Picker =>
+  (key: string): MetricPicker =>
   (metrics) =>
     metrics[key] ?? null;
 
-const KPI_DEFS: { label: string; pick: Picker }[] = [
-  { label: "新規登録", pick: byKey("account.users_new") },
-  { label: "アクティブユーザー", pick: byKey("account.active_users") },
-  {
-    label: "有料会員 (3アプリ)",
-    pick: (m) => sumByPrefix(m, "billing.premium_total."),
-  },
-  { label: "AI 読み取り回数", pick: (m) => sumByPrefix(m, "token.") },
-];
-
-const TREND_DEFS: { label: string; pick: Picker }[] = [
+const TREND_DEFS: { label: string; pick: MetricPicker }[] = [
   { label: "アクティブユーザー", pick: byKey("account.active_users") },
   { label: "新規登録", pick: byKey("account.users_new") },
 ];
 
 function previousOf(
   previousMetrics: WeeklyMetrics | null,
-  pick: Picker,
+  pick: MetricPicker,
 ): Previous {
   if (previousMetrics === null) return "no-data";
   return pick(previousMetrics) ?? "new-metric";
@@ -139,7 +121,7 @@ export function buildWeeklyReportView(
     const week = shiftDate(weekStart, (TREND_WEEKS - 1 - i) * 7);
     return { weekStart: week, label: format(parseISO(week), "MM/dd") };
   });
-  const seriesOf = (pick: Picker) =>
+  const seriesOf = (pick: MetricPicker) =>
     weeks.map(({ weekStart: week }) => {
       const row = byWeek.get(week);
       return row === undefined ? null : pick(row.metrics);
@@ -173,7 +155,7 @@ export function buildWeeklyReportView(
     periodLabel: formatPeriodLabel(current),
     generatedLabel: formatJstDateTime(current.generated_at),
     weeks,
-    kpis: KPI_DEFS.map(({ label, pick }) => ({
+    kpis: KEY_METRICS.map(({ label, pick }) => ({
       label,
       value: pick(metrics),
       previous: previousOf(previousMetrics, pick),
