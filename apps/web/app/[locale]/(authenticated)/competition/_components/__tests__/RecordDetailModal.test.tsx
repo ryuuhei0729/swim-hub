@@ -125,6 +125,7 @@ describe("RecordDetailModal", () => {
     const user = userEvent.setup();
     const { props } = renderModal();
 
+    await user.click(await screen.findByTestId("standalone-record-more-actions-button"));
     await user.click(screen.getByTestId("edit-standalone-record-button"));
     expect(props.onEdit).toHaveBeenCalledTimes(1);
   });
@@ -135,6 +136,7 @@ describe("RecordDetailModal", () => {
     renderModal();
 
     expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument();
+    await user.click(await screen.findByTestId("standalone-record-more-actions-button"));
     await user.click(screen.getByTestId("delete-standalone-record-button"));
 
     expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
@@ -146,6 +148,7 @@ describe("RecordDetailModal", () => {
     const user = userEvent.setup();
     const { props } = renderModal();
 
+    await user.click(await screen.findByTestId("standalone-record-more-actions-button"));
     await user.click(screen.getByTestId("delete-standalone-record-button"));
     await user.click(within(screen.getByTestId("confirm-dialog")).getByTestId("confirm-delete-button"));
 
@@ -157,6 +160,7 @@ describe("RecordDetailModal", () => {
     const user = userEvent.setup();
     const { props } = renderModal();
 
+    await user.click(await screen.findByTestId("standalone-record-more-actions-button"));
     await user.click(screen.getByTestId("delete-standalone-record-button"));
     await user.click(within(screen.getByTestId("confirm-dialog")).getByTestId("cancel-delete-button"));
 
@@ -176,6 +180,7 @@ describe("RecordDetailModal", () => {
     mocks.getPreviousBestTime.mockResolvedValueOnce(31.2);
     renderModal();
 
+    await user.click(await screen.findByTestId("standalone-record-more-actions-button"));
     await user.click(screen.getByTestId("share-standalone-record-button"));
 
     expect(await screen.findByTestId("share-card-modal")).toBeInTheDocument();

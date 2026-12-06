@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import MoreActionsMenu from "@/components/ui/MoreActionsMenu";
 import { useTranslations } from "next-intl";
 import {
   PencilIcon,
@@ -55,6 +56,7 @@ export function CompetitionWithEntry({
   const router = useRouter();
   const { supabase } = useAuth();
   const t = useTranslations("dashboard");
+  const tCommon = useTranslations("common");
   const wrapperColor = color ?? DEFAULT_COMPETITION_COLOR;
   // 未カスタマイズ(デフォルト色のまま)なら旧 Tailwind クラスをそのまま使い、
   // 既存ユーザーの見た目をピクセル一致で維持する。カスタム色時のみ動的着色する(C2/C5対応)。
@@ -238,28 +240,34 @@ export function CompetitionWithEntry({
               <TeamRecordsButton onClick={onShowTeamRecords} />
             )}
           </div>
-          <div className="flex items-center gap-2">
-            {onEditCompetition && !isTeamCompetition && (
-              <button
-                onClick={() => onEditCompetition(competitionImages)}
-                className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
-                title={t("entry.editCompetition")}
-                data-testid="edit-competition-button"
-              >
-                <PencilIcon className="h-5 w-5" />
-              </button>
-            )}
-            {onDeleteCompetition && !isTeamCompetition && (
-              <button
-                onClick={onDeleteCompetition}
-                className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition-colors"
-                title={t("entry.deleteCompetition")}
-                data-testid="delete-competition-button"
-              >
-                <TrashIcon className="h-5 w-5" />
-              </button>
-            )}
-          </div>
+          <MoreActionsMenu
+            testId="competition-more-actions-button"
+            items={[
+              ...(onEditCompetition && !isTeamCompetition
+                ? [
+                    {
+                      key: "edit",
+                      label: tCommon("edit"),
+                      icon: PencilIcon,
+                      onSelect: () => onEditCompetition(competitionImages),
+                      testId: "edit-competition-button",
+                    },
+                  ]
+                : []),
+              ...(onDeleteCompetition && !isTeamCompetition
+                ? [
+                    {
+                      key: "delete",
+                      label: tCommon("delete"),
+                      icon: TrashIcon,
+                      tone: "danger" as const,
+                      onSelect: () => onDeleteCompetition(),
+                      testId: "delete-competition-button",
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
         {place && (
           <p
@@ -311,18 +319,21 @@ export function CompetitionWithEntry({
                 <span className="hidden sm:inline">{t("entry.enteredNoRecord")}</span>
               </h6>
             </div>
-            <div className="flex items-center gap-1">
-              {onEditEntry && (
-                <button
-                  onClick={handleEditEntryClick}
-                  className="p-1 text-blue-600 hover:bg-blue-100 rounded transition-colors"
-                  title={t("entry.editEntry")}
-                  data-testid="edit-entry-button"
-                >
-                  <PencilIcon className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            {onEditEntry && (
+              <MoreActionsMenu
+                size="sm"
+                testId="entry-more-actions-button"
+                items={[
+                  {
+                    key: "edit",
+                    label: tCommon("edit"),
+                    icon: PencilIcon,
+                    onSelect: handleEditEntryClick,
+                    testId: "edit-entry-button",
+                  },
+                ]}
+              />
+            )}
           </div>
           <div className="space-y-1.5 sm:space-y-3 text-xs sm:text-sm">
             {loading ? (
@@ -387,14 +398,20 @@ export function CompetitionWithEntry({
                       )}
                     </div>
                     {onDeleteEntry && (
-                      <button
-                        onClick={() => onDeleteEntry(entry.id)}
-                        className="p-1 text-red-600 hover:bg-red-100 rounded transition-colors"
-                        title={t("entry.deleteEntry")}
-                        data-testid={`delete-entry-button-${entry.id}`}
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
+                      <MoreActionsMenu
+                        size="sm"
+                        testId={`entry-more-actions-button-${entry.id}`}
+                        items={[
+                          {
+                            key: "delete",
+                            label: tCommon("delete"),
+                            icon: TrashIcon,
+                            tone: "danger" as const,
+                            onSelect: () => onDeleteEntry(entry.id),
+                            testId: `delete-entry-button-${entry.id}`,
+                          },
+                        ]}
+                      />
                     )}
                   </div>
                 </div>

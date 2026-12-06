@@ -58,7 +58,6 @@ const makeRecord = (overrides: Partial<RecordType> = {}): RecordType =>
 describe("CompetitionClient — buildCompetitionEditingData の pool_type 伝搬 (D-5 #1)", () => {
   beforeEach(() => {
     useCompetitionStore.getState().closeTabModal();
-    useCompetitionStore.getState().resetFilter();
     useCompetitionStore.setState({ styles: [] });
   });
 

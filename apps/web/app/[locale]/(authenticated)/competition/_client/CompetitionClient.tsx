@@ -2,20 +2,20 @@
 
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
-import { useTranslations, useLocale } from "next-intl";
+import { useTranslations } from "next-intl";
 import { TrophyIcon } from "@heroicons/react/24/outline";
 import Button from "@/components/ui/Button";
-import ListToolbar from "@/components/history/ListToolbar";
-import SortBottomSheet, { type SortPreset } from "@/components/history/SortBottomSheet";
-import FilterBottomSheet, { type FilterGroup } from "@/components/history/FilterBottomSheet";
-import CompetitionRecordCard from "../_components/CompetitionRecordCard";
+import { ListCard, ListMonthHeader, ListSectionHeader, groupByMonth } from "@/components/history/DateGroupedList";
+import { CompetitionRow, EventRecordRow } from "../_components/RecordListRows";
+import { RecordEventChips, RecordEventSheet } from "../_components/RecordEventPicker";
+import { RecordEventFilters, RecordEventSummary } from "../_components/RecordEventSummary";
 import CompetitionTabModal from "@/components/forms/CompetitionTabModal";
 import CompetitionDetailModal from "../_components/CompetitionDetailModal";
 import RecordDetailModal from "../_components/RecordDetailModal";
 import RecordLogForm from "@/components/forms/RecordLogForm";
 import type { RecordLogFormData } from "@/components/forms/record-log/types";
-import { format, isAfter, parseISO, startOfDay } from "date-fns";
-import { ja } from "date-fns/locale";
+import { parseISO, startOfDay } from "date-fns";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts";
 import {
   useRecordsQuery,
@@ -28,37 +28,31 @@ import {
   useCreateSplitTimesMutation,
   useReplaceSplitTimesMutation,
 } from "@apps/shared/hooks/queries/records";
-import type { Record, Competition, Style, SwimStyle } from "@apps/shared/types";
+import type { Record, Competition, RecordWithDetails, Style } from "@apps/shared/types";
 import { EntryAPI } from "@apps/shared/api/entries";
 import { RecordAPI } from "@apps/shared/api/records";
 import { useRecordFeedbackSummaries } from "@/components/record-feedback/useRecordFeedbackSummaries";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { useCompetitionStore } from "@/stores/competition/competitionStore";
-import type { CompetitionSortColumn, RelayFilterMode } from "@/stores/competition/competitionStore";
 import type { EditingData } from "@/stores/types";
 import type { GalleryImage } from "@/components/ui/ImageGallery";
 import { useCompetitionTabSave } from "@/hooks/useCompetitionTabSave";
 import { getEntryDataListForRecord } from "@/utils/getEntryDataListForRecord";
-import { useTableSort, type SortValue } from "@/hooks/useTableSort";
+import {
+  buildEntryOnlyItems,
+  type EntryOnlyEntryRow,
+  type EntryOnlyItem,
+} from "@apps/shared/utils/entryOnlyFilter";
+import {
+  buildEventHistory,
+  getRecordDate,
+  groupRecordsByCompetition,
+  rankEventsByCount,
+  type PoolFilter,
+} from "@apps/shared/utils/recordList";
 
 interface CompetitionClientProps {
   styles: Style[];
-}
-
-// エントリー済み（記録未登録）の大会・エントリー1件分
-interface EntryOnlyItem {
-  entryId: string;
-  competitionId: string;
-  competitionName: string;
-  date: string;
-  place?: string;
-  poolType?: number;
-  isTeamCompetition: boolean;
-  teamId?: string | null;
-  teamName?: string;
-  styleId?: number;
-  styleName: string;
-  entryTime?: number | null;
 }
 
 type DetailSelection =
@@ -66,45 +60,9 @@ type DetailSelection =
   | { mode: "entry"; item: EntryOnlyItem }
   | null;
 
-// 絞り込みボトムシートのドラフト状態(適用ボタンを押すまでストアに反映しない値の入れ物)
-interface FilterDraft {
-  distances: string[];
-  styles: string[];
-  poolType: string;
-  relayMode: RelayFilterMode;
-  competitionNames: string[];
-  places: string[];
-}
-
-// 一覧の初期表示件数、および「もっと見る」1回あたりの増分
+// 一覧の初期表示件数 (種目を選んでいないときは大会の数、選んだときは記録の件数)、
+// および「もっと見る」1回あたりの増分
 const PAGE_INCREMENT = 20;
-
-// 絞り込みシート「種目(泳法)」グループの表示順(STYLES 定義順: 自由形→平泳ぎ→背泳ぎ→バタフライ→個人メドレー)
-const STYLE_ORDER: SwimStyle[] = ["Fr", "Br", "Ba", "Fly", "IM"];
-
-// style.name_jp (例: "50m自由形") から距離接頭辞を除いた裸の泳法名 (例: "自由形") を取り出すための正規表現
-const DISTANCE_PREFIX_PATTERN = /^\d+m/;
-
-/**
- * 大会記録一覧カード用のソート値抽出(useTableSort 用)。
- *
- * - 日付: 大会日(なければ記録の作成日時)
- * - 記録(タイム): record.time は型上 number だが、DB上は未登録行を defensive に "-" 表示
- *   している既存実装([画面]の record.time ? ... : "-")に合わせ、falsy は null 扱いにして末尾固定する
- */
-function getCompetitionSortValue(record: Record, column: CompetitionSortColumn): SortValue {
-  const competition = record.competition as Competition | null;
-  switch (column) {
-    case "date": {
-      const dateStr = competition?.date || record.created_at;
-      return dateStr ? new Date(dateStr) : null;
-    }
-    case "time":
-      return record.time || null;
-    default:
-      return null;
-  }
-}
 
 /**
  * 大会記録ページのインタラクティブ部分を担当するClient Component
@@ -117,49 +75,32 @@ function getCompetitionSortValue(record: Record, column: CompetitionSortColumn):
  *   記録単位は CompetitionDetails 内の ConfirmDialog
  * - 記録カードから開いた詳細には押した記録1件だけを表示する(mobile の大会タブと同じ仕様)
  *
- * 一覧UI(2026-07-22 Sprint): テーブルを廃止し、全幅カード + ボトムシート(並べ替え/絞り込み)に刷新した。
+ * 一覧 (2026-12-06 mobile の大会タブ (RecordsScreen) に揃えた。shared の utils/recordList.ts も参照)
+ * - 上の種目のボタン: 全期間で泳いだ回数が多い種目、右端に「その他」(シートで全種目)。
+ *   選んでいるボタンをもう一度押すと解除する (「すべて」のボタンは置かない。並べ替え・絞り込みのシートは廃止した)
+ * - 種目を選んでいないとき: 月の見出しの下に 1 大会 1 行。エントリー済みで記録がまだ無い大会も同じ並び
+ * - 種目を選んだとき: 水路の切り替え (全て / 短水路 / 長水路) と「引き継ぎ」のチェック、
+ *   自己ベスト (水路を絞ったときは 1 年前からの差も) と、その種目の記録 (リレーは R) を新しい順に
  */
 export default function CompetitionClient({ styles }: CompetitionClientProps) {
   const { user, supabase } = useAuth();
   const t = useTranslations("competition");
   const tCommon = useTranslations("common");
-  // セクション見出しは dashboard.entry.enteredNoRecord ("エントリー済み（記録未登録）") を再利用する
-  const tDash = useTranslations("dashboard");
-  const locale = useLocale();
+  const tRecord = useTranslations("recordMobile");
   const [displayCount, setDisplayCount] = useState(PAGE_INCREMENT);
   const [_isPending, startTransition] = useTransition();
 
-  // 並べ替え/絞り込みボトムシートの開閉状態(排他制御: 同時に開かない)
-  const [isSortSheetOpen, setIsSortSheetOpen] = useState(false);
-  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
-  const openSortSheet = () => {
-    setIsFilterSheetOpen(false);
-    setIsSortSheetOpen(true);
-  };
-  const openFilterSheet = () => {
-    setIsSortSheetOpen(false);
-    setIsFilterSheetOpen(true);
-  };
+  // 選んでいる種目 (null は選んでいない) と、種目を選んだときの水路の絞り込み (最初は全て)
+  const [selectedStyleId, setSelectedStyleId] = useState<number | null>(null);
+  const [poolFilter, setPoolFilter] = useState<PoolFilter>("all");
+  // 「引き継ぎ」のチェック。付けるとリレーの引き継ぎの記録だけ、外すと個人の記録だけ (既定は外す)
+  const [relayOnly, setRelayOnly] = useState(false);
+  const [isEventSheetOpen, setIsEventSheetOpen] = useState(false);
+  // 「1 年前の自己ベスト」の基準日。画面を開いた日で固定する
+  const [today] = useState(() => new Date());
 
   // Zustandストア（ダッシュボードと共通の useCompetitionStore。タブモーダル状態もここに集約されている）
   const {
-    filterDistances,
-    filterStyles,
-    filterPoolType,
-    filterRelayMode,
-    filterCompetitionNames,
-    filterPlaces,
-    sortColumn,
-    sortOrder,
-    setFilterDistances,
-    setFilterStyles,
-    setFilterPoolType,
-    setFilterRelayMode,
-    setFilterCompetitionNames,
-    setFilterPlaces,
-    setSortColumn,
-    setSortOrder,
-    resetFilter,
     isOpen: isCompetitionTabModalOpen,
     activeTab: competitionActiveTab,
     editingData: tabEditingData,
@@ -190,80 +131,6 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // ---------------------------------------------------------------------------
-  // 絞り込みシートのドラフト状態(2026-07-22b: シート全体をドラフト化)
-  // チップ操作はこのローカル state のみを更新し、ストア(一覧・件数バッジ)には反映しない。
-  // 「適用」を押した時にのみストアへ一括コミットする。シートを開く瞬間にストアの現在値で
-  // 初期化し、X/backdrop/Escape/シート排他で閉じた場合は再初期化されずそのまま破棄される。
-  // ---------------------------------------------------------------------------
-  const buildFilterDraftFromStore = (): FilterDraft => ({
-    distances: filterDistances,
-    styles: filterStyles,
-    poolType: filterPoolType,
-    relayMode: filterRelayMode,
-    competitionNames: filterCompetitionNames,
-    places: filterPlaces,
-  });
-
-  const [filterDraft, setFilterDraft] = useState<FilterDraft>(buildFilterDraftFromStore);
-
-  // シートが開かれた瞬間(false→true)にのみストアの現在値で再初期化する。
-  // filterDraft を書き換えている最中の再レンダーでは張り直さない(選択中のチップが消えないように)。
-  useEffect(() => {
-    if (isFilterSheetOpen) {
-      setFilterDraft(buildFilterDraftFromStore());
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFilterSheetOpen]);
-
-  const handleDraftDistancesChange = (values: string[]) =>
-    setFilterDraft((prev) => ({ ...prev, distances: values }));
-  const handleDraftStylesChange = (values: string[]) =>
-    setFilterDraft((prev) => ({ ...prev, styles: values }));
-  const handleDraftPoolTypeChange = (value: string) =>
-    setFilterDraft((prev) => ({ ...prev, poolType: value }));
-  const handleDraftRelayModeChange = (value: string) =>
-    setFilterDraft((prev) => ({ ...prev, relayMode: (value || "all") as RelayFilterMode }));
-  const handleDraftCompetitionNamesChange = (values: string[]) =>
-    setFilterDraft((prev) => ({ ...prev, competitionNames: values }));
-  const handleDraftPlacesChange = (values: string[]) =>
-    setFilterDraft((prev) => ({ ...prev, places: values }));
-
-  // 絞り込みシートの「すべてクリア」: ドラフトのみを未選択に戻す(シートは閉じない・ストアは不変)
-  const handleClearDraftFilters = () => {
-    setFilterDraft({
-      distances: [],
-      styles: [],
-      poolType: "",
-      relayMode: "all",
-      competitionNames: [],
-      places: [],
-    });
-  };
-
-  // 絞り込みシートの「適用」: ドラフトをストアへ一括コミットし、displayCount をリセットしてシートを閉じる
-  const handleApplyFilters = () => {
-    startTransition(() => {
-      setFilterDistances(filterDraft.distances);
-      setFilterStyles(filterDraft.styles);
-      setFilterPoolType(filterDraft.poolType);
-      setFilterRelayMode(filterDraft.relayMode);
-      setFilterCompetitionNames(filterDraft.competitionNames);
-      setFilterPlaces(filterDraft.places);
-      setDisplayCount(PAGE_INCREMENT);
-    });
-    setIsFilterSheetOpen(false);
-  };
-
-  // 0件空状態(条件一致なし)の「フィルタをリセット」導線: ドラフトを経由せず即時に全解除する
-  // (ソートも含めて全リセットする既存仕様を維持)
-  const handleResetAllFilters = () => {
-    startTransition(() => {
-      resetFilter();
-      setDisplayCount(PAGE_INCREMENT);
-    });
-  };
 
   // 詳細モーダルで表示中のアイテム（record 行 or entry-only 行）
   const [selection, setSelection] = useState<DetailSelection>(null);
@@ -314,364 +181,162 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
   // records に載らない「エントリー済みだが記録がまだ無い」大会をダッシュボードと同じ粒度
   // (大会単位で1件でも記録があれば除外) で別途取得する。
   // ---------------------------------------------------------------------------
-  const [entryOnlyItems, setEntryOnlyItems] = useState<EntryOnlyItem[]>([]);
-  const [entryOnlyRefreshKey, setEntryOnlyRefreshKey] = useState(0);
+  const { data: entryOnlyItems = [], refetch: refetchEntryOnly } = useQuery({
+    queryKey: ["entryOnlyItems", user?.id],
+    queryFn: async (): Promise<EntryOnlyItem[]> => {
+      if (!user) return [];
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadEntryOnlyItems = async () => {
-      try {
-        const {
-          data: { user: authUser },
-        } = await supabase.auth.getUser();
-        if (!authUser) {
-          if (!cancelled) setEntryOnlyItems([]);
-          return;
-        }
-
-        type EntryRow = {
+      type EntryRowRaw = {
+        id: string;
+        style_id: number | null;
+        entry_time: number | null;
+        competition_id: string;
+        style: { id: number; name_jp: string } | null;
+        competition: {
           id: string;
-          style_id: number;
-          entry_time: number | null;
-          competition_id: string;
-          style: { id: number; name_jp: string } | null;
-          competition: {
-            id: string;
-            title: string | null;
-            date: string;
-            place: string | null;
-            pool_type: number;
-            team_id: string | null;
-            team: { name: string } | null;
-          } | null;
-        };
+          title: string | null;
+          date: string;
+          place: string | null;
+          pool_type: number;
+          team_id: string | null;
+          team: { name: string } | null;
+        } | null;
+      };
 
-        const [{ data: entryRows, error: entryError }, { data: recordRows, error: recordError }] =
-          await Promise.all([
-            supabase
-              .from("entries")
-              .select(
-                `
-                id, style_id, entry_time, competition_id,
-                style:styles(id, name_jp),
-                competition:competitions(id, title, date, place, pool_type, team_id, team:teams(name))
-              `,
-              )
-              .eq("user_id", authUser.id),
-            supabase.from("records").select("competition_id").eq("user_id", authUser.id),
-          ]);
+      const [{ data: entryRows, error: entryError }, { data: recordRows, error: recordError }] =
+        await Promise.all([
+          supabase
+            .from("entries")
+            .select(
+              `
+              id, style_id, entry_time, competition_id,
+              style:styles(id, name_jp),
+              competition:competitions(id, title, date, place, pool_type, team_id, team:teams(name))
+            `,
+            )
+            .eq("user_id", user.id),
+          supabase.from("records").select("competition_id").eq("user_id", user.id),
+        ]);
 
-        if (entryError || recordError) {
-          console.error("エントリー済み(記録未登録)の取得エラー:", entryError || recordError);
-          if (!cancelled) setEntryOnlyItems([]);
-          return;
-        }
+      if (entryError) throw entryError;
+      if (recordError) throw recordError;
 
-        const recordedCompetitionIds = new Set(
-          ((recordRows ?? []) as Array<{ competition_id: string | null }>)
-            .map((r) => r.competition_id)
-            .filter((id): id is string => !!id),
-        );
+      const rows: EntryOnlyEntryRow[] = ((entryRows ?? []) as unknown as EntryRowRaw[]).map(
+        (row) => ({
+          id: row.id,
+          competitionId: row.competition_id,
+          styleId: row.style_id,
+          styleName: row.style?.name_jp ?? null,
+          entryTime: row.entry_time,
+          competition: row.competition
+            ? {
+                id: row.competition.id,
+                title: row.competition.title,
+                date: row.competition.date,
+                place: row.competition.place,
+                poolType: row.competition.pool_type,
+                teamId: row.competition.team_id,
+                teamName: row.competition.team?.name ?? null,
+              }
+            : null,
+        }),
+      );
 
-        const items: EntryOnlyItem[] = ((entryRows ?? []) as unknown as EntryRow[])
-          .filter((row) => row.competition && !recordedCompetitionIds.has(row.competition_id))
-          .filter((row) => {
-            const compDate = row.competition?.date;
-            if (!compDate) return false;
-            return !isAfter(startOfDay(new Date(compDate)), startOfDay(new Date()));
-          })
-          .map((row) => ({
-            entryId: row.id,
-            competitionId: row.competition_id,
-            competitionName: row.competition?.title || t("client.competitionFallback"),
-            date: row.competition?.date || "",
-            place: row.competition?.place || undefined,
-            poolType: row.competition?.pool_type,
-            isTeamCompetition: !!row.competition?.team_id,
-            teamId: row.competition?.team_id,
-            teamName: row.competition?.team?.name,
-            styleId: row.style?.id,
-            styleName: row.style?.name_jp || "",
-            entryTime: row.entry_time,
-          }));
+      const recordedCompetitionIds = new Set(
+        ((recordRows ?? []) as Array<{ competition_id: string | null }>)
+          .map((r) => r.competition_id)
+          .filter((id): id is string => !!id),
+      );
 
-        if (!cancelled) setEntryOnlyItems(items);
-      } catch (err) {
-        console.error("エントリー済み(記録未登録)の取得エラー:", err);
-        if (!cancelled) setEntryOnlyItems([]);
-      }
-    };
-
-    loadEntryOnlyItems();
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, entryOnlyRefreshKey]);
-
-  // 距離フィルタの選択肢（distinct, 昇順。record.style が無い行はスキップする）
-  const participatedDistances = useMemo(() => {
-    const distances = new Set<number>();
-    displayRecords.forEach((record: Record) => {
-      const distance = (record.style as Style | undefined)?.distance;
-      if (typeof distance === "number") {
-        distances.add(distance);
-      }
-    });
-    return Array.from(distances).sort((a, b) => a - b);
-  }, [displayRecords]);
-
-  // 種目(泳法)フィルタの選択肢（distinct, STYLES 定義順。record.style が無い行はスキップする）
-  const participatedStyleCodes = useMemo(() => {
-    const codes = new Set<SwimStyle>();
-    displayRecords.forEach((record: Record) => {
-      const code = (record.style as Style | undefined)?.style;
-      if (code) {
-        codes.add(code);
-      }
-    });
-    return STYLE_ORDER.filter((code) => codes.has(code));
-  }, [displayRecords]);
-
-  // 種目(泳法)コード → 距離接頭辞を除いた裸のラベル(例: "自由形") のマップ
-  const styleLabelByCode = useMemo(() => {
-    const map = new Map<SwimStyle, string>();
-    styles.forEach((style: Style) => {
-      if (!map.has(style.style)) {
-        map.set(style.style, style.name_jp.replace(DISTANCE_PREFIX_PATTERN, ""));
-      }
-    });
-    return map;
-  }, [styles]);
-
-  // 大会名フィルタの選択肢（distinct, ロケール順）
-  const participatedCompetitionNames = useMemo(() => {
-    const names = new Set<string>();
-    displayRecords.forEach((record: Record) => {
-      const title = (record.competition as Competition | null)?.title;
-      if (title) names.add(title);
-    });
-    return Array.from(names).sort((a, b) => a.localeCompare(b, locale));
-  }, [displayRecords, locale]);
-
-  // 場所フィルタの選択肢（distinct, ロケール順）+ 未設定(null)行の有無
-  const { participatedPlaces, hasUnsetPlace } = useMemo(() => {
-    const places = new Set<string>();
-    let unset = false;
-    displayRecords.forEach((record: Record) => {
-      const place = (record.competition as Competition | null)?.place;
-      if (place) {
-        places.add(place);
-      } else if (record.competition) {
-        unset = true;
-      }
-    });
-    return {
-      participatedPlaces: Array.from(places).sort((a, b) => a.localeCompare(b, locale)),
-      hasUnsetPlace: unset,
-    };
-  }, [displayRecords, locale]);
-
-  // フィルタリングロジック（カラム間 AND）。未来日の大会の記録も日付では除外しない(mobile と同じ)
-  const filteredRecords = displayRecords.filter((record: Record) => {
-    const competition = record.competition as Competition | null;
-
-    // 距離フィルタ（複数select, OR。record.style が無い記録は除外する）
-    if (filterDistances.length > 0) {
-      const distance = (record.style as Style | undefined)?.distance;
-      if (distance === undefined || !filterDistances.includes(distance.toString())) {
-        return false;
-      }
-    }
-
-    // 種目(泳法)フィルタ（複数select, OR。record.style が無い記録は除外する）
-    if (filterStyles.length > 0) {
-      const styleCode = (record.style as Style | undefined)?.style;
-      if (!styleCode || !filterStyles.includes(styleCode)) {
-        return false;
-      }
-    }
-
-    // 記録(タイム)カラムのリレーフィルタ（単一select: すべて/リレー除く/リレーのみ）
-    if (filterRelayMode === "excludeRelay" && record.is_relaying) {
-      return false;
-    }
-    if (filterRelayMode === "onlyRelay" && !record.is_relaying) {
-      return false;
-    }
-
-    // プール種別フィルタ（records.pool_type を使用、単一select）
-    if (filterPoolType === "long" && record.pool_type !== 1) {
-      return false;
-    }
-    if (filterPoolType === "short" && record.pool_type !== 0) {
-      return false;
-    }
-
-    // 大会名フィルタ（複数select, OR）
-    if (filterCompetitionNames.length > 0) {
-      const title = competition?.title || null;
-      if (!title || !filterCompetitionNames.includes(title)) {
-        return false;
-      }
-    }
-
-    // 場所フィルタ（複数select, OR。"" = 未設定(null行)を表すセンチネル値）
-    if (filterPlaces.length > 0) {
-      const place = competition?.place || null;
-      const matchesUnset = place === null && filterPlaces.includes("");
-      const matchesValue = place !== null && filterPlaces.includes(place);
-      if (!matchesUnset && !matchesValue) {
-        return false;
-      }
-    }
-
-    return true;
+      return buildEntryOnlyItems(rows, recordedCompetitionIds, new Date(), t("client.competitionFallback"));
+    },
+    enabled: !!user,
   });
 
-  // 日付の降順を既定順とし、useTableSort に渡す（sortColumn が null の間はこの順序を維持する）
-  const dateDescRecords = useMemo(() => {
-    return [...filteredRecords].sort((a, b) => {
-      const dateA = new Date(a.competition?.date || a.created_at);
-      const dateB = new Date(b.competition?.date || b.created_at);
-      return dateB.getTime() - dateA.getTime();
-    });
-  }, [filteredRecords]);
-
-  const { sortedItems: sortedRecords } = useTableSort<Record, CompetitionSortColumn>(
-    dateDescRecords,
-    sortColumn,
-    sortOrder,
-    setSortColumn,
-    setSortOrder,
-    getCompetitionSortValue,
-    locale,
+  // ---------------------------------------------------------------------------
+  // 一覧の組み立て (mobile の RecordsScreen と同じ)
+  // ---------------------------------------------------------------------------
+  // useRecordsQuery の結果は大会・種目付き (RecordWithDetails) で取れている
+  const detailedRecords = displayRecords as RecordWithDetails[];
+  // 上の種目のボタン・「その他」のシート (全期間で個人で泳いだ回数が多い順。リレーの引き継ぎは数えず、
+  // 引き継ぎでしか泳いでいない種目はその後ろ)
+  const events = useMemo(() => rankEventsByCount(detailedRecords), [detailedRecords]);
+  // 選んでいた種目の記録が無くなった (削除など) ら、種目を選んでいない一覧に戻す
+  const selectedEvent = useMemo(
+    () => events.find((event) => event.styleId === selectedStyleId) ?? null,
+    [events, selectedStyleId],
   );
 
-  // 絞り込みバッジ/フッターの「有効な絞り込み条件の数」(ストアへ適用済みの値ベース。グループ単位で
-  // カウントする。multi グループの選択件数ではなく、有効なグループの数を数える)
-  const activeFilterCount = [
-    filterDistances.length > 0,
-    filterStyles.length > 0,
-    filterPoolType !== "",
-    filterRelayMode !== "all",
-    filterCompetitionNames.length > 0,
-    filterPlaces.length > 0,
-  ].filter(Boolean).length;
+  const competitionGroups = useMemo(
+    () => groupRecordsByCompetition(detailedRecords, entryOnlyItems),
+    [detailedRecords, entryOnlyItems],
+  );
+  const eventHistory = useMemo(
+    () =>
+      selectedEvent
+        ? buildEventHistory(detailedRecords, selectedEvent.styleId, poolFilter, relayOnly, today)
+        : null,
+    [detailedRecords, selectedEvent, poolFilter, relayOnly, today],
+  );
+  // 「全て」のときに並べる、長水路と短水路それぞれの自己ベスト
+  const poolHistories = useMemo(
+    () =>
+      selectedEvent
+        ? {
+            long: buildEventHistory(detailedRecords, selectedEvent.styleId, 1, relayOnly, today),
+            short: buildEventHistory(detailedRecords, selectedEvent.styleId, 0, relayOnly, today),
+          }
+        : null,
+    [detailedRecords, selectedEvent, relayOnly, today],
+  );
+  const totalCount = eventHistory ? eventHistory.records.length : competitionGroups.length;
 
-  // 絞り込みシート内の「有効な絞り込み条件の数」(ドラフト値ベース。「すべてクリア」の有効/無効判定に使う)
-  const draftActiveFilterCount = [
-    filterDraft.distances.length > 0,
-    filterDraft.styles.length > 0,
-    filterDraft.poolType !== "",
-    filterDraft.relayMode !== "all",
-    filterDraft.competitionNames.length > 0,
-    filterDraft.places.length > 0,
-  ].filter(Boolean).length;
+  // 「もっと見る」: displayCount 件 (大会の数 / 記録の件数) だけ表示する
+  const visibleCompetitionMonths = useMemo(
+    () => groupByMonth(competitionGroups.slice(0, displayCount), (group) => group.date),
+    [competitionGroups, displayCount],
+  );
+  const visibleEventYears = useMemo(() => {
+    if (!eventHistory) return [];
+    const years: { year: string; records: RecordWithDetails[] }[] = [];
+    for (const record of eventHistory.records.slice(0, displayCount)) {
+      const year = getRecordDate(record).slice(0, 4);
+      const last = years[years.length - 1];
+      if (last && last.year === year) last.records.push(record);
+      else years.push({ year, records: [record] });
+    }
+    return years;
+  }, [eventHistory, displayCount]);
 
-  // 並べ替えボトムシートのプリセット(2026-07-22b: 日付/記録の4件のみに縮小)
-  const sortPresets: SortPreset<CompetitionSortColumn>[] = [
-    { id: "dateDesc", label: t("sortSheet.dateDesc"), column: "date", order: "desc", isDefault: true },
-    { id: "dateAsc", label: t("sortSheet.dateAsc"), column: "date", order: "asc" },
-    { id: "timeAsc", label: t("sortSheet.timeAsc"), column: "time", order: "asc" },
-    { id: "timeDesc", label: t("sortSheet.timeDesc"), column: "time", order: "desc" },
-  ];
-
-  const handleSortSelect = (preset: SortPreset<CompetitionSortColumn>) => {
+  const handleSelectEvent = (styleId: number | null) => {
     startTransition(() => {
-      setSortColumn(preset.column);
-      setSortOrder(preset.order);
+      setSelectedStyleId(styleId);
+      setPoolFilter("all");
+      // 「引き継ぎ」は外した状態で始める。引き継ぎでしか泳いでいない種目だけは付けた状態で始める
+      const event = events.find((e) => e.styleId === styleId);
+      setRelayOnly(!!event && event.count === 0);
       setDisplayCount(PAGE_INCREMENT);
     });
-    setIsSortSheetOpen(false);
+    setIsEventSheetOpen(false);
   };
 
-  // 絞り込みボトムシートのグループ定義(ドラフト state を参照する。大会名/場所/距離/種目=multi・OR、
-  // プール/リレー=single)
-  const filterGroups: FilterGroup[] = [
-    {
-      id: "competitionName",
-      label: t("table.competitionName"),
-      mode: "multi",
-      options: participatedCompetitionNames.map((name) => ({ value: name, label: name })),
-      selectedValues: filterDraft.competitionNames,
-      onChange: handleDraftCompetitionNamesChange,
-      onClearGroup: () => handleDraftCompetitionNamesChange([]),
-    },
-    {
-      id: "place",
-      label: t("table.place"),
-      mode: "multi",
-      options: [
-        ...(hasUnsetPlace ? [{ value: "", label: tCommon("notSet") }] : []),
-        ...participatedPlaces.map((place) => ({ value: place, label: place })),
-      ],
-      selectedValues: filterDraft.places,
-      onChange: handleDraftPlacesChange,
-      onClearGroup: () => handleDraftPlacesChange([]),
-    },
-    {
-      id: "pool",
-      label: t("table.pool"),
-      mode: "single",
-      options: [
-        { value: "short", label: tCommon("poolTypeShort") },
-        { value: "long", label: tCommon("poolTypeLong") },
-      ],
-      selectedValues: filterDraft.poolType ? [filterDraft.poolType] : [],
-      onChange: (values) => handleDraftPoolTypeChange(values[0] ?? ""),
-      onClearGroup: () => handleDraftPoolTypeChange(""),
-    },
-    {
-      id: "distance",
-      label: t("filterSheet.distanceLabel"),
-      mode: "multi",
-      options: participatedDistances.map((distance) => ({
-        value: distance.toString(),
-        label: `${distance}m`,
-      })),
-      selectedValues: filterDraft.distances,
-      onChange: handleDraftDistancesChange,
-      onClearGroup: () => handleDraftDistancesChange([]),
-    },
-    {
-      id: "style",
-      label: t("filterSheet.strokeLabel"),
-      mode: "multi",
-      options: participatedStyleCodes.map((code) => ({
-        value: code,
-        label: styleLabelByCode.get(code) ?? code,
-      })),
-      selectedValues: filterDraft.styles,
-      onChange: handleDraftStylesChange,
-      onClearGroup: () => handleDraftStylesChange([]),
-    },
-    {
-      id: "relay",
-      label: t("filterSheet.relayLabel"),
-      mode: "single",
-      options: [
-        { value: "excludeRelay", label: t("filter.excludeRelay") },
-        { value: "onlyRelay", label: t("filter.onlyRelay") },
-      ],
-      selectedValues: filterDraft.relayMode === "all" ? [] : [filterDraft.relayMode],
-      onChange: (values) => handleDraftRelayModeChange(values[0] ?? "all"),
-      onClearGroup: () => handleDraftRelayModeChange("all"),
-    },
-  ];
+  const handlePoolFilterChange = (value: PoolFilter) => {
+    setPoolFilter(value);
+    setDisplayCount(PAGE_INCREMENT);
+  };
 
-  // もっと見る: 絞り込み後・並べ替え後の総件数のうち displayCount 件のみ表示する
-  const visibleRecords = useMemo(() => {
-    return sortedRecords.slice(0, displayCount);
-  }, [sortedRecords, displayCount]);
+  const handleRelayOnlyChange = (value: boolean) => {
+    setRelayOnly(value);
+    setDisplayCount(PAGE_INCREMENT);
+  };
 
-  // 表示中のカードのフィードバック件数 (チーム記録だけが FB を持てる)
-  const visibleTeamRecordIds = useMemo(
-    () => visibleRecords.filter((r) => r.team_id).map((r) => r.id),
-    [visibleRecords],
-  );
+  // 表示中の記録のフィードバック件数 (チーム記録だけが FB を持てる)
+  const visibleTeamRecordIds = useMemo(() => {
+    const visible = eventHistory
+      ? visibleEventYears.flatMap((year) => year.records)
+      : visibleCompetitionMonths.flatMap((month) => month.items.flatMap((group) => group.records));
+    return visible.filter((r) => r.team_id).map((r) => r.id);
+  }, [eventHistory, visibleEventYears, visibleCompetitionMonths]);
   const feedbackSummaries = useRecordFeedbackSummaries(visibleTeamRecordIds);
 
   const handleLoadMore = () => {
@@ -852,7 +517,7 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
     closeCompetitionTabModal,
     onSaved: () => {
       setModalNonce((n) => n + 1);
-      setEntryOnlyRefreshKey((n) => n + 1);
+      void refetchEntryOnly();
       refetch();
     },
     allowParentUpdate,
@@ -960,7 +625,7 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
     try {
       await deleteCompetitionMutation.mutateAsync(competitionId);
       setSelection(null);
-      setEntryOnlyRefreshKey((n) => n + 1);
+      void refetchEntryOnly();
       await refetch();
     } catch (err) {
       console.error("大会の削除に失敗しました:", err);
@@ -977,7 +642,7 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
       } else {
         setModalNonce((n) => n + 1);
       }
-      setEntryOnlyRefreshKey((n) => n + 1);
+      void refetchEntryOnly();
       await refetch();
     } catch (err) {
       console.error("大会記録の削除に失敗しました:", err);
@@ -990,7 +655,7 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
       const entryAPI = new EntryAPI(supabase);
       await entryAPI.deleteEntry(entryId);
       setSelection(null);
-      setEntryOnlyRefreshKey((n) => n + 1);
+      void refetchEntryOnly();
     } catch (err) {
       console.error("エントリーの削除に失敗しました:", err);
     }
@@ -1046,138 +711,106 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
     );
   }
 
+  const hasAnything = competitionGroups.length > 0;
+
   return (
-    <div className="space-y-6">
-      {/* ヘッダー */}
+    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
+      {/* ヘッダー（デスクトップのみ） */}
       <div className="hidden lg:block bg-white rounded-lg shadow p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">{t("header.title")}</h1>
-            <p className="text-gray-600">{t("header.description")}</p>
-          </div>
-        </div>
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">{t("header.title")}</h1>
+        <p className="text-gray-600">{t("header.description")}</p>
       </div>
 
-      {/* エントリー済み（記録未登録）セクション（V-W-C05） */}
-      {entryOnlyItems.length > 0 && (
-        <div className="bg-white rounded-lg shadow p-4 sm:p-6">
-          <h2 className="text-sm font-semibold text-violet-800 mb-3">
-            {tDash("entry.enteredNoRecord")}
-          </h2>
-          <div className="space-y-2">
-            {entryOnlyItems.map((item) => (
-              <div
-                key={item.entryId}
-                className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border border-violet-200 bg-violet-50 hover:bg-violet-100 cursor-pointer"
-                onClick={() => handleViewEntryOnly(item)}
-                tabIndex={0}
-                role="button"
-                aria-label={t("client.viewDetailAriaLabel")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleViewEntryOnly(item);
-                  }
-                }}
-              >
-                <div className="min-w-0 flex items-center gap-3 text-sm text-gray-800">
-                  <span className="shrink-0 text-gray-600">
-                    {item.date && isValidDate(item.date)
-                      ? format(new Date(item.date), "MM/dd", { locale: ja })
-                      : "-"}
-                  </span>
-                  <span className="truncate font-medium">{item.competitionName}</span>
-                  {item.place && <span className="shrink-0 text-gray-500">{item.place}</span>}
-                  <span className="shrink-0 text-gray-700">{item.styleName}</span>
-                </div>
-                <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-violet-200 text-violet-800">
-                  {tDash("entry.entered")}
-                </span>
+      {!hasAnything ? (
+        <div className="bg-white rounded-none sm:rounded-lg shadow p-12 text-center">
+          <TrophyIcon className="mx-auto h-12 w-12 text-gray-400" />
+          <h3 className="mt-2 text-sm font-medium text-gray-900">{t("empty.noRecordsTitle")}</h3>
+          <p className="mt-1 text-sm text-gray-500">{t("empty.noRecordsDesc")}</p>
+        </div>
+      ) : (
+        // スマホ幅はページの外枠 (DashboardLayout) が px-0 なので、ここで左右 16px 空ける
+        <div className="px-4 sm:px-0" data-testid="competition-list">
+          {events.length > 0 && (
+            <RecordEventChips
+              events={events}
+              selectedStyleId={selectedEvent?.styleId ?? null}
+              onSelect={handleSelectEvent}
+              onOpenMore={() => setIsEventSheetOpen(true)}
+            />
+          )}
+
+          {selectedEvent && eventHistory && poolHistories ? (
+            // 種目を選んだとき: 水路と引き継ぎの絞り込み → 自己ベスト → 年ごとの記録
+            <>
+              <div className="mt-2.5">
+                <RecordEventFilters
+                  pool={poolFilter}
+                  onPoolChange={handlePoolFilterChange}
+                  relayOnly={relayOnly}
+                  onRelayOnlyChange={handleRelayOnlyChange}
+                />
               </div>
-            ))}
-          </div>
+              <div className="mt-2.5">
+                <RecordEventSummary
+                  pool={poolFilter}
+                  relayOnly={relayOnly}
+                  history={eventHistory}
+                  longHistory={poolHistories.long}
+                  shortHistory={poolHistories.short}
+                  today={today}
+                />
+              </div>
+              {visibleEventYears.map(({ year, records: yearRecords }) => (
+                <section key={year}>
+                  <ListSectionHeader title={tRecord("list.year", { year })} />
+                  <ListCard>
+                    {yearRecords.map((record) => (
+                      <EventRecordRow key={record.id} record={record} onRecordPress={handleRowClick} />
+                    ))}
+                  </ListCard>
+                </section>
+              ))}
+            </>
+          ) : (
+            // 種目を選んでいないとき: 月の見出しの下に 1 大会 1 行
+            visibleCompetitionMonths.map(({ month, items }) => (
+              <section key={month}>
+                <ListMonthHeader month={month} />
+                <ListCard>
+                  {items.map((group) => (
+                    <CompetitionRow
+                      key={group.key}
+                      group={group}
+                      feedbackSummaries={feedbackSummaries}
+                      onRecordPress={handleRowClick}
+                      onEntryPress={handleViewEntryOnly}
+                    />
+                  ))}
+                </ListCard>
+              </section>
+            ))
+          )}
+
+          {totalCount > displayCount && (
+            <div className="pt-4 pb-2 flex flex-col items-center gap-1">
+              <Button variant="outline" onClick={handleLoadMore}>
+                {tCommon("loadMore.button")}
+              </Button>
+              <span className="text-xs text-gray-500">
+                {tCommon("loadMore.remaining", { n: totalCount - displayCount })}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
-      {/* 大会記録一覧（全幅カード + ボトムシート）。
-          スマホ幅はページラッパー(DashboardLayout)が既に px-0 のため、
-          角丸を落として画面端まで貼り付ける(sm以上は従来の rounded-lg inset 見た目) */}
-      <div className="bg-white rounded-none sm:rounded-lg shadow">
-        {displayRecords.length === 0 ? (
-          <div className="p-12 text-center">
-            <TrophyIcon className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-sm font-medium text-gray-900">{t("empty.noRecordsTitle")}</h3>
-            <p className="mt-1 text-sm text-gray-500">{t("empty.noRecordsDesc")}</p>
-          </div>
-        ) : sortedRecords.length === 0 ? (
-          <div className="p-12 text-center">
-            <TrophyIcon className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-sm font-medium text-gray-900">{t("empty.noMatchTitle")}</h3>
-            <p className="mt-1 text-sm text-gray-500">
-              {t("empty.noMatchDesc")}
-            </p>
-            <div className="mt-6">
-              <Button variant="outline" onClick={handleResetAllFilters} className="text-sm">
-                {t("filter.resetButton")}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <ListToolbar
-              itemCount={sortedRecords.length}
-              onSortClick={openSortSheet}
-              onFilterClick={openFilterSheet}
-              activeFilterCount={activeFilterCount}
-            />
-
-            <div className="space-y-2 sm:space-y-3 px-0 sm:px-6 pb-4">
-              {visibleRecords.map((record: Record) => (
-                <CompetitionRecordCard
-                  key={record.id}
-                  record={record}
-                  onClick={handleRowClick}
-                  feedbackCount={feedbackSummaries[record.id]?.count}
-                  feedbackHasUnread={(feedbackSummaries[record.id]?.unreadCount ?? 0) > 0}
-                />
-              ))}
-            </div>
-
-            {sortedRecords.length > displayCount && (
-              <div className="px-4 sm:px-6 pb-6 flex flex-col items-center gap-1">
-                <Button variant="outline" onClick={handleLoadMore}>
-                  {tCommon("loadMore.button")}
-                </Button>
-                <span className="text-xs text-gray-500">
-                  {tCommon("loadMore.remaining", { n: sortedRecords.length - displayCount })}
-                </span>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* 並べ替えボトムシート */}
-      <SortBottomSheet<CompetitionSortColumn>
-        isOpen={isSortSheetOpen}
-        onClose={() => setIsSortSheetOpen(false)}
-        title={t("sortSheet.title")}
-        presets={sortPresets}
-        activeColumn={sortColumn}
-        activeOrder={sortOrder}
-        onSelect={handleSortSelect}
-      />
-
-      {/* 絞り込みボトムシート(ドラフト化: X/backdrop/Escape で閉じるとドラフトは破棄され、
-          ストア(一覧・件数バッジ)には影響しない。「適用」でのみコミットされる) */}
-      <FilterBottomSheet
-        isOpen={isFilterSheetOpen}
-        onClose={() => setIsFilterSheetOpen(false)}
-        title={t("filterSheet.title")}
-        groups={filterGroups}
-        activeCount={draftActiveFilterCount}
-        onClearAll={handleClearDraftFilters}
-        onApply={handleApplyFilters}
+      {/* 「その他」の種目のシート */}
+      <RecordEventSheet
+        isOpen={isEventSheetOpen}
+        onClose={() => setIsEventSheetOpen(false)}
+        events={events}
+        selectedStyleId={selectedEvent?.styleId ?? null}
+        onSelect={handleSelectEvent}
       />
 
       {/* 詳細モーダル（dashboard の CompetitionDetails / CompetitionWithEntry / AttendanceModal / DeleteConfirmModal を再利用） */}
@@ -1305,9 +938,4 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
       />
     </div>
   );
-}
-
-function isValidDate(dateStr: string): boolean {
-  const d = new Date(dateStr);
-  return !Number.isNaN(d.getTime());
 }

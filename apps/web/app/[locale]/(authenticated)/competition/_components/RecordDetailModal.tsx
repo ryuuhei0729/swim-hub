@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import MoreActionsMenu from "@/components/ui/MoreActionsMenu";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { XMarkIcon, PencilIcon, TrashIcon, ShareIcon } from "@heroicons/react/24/outline";
@@ -49,6 +50,7 @@ export default function RecordDetailModal({
   onDelete,
 }: RecordDetailModalProps) {
   const t = useTranslations("competition");
+  const tCommon = useTranslations("common");
   const tPractice = useTranslations("practice");
   const tDashboard = useTranslations("dashboard");
   const { supabase } = useAuth();
@@ -147,32 +149,35 @@ export default function RecordDetailModal({
                   <div className="grid grid-cols-[1fr_2fr_1fr] sm:grid-cols-[2fr_2fr_1fr] gap-2 items-center mb-1">
                     <div className="text-xs font-medium text-gray-500">{t("table.style")}</div>
                     <div className="text-xs font-medium text-gray-500">{tPractice("details.timeLabel")}</div>
-                    <div className="flex items-center justify-end gap-0.5">
-                      <button
-                        onClick={handleShare}
-                        className="p-1 text-gray-500 hover:text-cyan-600 rounded-lg hover:bg-cyan-100 transition-colors"
-                        title={tDashboard("competition.shareRecord")}
-                        aria-label={tDashboard("competition.shareRecord")}
-                        data-testid="share-standalone-record-button"
-                      >
-                        <ShareIcon className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={onEdit}
-                        className="p-1 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-blue-100 transition-colors"
-                        title={t("actions.edit")}
-                        data-testid="edit-standalone-record-button"
-                      >
-                        <PencilIcon className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => setShowDeleteConfirm(true)}
-                        className="p-1 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
-                        title={t("actions.delete")}
-                        data-testid="delete-standalone-record-button"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
+                    <div className="flex items-center justify-end">
+                      <MoreActionsMenu
+                        size="sm"
+                        testId="standalone-record-more-actions-button"
+                        items={[
+                          {
+                            key: "edit",
+                            label: tCommon("edit"),
+                            icon: PencilIcon,
+                            onSelect: onEdit,
+                            testId: "edit-standalone-record-button",
+                          },
+                          {
+                            key: "share",
+                            label: tCommon("share"),
+                            icon: ShareIcon,
+                            onSelect: handleShare,
+                            testId: "share-standalone-record-button",
+                          },
+                          {
+                            key: "delete",
+                            label: tCommon("delete"),
+                            icon: TrashIcon,
+                            tone: "danger" as const,
+                            onSelect: () => setShowDeleteConfirm(true),
+                            testId: "delete-standalone-record-button",
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
 

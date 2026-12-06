@@ -10,7 +10,7 @@
  *             削除ボタンは描画される (デフォルト値の意味を固定するリグレッションガード)
  */
 
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQueryClient } from "@/__tests__/helpers/dashboardQueryTestUtils";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -80,21 +80,21 @@ describe("PracticeDetails 削除ボタンの isTeamPractice ガード", () => {
       expect(screen.getByText("テスト練習")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("delete-practice-button")).toBeNull();
+    // 出せる操作が 0 件なので「…」自体も出ない
+    expect(screen.queryByTestId("practice-more-actions-button")).toBeNull();
   });
 
   it("[V-W-P02] isTeamPractice=false (個人練習) のとき削除ボタンが描画される (セレクタの健全性確認)", async () => {
     renderWithIntl({ isTeamPractice: false });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("delete-practice-button")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByTestId("practice-more-actions-button"));
+    expect(await screen.findByTestId("delete-practice-button")).toBeInTheDocument();
   });
 
   it("[V-W-P03] isTeamPractice 省略時 (デフォルト値) は個人練習扱いで削除ボタンが描画される", async () => {
     renderWithIntl({});
 
-    await waitFor(() => {
-      expect(screen.getByTestId("delete-practice-button")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByTestId("practice-more-actions-button"));
+    expect(await screen.findByTestId("delete-practice-button")).toBeInTheDocument();
   });
 });

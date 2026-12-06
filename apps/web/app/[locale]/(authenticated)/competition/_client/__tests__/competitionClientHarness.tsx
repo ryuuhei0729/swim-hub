@@ -26,6 +26,7 @@
 // このファイルより後に import する。
 
 import { render } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
@@ -97,12 +98,12 @@ vi.mock("@apps/shared/hooks/queries/records", () => ({
     isPending: false,
     error: null,
   }),
-  // CompetitionRecordCard に組み込まれた BestTimeBadge が呼ぶ。既定はロード中相当 (data 未解決) にして
+  // 記録の行に組み込まれた BestTimeBadge が呼ぶ。既定はロード中相当 (data 未解決) にして
   // バッジを非表示のままにし、情報表示のテストと干渉しないようにする。
   useListBestCandidatesQuery: () => ({ data: undefined, error: null }),
 }));
 
-// カードの「FB n件」表示は React Query を使うが、このハーネスは QueryClientProvider を持たない。
+// 行の「FB n件」表示は React Query を使うが、このハーネスは QueryClientProvider を持たない。
 // 件数取得は record-feedback 側のテストで検証するので、ここでは常に件数なしにする
 vi.mock("@/components/record-feedback/useRecordFeedbackSummaries", () => ({
   useRecordFeedbackSummaries: () => ({}),
@@ -212,15 +213,22 @@ export const makeRecord = (overrides: Partial<RecordType> = {}): RecordType =>
       created_at: "2026-07-01T00:00:00Z",
       updated_at: "2026-07-01T00:00:00Z",
     },
-    style: { id: 2, name_jp: "50m自由形", distance: 50 } as unknown as RecordType["style"],
+    style: { id: 2, name_jp: "50m自由形", distance: 50, style: "Fr" } as unknown as RecordType["style"],
     ...overrides,
   }) as RecordType;
 
+/**
+ * エントリー済みの大会の取得が useQuery (queryKey ["entryOnlyItems", user.id]) なので、
+ * QueryClientProvider で包む。テストごとに新しい QueryClient を使い、キャッシュを持ち越さない
+ */
 export function renderWithMessages(ui: ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
-      {ui}
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={queryClient}>
+      <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
+        {ui}
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 

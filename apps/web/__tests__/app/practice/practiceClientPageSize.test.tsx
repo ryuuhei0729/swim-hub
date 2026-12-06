@@ -30,8 +30,7 @@
  *     実行しない (usePracticesQuery をスパイ関数に差し替え、引数だけを捕捉する)
  *   - "@/contexts" (useAuth) をモックし、実 AuthProvider / 実 supabase クライアントを
  *     生成しない
- *   - PracticeTabModal / PracticeDetailModal / SortBottomSheet / FilterBottomSheet /
- *     ListToolbar / PracticeCard など子の重量コンポーネントは軽量スタブに差し替える
+ *   - PracticeTabModal / PracticeDetailModal など子の重量コンポーネントは軽量スタブに差し替える
  * を行う。それでも Phase B で実装差し替え後に environment error (ハング/OOM) が再発する場合は、
  * このテストを削除し、PracticeClient 側で「クエリオプション構築」を
  * `getPracticeQueryOptions()` のような純粋関数として抽出したうえで、その関数だけを
@@ -81,23 +80,11 @@ vi.mock("next-intl", async (importOriginal) => {
 });
 
 // 子の重量コンポーネントはこのテストの関心事(usePracticesQueryの呼び出し引数)ではないため
-// 軽量スタブに差し替える。
-vi.mock("../../../app/[locale]/(authenticated)/practice/_components/PracticeCard", () => ({
-  default: () => <div data-testid="practice-card-stub" />,
-}));
+// 軽量スタブに差し替える。一覧の行 (PracticeListRows など) は軽いので本物のまま描画する。
 vi.mock("../../../app/[locale]/(authenticated)/practice/_components/PracticeDetailModal", () => ({
   default: () => null,
 }));
 vi.mock("@/components/forms/PracticeTabModal", () => ({
-  default: () => null,
-}));
-vi.mock("@/components/history/ListToolbar", () => ({
-  default: () => <div data-testid="list-toolbar-stub" />,
-}));
-vi.mock("@/components/history/SortBottomSheet", () => ({
-  default: () => null,
-}));
-vi.mock("@/components/history/FilterBottomSheet", () => ({
   default: () => null,
 }));
 

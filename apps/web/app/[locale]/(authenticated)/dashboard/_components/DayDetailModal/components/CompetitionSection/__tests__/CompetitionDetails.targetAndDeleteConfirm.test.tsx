@@ -161,6 +161,7 @@ describe("CompetitionDetails - 記録削除前の確認ダイアログ", () => {
     const onDeleteRecord = vi.fn();
     renderWithIntl({ onDeleteRecord }, [makeRecordRow()]);
 
+    await user.click(await screen.findByTestId("record-more-actions-button"));
     await user.click(await screen.findByTestId("delete-record-button"));
 
     const dialog = screen.getByRole("dialog");
@@ -177,6 +178,7 @@ describe("CompetitionDetails - 記録削除前の確認ダイアログ", () => {
     const onDeleteRecord = vi.fn();
     renderWithIntl({ onDeleteRecord }, [makeRecordRow({ id: "record-xyz" })]);
 
+    await user.click(await screen.findByTestId("record-more-actions-button"));
     await user.click(await screen.findByTestId("delete-record-button"));
     await user.click(screen.getByTestId("confirm-dialog-confirm-button"));
 

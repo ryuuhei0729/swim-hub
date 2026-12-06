@@ -110,20 +110,20 @@ const renderClient = (practices: PracticeWithLogs[]) => {
   );
 };
 
-const getCardRows = (): HTMLElement[] => screen.queryAllByRole("button", { name: /^練習詳細を表示\(/ });
+// メニュー (練習ログ) の行。aria-label は「練習名 100m × 4」(練習名が無い練習は「練習」)
+const getMenuRow = (): HTMLElement => screen.getByRole("button", { name: "練習 100m × 4" });
 
 describe("PracticeClient allowParentUpdate 導出", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     usePracticeStore.getState().closeTabModal();
-    usePracticeStore.getState().resetFilter();
   });
 
   it("[SC1] チーム練習 (team_id あり) を編集しようとすると allowParentUpdate=false が渡る", async () => {
     const user = userEvent.setup();
     renderClient([makePractice({ team_id: "team-abc" })]);
 
-    await user.click(getCardRows()[0]!);
+    await user.click(getMenuRow());
     await user.click(screen.getByText("詳細から編集"));
 
     await waitFor(() => {
@@ -138,7 +138,7 @@ describe("PracticeClient allowParentUpdate 導出", () => {
     const user = userEvent.setup();
     renderClient([makePractice()]); // team_id: null (デフォルト)
 
-    await user.click(getCardRows()[0]!);
+    await user.click(getMenuRow());
     await user.click(screen.getByText("詳細から編集"));
 
     await waitFor(() => {

@@ -30,6 +30,7 @@ import { DEFAULT_PRACTICE_COLOR } from "@apps/shared/utils/calendarColorResolver
 import type { PracticeLogWithTimes, PracticeTag, TimeEntry } from "@apps/shared/types";
 import { usePracticeDetailQuery } from "@/hooks/queries/dayDetailQueries";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import MoreActionsMenu from "@/components/ui/MoreActionsMenu";
 import { AttendanceButton } from "../AttendanceSection";
 import { TeamRecordsButton } from "../TeamRecordsSection";
 import type { PracticeDetailsProps } from "../../types";
@@ -204,27 +205,31 @@ export function PracticeDetails({
               )}
             </div>
           </div>
-          <div className="flex items-center space-x-2 ml-4">
-            {!isTeamPractice && (
-              <button
-                onClick={() => onEdit?.(practiceImages)}
-                className="p-2 text-gray-500 hover:text-green-600 rounded-lg hover:bg-green-100 transition-colors"
-                title={tDash("practice.editTitle")}
-                data-testid="edit-practice-button"
-              >
-                <PencilIcon className="h-5 w-5" />
-              </button>
-            )}
-            {!isTeamPractice && (
-              <button
-                onClick={onDelete}
-                className="p-2 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
-                title={tDash("practice.deleteTitle")}
-                data-testid="delete-practice-button"
-              >
-                <TrashIcon className="h-5 w-5" />
-              </button>
-            )}
+          <div className="ml-4">
+            <MoreActionsMenu
+              testId="practice-more-actions-button"
+              items={[
+                ...(!isTeamPractice
+                  ? [
+                      {
+                        key: "edit",
+                        label: tCommon("edit"),
+                        icon: PencilIcon,
+                        onSelect: () => onEdit?.(practiceImages),
+                        testId: "edit-practice-button",
+                      },
+                      {
+                        key: "delete",
+                        label: tCommon("delete"),
+                        icon: TrashIcon,
+                        tone: "danger" as const,
+                        onSelect: () => onDelete?.(),
+                        testId: "delete-practice-button",
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         </div>
 
@@ -296,10 +301,71 @@ export function PracticeDetails({
                       : { borderColor: hexToRgba(wrapperColor, CALENDAR_COLOR_ALPHA.DAY_DETAIL_BORDER) }
                   }
                 >
-                  {/* シェア・編集・削除ボタン（右上） */}
-                  <div className="absolute top-1 right-1 sm:top-3 sm:right-3 flex items-center space-x-0.5 sm:space-x-2">
-                    <button
-                      onClick={() => {
+                  {/* 編集・共有・削除メニュー（右上） */}
+                  <div className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1">
+                    <MoreActionsMenu
+                      size="sm"
+                      testId="practice-log-more-actions-button"
+                      items={[
+                        {
+                          key: "edit",
+                          label: tCommon("edit"),
+                          icon: PencilIcon,
+                          onSelect: () => {
+                        // legacy な小文字行 ("fr" 等) を編集フォームの StyleChipSelector に
+                        // そのまま渡すと選択中チップが表示されない(canonical なタイトルケース
+                        // 値としか一致しない)ため、toStyleCode() で正規化する。フォールバックは
+                        // "Fr" ではなく元の値: 正規化できない値を "Fr" に潰すと、種目欄を
+                        // 触らず保存しただけで元の値が自由形として静かに上書きされてしまう
+                        // (pool_type ?? 0 と同型の実障害パターン)。
+                        const styleCode = toStyleCode(formattedLog.style) ?? formattedLog.style;
+
+                        const formData: PracticeLogWithTimes & {
+                          tags?: PracticeTag[];
+                          times?: Array<{ memberId: string; times: TimeEntry[] }>;
+                        } = {
+                          id: formattedLog.id,
+                          user_id: practice.user_id,
+                          practice_id: formattedLog.practiceId,
+                          style: styleCode,
+                          swim_category: formattedLog.swim_category || "Swim",
+                          rep_count: formattedLog.repCount,
+                          set_count: formattedLog.setCount,
+                          distance: formattedLog.distance,
+                          circle: formattedLog.circle,
+                          note: formattedLog.note,
+                          tags: formattedLog.tags || [],
+                          practice_times: (formattedLog.times || []).map((t) => ({
+                            id: t.id,
+                            user_id: practice.user_id,
+                            practice_log_id: formattedLog.id,
+                            set_number: t.setNumber,
+                            rep_number: t.repNumber,
+                            time: t.time,
+                            created_at: formattedLog.created_at || "",
+                          })),
+                          times: [
+                            {
+                              memberId: "",
+                              times: (formattedLog.times || []).map((t) => ({
+                                setNumber: t.setNumber,
+                                repNumber: t.repNumber,
+                                time: t.time,
+                              })),
+                            },
+                          ],
+                          created_at: formattedLog.created_at || "",
+                          updated_at: formattedLog.updated_at || "",
+                        };
+                        onEditPracticeLog?.(formData);
+                      },
+                          testId: "edit-practice-log-button",
+                        },
+                        {
+                          key: "share",
+                          label: tCommon("share"),
+                          icon: ShareIcon,
+                          onSelect: () => {
                         const menuItems: PracticeMenuItem[] = visibleLogs.map((log) => ({
                           style: log.style,
                           category: log.swim_category || "Swim",
@@ -347,76 +413,19 @@ export function PracticeDetails({
                           teamName: teamName,
                         });
                         setShowShareModal(true);
-                      }}
-                      className="p-1 sm:p-2 text-gray-500 hover:text-cyan-600 rounded-lg hover:bg-cyan-100 transition-colors"
-                      title={tDash("practice.shareTitle")}
-                      data-testid="share-practice-log-button"
-                    >
-                      <ShareIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        // legacy な小文字行 ("fr" 等) を編集フォームの StyleChipSelector に
-                        // そのまま渡すと選択中チップが表示されない(canonical なタイトルケース
-                        // 値としか一致しない)ため、toStyleCode() で正規化する。フォールバックは
-                        // "Fr" ではなく元の値: 正規化できない値を "Fr" に潰すと、種目欄を
-                        // 触らず保存しただけで元の値が自由形として静かに上書きされてしまう
-                        // (pool_type ?? 0 と同型の実障害パターン)。
-                        const styleCode = toStyleCode(formattedLog.style) ?? formattedLog.style;
-
-                        const formData: PracticeLogWithTimes & {
-                          tags?: PracticeTag[];
-                          times?: Array<{ memberId: string; times: TimeEntry[] }>;
-                        } = {
-                          id: formattedLog.id,
-                          user_id: practice.user_id,
-                          practice_id: formattedLog.practiceId,
-                          style: styleCode,
-                          swim_category: formattedLog.swim_category || "Swim",
-                          rep_count: formattedLog.repCount,
-                          set_count: formattedLog.setCount,
-                          distance: formattedLog.distance,
-                          circle: formattedLog.circle,
-                          note: formattedLog.note,
-                          tags: formattedLog.tags || [],
-                          practice_times: (formattedLog.times || []).map((t) => ({
-                            id: t.id,
-                            user_id: practice.user_id,
-                            practice_log_id: formattedLog.id,
-                            set_number: t.setNumber,
-                            rep_number: t.repNumber,
-                            time: t.time,
-                            created_at: formattedLog.created_at || "",
-                          })),
-                          times: [
-                            {
-                              memberId: "",
-                              times: (formattedLog.times || []).map((t) => ({
-                                setNumber: t.setNumber,
-                                repNumber: t.repNumber,
-                                time: t.time,
-                              })),
-                            },
-                          ],
-                          created_at: formattedLog.created_at || "",
-                          updated_at: formattedLog.updated_at || "",
-                        };
-                        onEditPracticeLog?.(formData);
-                      }}
-                      className="p-1 sm:p-2 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-blue-100 transition-colors"
-                      title={tDash("practice.editMenuTitle")}
-                      data-testid="edit-practice-log-button"
-                    >
-                      <PencilIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-                    </button>
-                    <button
-                      onClick={() => setPendingDeleteLogId(formattedLog.id)}
-                      className="p-1 sm:p-2 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
-                      title={tDash("practice.deleteMenuTitle")}
-                      data-testid="delete-practice-log-button"
-                    >
-                      <TrashIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-                    </button>
+                      },
+                          testId: "share-practice-log-button",
+                        },
+                        {
+                          key: "delete",
+                          label: tCommon("delete"),
+                          icon: TrashIcon,
+                          tone: "danger" as const,
+                          onSelect: () => setPendingDeleteLogId(formattedLog.id),
+                          testId: "delete-practice-log-button",
+                        },
+                      ]}
+                    />
                   </div>
                   <div className="text-[10px] sm:text-xs font-medium text-gray-500 mb-0.5 sm:mb-1">{t("details.contentLabel")}</div>
                   <div className="text-xs sm:text-sm text-gray-800">

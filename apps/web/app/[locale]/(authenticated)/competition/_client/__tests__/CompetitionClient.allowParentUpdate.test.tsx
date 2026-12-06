@@ -29,7 +29,6 @@ import { makeRecord, renderClient } from "./competitionClientHarness";
 describe("CompetitionClient allowParentUpdate 導出", () => {
   beforeEach(() => {
     useCompetitionStore.getState().closeTabModal();
-    useCompetitionStore.getState().resetFilter();
     useCompetitionStore.setState({ styles: [] });
   });
 

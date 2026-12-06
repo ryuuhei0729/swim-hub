@@ -66,7 +66,6 @@ const renderClient = (records: RecordType[]) => {
 describe("CompetitionClient.handleStandaloneRecordSubmit — RecordLogForm(本物)を通した失敗系", () => {
   beforeEach(() => {
     useCompetitionStore.getState().closeTabModal();
-    useCompetitionStore.getState().resetFilter();
     useCompetitionStore.setState({ styles: [] });
   });
 
