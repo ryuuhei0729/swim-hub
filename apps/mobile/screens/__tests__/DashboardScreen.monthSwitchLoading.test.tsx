@@ -232,26 +232,35 @@ describe("DashboardScreen — 月の切り替え時の読み込み表示", () =>
     expect(screen.queryByTestId("calendar")).toBeNull();
   });
 
-  // 表示中の月が取得できると前後の月も先読みする (useCalendarQuery)。
-  // 以下の2件は「先読みがまだ終わっていない月へ切り替えた」状況を作るため、
-  // 表示中の月だけすぐ返し、先読みの分は返さない/失敗させる。
-  it("次月へ切り替えて読み込み中の間、ホームはそのままでカレンダーだけが読み込み中になる", async () => {
+  // 初回は前月〜翌月をまとめて取り、取得できると前後2か月まで先読みする (useCalendarQuery)。
+  // 以下の2件は「まだ手元に無い月へ切り替えた」状況を作るため、3か月先へ送り、
+  // 初回のまとめ取りだけすぐ返して、それ以降の取得は返さない/失敗させる。
+  const goForwardThreeMonths = async () => {
+    for (let i = 0; i < 3; i++) {
+      await act(async () => { fireEvent.click(screen.getByText("next-month")); });
+    }
+  };
+
+  it("まだ手元に無い月へ切り替えて読み込み中の間、ホームはそのままでカレンダーだけが読み込み中になる", async () => {
     let resolveNext: (v: unknown[]) => void = () => {};
     const pendingNext = new Promise((r) => { resolveNext = r; });
     apiMocks.getCalendarEntries.mockResolvedValueOnce([]).mockReturnValue(pendingNext);
     await mountDashboard();
     expect(screen.getByTestId("calendar").getAttribute("data-loading")).toBe("false");
 
-    await act(async () => { fireEvent.click(screen.getByText("next-month")); });
+    await goForwardThreeMonths();
 
     expect(screen.queryByTestId("calendar-skeleton")).toBeNull();
+    // 取りに行くまでの待ち時間の間も、取得中も、読み込み中のまま
+    expect(screen.getByTestId("calendar").getAttribute("data-loading")).toBe("true");
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
     expect(screen.getByTestId("calendar").getAttribute("data-loading")).toBe("true");
 
     await act(async () => { resolveNext([]); await new Promise((r) => setTimeout(r, 10)); });
     expect(screen.getByTestId("calendar").getAttribute("data-loading")).toBe("false");
   });
 
-  it("先読みが済んでいる次月へ切り替えると、読み込み中を挟まずに表示する", async () => {
+  it("先読みが済んでいる月へ切り替えると、読み込み中を挟まずに表示する", async () => {
     await mountDashboard();
     await waitFor(() => expect(apiMocks.getCalendarEntries).toHaveBeenCalledTimes(3));
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
@@ -261,13 +270,14 @@ describe("DashboardScreen — 月の切り替え時の読み込み表示", () =>
     expect(screen.getByTestId("calendar").getAttribute("data-loading")).toBe("false");
   });
 
-  it("次月の取得に失敗しても全画面エラーにせず、ホームとカレンダーを出したままにする", async () => {
+  it("まだ手元に無い月の取得に失敗しても全画面エラーにせず、ホームとカレンダーを出したままにする", async () => {
     apiMocks.getCalendarEntries.mockResolvedValueOnce([]).mockRejectedValue(new Error("network"));
     await mountDashboard();
-    await act(async () => {
-      fireEvent.click(screen.getByText("next-month"));
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await goForwardThreeMonths();
+    // 少し待ってから取りに行き、失敗する (読み込み中のバーは消える)
+    await waitFor(() =>
+      expect(screen.getByTestId("calendar").getAttribute("data-loading")).toBe("false"),
+    );
     expect(screen.queryByTestId("calendar-skeleton")).toBeNull();
     expect(screen.getByTestId("calendar")).toBeTruthy();
   });

@@ -38,7 +38,7 @@
  *   ミューテーション対象は record 用ボタンの type 条件そのものである。
  */
 
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
 import { renderWithQuery as render } from "@/__tests__/helpers/testUtils";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createMockSupabaseClient } from "@/__mocks__/supabase";
@@ -76,6 +76,7 @@ vi.mock("react-native", async (importOriginal) => {
 });
 
 import { PracticeLogDetail } from "../components/PracticeLogDetail";
+import { getMenuIcon, queryMenuIcon } from "./helpers/moreActions";
 
 function makeItem(type: CalendarItem["type"], id: string, teamId?: string): CalendarItem {
   return {
@@ -123,14 +124,14 @@ describe("PracticeLogDetail (practice/team_practice) 練習削除ボタンの te
       onDeletePractice,
     });
 
-    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
+    expect(queryMenuIcon("trash-2")).toBeNull();
   });
 
   it("[V-M-P02] type=practice (個人練習) では練習削除ボタンが描画され、押下で onDeletePractice(id) が呼ばれる (セレクタの健全性確認・非退行)", () => {
     const onDeletePractice = vi.fn();
     renderItem(makeItem("practice", "practice-personal-1"), true, { onDeletePractice });
 
-    fireEvent.click(screen.getByTestId("icon-trash-2").closest("button")!);
+    fireEvent.click(getMenuIcon("trash-2").closest("button")!);
 
     expect(onDeletePractice).toHaveBeenCalledTimes(1);
     expect(onDeletePractice).toHaveBeenCalledWith("practice-personal-1");
@@ -154,7 +155,7 @@ describe("PracticeLogDetail (practice/team_practice) 練習削除ボタンの te
     );
 
     // メニューは取得前 (queryData: null) なので、ゴミ箱が出るなら見出しの練習削除だけ
-    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
+    expect(queryMenuIcon("trash-2")).toBeNull();
   });
 
   it("[V-M-P03] type=record では record 専用の削除ボタンが描画され、押下で onDeleteRecord は呼ばれるが onDeletePractice は呼ばれない", () => {
@@ -168,7 +169,7 @@ describe("PracticeLogDetail (practice/team_practice) 練習削除ボタンの te
 
     renderItem(item, isPractice, { onDeletePractice, onDeleteRecord });
 
-    fireEvent.click(screen.getByTestId("icon-trash-2").closest("button")!);
+    fireEvent.click(getMenuIcon("trash-2").closest("button")!);
 
     expect(onDeleteRecord).toHaveBeenCalledTimes(1);
     expect(onDeleteRecord).toHaveBeenCalledWith("record-1");

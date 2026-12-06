@@ -35,11 +35,8 @@ import { TEAM_RANKING_FETCH_LIMIT } from "@apps/shared/api/teams/rankings";
 import { assignCompetitionRanks } from "@apps/shared/utils/ranking";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import type { TeamRankingFilters, TeamRankingRow } from "@apps/shared/types";
-import type { TeamMembershipWithUser } from "@swim-hub/shared/types";
 import { useAuth } from "@/contexts/AuthProvider";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
-import { WaPointsCompareModal } from "@/components/teams/wa-points-compare";
-import { WaPointsInfoTooltip } from "@/components/ui/WaPointsInfoTooltip";
 import { RankingErrorView } from "./RankingErrorView";
 import { RankingFilterBar } from "./RankingFilterBar";
 import { RankingList } from "./RankingList";
@@ -161,12 +158,6 @@ const RankingsContent: React.FC<RankingsContentProps> = ({ teamId, supabase, fil
 };
 export interface TeamRankingsProps {
   teamId: string;
-  /**
-   * 「WAポイントで比較」に渡すチームメンバー。
-   * **親 (TeamDetailView) が持っている配列をそのまま渡す。** 中間で詰め替えると
-   * `users.gender` が落ちて全員男性換算になる既知障害があるため、加工・フィルタ禁止。
-   */
-  members: TeamMembershipWithUser[];
 }
 
 /**
@@ -197,10 +188,9 @@ type IndividualUnavailability = "fetchFailed" | "empty";
  * この状態でリレーへ倒したり通知を出したりしてはいけない
  * (根拠は `buildDefaultRankingFilterState` の docstring)。
  */
-export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) => {
+export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId }) => {
   const { supabase } = useAuth();
   const { t } = useTranslation();
-  const [waPointsModalVisible, setWaPointsModalVisible] = useState(false);
 
   // styles は固定マスタ (アプリの稼働中に増減しない) なので長めにキャッシュする
   const stylesQuery = useQuery({
@@ -381,35 +371,7 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
 
   return (
     <View style={styles.container}>
-      {/* メンバータブから移設。個人種目/リレーのどちらを表示していても常に見える
-          よう本体の外・最上段に置く (ランキングにサブタブは作らない)。
-          絞り込みのスイッチの行には入れない — 絞り込みとは別の機能。
-          ⚠️ renderContent() (styles マスターの分岐・早期 return) の外側に置くこと。
-          WA ポイントは styles マスターを引かないので、読み込み中もエラー時も使えなければ
-          ならない (分岐の中に入れると、読み込み中・エラー時にボタンが消える) */}
-      <View style={styles.waPointsRow}>
-        <Pressable
-          style={styles.waPointsButton}
-          onPress={() => setWaPointsModalVisible(true)}
-          accessibilityRole="button"
-        >
-          <Feather name="award" size={13} color="#2563EB" />
-          <Text style={styles.waPointsButtonText}>
-            {t("teams.waPointsCompare.buttonLabel")}
-          </Text>
-        </Pressable>
-        <WaPointsInfoTooltip testID="team-rankings-wa-info" />
-      </View>
-
       {renderContent()}
-
-      {/* members は親の配列をそのまま渡す (詰め替え禁止。props の docstring 参照) */}
-      <WaPointsCompareModal
-        visible={waPointsModalVisible}
-        onClose={() => setWaPointsModalVisible(false)}
-        members={members}
-        supabase={supabase}
-      />
     </View>
   );
 };
@@ -429,33 +391,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     color: "#111827",
-  },
-  // メンバータブ (TeamMemberList の waPointsButtonWrapper) と同じ「行ラッパーで横並び」。
-  // 見た目を移設前から変えない
-  waPointsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  waPointsButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 1,
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
-  },
-  waPointsButtonText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#2563EB",
   },
   bodyContainer: {
     flex: 1,

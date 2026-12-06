@@ -9,8 +9,6 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useTranslation } from "react-i18next";
 import { FOCUS_POINT_MAX_ACTIVE } from "@apps/shared/constants/focusPoints";
 import { splitFocusPoints, useFocusPointsQuery } from "@apps/shared/hooks/queries/focusPoints";
@@ -18,7 +16,7 @@ import { formatDate } from "@apps/shared/utils/date";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useDateLocale } from "@/hooks/useDateLocale";
 import { cardSurface, colors } from "@/constants/theme";
-import type { MainStackParamList } from "@/navigation/types";
+import { FocusPointFormSheet } from "./FocusPointFormSheet";
 
 interface FocusPointCardProps {
   /** 身についたものの一覧も出す (目標タブ用。ホームでは出さない) */
@@ -33,9 +31,11 @@ interface FocusPointCardProps {
 
 /**
  * フォーカスポイント (数字で測らない、泳ぎで意識すること) のカード。
- * ホーム (お知らせの下に常に出す) と目標タブの両方に置き、どちらからでも追加・編集できる。
- * 取り組み中は FOCUS_POINT_MAX_ACTIVE 個までで、埋まっている間は「＋ 追加」を押せなくする
- * (別の端末で増えていた場合は、保存時に DB の上限エラーをフォームに出す)
+ * ホーム (お知らせの下に常に出す) と目標タブの両方に置き、どちらからでも追加・編集できる
+ * (追加・編集は画面を移らず、下から出るシート FocusPointFormSheet で行う)。
+ * 取り組み中は FOCUS_POINT_MAX_ACTIVE 個までで、埋まっている間は「＋ 追加」を出さない
+ * (別の端末で増えていた場合は、保存時に DB の上限エラーをフォームに出す)。
+ * 縦に場所を取らないよう、件数は出さず、取り組み中は詰めた箇条書きで並べる (メモは出さない)
  */
 export const FocusPointCard: React.FC<FocusPointCardProps> = ({
   showMastered = false,
@@ -45,22 +45,36 @@ export const FocusPointCard: React.FC<FocusPointCardProps> = ({
   const { supabase, user } = useAuth();
   const { t } = useTranslation();
   const locale = useDateLocale();
-  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   // isPending: まだデータが無い間 (クエリが無効のあいだも含む)。isLoading だと無効のとき false になり、
   // 読み込み前に「まだありません」の案内が一瞬出てしまう
   const { data, isPending, isError } = useFocusPointsQuery(supabase, user?.id);
   const { active, mastered } = useMemo(() => splitFocusPoints(data ?? []), [data]);
   const [isMasteredOpen, setIsMasteredOpen] = useState(false);
+  // 追加・編集のシート。閉じている間も対象は残す (閉じるアニメーションの間に中身が変わらないように)
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formFocusPointId, setFormFocusPointId] = useState<string | undefined>(undefined);
 
   const isFull = active.length >= FOCUS_POINT_MAX_ACTIVE;
   const isCompactEmpty = compactEmpty && active.length === 0;
 
   const handleAdd = () => {
     if (isFull) return;
-    navigation.navigate("FocusPointForm", {});
+    setFormFocusPointId(undefined);
+    setIsFormOpen(true);
   };
 
-  const openEdit = (focusPointId: string) => navigation.navigate("FocusPointForm", { focusPointId });
+  const openEdit = (focusPointId: string) => {
+    setFormFocusPointId(focusPointId);
+    setIsFormOpen(true);
+  };
+
+  const formSheet = (
+    <FocusPointFormSheet
+      visible={isFormOpen}
+      focusPointId={formFocusPointId}
+      onClose={() => setIsFormOpen(false)}
+    />
+  );
 
   if (isPending && !isError) {
     return (
@@ -73,30 +87,16 @@ export const FocusPointCard: React.FC<FocusPointCardProps> = ({
   return (
     <View style={[styles.card, style]} testID="focus-points-card">
       <View style={styles.header}>
-        <View style={styles.headerTitle}>
-          <Text style={styles.kicker}>{t("focusPoints.title")}</Text>
-          {!isError && active.length > 0 && (
-            <Text style={styles.count}>
-              {t("focusPoints.count", { count: active.length, max: FOCUS_POINT_MAX_ACTIVE })}
-            </Text>
-          )}
-        </View>
-        {!isError && (active.length > 0 || isCompactEmpty) && (
+        <Text style={styles.kicker}>{t("focusPoints.title")}</Text>
+        {!isError && !isFull && (active.length > 0 || isCompactEmpty) && (
           <Pressable
             onPress={handleAdd}
-            disabled={isFull}
             style={styles.addButton}
             accessibilityRole="button"
             accessibilityLabel={t("focusPoints.addAria")}
-            accessibilityState={{ disabled: isFull }}
-            accessibilityHint={
-              isFull ? t("focusPoints.limitError", { max: FOCUS_POINT_MAX_ACTIVE }) : undefined
-            }
             testID="focus-points-add"
           >
-            <Text style={[styles.addText, isFull && styles.addTextDisabled]}>
-              {t("focusPoints.add")}
-            </Text>
+            <Text style={styles.addText}>{t("focusPoints.add")}</Text>
           </Pressable>
         )}
       </View>
@@ -118,31 +118,18 @@ export const FocusPointCard: React.FC<FocusPointCardProps> = ({
         </View>
       ) : (
         <View style={styles.list}>
-          {active.map((point, index) => (
+          {active.map((point) => (
             <Pressable
               key={point.id}
-              style={({ pressed }) => [
-                styles.row,
-                index > 0 && styles.rowDivider,
-                pressed && styles.rowPressed,
-              ]}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               onPress={() => openEdit(point.id)}
               accessibilityRole="button"
               accessibilityLabel={t("focusPoints.editAria", { title: point.title })}
             >
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{index + 1}</Text>
-              </View>
-              <View style={styles.rowText}>
-                <Text style={styles.rowTitle} numberOfLines={2}>
-                  {point.title}
-                </Text>
-                {point.note ? (
-                  <Text style={styles.rowNote} numberOfLines={1}>
-                    {point.note}
-                  </Text>
-                ) : null}
-              </View>
+              <View style={styles.bullet} />
+              <Text style={styles.rowTitle} numberOfLines={2}>
+                {point.title}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -185,6 +172,8 @@ export const FocusPointCard: React.FC<FocusPointCardProps> = ({
             ))}
         </View>
       )}
+
+      {formSheet}
     </View>
   );
 };
@@ -205,14 +194,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  // 大きな文字サイズでは「フォーカスポイント 3 / 3」を折り返し、右の「＋ 追加」を押し出さない
-  headerTitle: {
-    flex: 1,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    columnGap: 6,
-  },
   // 押せる範囲を 44pt 確保しつつ、見た目の位置はカードの右上に合わせる
   addButton: {
     minHeight: 44,
@@ -224,21 +205,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   kicker: {
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: "600",
     color: colors.primary,
-  },
-  count: {
-    fontSize: 11,
-    color: colors.textSecondary,
   },
   addText: {
     fontSize: 13,
     fontWeight: "600",
     color: colors.primary,
-  },
-  addTextDisabled: {
-    color: "#9CA3AF",
   },
   errorText: {
     marginTop: 8,
@@ -276,48 +251,32 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   list: {
-    marginTop: 2,
+    marginTop: 4,
   },
+  // 箇条書きの1行。行の間は詰めて、カードの縦幅を小さくする (区切り線も引かない)
   row: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 6,
-    minHeight: 40,
-  },
-  rowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    alignItems: "flex-start",
+    gap: 8,
+    paddingVertical: 3,
   },
   rowPressed: {
     opacity: 0.6,
   },
-  badge: {
-    minWidth: 20,
-    minHeight: 20,
-    paddingHorizontal: 5,
-    borderRadius: 999,
-    backgroundColor: "#EFF6FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#1D4ED8",
-  },
-  rowText: {
-    flex: 1,
+  // 1行目の文字の高さの真ん中に置く ((lineHeight 21 - 6) / 2)
+  bullet: {
+    width: 6,
+    height: 6,
+    marginTop: 7.5,
+    borderRadius: 3,
+    backgroundColor: colors.primary,
   },
   rowTitle: {
+    flex: 1,
     fontSize: 15,
+    lineHeight: 21,
     fontWeight: "600",
     color: colors.textPrimary,
-  },
-  rowNote: {
-    marginTop: 2,
-    fontSize: 12,
-    color: colors.textSecondary,
   },
   mastered: {
     marginTop: 8,

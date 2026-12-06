@@ -1,112 +1,74 @@
-import React, { useMemo, useState } from "react";
-import { View, Text, StyleSheet, PanResponder } from "react-native";
-import { startOfMonth, endOfMonth, eachDayOfInterval, getDay, format } from "date-fns";
+import React, { useEffect, useState } from "react";
+import { View, Text, StyleSheet, type LayoutChangeEvent } from "react-native";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  Easing,
+} from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { CalendarHeader } from "./CalendarHeader";
-import { CalendarDay } from "./CalendarDay";
-import type { CalendarItem } from "@apps/shared/types/ui";
+import { CalendarMonthPager } from "./CalendarMonthPager";
 import type { CalendarColorSettings } from "@apps/shared/types/calendarColors";
 
 interface CalendarViewProps {
+  supabase: SupabaseClient;
   currentDate: Date;
-  entries: CalendarItem[];
+  /** 表示中の月のデータがまだ無い (取得待ち・取得中) */
   isLoading: boolean;
   onDateClick: (date: Date) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onTodayClick: () => void;
   onMonthYearSelect: (year: number, month: number) => void;
+  /** 横にめくって別の月で止まったとき */
+  onMonthChange: (month: Date) => void;
+  /** 横に動かし始めて進む方向がわかったとき (1 = 次の月へ, -1 = 前の月へ) */
+  onDragStart?: (direction: 1 | -1) => void;
   colorSettings: CalendarColorSettings;
 }
 
 /**
  * カレンダービューコンポーネント
- * 月間カレンダーを表示
+ * 月間カレンダーを表示する。グリッドは指に追従して横にめくれる (CalendarMonthPager)
  */
 export const CalendarView: React.FC<CalendarViewProps> = ({
+  supabase,
   currentDate,
-  entries,
   isLoading,
   onDateClick,
   onPrevMonth,
   onNextMonth,
   onTodayClick,
   onMonthYearSelect,
+  onMonthChange,
+  onDragStart,
   colorSettings,
 }) => {
   const { t } = useTranslation();
   const weekdays = t("common.datePicker.weekdays", { returnObjects: true }) as string[];
-  // 月の日付を取得
-  const monthStart = startOfMonth(currentDate);
-  const monthEnd = endOfMonth(currentDate);
-  const calendarStart = new Date(monthStart);
-  calendarStart.setDate(calendarStart.getDate() - getDay(monthStart));
-  const calendarEnd = new Date(monthEnd);
-  calendarEnd.setDate(calendarEnd.getDate() + (6 - getDay(monthEnd)));
 
-  const calendarDays = eachDayOfInterval({
-    start: calendarStart,
-    end: calendarEnd,
-  });
-
-  // 日付別のエントリーをマッピング
-  const entriesByDate = useMemo(() => {
-    const map = new Map<string, CalendarItem[]>();
-    entries.forEach((item) => {
-      const dateKey = item.date;
-      if (!map.has(dateKey)) {
-        map.set(dateKey, []);
-      }
-      map.get(dateKey)!.push(item);
-    });
-    return map;
-  }, [entries]);
-
-  const getDateEntries = (date: Date): CalendarItem[] => {
-    const dateKey = format(date, "yyyy-MM-dd");
-    return entriesByDate.get(dateKey) || [];
-  };
-
-  // スワイプジェスチャーの検出（useStateで初期化し、refを使わない）
-  const [panResponder] = useState(() =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        // 水平方向の移動が垂直方向の移動より大きい場合のみ反応
-        return (
-          Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10
-        );
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        const swipeThreshold = 50; // スワイプと判定する最小距離
-        const { dx } = gestureState;
-
-        if (Math.abs(dx) > swipeThreshold) {
-          if (dx > 0) {
-            // 右スワイプ → 前の月
-            onPrevMonth();
-          } else {
-            // 左スワイプ → 次の月
-            onNextMonth();
-          }
-        }
-      },
-    }),
-  );
+  // 横にめくれることを伝える動きは、初めて表示中の月のデータが出たあとに1度だけ出す
+  const [hasShownData, setHasShownData] = useState(false);
+  if (!isLoading && !hasShownData) {
+    setHasShownData(true);
+  }
 
   return (
-    <View style={styles.container} {...panResponder.panHandlers}>
+    <View style={styles.container}>
       {/* ヘッダー */}
       <CalendarHeader
         currentDate={currentDate}
-        isLoading={isLoading}
         onPrevMonth={onPrevMonth}
         onNextMonth={onNextMonth}
         onTodayClick={onTodayClick}
         onMonthYearSelect={onMonthYearSelect}
       />
 
-      {/* 曜日ヘッダー */}
+      {/* 曜日ヘッダー (めくっても動かさない) */}
       <View style={styles.weekdayHeader}>
         {weekdays.map((day) => (
           <View key={day} style={styles.weekdayCell}>
@@ -115,28 +77,56 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         ))}
       </View>
 
-      {/* カレンダーグリッド */}
-      <View style={styles.calendarGrid}>
-        {calendarDays.map((day) => {
-          const dayEntries = getDateEntries(day);
-          const dayOfWeek = getDay(day); // 0 = 日曜日, 6 = 土曜日
-          const isFirstColumn = dayOfWeek === 0; // 日曜日（左端）
-          const isLastColumn = dayOfWeek === 6; // 土曜日（右端）
-          return (
-            <View key={day.toISOString()} style={styles.dayWrapper}>
-              <CalendarDay
-                date={day}
-                currentDate={currentDate}
-                entries={dayEntries}
-                onPress={onDateClick}
-                isFirstColumn={isFirstColumn}
-                isLastColumn={isLastColumn}
-                colorSettings={colorSettings}
-              />
-            </View>
-          );
-        })}
+      {/* カレンダーグリッド (横にめくる) */}
+      <View>
+        <CalendarMonthPager
+          supabase={supabase}
+          currentDate={currentDate}
+          colorSettings={colorSettings}
+          onDateClick={onDateClick}
+          onMonthChange={onMonthChange}
+          onDragStart={onDragStart}
+          swipeHintEnabled={hasShownData}
+        />
+        <CalendarLoadingBar visible={isLoading} />
       </View>
+    </View>
+  );
+};
+
+/** 読み込み中にグリッドの上端に出す細いバー。グリッドは隠さず、月の切り替えも止めない */
+const CalendarLoadingBar: React.FC<{ visible: boolean }> = ({ visible }) => {
+  const { t } = useTranslation();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    if (!visible) {
+      cancelAnimation(progress);
+      progress.set(0);
+      return;
+    }
+    progress.set(0);
+    progress.set(withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }), -1));
+    return () => cancelAnimation(progress);
+  }, [visible, progress]);
+
+  const segmentWidth = trackWidth * 0.3;
+  const segmentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -segmentWidth + progress.get() * (trackWidth + segmentWidth) }],
+  }));
+
+  if (!visible) return null;
+  return (
+    <View
+      style={styles.loadingTrack}
+      onLayout={(e: LayoutChangeEvent) => setTrackWidth(e.nativeEvent.layout.width)}
+      pointerEvents="none"
+      testID="calendar-loading-bar"
+      accessibilityRole="progressbar"
+      accessibilityLabel={t("common.loading")}
+    >
+      <Animated.View style={[styles.loadingSegment, { width: segmentWidth }, segmentStyle]} />
     </View>
   );
 };
@@ -161,11 +151,17 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#6B7280",
   },
-  calendarGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  loadingTrack: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    overflow: "hidden",
+    backgroundColor: "#DBEAFE",
   },
-  dayWrapper: {
-    width: "14.285714%", // 7列のグリッド（100% / 7）を正確に
+  loadingSegment: {
+    height: 2,
+    backgroundColor: "#2563EB",
   },
 });

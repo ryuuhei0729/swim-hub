@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FocusPoint } from "@apps/shared/types";
 
 const mocks = vi.hoisted(() => ({
-  navigate: vi.fn(),
   query: { data: [] as FocusPoint[] | undefined, isPending: false, isError: false },
 }));
 
@@ -20,8 +19,10 @@ vi.mock("@/contexts/AuthProvider", () => ({
   useAuth: () => ({ supabase: {}, user: { id: "user-1" } }),
 }));
 vi.mock("@/hooks/useDateLocale", () => ({ useDateLocale: () => "ja" }));
-vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: mocks.navigate }),
+// 追加・編集のシートの中身は FocusPointFormSheet.test.tsx で見るので、ここでは開いたかと対象だけを見る
+vi.mock("../FocusPointFormSheet", () => ({
+  FocusPointFormSheet: ({ visible, focusPointId }: { visible: boolean; focusPointId?: string }) =>
+    visible ? <div data-testid="focus-point-sheet" data-focus-point-id={focusPointId ?? ""} /> : null,
 }));
 
 import { FocusPointCard } from "../FocusPointCard";
@@ -44,44 +45,44 @@ const threeActive = [
   point({ id: "c", title: "腰を浮かせる" }),
 ];
 
+const openedSheet = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('[data-testid="focus-point-sheet"]');
+
 beforeEach(() => {
-  mocks.navigate.mockReset();
   vi.mocked(Alert.alert).mockReset();
   mocks.query = { data: [], isPending: false, isError: false };
 });
 
 describe("FocusPointCard", () => {
-  it("0件なら案内を出し、ボタンで追加フォームを開く", () => {
-    const { getByText } = render(<FocusPointCard />);
+  it("0件なら案内を出し、ボタンで追加のシートを開く (画面は移らない)", () => {
+    const { getByText, container } = render(<FocusPointCard />);
     expect(getByText("泳ぎで意識したいことを書いておこう")).toBeTruthy();
+    expect(openedSheet(container)).toBeNull();
     fireEvent.click(getByText("フォーカスポイントを追加"));
-    expect(mocks.navigate).toHaveBeenCalledWith("FocusPointForm", {});
+    expect(openedSheet(container)?.dataset.focusPointId).toBe("");
   });
 
-  it("取り組み中を並べ、行を押すとその行の編集を開く", () => {
+  it("取り組み中を箇条書きで並べ、行を押すとその行の編集を開く (件数・番号・メモは出さない)", () => {
     mocks.query = { data: threeActive, isPending: false, isError: false };
-    const { getByText } = render(<FocusPointCard />);
-    expect(getByText("3 / 3")).toBeTruthy();
-    expect(getByText("コーチに言われた")).toBeTruthy();
+    const { getByText, queryByText, container } = render(<FocusPointCard />);
+    expect(queryByText("3 / 3")).toBeNull();
+    expect(queryByText("1")).toBeNull();
+    expect(queryByText("コーチに言われた")).toBeNull();
     fireEvent.click(getByText("腰を浮かせる"));
-    expect(mocks.navigate).toHaveBeenCalledWith("FocusPointForm", { focusPointId: "c" });
+    expect(openedSheet(container)?.dataset.focusPointId).toBe("c");
   });
 
-  it("3つあるときは「＋ 追加」を押せない (押してもフォームを開かない)", () => {
+  it("3つあるときは「＋ 追加」を出さない", () => {
     mocks.query = { data: threeActive, isPending: false, isError: false };
-    const { getByText } = render(<FocusPointCard />);
-    const add = getByText("＋ 追加").closest("button")!;
-    expect(add.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(add);
-    expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(Alert.alert).not.toHaveBeenCalled();
+    const { queryByText } = render(<FocusPointCard />);
+    expect(queryByText("＋ 追加")).toBeNull();
   });
 
-  it("2つなら追加フォームを開ける", () => {
+  it("2つなら追加のシートを開ける", () => {
     mocks.query = { data: threeActive.slice(0, 2), isPending: false, isError: false };
-    const { getByText } = render(<FocusPointCard />);
+    const { getByText, container } = render(<FocusPointCard />);
     fireEvent.click(getByText("＋ 追加"));
-    expect(mocks.navigate).toHaveBeenCalledWith("FocusPointForm", {});
+    expect(openedSheet(container)?.dataset.focusPointId).toBe("");
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 

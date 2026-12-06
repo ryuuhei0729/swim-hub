@@ -29,6 +29,7 @@ import type { CalendarItem } from "@apps/shared/types/ui";
 import { styles } from "../styles";
 import { MemoizedTimeTable } from "./TimeTable";
 import { TeamRecordsButton } from "./TeamRecordsButton";
+import { MoreActionsButton, type MoreAction } from "@/components/ui/MoreActionsButton";
 import type { PracticeLogDetailProps, PracticeLogData, PracticeLogFromDB } from "../types";
 
 /** practices の行とそのメニュー */
@@ -98,7 +99,6 @@ export const PracticeLogDetail: React.FC<PracticeLogDetailProps> = ({
     ? color
     : hexToRgba(color, CALENDAR_COLOR_ALPHA.DAY_DETAIL_BADGE_BACKGROUND);
   const badgeTextColor = isDefaultAccent ? "#FFFFFF" : darkenHex(color, 0.65);
-  const borderLeftAccentColor = isDefaultAccent ? color : hexToRgba(color, CALENDAR_COLOR_ALPHA.DAY_DETAIL_BORDER);
   // 練習内容ボックス・タイム表の枠線は練習系のみ(このコンポーネント内で練習内容を
   // 表示するのは isPractice の場合のみだが、判定用の色は共通で使い回す)
   const practiceBoxBorderColor = isDefaultAccent ? LEGACY_PRACTICE_ACCENT : hexToRgba(color, CALENDAR_COLOR_ALPHA.DAY_DETAIL_BORDER);
@@ -324,8 +324,48 @@ export const PracticeLogDetail: React.FC<PracticeLogDetailProps> = ({
     metadata: { ...item.metadata, practice_id: practiceId },
   });
 
+  // 見出しの「…」メニュー (編集 → 削除)
+  const isCompetitionItem = item.type === "competition" || item.type === "team_competition";
+  const headerActions: MoreAction[] = [];
+  const pushEdit = (onPress: () => void, accessibilityLabel?: string) =>
+    headerActions.push({
+      key: "edit",
+      label: t("common.edit"),
+      icon: "edit-2" as const,
+      accessibilityLabel,
+      onPress: () => {
+        onPress();
+        onClose();
+      },
+    });
+  const pushDelete = (onPress: () => void, accessibilityLabel?: string) =>
+    headerActions.push({
+      key: "delete",
+      label: t("common.delete"),
+      icon: "trash-2" as const,
+      accessibilityLabel,
+      destructive: true,
+      onPress,
+    });
+  if (isPractice && !isTeamItem && onEditPractice) {
+    pushEdit(() => onEditPractice(item), t("dashboard.practice.editTitle"));
+  }
+  if (item.type === "record" && onEditRecord) pushEdit(() => onEditRecord(item));
+  if (item.type === "entry" && onEditEntry) pushEdit(() => onEditEntry(item));
+  if (isCompetitionItem && !isTeamItem && onEditCompetition) {
+    pushEdit(() => onEditCompetition(item));
+  }
+  if (isPractice && !isTeamItem && !targetLogId && onDeletePractice) {
+    pushDelete(() => onDeletePractice(item.id), t("dashboard.practice.deleteTitle"));
+  }
+  if (item.type === "record" && onDeleteRecord) pushDelete(() => onDeleteRecord(item.id));
+  if (item.type === "entry" && onDeleteEntry) pushDelete(() => onDeleteEntry(item.id));
+  if (isCompetitionItem && !isTeamItem && onDeleteCompetition) {
+    pushDelete(() => onDeleteCompetition(item.id, item.type === "team_competition"));
+  }
+
   return (
-    <View style={[styles.entryItem, { borderLeftColor: borderLeftAccentColor }]}>
+    <View style={styles.entryItem}>
       {/* カード本体は押しても何もしない (web と同じ。閉じるだけにならないよう Pressable にしない) */}
       <View style={styles.entryContentWrapper}>
         <View style={styles.entryContent}>
@@ -334,109 +374,14 @@ export const PracticeLogDetail: React.FC<PracticeLogDetailProps> = ({
               <Text style={[styles.entryTypeText, { color: badgeTextColor }]}>{typeLabel}</Text>
             </View>
             <View style={styles.actionButtons}>
-              {isPractice && !isTeamItem && onEditPractice && (
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onEditPractice(item);
-                    onClose();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("dashboard.practice.editTitle")}
-                >
-                  <Feather name="edit-2" size={18} color="#2563EB" />
-                </Pressable>
-              )}
-              {/* 練習タブでメニュー1件から開いたとき (targetLogId) は練習の削除を出さない。
+              {/* 編集・削除は「…」のメニューにまとめる (2026-12-04 ユーザー指定)。
+                  練習タブでメニュー1件から開いたとき (targetLogId) は練習の削除を出さない。
                   見えていない同じ練習の他のメニューまで消えるため。そのメニューの削除は
-                  メニュー側のゴミ箱で行う (#59) */}
-              {isPractice && !isTeamItem && !targetLogId && onDeletePractice && (
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onDeletePractice(item.id);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("dashboard.practice.deleteTitle")}
-                >
-                  <Feather name="trash-2" size={20} color="#EF4444" />
-                </Pressable>
-              )}
-              {item.type === "record" && onEditRecord && (
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onEditRecord(item);
-                    onClose();
-                  }}
-                >
-                  <Feather name="edit-2" size={18} color="#2563EB" />
-                </Pressable>
-              )}
-              {item.type === "record" && onDeleteRecord && (
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onDeleteRecord(item.id);
-                  }}
-                >
-                  <Feather name="trash-2" size={20} color="#EF4444" />
-                </Pressable>
-              )}
-              {item.type === "entry" && onEditEntry && (
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onEditEntry(item);
-                    onClose();
-                  }}
-                >
-                  <Feather name="edit-2" size={18} color="#2563EB" />
-                </Pressable>
-              )}
-              {item.type === "entry" && onDeleteEntry && (
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onDeleteEntry(item.id);
-                  }}
-                >
-                  <Feather name="trash-2" size={20} color="#EF4444" />
-                </Pressable>
-              )}
-              {(item.type === "competition" || item.type === "team_competition") &&
-                !isTeamItem &&
-                onEditCompetition && (
-                  <Pressable
-                    style={styles.actionButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      onEditCompetition(item);
-                      onClose();
-                    }}
-                  >
-                    <Feather name="edit-2" size={18} color="#2563EB" />
-                  </Pressable>
-                )}
-              {(item.type === "competition" || item.type === "team_competition") &&
-                !isTeamItem &&
-                onDeleteCompetition && (
-                  <Pressable
-                    style={styles.actionButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      onDeleteCompetition(item.id, item.type === "team_competition");
-                    }}
-                  >
-                    <Feather name="trash-2" size={20} color="#EF4444" />
-                  </Pressable>
-                )}
+                  メニュー側の「…」で行う (#59) */}
+              <MoreActionsButton
+                testID="day-detail-item-more"
+                actions={headerActions}
+              />
               {isTeamEvent && (
                 <Pressable
                   style={styles.actionButton}
@@ -571,67 +516,76 @@ export const PracticeLogDetail: React.FC<PracticeLogDetailProps> = ({
                     localStyles.practiceContentWithActions,
                   ]}
                 >
-                  {/* シェア・編集・削除（右上、web の PracticeDetails と同じ配置） */}
+                  {/* 編集・共有・削除は右上の「…」のメニューにまとめる (2026-12-04 ユーザー指定) */}
                   <View style={localStyles.logActions}>
-                    <Pressable
-                      style={localStyles.logActionButton}
-                      onPress={handleSharePractice}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("dashboard.practice.shareTitle")}
-                    >
-                      <Feather name="share-2" size={16} color="#0891B2" />
-                    </Pressable>
-                    {onEditPracticeLog && (
-                      <Pressable
-                        style={localStyles.logActionButton}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          onEditPracticeLog(buildPracticeLogItem(log.id));
-                          onClose();
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("dashboard.practice.editMenuTitle")}
-                      >
-                        <Feather name="edit-2" size={16} color="#2563EB" />
-                      </Pressable>
-                    )}
-                    {onDeletePracticeLog && (
-                      <Pressable
-                        style={localStyles.logActionButton}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          onDeletePracticeLog(log.id);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("dashboard.practice.deleteMenuTitle")}
-                      >
-                        <Feather name="trash-2" size={16} color="#EF4444" />
-                      </Pressable>
-                    )}
+                    <MoreActionsButton
+                      testID={`practice-log-more-${log.id}`}
+                      size={18}
+                      actions={[
+                        ...(onEditPracticeLog
+                          ? [
+                              {
+                                key: "edit",
+                                label: t("common.edit"),
+                                icon: "edit-2" as const,
+                                accessibilityLabel: t("dashboard.practice.editMenuTitle"),
+                                onPress: () => {
+                                  onEditPracticeLog(buildPracticeLogItem(log.id));
+                                  onClose();
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          key: "share",
+                          label: t("common.share"),
+                          icon: "share-2" as const,
+                          accessibilityLabel: t("dashboard.practice.shareTitle"),
+                          onPress: handleSharePractice,
+                        },
+                        ...(onDeletePracticeLog
+                          ? [
+                              {
+                                key: "delete",
+                                label: t("common.delete"),
+                                icon: "trash-2" as const,
+                                accessibilityLabel: t("dashboard.practice.deleteMenuTitle"),
+                                destructive: true,
+                                onPress: () => onDeletePracticeLog(log.id),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </View>
 
                   <Text style={styles.practiceContentLabel}>{t("practice.modal.content")}</Text>
-                  <Text style={styles.practiceContentText}>
-                    <Text style={styles.practiceContentValue}>{log.distance}</Text>m ×{" "}
-                    <Text style={styles.practiceContentValue}>{log.repCount}</Text>
-                    {log.setCount > 1 && (
-                      <>
-                        {" × "}
-                        <Text style={styles.practiceContentValue}>{log.setCount}</Text>
-                      </>
-                    )}
-                    {"　　"}
-                    <Text style={styles.practiceContentValue}>{formatCircleTime(log.circle)}</Text>
-                    {"　"}
-                    <Text style={styles.practiceContentValue}>{getStyleLabel(log.style, t)}</Text>
-                    {/* 種別 (Swim 以外のときだけ。Kick/Pull は言語に関係なく英語で出す) */}
-                    {log.swim_category && log.swim_category !== "Swim" && (
-                      <>
-                        {" "}
-                        <Text style={styles.practiceContentValue}>{log.swim_category}</Text>
-                      </>
-                    )}
-                  </Text>
+                  {/* 「100m × 6 × 3」と「1'30"  自由形」は別の Text にして、折り返すときは
+                      その間で折り返す (「自由 / 形」のように種目名の途中で切れないように) */}
+                  <View style={localStyles.practiceContentRow}>
+                    <Text style={styles.practiceContentText}>
+                      <Text style={styles.practiceContentValue}>{log.distance}</Text>m ×{" "}
+                      <Text style={styles.practiceContentValue}>{log.repCount}</Text>
+                      {log.setCount > 1 && (
+                        <>
+                          {" × "}
+                          <Text style={styles.practiceContentValue}>{log.setCount}</Text>
+                        </>
+                      )}
+                    </Text>
+                    <Text style={styles.practiceContentText}>
+                      <Text style={styles.practiceContentValue}>{formatCircleTime(log.circle)}</Text>
+                      {"　"}
+                      <Text style={styles.practiceContentValue}>{getStyleLabel(log.style, t)}</Text>
+                      {/* 種別 (Swim 以外のときだけ。Kick/Pull は言語に関係なく英語で出す) */}
+                      {log.swim_category && log.swim_category !== "Swim" && (
+                        <>
+                          {" "}
+                          <Text style={styles.practiceContentValue}>{log.swim_category}</Text>
+                        </>
+                      )}
+                    </Text>
+                  </View>
                 </View>
 
                 {/* タイム表示 */}
@@ -736,12 +690,19 @@ export const PracticeLogDetail: React.FC<PracticeLogDetailProps> = ({
 export const MemoizedPracticeLogDetail = React.memo(PracticeLogDetail);
 
 const localStyles = StyleSheet.create({
+  practiceContentRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    columnGap: 20,
+  },
   practiceContentRelative: {
     position: "relative",
   },
   // 右上のシェア・編集・削除 (最大3つ) と内容が重ならないよう右側を空ける
+  // 右上の「…」の分だけ空ける
   practiceContentWithActions: {
-    paddingRight: 88,
+    paddingRight: 40,
   },
   logActions: {
     position: "absolute",
@@ -751,13 +712,13 @@ const localStyles = StyleSheet.create({
     alignItems: "center",
     zIndex: 1,
   },
-  logActionButton: {
-    padding: 4,
-  },
 });
 
 const imageGalleryStyles = StyleSheet.create({
   gallery: {
+    // 外側 (expandedContent) は緑のカードを広げるために左右を -8 しているので、
+    // 添付画像の欄は元の位置 (白いカードの枠から 12) に戻す
+    marginHorizontal: 8,
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,

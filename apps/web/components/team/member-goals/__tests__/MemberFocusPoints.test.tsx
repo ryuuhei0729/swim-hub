@@ -64,7 +64,8 @@ describe("MemberFocusPoints", () => {
     expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.from).not.toHaveBeenCalled();
 
-    expect(screen.getByText("コーチに言われた")).toBeInTheDocument();
+    // メモは書けなくしたので、前に書いたメモも出さない
+    expect(screen.queryByText("コーチに言われた")).not.toBeInTheDocument();
     expect(screen.getByText("取り組み中 2")).toBeInTheDocument();
     // 身についたものは閉じた <details> に入れておき、見出しで開く
     const details = screen.getByText("ストリームライン").closest("details")!;

@@ -9,16 +9,24 @@ import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react
 import { renderHook, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCalendarQuery } from "../useCalendarQuery";
+import {
+  CALENDAR_FETCH_SETTLE_MS,
+  getCalendarGridDays,
+  getCalendarGridRange,
+  useCalendarMonthEntries,
+  useCalendarQuery,
+} from "../useCalendarQuery";
 
 // React Queryのテスト用ラッパー
-const createWrapper = () => {
-  const queryClient = new QueryClient({
+const createQueryClient = () =>
+  new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
+
+const createWrapper = (queryClient: QueryClient = createQueryClient()) => {
   return ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
@@ -60,30 +68,39 @@ describe("useCalendarQuery", () => {
     expect(mockApi.getCalendarEntries).toHaveBeenCalled();
   });
 
-  it("指定された月の開始日・終了日でクエリを実行する", async () => {
-    const mockCalendarItems: CalendarItem[] = [];
-    vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue(mockCalendarItems);
-
-    // UTCで日付を作成（タイムゾーンの影響を避ける）
-    const currentDate = new Date(Date.UTC(2025, 0, 15)); // 月は0ベース（0=1月）
+  it("見えている6週 (42日) の範囲を、前月〜翌月まとめて1回で取る", async () => {
+    vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue([]);
 
     const { result } = renderHook(
-      () => useCalendarQuery(mockClient, { currentDate, api: mockApi }),
+      () => useCalendarQuery(mockClient, { currentDate: new Date(2025, 0, 15), api: mockApi }),
       { wrapper: createWrapper() },
     );
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    // getCalendarEntriesが呼ばれたことを確認
-    expect(mockApi.getCalendarEntries).toHaveBeenCalled();
-    const callArgs = vi.mocked(mockApi.getCalendarEntries).mock.calls[0]!; // 直前の toHaveBeenCalled で呼び出しの存在は保証済み
-    expect(callArgs).toHaveLength(2);
-    // 開始日と終了日が文字列形式であることを確認
-    expect(typeof callArgs[0]).toBe("string");
-    expect(typeof callArgs[1]).toBe("string");
-    // 見えている範囲全体 (日曜始まりの週で前月末・翌月初めを含む) を取る
-    // 2025年1月は 2024-12-29(日) 〜 2025-02-01(土)
-    expect(callArgs).toEqual(["2024-12-29", "2025-02-01"]);
+    // 2025年1月のグリッドは 2024-12-29(日) 〜 2025-02-08(土) の6週。
+    // 前後の月がまだ無いので、12月のグリッドの始まり (12/1) 〜 2月のグリッドの終わり (3/8) をまとめて取る
+    expect(vi.mocked(mockApi.getCalendarEntries).mock.calls[0]).toEqual([
+      "2024-12-01",
+      "2025-03-08",
+    ]);
+  });
+
+  it("異なる月で異なる範囲を取る", async () => {
+    vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue([]);
+
+    const { result } = renderHook(
+      () => useCalendarQuery(mockClient, { currentDate: new Date(2025, 1, 15), api: mockApi }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    // 2025年2月: 1月のグリッドの始まり (2024-12-29) 〜 3月のグリッドの終わり (2025-04-05)
+    expect(vi.mocked(mockApi.getCalendarEntries).mock.calls[0]).toEqual([
+      "2024-12-29",
+      "2025-04-05",
+    ]);
   });
 
   it("APIが提供されていない場合、新しいAPIインスタンスを作成する", async () => {
@@ -101,41 +118,6 @@ describe("useCalendarQuery", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(apiSpy).toHaveBeenCalled();
-  });
-
-  it("異なる月で異なるクエリキーが生成される", async () => {
-    const mockCalendarItems: CalendarItem[] = [];
-    vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue(mockCalendarItems);
-
-    // UTCで日付を作成（タイムゾーンの影響を避ける）
-    const januaryDate = new Date(Date.UTC(2025, 0, 15)); // 月は0ベース（0=1月）
-    const februaryDate = new Date(Date.UTC(2025, 1, 15)); // 1=2月
-
-    // 1月のクエリ
-    const { result: janResult } = renderHook(
-      () => useCalendarQuery(mockClient, { currentDate: januaryDate, api: mockApi }),
-      { wrapper: createWrapper() },
-    );
-
-    await waitFor(() => expect(janResult.current.isSuccess).toBe(true));
-
-    // モックをクリア
-    vi.clearAllMocks();
-    vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue(mockCalendarItems);
-
-    // 2月のクエリ（別のフックインスタンス）
-    const { result: febResult } = renderHook(
-      () => useCalendarQuery(mockClient, { currentDate: februaryDate, api: mockApi }),
-      { wrapper: createWrapper() },
-    );
-
-    await waitFor(() => expect(febResult.current.isSuccess).toBe(true));
-
-    // 2月のクエリが実行されたことを確認
-    expect(mockApi.getCalendarEntries).toHaveBeenCalled();
-    const callArgs = vi.mocked(mockApi.getCalendarEntries).mock.calls[0]!; // 直前の toHaveBeenCalled で呼び出しの存在は保証済み
-    // 2025年2月の見えている範囲は 2025-01-26(日) 〜 2025-03-01(土)
-    expect(callArgs).toEqual(["2025-01-26", "2025-03-01"]);
   });
 
   it("エラーが発生した場合、エラー状態を返す", async () => {
@@ -302,12 +284,118 @@ describe("useCalendarQuery", () => {
     expect(types).toContain("team_practice");
     expect(types).toContain("team_competition");
   });
+  describe("getCalendarGridRange / getCalendarGridDays", () => {
+    it("月によらず常に6週 (日曜始まりの42日) を返す", () => {
+      // 2025年1月 (1日が水曜): 5週で収まる月も6週にする
+      expect(getCalendarGridRange(new Date(2025, 0, 15))).toEqual({
+        startDate: "2024-12-29",
+        endDate: "2025-02-08",
+      });
+      // 2026年2月 (1日が日曜・28日)
+      expect(getCalendarGridRange(new Date(2026, 1, 10))).toEqual({
+        startDate: "2026-02-01",
+        endDate: "2026-03-14",
+      });
+      const days = getCalendarGridDays(new Date(2025, 0, 15));
+      expect(days).toHaveLength(42);
+      expect(days[0]!.getDay()).toBe(0);
+      expect(days[41]!.getDay()).toBe(6);
+    });
+  });
+
+  describe("前月〜翌月のまとめ取り", () => {
+    it("まとめて取った結果を、表示中の月と前後の月のキャッシュに振り分ける", async () => {
+      const item = (date: string): CalendarItem => ({
+        id: date,
+        type: "practice",
+        date,
+        title: "",
+        metadata: {},
+      });
+      vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue([
+        item("2024-12-05"), // 12月だけ
+        item("2025-01-05"), // 12月のグリッド (〜1/11) と1月
+        item("2025-01-20"), // 1月だけ
+        item("2025-02-03"), // 1月のグリッド (〜2/8) と2月
+        item("2025-03-01"), // 2月だけ
+      ]);
+      const queryClient = createQueryClient();
+
+      const { result } = renderHook(
+        () => useCalendarQuery(mockClient, { currentDate: new Date(2025, 0, 15), api: mockApi }),
+        { wrapper: createWrapper(queryClient) },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      const ids = (items: CalendarItem[] | undefined) => items?.map((i) => i.id);
+      expect(ids(result.current.data)).toEqual(["2025-01-05", "2025-01-20", "2025-02-03"]);
+      expect(ids(queryClient.getQueryData(["calendar", "2024-12-01", "2025-01-11"]))).toEqual([
+        "2024-12-05",
+        "2025-01-05",
+      ]);
+      expect(ids(queryClient.getQueryData(["calendar", "2025-01-26", "2025-03-08"]))).toEqual([
+        "2025-02-03",
+        "2025-03-01",
+      ]);
+    });
+
+    it("前後の月が手元にあれば、表示中の月だけを取る", async () => {
+      const spy = vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue([]);
+      const queryClient = createQueryClient();
+      queryClient.setQueryData(["calendar", "2024-12-01", "2025-01-11"], []);
+      queryClient.setQueryData(["calendar", "2025-01-26", "2025-03-08"], []);
+
+      const { result } = renderHook(
+        () => useCalendarQuery(mockClient, { currentDate: new Date(2025, 0, 15), api: mockApi }),
+        { wrapper: createWrapper(queryClient) },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      expect(spy.mock.calls[0]).toEqual(["2024-12-29", "2025-02-08"]);
+    });
+
+    it("まとめて取った件数が上限に達したら、表示中の月だけ取り直し、前後の月には振り分けない", async () => {
+      const full = Array.from(
+        { length: 1000 },
+        (_, i): CalendarItem => ({
+          id: `full-${i}`,
+          type: "practice",
+          date: "2025-01-10",
+          title: "",
+          metadata: {},
+        }),
+      );
+      const january: CalendarItem[] = [
+        { id: "jan", type: "practice", date: "2025-01-10", title: "", metadata: {} },
+      ];
+      const spy = vi
+        .spyOn(mockApi, "getCalendarEntries")
+        .mockResolvedValueOnce(full)
+        .mockResolvedValueOnce(january)
+        .mockResolvedValue([]);
+      const queryClient = createQueryClient();
+
+      const { result } = renderHook(
+        () => useCalendarQuery(mockClient, { currentDate: new Date(2025, 0, 15), api: mockApi }),
+        { wrapper: createWrapper(queryClient) },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      expect(spy.mock.calls[1]).toEqual(["2024-12-29", "2025-02-08"]);
+      expect(result.current.data).toEqual(january);
+      // 前後の月は振り分けず、先読みで月ごとに取る
+      await waitFor(() =>
+        expect(spy.mock.calls.map(([start]) => start)).toContain("2024-12-01"),
+      );
+    });
+  });
+
   describe("前後の月の先読み", () => {
     afterEach(() => {
       onlineManager.setOnline(true);
     });
 
-    it("表示中の月が取得できたら、前後の月も取得しておく", async () => {
+    it("表示中の月が取得できたら、前後2か月まで取得しておく (前後1か月はまとめ取りで取得済み)", async () => {
       const spy = vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue([]);
 
       const { result } = renderHook(
@@ -318,15 +406,15 @@ describe("useCalendarQuery", () => {
 
       await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
       const requestedMonths = spy.mock.calls.map(([startDate]) => startDate).sort();
-      // 各月の見えている範囲の始まり (12月: 12/1(日)、1月: 12/29(日)、2月: 1/26(日))
-      expect(requestedMonths).toEqual(["2024-12-01", "2024-12-29", "2025-01-26"]);
+      // まとめ取り (12/1〜) と、11月 (10/27〜)・3月 (2/23〜) の先読み
+      expect(requestedMonths).toEqual(["2024-10-27", "2024-12-01", "2025-02-23"]);
     });
 
     it("先読み済みの月へ切り替えたときは、取り直さずにすぐデータを返す", async () => {
       const spy = vi
         .spyOn(mockApi, "getCalendarEntries")
         .mockImplementation(async (startDate) => [
-          { id: startDate, type: "practice", date: startDate, title: "", metadata: {} },
+          { id: startDate, type: "practice", date: "2025-02-03", title: "", metadata: {} },
         ]);
 
       const { result, rerender } = renderHook(
@@ -334,19 +422,15 @@ describe("useCalendarQuery", () => {
         { wrapper: createWrapper(), initialProps: { currentDate: new Date(2025, 0, 15) } },
       );
       await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
-      await waitFor(() => expect(result.current.data?.[0]?.id).toBe("2024-12-29"));
-      const callsToFebruary = () =>
-        spy.mock.calls.filter(([startDate]) => startDate === "2025-01-26").length;
-      await waitFor(() => expect(callsToFebruary()).toBe(1));
-      // 先読みの結果がキャッシュに入るのを待つ
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
       rerender({ currentDate: new Date(2025, 1, 1) });
 
-      // 読み込み中を挟まず、切り替えた直後のレンダーで2月のデータが返る
+      // 読み込み中を挟まず、切り替えた直後のレンダーで2月のデータ (まとめ取りで振り分け済み) が返る
       expect(result.current.isPending).toBe(false);
-      expect(result.current.data?.[0]?.id).toBe("2025-01-26");
-      expect(callsToFebruary()).toBe(1);
+      expect(result.current.data?.[0]?.id).toBe("2024-12-01");
+      const callsToFebruary = spy.mock.calls.filter(([startDate]) => startDate === "2025-01-26");
+      expect(callsToFebruary).toHaveLength(0);
     });
 
     it("圏外では先読みしない", async () => {
@@ -361,8 +445,62 @@ describe("useCalendarQuery", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
 
       const requestedMonths = spy.mock.calls.map(([startDate]) => startDate);
-      expect(requestedMonths).not.toContain("2024-12-01");
-      expect(requestedMonths).not.toContain("2025-01-26");
+      expect(requestedMonths).not.toContain("2024-10-27");
+      expect(requestedMonths).not.toContain("2025-02-23");
+    });
+  });
+
+  describe("月を送ったときの取得", () => {
+    it("月を送ってすぐは取りに行かず、少し待ってから取る。速く通り過ぎた月は取らない", async () => {
+      const spy = vi.spyOn(mockApi, "getCalendarEntries").mockResolvedValue([]);
+
+      const { result, rerender } = renderHook(
+        ({ currentDate }) => useCalendarQuery(mockClient, { currentDate, api: mockApi }),
+        { wrapper: createWrapper(), initialProps: { currentDate: new Date(2025, 0, 15) } },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+      spy.mockClear();
+
+      // 6月へ飛んですぐ7月へ (6月は通り過ぎただけ)
+      rerender({ currentDate: new Date(2025, 5, 1) });
+      rerender({ currentDate: new Date(2025, 6, 1) });
+      expect(spy).not.toHaveBeenCalled();
+      expect(result.current.fetchStatus).toBe("idle");
+
+      await new Promise((resolve) => setTimeout(resolve, CALENDAR_FETCH_SETTLE_MS + 50));
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      const requestedStarts = spy.mock.calls.map(([startDate]) => startDate);
+      // 7月 (前後がまだ無いので 6月〜8月をまとめて取る: 6/1〜)
+      expect(requestedStarts[0]).toBe("2025-06-01");
+      // 6月だけを取りに行くことはしていない
+      expect(spy.mock.calls.filter(([s, e]) => s === "2025-06-01" && e === "2025-07-12")).toHaveLength(0);
+    });
+  });
+
+  describe("useCalendarMonthEntries", () => {
+    it("自分からは取りに行かず、キャッシュにあるデータだけを返す", async () => {
+      const spy = vi.spyOn(DashboardAPI.prototype, "getCalendarEntries").mockResolvedValue([]);
+      const queryClient = createQueryClient();
+
+      const { result: empty } = renderHook(
+        () => useCalendarMonthEntries(mockClient, new Date(2025, 0, 1)),
+        { wrapper: createWrapper(queryClient) },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(empty.current).toBeUndefined();
+      expect(spy).not.toHaveBeenCalled();
+
+      const cached: CalendarItem[] = [
+        { id: "a", type: "practice", date: "2025-01-10", title: "", metadata: {} },
+      ];
+      queryClient.setQueryData(["calendar", "2024-12-29", "2025-02-08"], cached);
+      const { result } = renderHook(
+        () => useCalendarMonthEntries(mockClient, new Date(2025, 0, 20)),
+        { wrapper: createWrapper(queryClient) },
+      );
+      expect(result.current).toEqual(cached);
     });
   });
 });

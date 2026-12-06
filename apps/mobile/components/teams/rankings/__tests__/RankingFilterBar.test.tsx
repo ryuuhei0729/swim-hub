@@ -32,7 +32,7 @@
  *   - Pressable / View の `testID` は DOM 属性 `testid` になる (data-testid ではない) ので
  *     `getByTestId` は使えない。属性セレクタで引く
  *   - `accessibilityState` は DOM に出ない。選択中はインライン style の
- *     `itemSelected.backgroundColor` (#FFFFFF) で判定する
+ *     `itemSelectedPrimary.backgroundColor` (#2563EB) で判定する
  */
 
 import React, { useState } from "react";
@@ -134,7 +134,7 @@ const optionsOf = (group: Group) =>
 const labelsOf = (group: Group) => optionsOf(group).map((node) => node.textContent ?? "");
 const option = (group: Group, value: string | number) =>
   getTid(`team-rankings-${group}-option-${value}`);
-const SELECTED_BG = "rgb(255, 255, 255)"; // SegmentedSwitch の itemSelected (#FFFFFF)
+const SELECTED_BG = "rgb(37, 99, 235)"; // SegmentedSwitch の itemSelectedPrimary (#2563EB)
 const isSelected = (node: HTMLElement) => node.style.backgroundColor === SELECTED_BG;
 const selectedLabelsOf = (group: Group) =>
   optionsOf(group)
@@ -768,13 +768,14 @@ describe("RankingFilterBar (mobile)", () => {
 
 // ---------------------------------------------------------------------------
 // [FB-ORDER] 絞り込みの並び (Reviewer 指摘: testID で引くテストだけだと並べ替えても通る)
-//   性別 → 水路 → 種目 → 距離 → [詳細シート: 期間 → 対象 → 集計]
+//   水路 → 性別 → 種目 → 距離 → [詳細シート: 期間 → 対象 → 集計]
+//   (水路を性別より前に置く。2026-12-03 ユーザー指定)
 //   対象・集計は個人種目だけの軸なので末尾に隣接させ、リレーでは2つ一緒に消える (web と同じ順)
 // ---------------------------------------------------------------------------
 describe("[FB-ORDER] 絞り込みの並び", () => {
   const GROUP_IDS = [
-    "team-rankings-gender",
     "team-rankings-pool-type",
+    "team-rankings-gender",
     "team-rankings-event",
     "team-rankings-distance",
     "team-rankings-period",
@@ -787,7 +788,7 @@ describe("[FB-ORDER] 絞り込みの並び", () => {
       .map((el) => el.getAttribute("testid") ?? "")
       .filter((id) => GROUP_IDS.includes(id));
 
-  it("個人種目: 性別 → 水路 → 種目 → 距離 → 期間 → 対象 → 集計", () => {
+  it("個人種目: 水路 → 性別 → 種目 → 距離 → 期間 → 対象 → 集計", () => {
     renderBar();
     fireEvent.click(getTid("team-rankings-more-filters-toggle"));
     expect(renderedGroups()).toEqual(GROUP_IDS);
@@ -807,12 +808,11 @@ describe("[FB-ORDER] 絞り込みの並び", () => {
 });
 
 // ---------------------------------------------------------------------------
-// [FB-RAISED] ランキングのスイッチは「選択中を白く浮かせる」(raised) のまま
-//   SegmentedSwitch を共通部品に移し、距離・種目のスイッチ用に appearance="primary"
-//   (青地に白) を足した。ランキング側は appearance を渡さず既定の raised を使う。
-//   既定が primary に変わる・RankingFilterBar が primary を渡す、のどちらでもここが赤になる
+// [FB-PRIMARY] ランキングのスイッチは、練習ログの距離・種目と同じく選択中を青地に白文字にする
+//   (2026-12-03 ユーザー指定。以前は選択中を白く浮かせる raised だった)。
+//   RankingFilterBar が appearance="primary" を渡さなくなると、ここが赤になる
 // ---------------------------------------------------------------------------
-describe("[FB-RAISED] ランキングのスイッチは白く浮かせる見た目のまま", () => {
+describe("[FB-PRIMARY] ランキングのスイッチは選択中を青地にする", () => {
   const ALL_GROUPS: Group[] = [
     "gender",
     "pool-type",
@@ -822,9 +822,9 @@ describe("[FB-RAISED] ランキングのスイッチは白く浮かせる見た�
     "scope",
     "aggregation",
   ];
-  const PRIMARY_BLUE = "rgb(37, 99, 235)"; // 距離・種目スイッチの選択中 (#2563EB)
+  const WHITE = "rgb(255, 255, 255)";
 
-  it("全グループで選択中は白 (#FFFFFF)、どの選択肢も青地ではない", () => {
+  it("全グループで選択中はちょうど1つが青 (#2563EB)、白く浮かせた選択肢は無い", () => {
     renderBar();
     openMore();
 
@@ -833,12 +833,12 @@ describe("[FB-RAISED] ランキングのスイッチは白く浮かせる見た�
       expect(nodes.length, group).toBeGreaterThan(0);
       expect(nodes.filter(isSelected), group).toHaveLength(1);
       for (const node of nodes) {
-        expect(node.style.backgroundColor, `${group}: ${node.textContent}`).not.toBe(PRIMARY_BLUE);
+        expect(node.style.backgroundColor, `${group}: ${node.textContent}`).not.toBe(WHITE);
       }
     }
   });
 
-  it("選択を変えても青にならない (押した後の選択中も白)", () => {
+  it("選択を変えても、押した後の選択中が青になる", () => {
     renderBar();
     fireEvent.click(option("event", "Ba"));
     fireEvent.click(option("pool-type", 0));
@@ -846,12 +846,10 @@ describe("[FB-RAISED] ランキングのスイッチは白く浮かせる見た�
     for (const group of ["event", "pool-type", "distance"] as const) {
       const selected = optionsOf(group).filter(isSelected);
       expect(selected, group).toHaveLength(1);
-      expect(selected[0]!.style.backgroundColor, group).toBe("rgb(255, 255, 255)");
+      expect(selected[0]!.style.backgroundColor, group).toBe("rgb(37, 99, 235)");
     }
     expect(
-      ALL_GROUPS.flatMap((g) => optionsOf(g)).some(
-        (n) => n.style.backgroundColor === PRIMARY_BLUE,
-      ),
+      ALL_GROUPS.flatMap((g) => optionsOf(g)).some((n) => n.style.backgroundColor === WHITE),
     ).toBe(false);
   });
 });

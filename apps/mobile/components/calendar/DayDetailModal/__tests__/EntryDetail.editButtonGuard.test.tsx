@@ -39,6 +39,7 @@ import { buildAuthContext } from "@/__tests__/helpers/authContext";
 
 import { EntryDetail } from "../components/EntryDetail";
 import type { EntryDetailProps } from "../types";
+import { queryAllMenuIcons } from "./helpers/moreActions";
 
 function makeEntry(overrides: Partial<CalendarItem> = {}): CalendarItem {
   return {
@@ -93,14 +94,14 @@ describe("EntryDetail 編集ボタンの isTeamCompetition ガード", () => {
     });
     // onEditEntry を渡していないため、残る icon-edit-2 は大会本体編集ボタンと、
     // エントリー欄見出しの装飾アイコン(1件)のみ。ガードが効いていれば後者だけ。
-    expect(screen.queryAllByTestId("icon-edit-2").length).toBe(1);
+    expect(queryAllMenuIcons("edit-2").length).toBe(1);
   });
 
   it("[V-M-EE02] isTeamCompetition=false (個人大会) のとき大会本体の編集ボタンが描画される (セレクタの健全性確認)", async () => {
     renderEntryDetail({ isTeamCompetition: false, onEditEntry: undefined });
 
     await waitFor(() => {
-      expect(screen.queryAllByTestId("icon-edit-2").length).toBeGreaterThan(1);
+      expect(queryAllMenuIcons("edit-2").length).toBeGreaterThan(1);
     });
   });
 });

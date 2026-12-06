@@ -166,9 +166,9 @@ const BestTimeBadge: React.FC<BestTimeBadgeProps> = ({
       try {
         const prev = await new RecordAPI(supabase).getPreviousBestTime(
           styleId,
-          // poolType?: number | null は optional prop。唯一の呼び出し元 RecordItem.tsx は
-          // record.pool_type (RecordWithDetails 上 NOT NULL) を常に渡すため、実際に
-          // undefined になる経路は無い。
+          // poolType?: number | null は optional prop。一覧の表示 (showDiff === false) は
+          // この経路に来ないので、ここに来るのは詳細の RecordDetail だけ。RecordDetail の
+          // poolType も省略でき、StandaloneRecordDetailModal 経由では渡されないため 0 になる。
           poolType ?? 0,
           recordId,
           isRelaying ?? false,

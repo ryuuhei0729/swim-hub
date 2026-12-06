@@ -102,29 +102,24 @@ export const TimeTable: React.FC<TimeTableProps> = ({ times, repCount, setCount 
         })}
       </View>
 
-      {/* 全体平均 */}
-      <View style={[styles.timeTableRow, styles.timeTableOverallRow]}>
-        <View style={styles.timeTableLabelCell}>
-          <Text style={styles.timeTableOverallLabel}>{t("practice.modal.overallAverage")}</Text>
+      {/* 全体最速と全体平均は表の行ではなく、表の下に 1 行の青いラベルで出す (2026-12-04 ユーザー指定)。
+          1 セットだけのときはセット平均と同じ値になるので、全体平均は出さない */}
+      {(overallFastest > 0 || (setCount > 1 && overallAverage > 0)) && (
+        <View style={styles.timeSummaryRow} testID="time-table-summary">
+          {overallFastest > 0 && (
+            <View style={styles.timeSummaryChip}>
+              <Text style={styles.timeSummaryLabel}>{t("practice.modal.overallFastest")}</Text>
+              <Text style={styles.timeSummaryValue}>{formatTime(overallFastest)}</Text>
+            </View>
+          )}
+          {setCount > 1 && overallAverage > 0 && (
+            <View style={styles.timeSummaryChip}>
+              <Text style={styles.timeSummaryLabel}>{t("practice.modal.overallAverage")}</Text>
+              <Text style={styles.timeSummaryValue}>{formatTime(overallAverage)}</Text>
+            </View>
+          )}
         </View>
-        <View style={[styles.timeTableCell, { flex: setCount }]}>
-          <Text style={styles.timeTableOverallValue}>
-            {overallAverage > 0 ? formatTime(overallAverage) : "-"}
-          </Text>
-        </View>
-      </View>
-
-      {/* 全体最速 */}
-      <View style={[styles.timeTableRow, styles.timeTableOverallRow]}>
-        <View style={styles.timeTableLabelCell}>
-          <Text style={styles.timeTableOverallLabel}>{t("practice.modal.overallFastest")}</Text>
-        </View>
-        <View style={[styles.timeTableCell, { flex: setCount }]}>
-          <Text style={styles.timeTableOverallValue}>
-            {overallFastest > 0 ? formatTime(overallFastest) : "-"}
-          </Text>
-        </View>
-      </View>
+      )}
     </View>
   );
 };

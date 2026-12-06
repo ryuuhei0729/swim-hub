@@ -93,6 +93,7 @@ vi.mock("react-native", async (importOriginal) => {
 import { RecordCard } from "../components/RecordDetail";
 import type { RecordData } from "../types";
 import type { CalendarItem } from "@apps/shared/types/ui";
+import { getMenuIcon } from "./helpers/moreActions";
 
 function makeRecord(overrides: Partial<RecordData> = {}): RecordData {
   return {
@@ -142,7 +143,7 @@ function renderRecordCard(props: Partial<React.ComponentProps<typeof RecordCard>
 }
 
 async function clickShareButton() {
-  const shareButton = screen.getByTestId("icon-share-2").closest("button");
+  const shareButton = getMenuIcon("share-2").closest("button");
   expect(shareButton).toBeTruthy();
   fireEvent.click(shareButton!);
 }
@@ -154,7 +155,7 @@ describe("RecordCard share button", () => {
 
   it("[V-01] 共有ボタン(share-2アイコン)が表示される", () => {
     renderRecordCard();
-    expect(screen.getByTestId("icon-share-2")).toBeTruthy();
+    expect(getMenuIcon("share-2")).toBeTruthy();
   });
 
   it("[V-02] 共有ボタン押下で ShareCardModal が開き、大会名・記録内容が表示される", async () => {
@@ -239,10 +240,10 @@ describe("RecordCard share button", () => {
     const onDeleteRecord = vi.fn();
     renderRecordCard({ onEditRecord, onDeleteRecord });
 
-    fireEvent.click(screen.getByTestId("icon-edit-2").closest("button")!);
+    fireEvent.click(getMenuIcon("edit-2").closest("button")!);
     expect(onEditRecord).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTestId("icon-trash-2").closest("button")!);
+    fireEvent.click(getMenuIcon("trash-2").closest("button")!);
     expect(onDeleteRecord).toHaveBeenCalledWith("record-1");
   });
 });

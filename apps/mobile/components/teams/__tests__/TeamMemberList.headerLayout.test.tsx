@@ -53,8 +53,8 @@ describe("[V-HDR] TeamMemberList 上部レイアウトの配置", () => {
   // [V-HDR-01 反転] 「WAポイントで比較」はランキングタブへ移設された。
   // **「ある」を pin していたテストを消さずに「無い」へ反転する。**
   // 消してしまうと「どこにも無い」状態でも全 green になり、移設の失敗を検出できない。
-  // 「ランキングタブにある」側は
-  // components/teams/rankings/__tests__/TeamRankings.waPointsCompare.test.tsx が担保する。
+  // 「ランキングにある」側は (2026-12-03 にランキング画面のヘッダー右上へ移した)
+  // screens/__tests__/TeamRankingsScreen.waPointsCompare.test.tsx が担保する。
   it("[V-HDR-01 反転] 「WAポイントで比較」ボタンはメンバータブに存在しない (ランキングタブへ移設)", async () => {
     renderList();
 

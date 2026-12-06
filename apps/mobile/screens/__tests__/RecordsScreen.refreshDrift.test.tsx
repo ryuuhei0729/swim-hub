@@ -6,7 +6,7 @@
 // 漏れがないこと。RecordsScreen は PracticesScreen と同様 `keys.ts` に定義されていない
 // 孤立キー (["entryOnlyItems", userId]) と disabled な useDayEntriesQuery(日付詳細モーダル用)
 // を自前で持つが、加えて DashboardScreen と同型の「子孫コンポーネントが独自クエリを持つ」
-// ケースでもある: RecordItem 配下の BestTimeBadge (一覧パス) が
+// ケースでもある: 一覧の行 (CompetitionRow。旧 RecordItem) 配下の BestTimeBadge (一覧パス) が
 // useListBestCandidatesQuery (queryKey = recordKeys.listBestCandidates({...}))を保持する。
 //
 // PM 確定事実: このクエリは (userId, styleId, isRelaying, poolType) の組み合わせごとに
@@ -72,7 +72,7 @@ vi.mock("@react-navigation/native", () => ({
 // @shopify/flash-list はソースが素の .ts (型キャスト構文込み) のまま配布されており、
 // このリポジトリの vitest 環境では変換に失敗する (PracticesScreen.refreshDrift.test.tsx
 // と同一の既知の壁)。data 全件を素の div でレンダーする軽量モックに差し替える
-// (これにより displayRecords の全件が RecordItem として実際にマウントされ、
+// (これにより表示中の記録の全件が CompetitionRow の行として実際にマウントされ、
 // BestTimeBadge の useListBestCandidatesQuery も実際に発火する)。
 vi.mock("@shopify/flash-list", () => ({
   FlashList: ({
@@ -340,7 +340,7 @@ describe("RecordsScreen — pull-to-refresh のクエリ網羅性 (ドリフト�
         expect(apiMocks.getRecords).toHaveBeenCalled();
         expect(apiMocks.getCompetitions).toHaveBeenCalled();
       });
-      // getRecords 完了 → RecordItem/BestTimeBadge マウント → listBestCandidates フェッチ、
+      // getRecords 完了 → CompetitionRow/BestTimeBadge マウント → listBestCandidates フェッチ、
       // という2段階の非同期を跨ぐため、再度 quiescence を待つ
       await waitFor(() => {
         expect(apiMocks.getListBestCandidates).toHaveBeenCalled();

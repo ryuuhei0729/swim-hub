@@ -6,43 +6,61 @@ import { useQuery } from "@tanstack/react-query";
 import { addYears, format, parseISO, isValid, subYears } from "date-fns";
 import { useAuth } from "@/contexts/AuthProvider";
 import { practiceKeys } from "@apps/shared/hooks/queries/keys";
+import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { PracticeAPI } from "@apps/shared/api/practices";
-import { PracticeItem } from "@/components/practices";
-import { ListToolbar, SortBottomSheet, FilterBottomSheet } from "@/components/history";
-import type { SortPreset, FilterGroup } from "@/components/history";
 import {
-  filterPracticeLogRows,
-  sortPracticeLogRows,
-  countActivePracticeFilters,
-  getParticipatedPracticePlaces,
-  getParticipatedPracticeStyleCodes,
-  type PracticeFilterValues,
-  type PracticeSortColumn,
-} from "@/utils/practiceLogFilter";
-import { buildPracticeLogRows, type PracticeLogRow } from "@apps/shared/utils/practiceLogRows";
+  PracticeDayRow,
+  PracticeMonthHeader,
+  PracticeTagLogRow,
+  PracticeTagMoreRow,
+  type PracticeLogPressHandler,
+} from "@/components/practices/PracticeListRows";
+import { PracticeTagChips } from "@/components/practices/PracticeTagChips";
+import { ListSectionHeader } from "@/components/ui/DateGroupedList";
+import {
+  buildPracticeListItems,
+  buildTaggedLogGroups,
+  groupPracticesByDay,
+  rankTagsByUsage,
+  type PracticeListItem,
+  type TaggedLogRow,
+} from "@/utils/practiceList";
 import { ErrorView } from "@/components/layout/ErrorView";
 import { StaleDataBanner } from "@/components/layout/StaleDataBanner";
 import { PracticeListSkeleton } from "@/components/ui/ScreenSkeletons";
-import { PressableScale } from "@/components/ui/PressableScale";
 import { ListItemEnter, useListEnterOnce } from "@/components/ui/ListItemEnter";
-import { usePracticeFilterStore } from "@/stores/practiceFilterStore";
-import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { DayDetailModal } from "@/components/calendar";
 import { useDayEntriesQuery } from "@/hooks/useDayEntriesQuery";
 import { useDayDetailHandlers } from "@/hooks/useDayDetailHandlers";
-import type { PracticeTag } from "@swim-hub/shared/types";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 
-// 一覧の初期表示件数、および「もっと見る」(onEndReached)1回あたりの増分
+// タグを選んでいないときの一覧の初期表示件数 (日数)、および続きの読み込み (onEndReached) 1回あたりの増分
 const PAGE_INCREMENT = 20;
+// タグを選んだとき、種目と Swim / Pull / Kick の組のカードごとに最初に出すメニューの件数
+const TAG_GROUP_PREVIEW = 5;
+
+/** FlashList に渡す行。タグを選んでいないときは月の見出しと 1 日 1 行、選んだときは見出しとメニュー 1 件 1 行 */
+type PracticeScreenItem =
+  | PracticeListItem
+  | { type: "tagHeader"; key: string; title: string }
+  | { type: "tagMore"; key: string; groupKey: string; remaining: number }
+  | {
+      type: "tagRow";
+      key: string;
+      row: TaggedLogRow;
+      isFirst: boolean;
+      isLast: boolean;
+    };
 
 /**
- * 練習記録一覧画面
- * 練習記録(日単位)の一覧を全幅カード + ボトムシート(並べ替え/絞り込み)で表示する。
- * 絞り込み/並べ替え/表示件数はすべてクライアント側(useMemo)で処理し、
- * サーバーからは過去1年分を一括取得する(pageSize=1000 相当。日付範囲ロジックは既存を維持)。
+ * 練習記録一覧画面 (2026-12-03 ユーザーと決めた形。utils/practiceList.ts の冒頭も参照)
+ * - 上のタグのボタン: 使われた回数が多い順のタグ。選んでいるタグをもう一度押すと解除する
+ *   (「すべて」のボタンは置かない)
+ * - タグを選んでいないとき: 最近の練習を、月の見出しの下に 1 日 1 行 (メニューごとに平均とタグ)
+ * - タグを選んだとき: そのタグが付いたメニューを種目ごとの見出しとカードに分け、カードの中は新しい順
+ * サーバーからは過去1年〜1年先を一括取得し、まとめ方と表示件数はクライアント側で処理する。
  */
 interface PracticesScreenProps {
   /**
@@ -57,7 +75,7 @@ const safeAreaEdges = (embedded?: boolean): Edge[] =>
 
 export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) => {
   const { supabase } = useAuth();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   // 行タップで開く日付詳細モーダル（ダッシュボードと同一のDayDetailModal）
   const [modalDate, setModalDate] = useState<Date | null>(null);
@@ -67,99 +85,8 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   const [titleOverride, setTitleOverride] = useState<string | undefined>(undefined);
 
   const [displayCount, setDisplayCount] = useState(PAGE_INCREMENT);
-
-  // 並べ替え/絞り込みボトムシートの開閉状態(排他制御: 同時に開かない)
-  const [isSortSheetOpen, setIsSortSheetOpen] = useState(false);
-  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
-  const openSortSheet = useCallback(() => {
-    setIsFilterSheetOpen(false);
-    setIsSortSheetOpen(true);
-  }, []);
-  const openFilterSheetRaw = useCallback(() => {
-    setIsSortSheetOpen(false);
-    setIsFilterSheetOpen(true);
-  }, []);
-
-  // フィルター/ソートストア
-  const {
-    selectedTagIds,
-    filterPlaces,
-    filterStyle,
-    sortColumn,
-    sortOrder,
-    setSelectedTags,
-    setFilterPlaces,
-    setFilterStyle,
-    setSortColumn,
-    setSortOrder,
-    resetFilters,
-  } = usePracticeFilterStore(
-    useShallow((state) => ({
-      selectedTagIds: state.selectedTagIds,
-      filterPlaces: state.filterPlaces,
-      filterStyle: state.filterStyle,
-      sortColumn: state.sortColumn,
-      sortOrder: state.sortOrder,
-      setSelectedTags: state.setSelectedTags,
-      setFilterPlaces: state.setFilterPlaces,
-      setFilterStyle: state.setFilterStyle,
-      setSortColumn: state.setSortColumn,
-      setSortOrder: state.setSortOrder,
-      resetFilters: state.reset,
-    })),
-  );
-
-  // ---------------------------------------------------------------------------
-  // 絞り込みシートのドラフト状態: チップ操作はこのローカル state のみを更新し、
-  // 「適用」を押した時にのみストアへ一括コミットする。
-  // ---------------------------------------------------------------------------
-  const buildFilterDraftFromStore = useCallback(
-    (): PracticeFilterValues => ({
-      filterPlaces,
-      filterStyle,
-      selectedTagIds,
-    }),
-    [filterPlaces, filterStyle, selectedTagIds],
-  );
-
-  const [filterDraft, setFilterDraft] = useState<PracticeFilterValues>(buildFilterDraftFromStore);
-
-  const openFilterSheet = useCallback(() => {
-    setFilterDraft(buildFilterDraftFromStore());
-    openFilterSheetRaw();
-  }, [buildFilterDraftFromStore, openFilterSheetRaw]);
-
-  const handleDraftPlacesChange = useCallback(
-    (values: string[]) => setFilterDraft((prev) => ({ ...prev, filterPlaces: values })),
-    [],
-  );
-  const handleDraftStyleChange = useCallback(
-    (value: string) => setFilterDraft((prev) => ({ ...prev, filterStyle: value })),
-    [],
-  );
-  const handleDraftTagIdsChange = useCallback(
-    (values: string[]) => setFilterDraft((prev) => ({ ...prev, selectedTagIds: values })),
-    [],
-  );
-
-  const handleClearDraftFilters = useCallback(() => {
-    setFilterDraft({ filterPlaces: [], filterStyle: "", selectedTagIds: [] });
-  }, []);
-
-  const handleApplyFilters = useCallback(() => {
-    setFilterPlaces(filterDraft.filterPlaces);
-    setFilterStyle(filterDraft.filterStyle);
-    setSelectedTags(filterDraft.selectedTagIds);
-    setDisplayCount(PAGE_INCREMENT);
-    setIsFilterSheetOpen(false);
-  }, [filterDraft, setFilterPlaces, setFilterStyle, setSelectedTags]);
-
-  // 0件空状態(絞り込み条件に一致なし)の「フィルタをリセット」導線: ドラフトを経由せず
-  // 即時に全解除する(ソートも含めて全リセットする web と同じ仕様)
-  const handleResetAllFilters = useCallback(() => {
-    resetFilters();
-    setDisplayCount(PAGE_INCREMENT);
-  }, [resetFilters]);
+  // 選んでいるタグ。null は選んでいない (最近の練習の一覧)
+  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
 
   // デフォルトの日付範囲 (過去1年〜1年先) - 初期化時に一度だけ計算。
   // - 終わりを「今日」にすると、予定として先の日付で登録した練習が一覧に出ない
@@ -201,116 +128,69 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   // 再取得に失敗しても、前回取得した練習があれば全画面エラーにせず表示を続ける
   const hasCachedPractices = allPractices.length > 0;
 
-  // 場所/種目フィルタの選択肢生成(全件ベース)
-  const participatedPlaces = useMemo(
-    () => getParticipatedPracticePlaces(allPractices, i18n.language),
-    [allPractices, i18n.language],
-  );
-  const participatedStyleCodes = useMemo(
-    () => getParticipatedPracticeStyleCodes(allPractices),
-    [allPractices],
+  // 上のタグのボタン (1回以上使われたタグを、使われた回数が多い順)
+  const rankedTags = useMemo(() => rankTagsByUsage(allPractices, tags), [allPractices, tags]);
+  // 選んでいたタグが消えた (削除・付け外しで0件になった) ら、選んでいない状態に戻す
+  const activeTag = useMemo(
+    () => rankedTags.find((tag) => tag.id === selectedTagId) ?? null,
+    [rankedTags, selectedTagId],
   );
 
-  // 一覧のベース: 1練習ログ = 1カード行へ平坦化する(大会タブと同じ粒度)
-  const practiceLogRows = useMemo(() => buildPracticeLogRows(allPractices), [allPractices]);
-
-  // 絞り込み → 並べ替え(useMemoで即座に反映)
-  const filteredRows = useMemo(
-    () => filterPracticeLogRows(practiceLogRows, { filterPlaces, filterStyle, selectedTagIds }),
-    [practiceLogRows, filterPlaces, filterStyle, selectedTagIds],
+  const dayGroups = useMemo(() => groupPracticesByDay(allPractices), [allPractices]);
+  const taggedGroups = useMemo(
+    () => (activeTag ? buildTaggedLogGroups(allPractices, activeTag.id) : []),
+    [allPractices, activeTag],
   );
+  // タグを選んだときに「もっと見る」で開いたカード (TaggedLogGroup.key)。タグを選び直すと閉じる
+  const [expandedGroupKeys, setExpandedGroupKeys] = useState<ReadonlySet<string>>(new Set());
 
-  const sortedRows = useMemo(
-    () => sortPracticeLogRows(filteredRows, sortColumn, sortOrder, i18n.language),
-    [filteredRows, sortColumn, sortOrder, i18n.language],
-  );
+  // タグを選んでいないとき: displayCount 日分だけ出し、続きは onEndReached で読み込む。
+  // タグを選んだとき: 種目と Swim / Pull / Kick の組ごとに見出し + カード。各カードは最初 5 件で、
+  // 「もっと見る」でそのカードの残りを全部出す
+  const listItems = useMemo((): PracticeScreenItem[] => {
+    if (!activeTag) return buildPracticeListItems(dayGroups.slice(0, displayCount));
+    const items: PracticeScreenItem[] = [];
+    for (const group of taggedGroups) {
+      const expanded = expandedGroupKeys.has(group.key);
+      const rows = expanded ? group.rows : group.rows.slice(0, TAG_GROUP_PREVIEW);
+      const hidden = group.rows.length - rows.length;
+      const code = toStyleCode(group.style);
+      items.push({
+        type: "tagHeader",
+        key: `tag-group-${group.key}`,
+        title: `${code ? t(`practice.styleAbbrev.${code}`) : group.style} ${group.category}`,
+      });
+      rows.forEach((row, index) => {
+        items.push({
+          type: "tagRow",
+          key: `tag-row-${row.key}`,
+          row,
+          isFirst: index === 0,
+          // 「もっと見る」があるときは、それがカードの最後の行になる
+          isLast: hidden === 0 && index === rows.length - 1,
+        });
+      });
+      if (hidden > 0) {
+        items.push({
+          type: "tagMore",
+          key: `tag-more-${group.key}`,
+          groupKey: group.key,
+          remaining: hidden,
+        });
+      }
+    }
+    return items;
+  }, [activeTag, dayGroups, taggedGroups, displayCount, expandedGroupKeys, t]);
 
-  // 「もっと見る」(FlashList onEndReached): 絞り込み後・並べ替え後の総件数のうち displayCount 件のみ表示
-  const displayRows = useMemo(
-    () => sortedRows.slice(0, displayCount),
-    [sortedRows, displayCount],
-  );
+  const handleSelectTag = useCallback((tagId: string | null) => {
+    setSelectedTagId(tagId);
+    setExpandedGroupKeys(new Set());
+    setDisplayCount(PAGE_INCREMENT);
+  }, []);
 
-  const activeFilterCount = useMemo(
-    () => countActivePracticeFilters({ filterPlaces, filterStyle, selectedTagIds }),
-    [filterPlaces, filterStyle, selectedTagIds],
-  );
-
-  const draftActiveFilterCount = useMemo(() => countActivePracticeFilters(filterDraft), [filterDraft]);
-
-  // 並べ替えボトムシートのプリセット(日付新/古 + 場所昇/降の4択。日付新しい順が既定)
-  const sortPresets: SortPreset<Exclude<PracticeSortColumn, null>>[] = useMemo(
-    () => [
-      {
-        id: "dateDesc",
-        label: t("practice.page.sortOptionDateDesc"),
-        column: "date",
-        order: "desc",
-        isDefault: true,
-      },
-      { id: "dateAsc", label: t("practice.page.sortOptionDateAsc"), column: "date", order: "asc" },
-      { id: "placeAsc", label: t("practice.sortSheet.placeAsc"), column: "place", order: "asc" },
-      { id: "placeDesc", label: t("practice.sortSheet.placeDesc"), column: "place", order: "desc" },
-    ],
-    [t],
-  );
-
-  const handleSortSelect = useCallback(
-    (preset: SortPreset<Exclude<PracticeSortColumn, null>>) => {
-      setSortColumn(preset.column);
-      setSortOrder(preset.order);
-      setDisplayCount(PAGE_INCREMENT);
-      setIsSortSheetOpen(false);
-    },
-    [setSortColumn, setSortOrder],
-  );
-
-  // 絞り込みボトムシートのグループ定義(ドラフト state を参照する)
-  const filterGroups: FilterGroup[] = useMemo(
-    () => [
-      {
-        id: "place",
-        label: t("practice.page.colPlace"),
-        mode: "multi",
-        options: participatedPlaces.map((place) => ({ value: place, label: place })),
-        selectedValues: filterDraft.filterPlaces,
-        onChange: handleDraftPlacesChange,
-        onClearGroup: () => handleDraftPlacesChange([]),
-      },
-      {
-        id: "style",
-        label: t("practice.page.colStyle"),
-        mode: "single",
-        options: participatedStyleCodes.map((code) => ({
-          value: code,
-          label: t(`practice.styleAbbrev.${code}`),
-        })),
-        selectedValues: filterDraft.filterStyle ? [filterDraft.filterStyle] : [],
-        onChange: (values: string[]) => handleDraftStyleChange(values[0] ?? ""),
-        onClearGroup: () => handleDraftStyleChange(""),
-      },
-      {
-        id: "tags",
-        label: t("practice.page.colTags"),
-        mode: "multi",
-        note: t("practice.filterSheet.tagsAndNote"),
-        options: tags.map((tag: PracticeTag) => ({ value: tag.id, label: tag.name, color: tag.color })),
-        selectedValues: filterDraft.selectedTagIds,
-        onChange: handleDraftTagIdsChange,
-        onClearGroup: () => handleDraftTagIdsChange([]),
-      },
-    ],
-    [
-      t,
-      participatedPlaces,
-      participatedStyleCodes,
-      tags,
-      filterDraft,
-      handleDraftPlacesChange,
-      handleDraftStyleChange,
-      handleDraftTagIdsChange,
-    ],
-  );
+  const handleExpandGroup = useCallback((groupKey: string) => {
+    setExpandedGroupKeys((prev) => new Set(prev).add(groupKey));
+  }, []);
 
   // 選択した日付のカレンダーエントリー（DayDetailModal表示用）
   const { data: dayEntries = [], refetch: refetchDayEntries } = useDayEntriesQuery(
@@ -344,15 +224,15 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
     handleDeleteCompetition,
   } = useDayDetailHandlers(supabase, refetchAfterMutation);
 
-  // 行タップで該当日のDayDetailModalを開く。練習タブ経由はタップしたログ1件のみに絞る
-  // (ログ0件の練習行は id: log?.id ?? practice.id の契約どおり practice.id が対象になる)
-  const handlePracticePress = useCallback(
-    (row: PracticeLogRow) => {
-      const parsedDate = parseISO(row.practice.date);
+  // メニューを押すと該当日のDayDetailModalを開く。練習タブ経由は押したメニュー1件のみに絞る
+  // (メニュー0件の練習は practice.id が対象になる)
+  const handlePracticePress = useCallback<PracticeLogPressHandler>(
+    (practice, log) => {
+      const parsedDate = parseISO(practice.date);
       if (!isValid(parsedDate)) return;
       setModalDate(parsedDate);
-      setTargetId(row.id);
-      setTitleOverride(row.practice.title || t("practice.client.practiceTitle"));
+      setTargetId(log?.id ?? practice.id);
+      setTitleOverride(practice.title || t("practice.client.practiceTitle"));
       setShowDayDetail(true);
     },
     [t],
@@ -373,25 +253,53 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   // 既に全件表示済みの場合は onEndReached の連続発火で無駄な再レンダーを起こさないよう
   // ガードする
   const handleLoadMore = useCallback(() => {
-    if (displayCount >= sortedRows.length) return;
+    // タグを選んだときはカードごとの「もっと見る」で開くので、続きの読み込みはしない
+    if (activeTag || displayCount >= dayGroups.length) return;
     setDisplayCount((count) => count + PAGE_INCREMENT);
-  }, [displayCount, sortedRows.length]);
+  }, [activeTag, displayCount, dayGroups.length]);
 
   // 一覧が初めてデータ付きで出るときだけ、行を時間差でふわっと出す
   const listEnterEnabled = useListEnterOnce(!isLoading && allPractices.length > 0);
 
-  // 練習記録アイテムのレンダリング（メモ化）。1行 = 1練習ログ
+  // 一覧の行のレンダリング（メモ化）
   const renderItem = useCallback(
-    ({ item, index }: { item: PracticeLogRow; index: number }) => (
-      <ListItemEnter index={index} enabled={listEnterEnabled}>
-        <PracticeItem
-          practice={item.practice}
-          log={item.log}
-          onPress={() => handlePracticePress(item)}
-        />
-      </ListItemEnter>
-    ),
-    [handlePracticePress, listEnterEnabled],
+    ({ item, index }: { item: PracticeScreenItem; index: number }) => {
+      switch (item.type) {
+        case "month":
+          return <PracticeMonthHeader month={item.month} />;
+        case "tagHeader":
+          return <ListSectionHeader title={item.title} />;
+        case "day":
+          return (
+            <ListItemEnter index={index} enabled={listEnterEnabled}>
+              <PracticeDayRow
+                group={item.group}
+                isFirstInMonth={item.isFirstInMonth}
+                isLastInMonth={item.isLastInMonth}
+                onLogPress={handlePracticePress}
+              />
+            </ListItemEnter>
+          );
+        case "tagRow":
+          return (
+            <PracticeTagLogRow
+              row={item.row}
+              isFirst={item.isFirst}
+              isLast={item.isLast}
+              onLogPress={handlePracticePress}
+            />
+          );
+        case "tagMore":
+          return (
+            <PracticeTagMoreRow
+              groupKey={item.groupKey}
+              remaining={item.remaining}
+              onPress={handleExpandGroup}
+            />
+          );
+      }
+    },
+    [handlePracticePress, handleExpandGroup, listEnterEnabled],
   );
 
   // エラー状態 (表示できるデータが無いときだけ全画面エラーにする)
@@ -430,20 +338,22 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
 
   return (
     <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
-      <ListToolbar
-        itemCount={sortedRows.length}
-        onSortClick={openSortSheet}
-        onFilterClick={openFilterSheet}
-        activeFilterCount={activeFilterCount}
-      />
+      {rankedTags.length > 0 && (
+        <PracticeTagChips
+          tags={rankedTags}
+          selectedTagId={activeTag?.id ?? null}
+          onSelect={handleSelectTag}
+        />
+      )}
       <StaleDataBanner visible={isError && hasCachedPractices} onRetry={() => refetch()} />
 
       <FlashList
-        data={displayRows}
+        data={listItems}
         // iOS 26 の浮いたタブバーの下に末尾が隠れないよう、OS に下端の余白を足させる
         contentInsetAdjustmentBehavior="automatic"
         renderItem={renderItem}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => item.key}
+        getItemType={(item) => item.type}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl
@@ -458,42 +368,8 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>{t("practice.page.noMatchTitle")}</Text>
-            {/* データ自体は存在するが絞り込み条件に一致が無い場合のみ、フィルタ全解除の導線を出す
-                (web PracticeClient と同様、「データが0件」とは区別する) */}
-            {allPractices.length > 0 && activeFilterCount > 0 && (
-              <PressableScale
-                style={styles.resetFilterButton}
-                onPress={handleResetAllFilters}
-                accessibilityRole="button"
-              >
-                <Text style={styles.resetFilterButtonText}>{t("competition.filter.resetButton")}</Text>
-              </PressableScale>
-            )}
           </View>
         }
-      />
-
-      {/* 並べ替えボトムシート */}
-      <SortBottomSheet<Exclude<PracticeSortColumn, null>>
-        isOpen={isSortSheetOpen}
-        onClose={() => setIsSortSheetOpen(false)}
-        title={t("practice.sortSheet.title")}
-        presets={sortPresets}
-        activeColumn={sortColumn}
-        activeOrder={sortOrder}
-        onSelect={handleSortSelect}
-      />
-
-      {/* 絞り込みボトムシート(ドラフト化: X/backdrop/Android戻る/シート排他で閉じるとドラフトは
-          破棄され、ストア(一覧・件数バッジ)には影響しない。「適用」でのみコミットされる) */}
-      <FilterBottomSheet
-        isOpen={isFilterSheetOpen}
-        onClose={() => setIsFilterSheetOpen(false)}
-        title={t("practice.filterSheet.title")}
-        groups={filterGroups}
-        activeCount={draftActiveFilterCount}
-        onClearAll={handleClearDraftFilters}
-        onApply={handleApplyFilters}
       />
 
       {/* 日付詳細モーダル（ダッシュボードと同一のDayDetailModal） */}
@@ -539,7 +415,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#F1F5F9",
   },
   listContent: {
-    paddingVertical: 8,
+    paddingTop: 2,
+    paddingBottom: 16,
   },
   emptyContainer: {
     flex: 1,
@@ -552,19 +429,5 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#6B7280",
     marginBottom: 8,
-  },
-  resetFilterButton: {
-    marginTop: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  resetFilterButtonText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#374151",
   },
 });

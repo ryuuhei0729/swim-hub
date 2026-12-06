@@ -152,10 +152,10 @@ export const styles = StyleSheet.create({
     color: "#111827",
     flexShrink: 1,
   },
+  // 左端の色の帯は付けない (2026-12-04 ユーザー指定)
   entryItem: {
     backgroundColor: "#FFFFFF",
     borderRadius: 8,
-    borderLeftWidth: 4,
     borderWidth: 1,
     borderColor: "#E5E7EB",
     padding: 12,
@@ -267,15 +267,19 @@ export const styles = StyleSheet.create({
     fontSize: 13,
     color: "#6B7280",
   },
+  // 練習メニューの緑のカードは横幅を広く使う: 左右の余白は外側 (白いカードの枠から) も内側も 4px、
+  // 上下はそのまま (2026-12-04 ユーザー指定)。白いカード (entryItem) の padding 12 は見出しやボタンの
+  // 位置のために残し、ここで -8 して枠から 4px にする
   expandedContent: {
     paddingTop: 12,
-    paddingHorizontal: 12,
+    marginHorizontal: -8,
     gap: 12,
   },
   practiceLogDetail: {
     backgroundColor: "#F0FDF4",
     borderRadius: 8,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
     gap: 12,
   },
   practiceContentContainer: {
@@ -387,20 +391,34 @@ export const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#065F46",
   },
-  timeTableOverallRow: {
+  // 表の下の「全体最速」「全体平均」のラベル (1 行に横並び。どちらも青)
+  timeSummaryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    // 右寄せ (2026-12-04 ユーザー指定)
+    justifyContent: "flex-end",
+    gap: 8,
+    marginTop: 10,
+  },
+  timeSummaryChip: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
     backgroundColor: "#DBEAFE",
-    borderTopWidth: 2,
-    borderTopColor: "#2563EB",
   },
-  timeTableOverallLabel: {
-    fontSize: 12,
+  timeSummaryLabel: {
+    fontSize: 11,
     fontWeight: "600",
-    color: "#1E40AF",
+    color: "#1D4ED8",
   },
-  timeTableOverallValue: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: "#1E40AF",
+  timeSummaryValue: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#1D4ED8",
+    fontVariant: ["tabular-nums"],
   },
   loadingText: {
     fontSize: 14,
@@ -506,15 +524,23 @@ export const styles = StyleSheet.create({
     color: "#6B7280",
     marginTop: 4,
   },
+  // 記録の青いカードも、外側 (大会の枠から) の左右の余白を 4px にする (枠の padding 12 から -8)
   recordsList: {
     gap: 12,
+    marginHorizontal: -8,
   },
+  // 大会の記録の青いカードも、練習の緑のカードと同じく左右の padding は 4px、上下はそのまま
+  // (2026-12-04 ユーザー指定。読み込み中・記録なしの表示は recordCardMessage で左右の余白を戻す)
   recordCard: {
     backgroundColor: "#DBEAFE",
     borderRadius: 8,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
     borderWidth: 1,
     borderColor: "#93C5FD",
+  },
+  recordCardMessage: {
+    paddingHorizontal: 12,
   },
   recordContentCard: {
     backgroundColor: "#FFFFFF",
@@ -535,9 +561,6 @@ export const styles = StyleSheet.create({
   recordCardActionsRow: {
     flexDirection: "row",
     gap: 4,
-  },
-  recordCardActionButton: {
-    padding: 4,
   },
   recordReactionTime: {
     fontSize: 10,
@@ -665,10 +688,14 @@ export const styles = StyleSheet.create({
     color: "#1E40AF",
   },
   // EntryDetail用のスタイル
+  // エントリー済みのオレンジのカードも、練習の緑・記録の青のカードと同じく
+  // 左右の余白は外側 (大会の枠から) も内側も 4px、上下はそのまま (2026-12-04 ユーザー指定)
   entrySection: {
     backgroundColor: "#FFF7ED",
     borderRadius: 8,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    marginHorizontal: -8,
     borderWidth: 1,
     borderColor: "#FED7AA",
   },
@@ -683,9 +710,6 @@ export const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: "#9A3412",
-  },
-  entrySectionHeaderActionButton: {
-    padding: 4,
   },
   entryLoadingText: {
     fontSize: 14,
@@ -749,9 +773,6 @@ export const styles = StyleSheet.create({
   competitionNoteText: {
     fontSize: 14,
     color: "#374151",
-  },
-  competitionHeaderActionButton: {
-    padding: 4,
   },
   // タグ表示用のスタイル
   tagsContainer: {

@@ -60,7 +60,8 @@ describe("TeamMemberFocusPoints", () => {
     });
     expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.from).not.toHaveBeenCalled();
-    expect(screen.getByText("コーチに言われた")).toBeTruthy();
+    // メモは書けなくしたので、前に書いたメモも出さない
+    expect(screen.queryByText("コーチに言われた")).toBeNull();
     expect(screen.getByText("取り組み中 2")).toBeTruthy();
 
     // 身についたものは閉じておき、見出しを押すと出る

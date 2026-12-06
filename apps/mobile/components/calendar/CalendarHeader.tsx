@@ -3,11 +3,9 @@ import { View, Text, Pressable, Modal, StyleSheet, ScrollView } from "react-nati
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@apps/shared/utils/date";
 import { useDateLocale } from "@/hooks/useDateLocale";
-import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 
 interface CalendarHeaderProps {
   currentDate: Date;
-  isLoading: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onTodayClick: () => void;
@@ -17,10 +15,10 @@ interface CalendarHeaderProps {
 /**
  * カレンダーヘッダーコンポーネント
  * 月・年の表示、前月・次月ボタン、今日ボタン、月選択機能
+ * 読み込み中でも押せる (続けて月を送れるようにする。読み込み中はグリッドの上端に細いバーを出す)
  */
 export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
   currentDate,
-  isLoading,
   onPrevMonth,
   onNextMonth,
   onTodayClick,
@@ -47,25 +45,23 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
       <View style={styles.container}>
         <View style={styles.content}>
           <View style={styles.leftSection}>
-            <Pressable style={styles.navButton} onPress={onPrevMonth} disabled={isLoading}>
+            <Pressable style={styles.navButton} onPress={onPrevMonth}>
               <Text style={styles.navButtonText}>‹</Text>
             </Pressable>
             <Pressable
               style={styles.monthYearButton}
               onPress={() => setShowMonthSelector(true)}
-              disabled={isLoading}
             >
               <Text style={styles.monthYearText}>
                 {formatDate(currentDate, "yearMonth", locale)}
               </Text>
             </Pressable>
-            <Pressable style={styles.navButton} onPress={onNextMonth} disabled={isLoading}>
+            <Pressable style={styles.navButton} onPress={onNextMonth}>
               <Text style={styles.navButtonText}>›</Text>
             </Pressable>
           </View>
           <View style={styles.rightSection}>
-            {isLoading && <LoadingSpinner size="small" />}
-            <Pressable style={styles.todayButton} onPress={onTodayClick} disabled={isLoading}>
+            <Pressable style={styles.todayButton} onPress={onTodayClick}>
               <Text style={styles.todayButtonText}>{t("common.datePicker.today")}</Text>
             </Pressable>
           </View>

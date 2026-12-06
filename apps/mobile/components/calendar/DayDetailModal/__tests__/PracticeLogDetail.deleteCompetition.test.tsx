@@ -33,7 +33,7 @@
  * Sprint Contract の仕様のみを検証する。
  */
 
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
 import { renderWithQuery as render } from "@/__tests__/helpers/testUtils";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createMockSupabaseClient } from "@/__mocks__/supabase";
@@ -71,6 +71,7 @@ vi.mock("react-native", async (importOriginal) => {
 });
 
 import { PracticeLogDetail } from "../components/PracticeLogDetail";
+import { getMenuIcon, queryMenuIcon } from "./helpers/moreActions";
 
 function makeItem(type: CalendarItem["type"], id: string, teamId?: string): CalendarItem {
   return {
@@ -116,7 +117,7 @@ describe("PracticeLogDetail (その他アイテム) 削除ボタンの isTeamCom
     const onDeleteCompetition = vi.fn();
     renderItem(makeItem("competition", "comp-personal-1"), { onDeleteCompetition });
 
-    fireEvent.click(screen.getByTestId("icon-trash-2").closest("button")!);
+    fireEvent.click(getMenuIcon("trash-2").closest("button")!);
 
     expect(onDeleteCompetition).toHaveBeenCalledTimes(1);
     expect(onDeleteCompetition).toHaveBeenCalledWith("comp-personal-1", false);
@@ -128,7 +129,7 @@ describe("PracticeLogDetail (その他アイテム) 削除ボタンの isTeamCom
 
     // V-M-C06 で同じセレクタが個人大会では実際にヒットすることを確認済みのため、
     // ここで見つからないのはセレクタの不備ではなく team 系ガードが効いている証拠。
-    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
+    expect(queryMenuIcon("trash-2")).toBeNull();
   });
 
   it("[V-M-C08] type=practice の削除ボタン押下は onDeletePractice を呼び、onDeleteCompetition は呼ばれない (誤配線の回帰防止)", () => {
@@ -158,7 +159,7 @@ describe("PracticeLogDetail (その他アイテム) 削除ボタンの isTeamCom
       />,
     );
 
-    fireEvent.click(screen.getByTestId("icon-trash-2").closest("button")!);
+    fireEvent.click(getMenuIcon("trash-2").closest("button")!);
 
     expect(onDeletePractice).toHaveBeenCalledTimes(1);
     expect(onDeletePractice).toHaveBeenCalledWith("practice-1");
@@ -181,7 +182,7 @@ describe("PracticeLogDetail (その他アイテム) 編集ボタンの isTeamCom
     const item = makeItem("competition", "comp-personal-1");
     renderItem(item, { onEditCompetition });
 
-    fireEvent.click(screen.getByTestId("icon-edit-2").closest("button")!);
+    fireEvent.click(getMenuIcon("edit-2").closest("button")!);
 
     expect(onEditCompetition).toHaveBeenCalledTimes(1);
     expect(onEditCompetition).toHaveBeenCalledWith(item);
@@ -193,6 +194,6 @@ describe("PracticeLogDetail (その他アイテム) 編集ボタンの isTeamCom
 
     // V-M-CE06 で同じセレクタが個人大会では実際にヒットすることを確認済みのため、
     // ここで見つからないのはセレクタの不備ではなく team 系ガードが効いている証拠。
-    expect(screen.queryByTestId("icon-edit-2")).toBeNull();
+    expect(queryMenuIcon("edit-2")).toBeNull();
   });
 });

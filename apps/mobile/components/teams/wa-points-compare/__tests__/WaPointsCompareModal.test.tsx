@@ -323,6 +323,26 @@ describe("WaPointsCompareModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("見出しの info を押すと、シートの中にWAポイントの説明 (WA 専用の文言) が開き、もう一度押すと閉じる", async () => {
+    const member = buildMember({ id: "m-1", user_id: "u-1", name: "説明花子", gender: 0 });
+    const { supabase } = buildSupabaseMock({ "u-1": [record("u-1", 25.0, 0, "50m自由形", 50)] });
+    const { container } = render(
+      <WaPointsCompareModal visible={true} onClose={vi.fn()} members={[member]} supabase={supabase} />,
+    );
+    await screen.findByText("説明花子");
+
+    const toggle = container.querySelector<HTMLElement>('[testid="wa-points-compare-info-toggle"]')!;
+    expect(container.querySelector('[testid="wa-points-compare-info"]')).toBeNull();
+    fireEvent.click(toggle);
+    const panel = container.querySelector('[testid="wa-points-compare-info"]');
+    expect(panel?.textContent).toContain("World Aquatics");
+    // ポップアップ (別の Modal) は重ねない。比較の一覧はそのまま見えている
+    expect(screen.getByText("説明花子")).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(container.querySelector('[testid="wa-points-compare-info"]')).toBeNull();
+  });
+
   it("[V-N1-01 移設] 比較用記録は .in(\"user_id\", [全員]) + .eq(\"is_relaying\", false) の実引数で1回だけ取得される", async () => {
     const m1 = buildMember({ id: "m-1", user_id: "u-1", name: "比較アルファ", gender: 0 });
     const m2 = buildMember({ id: "m-2", user_id: "u-2", name: "比較ベータ", gender: 0 });

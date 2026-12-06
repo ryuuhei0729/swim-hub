@@ -78,6 +78,7 @@ vi.mock("react-native", async (importOriginal) => {
 
 import { PracticeLogDetail } from "../components/PracticeLogDetail";
 import type { CalendarItem } from "@apps/shared/types/ui";
+import { getAllMenuIcons, getMenuIcon } from "./helpers/moreActions";
 
 function makeItem(overrides: Partial<CalendarItem> = {}): CalendarItem {
   return {
@@ -145,7 +146,7 @@ describe("PracticeLogDetail practice share (isPractice block)", () => {
     renderPracticeLogDetail();
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(2);
+      expect(getAllMenuIcons("share-2").length).toBe(2);
     });
   });
 
@@ -157,11 +158,11 @@ describe("PracticeLogDetail practice share (isPractice block)", () => {
     renderPracticeLogDetail();
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(2);
+      expect(getAllMenuIcons("share-2").length).toBe(2);
     });
 
     // 1件目(log-a)の共有ボタンを押す
-    const shareButtons = screen.getAllByTestId("icon-share-2");
+    const shareButtons = getAllMenuIcons("share-2");
     fireEvent.click(shareButtons[0]!.closest("button")!); // getAllByTestId で取得済みのボタンなので必ず存在
 
     await waitFor(() => {
@@ -185,9 +186,9 @@ describe("PracticeLogDetail practice share (isPractice block)", () => {
     renderPracticeLogDetail();
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(2);
+      expect(getAllMenuIcons("share-2").length).toBe(2);
     });
-    const shareButtons = screen.getAllByTestId("icon-share-2");
+    const shareButtons = getAllMenuIcons("share-2");
     fireEvent.click(shareButtons[1]!.closest("button")!); // getAllByTestId で取得済みのボタンなので必ず存在
 
     await waitFor(() => {
@@ -203,9 +204,9 @@ describe("PracticeLogDetail practice share (isPractice block)", () => {
     renderPracticeLogDetail();
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(1);
+      expect(getAllMenuIcons("share-2").length).toBe(1);
     });
-    fireEvent.click(screen.getByTestId("icon-share-2").closest("button")!);
+    fireEvent.click(getMenuIcon("share-2").closest("button")!);
 
     await waitFor(() => {
       const lastCall = mockShareCardModal.mock.calls[mockShareCardModal.mock.calls.length - 1]![0] as { // 直前の toHaveBeenCalledWith/waitFor で呼び出し済みであることを確認済み
@@ -223,9 +224,9 @@ describe("PracticeLogDetail practice share (isPractice block)", () => {
     renderPracticeLogDetail();
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(2);
+      expect(getAllMenuIcons("share-2").length).toBe(2);
     });
-    fireEvent.click(screen.getAllByTestId("icon-share-2")[0]!.closest("button")!); // getAllByTestId は1件以上見つからなければ throw するため必ず存在
+    fireEvent.click(getAllMenuIcons("share-2")[0]!.closest("button")!); // getAllByTestId は1件以上見つからなければ throw するため必ず存在
 
     await waitFor(() => {
       const lastCall = mockShareCardModal.mock.calls[mockShareCardModal.mock.calls.length - 1]![0] as { // 直前の toHaveBeenCalledWith/waitFor で呼び出し済みであることを確認済み
@@ -245,9 +246,9 @@ describe("PracticeLogDetail practice share (isPractice block)", () => {
 
     // 出すのは押したメニュー1件だけ
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(1);
+      expect(getAllMenuIcons("share-2").length).toBe(1);
     });
-    fireEvent.click(screen.getByTestId("icon-share-2").closest("button")!);
+    fireEvent.click(getMenuIcon("share-2").closest("button")!);
 
     await waitFor(() => {
       const lastCall = mockShareCardModal.mock.calls[mockShareCardModal.mock.calls.length - 1]![0] as { // 直前の waitFor で共有ボタンを押し済み
@@ -296,9 +297,9 @@ describe("PracticeLogDetail 練習カード (メニューのある練習, #59 / 
     });
 
     await waitFor(() => {
-      expect(screen.getAllByTestId("icon-share-2").length).toBe(1);
+      expect(getAllMenuIcons("share-2").length).toBe(1);
     });
-    fireEvent.click(screen.getByTestId("icon-share-2").closest("button")!);
+    fireEvent.click(getMenuIcon("share-2").closest("button")!);
     await waitFor(() => {
       const lastCall = mockShareCardModal.mock.calls[mockShareCardModal.mock.calls.length - 1]![0] as { // 直前の waitFor で共有ボタンを押し済み
         data: { menuItems: Array<{ distance: number }> };
@@ -317,12 +318,12 @@ describe("PracticeLogDetail 練習カード (メニューのある練習, #59 / 
     const onDeletePracticeLog = vi.fn();
     renderPracticeLogDetail({ onEditPracticeLog, onDeletePracticeLog });
 
-    await waitFor(() => expect(screen.getByTestId("icon-share-2")).toBeTruthy());
+    await waitFor(() => expect(getMenuIcon("share-2")).toBeTruthy());
     // 練習そのものの編集・削除 (onEditPractice / onDeletePractice) は渡していないので、
     // 鉛筆・ゴミ箱はメニューの分だけ
-    fireEvent.click(screen.getByTestId("icon-trash-2").closest("button")!);
+    fireEvent.click(getMenuIcon("trash-2").closest("button")!);
     expect(onDeletePracticeLog).toHaveBeenCalledWith("log-a");
-    fireEvent.click(screen.getByTestId("icon-edit-2").closest("button")!);
+    fireEvent.click(getMenuIcon("edit-2").closest("button")!);
     expect(onEditPracticeLog).toHaveBeenCalledWith(
       expect.objectContaining({ id: "log-a", metadata: expect.objectContaining({ practice_id: "practice-1" }) }),
     );

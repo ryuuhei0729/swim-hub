@@ -26,7 +26,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { goalKeys } from "@apps/shared/hooks/queries/goals";
 import { recordFeedbackKeys } from "@apps/shared/hooks/queries/recordFeedbacks";
 import { useAuth } from "@/contexts/AuthProvider";
-import { useCalendarQuery } from "@/hooks/useCalendarQuery";
+import {
+  calendarKeys,
+  useCalendarQuery,
+  usePrefetchCalendarMonth,
+} from "@/hooks/useCalendarQuery";
 import { CalendarView } from "@/components/calendar";
 import { DayDetailModal } from "@/components/calendar";
 import { ErrorView } from "@/components/layout/ErrorView";
@@ -138,6 +142,10 @@ export const DashboardScreen: React.FC = () => {
   }
   // 再取得に失敗しても、前回取得したカレンダーがあれば全画面エラーにせず表示を続ける
   const hasCachedEntries = calendarData !== undefined || hasLoadedCalendar;
+  // 表示中の月のデータがまだ無い (月を送った直後の取得待ち・取得中)。グリッドの上端に細いバーを出す
+  const isCalendarLoading = calendarData === undefined && !isError;
+  // カレンダーを横に動かし始めたら、進む方向の月 (と、その先の月) を取りに行く
+  const prefetchCalendarMonth = usePrefetchCalendarMonth(supabase);
 
   // 記録色カスタマイズ設定 (未設定・取得前はデフォルト色を使うフォールバック値)
   const {
@@ -285,7 +293,11 @@ export const DashboardScreen: React.FC = () => {
   // (子孫の query observer は announcements が0件でも active のまま維持されるため確実に再取得される)
   const refreshAll = useCallback(async () => {
     await Promise.allSettled([
-      refetch(),
+      // 前後の月 (先読み済み) も古い扱いにしてから表示中の月を取り直す。
+      // 取り直すと useCalendarQuery が前後の月を取り直す
+      queryClient
+        .invalidateQueries({ queryKey: calendarKeys.all, refetchType: "none" })
+        .then(() => refetch()),
       refetchTeams(),
       refetchColorSettings(),
       queryClient.invalidateQueries({ queryKey: announcementKeys.lists() }),
@@ -310,30 +322,44 @@ export const DashboardScreen: React.FC = () => {
   const { refreshing, handleRefresh } = usePullToRefresh(refreshAll);
 
   // 前月へ
-  const handlePrevMonth = () => {
+  const handlePrevMonth = useCallback(() => {
     setCurrentDate((prev) => subMonths(prev, 1));
-  };
+  }, []);
 
   // 次月へ
-  const handleNextMonth = () => {
+  const handleNextMonth = useCallback(() => {
     setCurrentDate((prev) => addMonths(prev, 1));
-  };
+  }, []);
 
   // 今日に戻る
-  const handleTodayClick = () => {
+  const handleTodayClick = useCallback(() => {
     setCurrentDate(new Date());
-  };
+  }, []);
 
   // 年月選択
-  const handleMonthYearSelect = (year: number, month: number) => {
+  const handleMonthYearSelect = useCallback((year: number, month: number) => {
     setCurrentDate(new Date(year, month, 1));
-  };
+  }, []);
+
+  // カレンダーを横にめくって別の月で止まった
+  const handleMonthChange = useCallback((month: Date) => {
+    setCurrentDate(month);
+  }, []);
+
+  // カレンダーを横に動かし始めた (進む方向の月と、その先の月を取っておく)
+  const handleCalendarDragStart = useCallback(
+    (direction: 1 | -1) => {
+      prefetchCalendarMonth(addMonths(currentDate, direction));
+      prefetchCalendarMonth(addMonths(currentDate, direction * 2));
+    },
+    [prefetchCalendarMonth, currentDate],
+  );
 
   // 日付タップ
-  const handleDateClick = (date: Date) => {
+  const handleDateClick = useCallback((date: Date) => {
     setSelectedDate(date);
     setShowDayDetail(true);
-  };
+  }, []);
 
   // 次の大会のカードから、その大会日の詳細を開く。
   // 詳細の中身は表示中の月のカレンダーデータから取るので、カレンダーもその月へ移す
@@ -344,10 +370,12 @@ export const DashboardScreen: React.FC = () => {
   };
 
   // 詳細モーダルで削除したあと、カレンダーに加えて次の大会・前回の練習のカードも取り直す
+  // (前月末・翌月初めの日は前後の月にも並ぶので、カレンダーは月を問わず古い扱いにする。
+  //  表示中の月はすぐ取り直し、前後の月はその後の先読みで取り直す)
   const refetchAfterDayChange = useCallback(() => {
-    void refetch();
+    void queryClient.invalidateQueries({ queryKey: calendarKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-  }, [refetch, queryClient]);
+  }, [queryClient]);
 
   // DayDetailModal の編集/削除/追加ハンドラ（練習履歴/大会記録履歴タブと共通）
   const {
@@ -383,7 +411,7 @@ export const DashboardScreen: React.FC = () => {
     );
   }
 
-  // ローディング状態 (初回だけ。月の切り替え時はカレンダーのヘッダーに読み込み中を出す)
+  // ローディング状態 (初回だけ。月の切り替え時はカレンダーのグリッドの上端に読み込み中のバーを出す)
   if (isLoading && !hasLoadedCalendar) {
     return (
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
@@ -430,8 +458,6 @@ export const DashboardScreen: React.FC = () => {
             onRetry={() => refetch()}
           />
           <DashboardNoticesSection teams={teams} />
-          {/* フォーカスポイントは泳ぐ前に毎回目に入るよう、カルーセルに入れず常に出す */}
-          <FocusPointCard compactEmpty style={styles.focusPointCard} />
           {/* 次の大会・前回の練習を横に並べ、スワイプで切り替える。
               前回の練習が無ければ出さない。最初に見せるカードは useDashboardInitialCard が選ぶ */}
           <DashboardCardCarousel
@@ -453,16 +479,21 @@ export const DashboardScreen: React.FC = () => {
               />
             )}
           </DashboardCardCarousel>
+          {/* フォーカスポイントは泳ぐ前に毎回目に入るよう、カルーセルに入れず常に出す。
+              並びは 次の大会・前回の練習のカルーセル → フォーカスポイント (2026-12-03 ユーザー指定) */}
+          <FocusPointCard compactEmpty style={styles.focusPointCard} />
           <View style={styles.calendar}>
             <CalendarView
+              supabase={supabase}
               currentDate={currentDate}
-              entries={entries}
-              isLoading={isLoading}
+              isLoading={isCalendarLoading}
               onDateClick={handleDateClick}
               onPrevMonth={handlePrevMonth}
               onNextMonth={handleNextMonth}
               onTodayClick={handleTodayClick}
               onMonthYearSelect={handleMonthYearSelect}
+              onMonthChange={handleMonthChange}
+              onDragStart={handleCalendarDragStart}
               colorSettings={colorSettings}
             />
           </View>

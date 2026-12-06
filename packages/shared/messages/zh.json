@@ -81,6 +81,8 @@
     "add": "添加",
     "edit": "编辑",
     "delete": "删除",
+    "share": "分享",
+    "moreActions": "更多操作",
     "new": "新建",
     "draft": "草稿",
     "notSet": "未设置",
@@ -1341,6 +1343,9 @@
     "filterSheet": {
       "title": "筛选",
       "tagsAndNote": "(仅显示存在包含所有已选标签记录的日期)"
+    },
+    "list": {
+      "average": "平均"
     }
   },
   "mypage": {
@@ -3440,6 +3445,7 @@
     },
     "waPointsCompare": {
       "buttonLabel": "按WA积分比较",
+      "headerButtonLabel": "WA比较",
       "infoAriaLabel": "什么是WA积分？",
       "infoTooltip": "WA积分是World Aquatics（世界泳联）的官方积分制度。将世界纪录级别的基准时间设为1000分，按“1000×(基准时间÷成绩)³”计算。即使项目或泳池长度不同，也能比较游泳水平。",
       "modalTitle": "按WA积分比较",
@@ -4430,6 +4436,25 @@
     "bestBadge": {
       "first": "首次",
       "personalBest": "个人最好成绩"
+    },
+    "list": {
+      "all": "全部",
+      "more": "更多",
+      "pickEvent": "选择项目",
+      "noRecordsForStroke": "无记录",
+      "enterRecord": "输入成绩",
+      "personalBest": "个人最好成绩",
+      "bestOneYearAgo": "一年前的最好成绩",
+      "asOf": "截至 {date}",
+      "improvedInYear": "这一年快了 {diff}",
+      "noChangeInYear": "这一年没有刷新",
+      "noMatchingRecords": "没有符合条件的记录",
+      "poolShortAbbrev": "短池",
+      "poolLongAbbrev": "长池",
+      "relayOnly": "接力",
+      "relayBest": "接力最好成绩",
+      "relayBestOneYearAgo": "一年前的接力最好成绩",
+      "year": "{year}年"
     }
   },
   "forms": {
@@ -4908,7 +4933,6 @@
   },
   "focusPoints": {
     "title": "重点意识",
-    "count": "{count} / {max}",
     "add": "＋ 添加",
     "addAria": "添加重点意识",
     "editAria": "编辑“{title}”",
@@ -4924,8 +4948,7 @@
       "titleLabel": "要注意的点",
       "titlePlaceholder": "例：右手入水再远一些",
       "titleRequired": "请输入要注意的点",
-      "noteLabel": "备注（可选）",
-      "notePlaceholder": "教练说过的话、做得好时的诀窍等",
+      "titleTooLong": "请输入{max}个字符以内",
       "create": "添加",
       "save": "保存",
       "cancel": "取消",

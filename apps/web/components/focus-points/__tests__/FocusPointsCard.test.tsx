@@ -87,9 +87,15 @@ describe("FocusPointsCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
 
     await waitFor(() =>
-      expect(mocks.create).toHaveBeenCalledWith({ title: "腰を浮かせる", note: "" }),
+      expect(mocks.create).toHaveBeenCalledWith({ title: "腰を浮かせる" }),
     );
     await waitFor(() => expect(screen.queryByLabelText("泳ぎで意識すること")).toBeNull());
+  });
+
+  it("メモの入力欄は出さない", () => {
+    renderWithI18n(<FocusPointsCard />);
+    fireEvent.click(screen.getByRole("button", { name: "フォーカスポイントを追加" }));
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
   });
 
   it("空欄のまま追加しようとするとエラーを出し、保存しない", () => {
@@ -116,7 +122,7 @@ describe("FocusPointsCard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("意識することを入力してください");
     fireEvent.change(screen.getByLabelText("泳ぎで意識すること"), { target: { value: "腰" } });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText("1 / 100")).toBeInTheDocument();
+    expect(screen.getByText("1 / 30")).toBeInTheDocument();
   });
 
   it("まだ読み込んでいない間 (ログイン直後でクエリが無効のときも) は空の案内を出さない", () => {
@@ -126,21 +132,38 @@ describe("FocusPointsCard", () => {
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
-  it("取り組み中を番号付きで並べ、件数を出す", () => {
+  it("取り組み中を番号なしの箇条書きで並べ、件数は出さない", () => {
     mocks.query = { data: threeActive, isPending: false, isError: false };
     renderWithI18n(<FocusPointsCard />);
-    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+    expect(screen.queryByText("3 / 3")).toBeNull();
+    expect(screen.queryByRole("list")?.tagName).toBe("UL");
+    expect(screen.queryByText("1")).toBeNull();
     expect(screen.getByRole("button", { name: "「腰を浮かせる」を編集" })).toBeInTheDocument();
   });
 
-  it("3つあるときは「＋ 追加」を押せず、理由を読み上げ用に添える", () => {
+  it("3つあるときは「＋ 追加」を出さない", () => {
     mocks.query = { data: threeActive, isPending: false, isError: false };
     renderWithI18n(<FocusPointsCard />);
-    const add = screen.getByRole("button", { name: "フォーカスポイントを追加" });
-    expect(add).toBeDisabled();
-    expect(add).toHaveAccessibleDescription(/同時に3つまでです/);
-    fireEvent.click(add);
-    expect(screen.queryByLabelText("泳ぎで意識すること")).toBeNull();
+    expect(screen.queryByRole("button", { name: "フォーカスポイントを追加" })).toBeNull();
+  });
+
+  it("30字を超えるもの (上限を下げる前に作ったもの) は、縮めるまで保存しない", async () => {
+    const long = "あ".repeat(31);
+    mocks.query = { data: [point({ id: "l", title: long })], isPending: false, isError: false };
+    renderWithI18n(<FocusPointsCard />);
+    fireEvent.click(screen.getByRole("button", { name: `「${long}」を編集` }));
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("30文字以内で入力してください");
+    expect(mocks.update).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("泳ぎで意識すること"), {
+      target: { value: "あ".repeat(30) },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith({ id: "l", input: { title: "あ".repeat(30) } }),
+    );
   });
 
   it("2つなら「＋ 追加」を押せる", () => {

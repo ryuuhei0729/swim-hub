@@ -23,8 +23,9 @@ type FormTarget = "create" | FocusPoint | null;
 /**
  * フォーカスポイント (数字で測らない、泳ぎで意識すること) のカード。
  * ダッシュボードと目標ページの両方に置き、どちらからでも追加・編集できる。
- * 取り組み中は FOCUS_POINT_MAX_ACTIVE 個までで、埋まっている間は「＋ 追加」を押せなくする
- * (別の端末で増えていた場合は、保存時に DB の上限エラーをフォームに出す)
+ * 取り組み中は FOCUS_POINT_MAX_ACTIVE 個までで、埋まっている間は「＋ 追加」を出さない
+ * (別の端末で増えていた場合は、保存時に DB の上限エラーをフォームに出す)。
+ * 縦に場所を取らないよう、件数は出さず、取り組み中は詰めた箇条書きで並べる (メモは出さない)
  */
 export default function FocusPointsCard({ showMastered = false }: FocusPointsCardProps) {
   const t = useTranslations("focusPoints");
@@ -37,7 +38,6 @@ export default function FocusPointsCard({ showMastered = false }: FocusPointsCar
 
   const [formTarget, setFormTarget] = useState<FormTarget>(null);
   const isFull = active.length >= FOCUS_POINT_MAX_ACTIVE;
-  const limitMessage = t("limitError", { max: FOCUS_POINT_MAX_ACTIVE });
 
   const handleAdd = () => {
     if (isFull) return;
@@ -58,35 +58,18 @@ export default function FocusPointsCard({ showMastered = false }: FocusPointsCar
   return (
     <section className={CARD_CLASS} aria-labelledby="focus-points-heading" data-testid="focus-points-card">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-baseline gap-2">
-          <h2 id="focus-points-heading" className="text-base font-semibold text-gray-900">
-            {t("title")}
-          </h2>
-          {!isError && active.length > 0 && (
-            <span className="text-xs text-gray-500">
-              {t("count", { count: active.length, max: FOCUS_POINT_MAX_ACTIVE })}
-            </span>
-          )}
-        </div>
-        {!isError && active.length > 0 && (
-          <>
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={isFull}
-              aria-label={t("addAria")}
-              aria-describedby={isFull ? "focus-points-full-hint" : undefined}
-              title={isFull ? limitMessage : undefined}
-              className="-my-1 -mr-2 min-h-11 rounded-md px-3 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent"
-            >
-              {t("add")}
-            </button>
-            {isFull && (
-              <span id="focus-points-full-hint" className="sr-only">
-                {limitMessage}
-              </span>
-            )}
-          </>
+        <h2 id="focus-points-heading" className="text-base font-semibold text-gray-900">
+          {t("title")}
+        </h2>
+        {!isError && active.length > 0 && !isFull && (
+          <button
+            type="button"
+            onClick={handleAdd}
+            aria-label={t("addAria")}
+            className="-my-2 -mr-2 min-h-11 rounded-md px-3 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50"
+          >
+            {t("add")}
+          </button>
         )}
       </div>
 
@@ -106,30 +89,26 @@ export default function FocusPointsCard({ showMastered = false }: FocusPointsCar
           </button>
         </div>
       ) : (
-        <ol className="mt-2 divide-y divide-gray-100">
-          {active.map((point, index) => (
+        <ul className="mt-1.5">
+          {active.map((point) => (
             <li key={point.id}>
               <button
                 type="button"
                 onClick={() => handleEdit(point)}
                 aria-label={t("editAria", { title: point.title })}
-                className="flex w-full items-start gap-3 rounded-md px-1 py-2.5 text-left hover:bg-gray-50"
+                className="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-gray-50"
               >
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">
-                  {index + 1}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-gray-900 break-words">
-                    {point.title}
-                  </span>
-                  {point.note && (
-                    <span className="mt-0.5 block truncate text-xs text-gray-500">{point.note}</span>
-                  )}
+                <span
+                  className="mt-[0.5rem] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 text-sm font-semibold leading-[1.375rem] text-gray-900 break-words">
+                  {point.title}
                 </span>
               </button>
             </li>
           ))}
-        </ol>
+        </ul>
       )}
 
       {showMastered && !isError && mastered.length > 0 && (

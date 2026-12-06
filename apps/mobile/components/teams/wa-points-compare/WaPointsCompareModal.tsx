@@ -12,7 +12,7 @@
 //   1行目: 順位バッジ + アバター + 名前 + WAポイント
 //   2行目: 距離+種目 / コース(SC・LC) / タイム
 
-import React, { useCallback, useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -141,6 +141,13 @@ export const WaPointsCompareModal: React.FC<WaPointsCompareModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const insets = useSafeInsets();
+  // WAポイントの説明の開閉。開き直したときは閉じた状態から始める
+  const [isInfoOpen, setIsInfoOpen] = useState(false);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setIsInfoOpen(false);
+  }
   const { recordsByUserId, loading, error, loadRecords } =
     useMemberWaPointsRecords(supabase);
 
@@ -255,9 +262,23 @@ export const WaPointsCompareModal: React.FC<WaPointsCompareModalProps> = ({
         (このリポジトリで前科のある罠)。
       */}
       <View style={styles.header}>
-        <Text style={styles.title} numberOfLines={1}>
-          {t("teams.waPointsCompare.modalTitle")}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title} numberOfLines={1}>
+            {t("teams.waPointsCompare.modalTitle")}
+          </Text>
+          {/* WAポイントの説明。ポップアップ (別の Modal) をこのシートに重ねると開かないことがあるので
+              (練習ログの「新しいタグを作成」と同型の事故)、シートの中でその場に開く */}
+          <Pressable
+            onPress={() => setIsInfoOpen((open) => !open)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t("teams.waPointsCompare.infoAriaLabel")}
+            accessibilityState={{ expanded: isInfoOpen }}
+            testID="wa-points-compare-info-toggle"
+          >
+            <Feather name="info" size={18} color={isInfoOpen ? "#2563EB" : "#6B7280"} />
+          </Pressable>
+        </View>
         <Pressable
           style={styles.closeButton}
           onPress={onClose}
@@ -267,6 +288,11 @@ export const WaPointsCompareModal: React.FC<WaPointsCompareModalProps> = ({
           <Feather name="x" size={22} color="#6B7280" />
         </Pressable>
       </View>
+      {isInfoOpen && (
+        <View style={styles.infoPanel} testID="wa-points-compare-info">
+          <Text style={styles.infoText}>{t("teams.waPointsCompare.infoTooltip")}</Text>
+        </View>
+      )}
 
       {/*
         FlatList はシート (modalContent: maxHeight "90%") の直接の子にする。
@@ -329,12 +355,30 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
   },
+  titleRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginRight: 12,
+  },
   title: {
+    flexShrink: 1,
     fontSize: 18,
     fontWeight: "600",
     color: "#111827",
-    flex: 1,
-    marginRight: 12,
+  },
+  infoPanel: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: "#EFF6FF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#DBEAFE",
+  },
+  infoText: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: "#1E3A8A",
   },
   closeButton: {
     width: 32,
