@@ -27,7 +27,9 @@ function fromBase64Url(value: string): Uint8Array<ArrayBuffer> | null {
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
   try {
     const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    // 末尾の文字の使われないビットだけが違う文字列 (同じバイト列になる) は、別の署名として弾く
+    return toBase64Url(bytes) === value ? bytes : null;
   } catch {
     return null;
   }

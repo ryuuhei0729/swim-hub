@@ -7,7 +7,8 @@ import { buildWeeklyReportView } from "@/lib/weekly-report/viewModel";
 import { WeeklyReportDashboard } from "./_components/WeeklyReportDashboard";
 
 // 運営者向けの週次利用レポート。週次レポートのメールに載る署名付きリンク (?sig=) でだけ開ける。
-// 署名の不一致・週の不正・データ無しは、ページの存在を明かさないようどれも 404 にする。
+// 署名の不一致・週の不正・データ無しは、どれが原因かを区別させないよう、どれも同じ 404 にする。
+// (metadata は notFound() の応答にも載るので、このページがあること自体は title から分かる。データは返さない)
 export const metadata: Metadata = {
   title: "週次利用レポート | SwimHub",
   robots: { index: false, follow: false },

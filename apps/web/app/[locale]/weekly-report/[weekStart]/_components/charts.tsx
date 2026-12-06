@@ -71,12 +71,15 @@ export function Sparkline({
   );
 }
 
-const PLOT_LEFT = 8; // %
-const PLOT_RIGHT = 92; // %
-const PLOT_TOP = 12; // px
+// 横方向は % (SVG の幅に合わせる)。点の半径ぶんだけ端を空ける
+const PLOT_LEFT = 2; // %
+const PLOT_RIGHT = 98; // %
+const PLOT_TOP = 22; // px (最後の値のラベルを点の上に置く分)
 const PLOT_HEIGHT = 170; // px
 const CHART_HEIGHT = PLOT_TOP + PLOT_HEIGHT + 26;
 
+// 縦軸の数字は SVG の外の HTML の列に、桁数ぶんの幅で置く。
+// SVG の中に % で置くと、スマホ幅で 4 桁以上の数字が SVG の左端で切れるため。
 export function TrendChart({
   weeks,
   lines,
@@ -98,95 +101,110 @@ export function TrendChart({
   );
 
   return (
-    <svg
-      className="block w-full"
-      height={CHART_HEIGHT}
-      role="img"
-      aria-label="新規登録とアクティブユーザーの週ごとの推移"
-    >
-      {ticks.map((t) => (
-        <g key={t}>
+    <div className="flex text-[11px]">
+      <div
+        className="relative shrink-0 text-gray-500 tabular-nums"
+        style={{ width: `${String(top).length + 1}ch`, height: CHART_HEIGHT }}
+        aria-hidden="true"
+      >
+        {ticks.map((t) => (
+          <span
+            key={t}
+            className="absolute right-1 leading-none"
+            style={{ top: yPx(t) - 5 }}
+          >
+            {t}
+          </span>
+        ))}
+      </div>
+      <svg
+        className="block min-w-0 flex-1"
+        height={CHART_HEIGHT}
+        role="img"
+        aria-label="新規登録とアクティブユーザーの週ごとの推移"
+      >
+        {ticks.map((t) => (
           <line
-            x1={`${PLOT_LEFT}%`}
-            x2={`${PLOT_RIGHT}%`}
+            key={t}
+            x1="0%"
+            x2="100%"
             y1={yPx(t)}
             y2={yPx(t)}
             stroke={GRID}
           />
-          <text
-            x={`${PLOT_LEFT - 1.5}%`}
-            y={yPx(t) + 4}
-            textAnchor="end"
-            className="fill-gray-500 text-[11px]"
-          >
-            {t}
-          </text>
-        </g>
-      ))}
-      {weeks.map((week, i) =>
-        i % 2 === 1 || i === n - 1 ? (
-          <text
-            key={week.weekStart}
-            x={`${xPct(i)}%`}
-            y={CHART_HEIGHT - 6}
-            textAnchor="middle"
-            className="fill-gray-500 text-[11px]"
-          >
-            {week.label}
-          </text>
-        ) : null,
-      )}
-      <svg
-        x={`${PLOT_LEFT}%`}
-        y={PLOT_TOP}
-        width={`${PLOT_RIGHT - PLOT_LEFT}%`}
-        height={PLOT_HEIGHT}
-        viewBox="0 0 1000 100"
-        preserveAspectRatio="none"
-        overflow="visible"
-      >
-        {lines.map((line, li) => (
-          <path
-            key={line.label}
-            d={linePath(line.series, top)}
-            fill="none"
-            stroke={SERIES_COLORS[li]}
-            strokeWidth={2}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
         ))}
-      </svg>
-      {lines.map((line, li) =>
-        line.series.map((value, i) => {
-          if (value === null) return null;
-          const isLast = line.series.slice(i + 1).every((v) => v === null);
-          return (
-            <g key={`${line.label}-${weeks[i]?.weekStart}`}>
-              <circle
-                cx={`${xPct(i)}%`}
-                cy={yPx(value)}
-                r={isLast ? 4 : 2.5}
-                fill={SERIES_COLORS[li]}
-                stroke="#fff"
-                strokeWidth={isLast ? 2 : 1}
-              >
-                <title>{`${weeks[i]?.label} の週 ${line.label}: ${value}`}</title>
-              </circle>
-              {isLast ? (
-                <text
-                  x={`${xPct(i) + 1.2}%`}
-                  y={yPx(value) + 4}
-                  className="fill-gray-900 text-[12px] font-semibold"
+        {weeks.map((week, i) =>
+          i % 2 === 1 || i === n - 1 ? (
+            <text
+              key={week.weekStart}
+              x={`${xPct(i)}%`}
+              y={CHART_HEIGHT - 6}
+              // 右端の週は SVG の右端で切れないよう、右揃えにする
+              textAnchor={i === n - 1 ? "end" : "middle"}
+              className="fill-gray-500 text-[11px]"
+            >
+              {week.label}
+            </text>
+          ) : null,
+        )}
+        <svg
+          x={`${PLOT_LEFT}%`}
+          y={PLOT_TOP}
+          width={`${PLOT_RIGHT - PLOT_LEFT}%`}
+          height={PLOT_HEIGHT}
+          viewBox="0 0 1000 100"
+          preserveAspectRatio="none"
+          overflow="visible"
+        >
+          {lines.map((line, li) => (
+            <path
+              key={line.label}
+              d={linePath(line.series, top)}
+              fill="none"
+              stroke={SERIES_COLORS[li]}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+        {lines.map((line, li) =>
+          line.series.map((value, i) => {
+            if (value === null) return null;
+            const isLast = line.series.slice(i + 1).every((v) => v === null);
+            return (
+              <g key={`${line.label}-${weeks[i]?.weekStart}`}>
+                <circle
+                  cx={`${xPct(i)}%`}
+                  cy={yPx(value)}
+                  r={isLast ? 4 : 2.5}
+                  fill={SERIES_COLORS[li]}
+                  stroke="#fff"
+                  strokeWidth={isLast ? 2 : 1}
                 >
-                  {value}
-                </text>
-              ) : null}
-            </g>
-          );
-        }),
-      )}
-    </svg>
+                  <title>{`${weeks[i]?.label} の週 ${line.label}: ${value}`}</title>
+                </circle>
+                {isLast ? (
+                  // 最後の値は点の左上に右揃えで置く (点の右に置くと、右端の週で SVG の外に出て切れる)
+                  <text
+                    x={`${xPct(i)}%`}
+                    y={yPx(value) - 8}
+                    textAnchor="end"
+                    // 線と重なっても読めるよう、白い縁取りを文字の下に描く
+                    stroke="#fff"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    className="fill-gray-900 text-[12px] font-semibold"
+                  >
+                    {value}
+                  </text>
+                ) : null}
+              </g>
+            );
+          }),
+        )}
+      </svg>
+    </div>
   );
 }

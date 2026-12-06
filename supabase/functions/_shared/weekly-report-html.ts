@@ -125,11 +125,18 @@ function muted(text: string): string {
   return `<div style="font-size:13px;color:${COLOR.muted};">${escapeHtml(text)}</div>`;
 }
 
-function funnelCard(metrics: WeeklyMetrics, rows: { key: string; label: string; percentOfCohort: boolean }[]): string {
+function funnelCard(
+  metrics: WeeklyMetrics,
+  previous: WeeklyMetrics | null,
+  rows: { key: string; label: string; percentOfCohort: boolean }[],
+): string {
+  const previousOfKey = (key: string) => previousOf(previous, (m) => m[key] ?? null);
   const cohort = metrics["funnel.cohort_size"];
   const title = "動線 (登録から7日以内)";
   if (cohort === undefined) return card(title, muted("この週の動線のデータはありません"));
-  const lead = `<div style="font-size:13px;color:${COLOR.muted};margin:0 0 8px 0;">前週の新規登録者 <b style="color:${COLOR.text};">${cohort}人</b> が、登録から7日以内にしたこと</div>`;
+  const lead = `<div style="font-size:13px;color:${COLOR.muted};margin:0 0 8px 0;">前週の新規登録者 <b style="color:${COLOR.text};">${cohort}人</b> ${
+    delta(cohort, previousOfKey("funnel.cohort_size"))
+  } が、登録から7日以内にしたこと</div>`;
   if (cohort === 0) return card(title, lead + muted("前週の新規登録者はいませんでした"));
   const steps = rows
     .filter((row) => row.percentOfCohort)
@@ -139,7 +146,9 @@ function funnelCard(metrics: WeeklyMetrics, rows: { key: string; label: string; 
       return `<tr><td style="padding:6px 0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="font-size:13px;color:${COLOR.sub};">${escapeHtml(row.label)}</td>
-<td align="right" style="white-space:nowrap;font-size:13px;color:${COLOR.text};"><b>${value}人</b> <span style="color:${COLOR.muted};font-size:12px;">${percent}%</span></td>
+<td align="right" style="white-space:nowrap;font-size:13px;color:${COLOR.text};"><b>${value}人</b> <span style="color:${COLOR.muted};font-size:12px;">${percent}%</span> ${
+        delta(value, previousOfKey(row.key))
+      }</td>
 </tr></table>
 <div style="background-color:${COLOR.track};border-radius:3px;margin-top:4px;">${bar(percent, COLOR.accent, 10)}${percent === 0 ? `<div style="height:10px;font-size:0;line-height:0;">&nbsp;</div>` : ""}</div>
 </td></tr>`;
@@ -192,7 +201,7 @@ ${unsent}
 
   // 動線は区分 9 の行から、上の方に置く
   const funnel = sections.find((section) => section.heading.startsWith("9."));
-  parts.push(funnelCard(metrics, funnel?.rows ?? []));
+  parts.push(funnelCard(metrics, previous, funnel?.rows ?? []));
 
   for (const section of sections) {
     if (section.heading.startsWith("9.")) continue;
@@ -214,7 +223,7 @@ ${unsent}
     "未分類テーブル (集計の分類に無いテーブル)",
     report.uncategorized_tables.length === 0
       ? muted("なし")
-      : `<ul style="margin:0;padding-left:20px;font-size:13px;color:${COLOR.sub};">${
+      : `<ul style="margin:0;padding-left:20px;font-size:13px;color:${COLOR.sub};overflow-wrap:anywhere;word-break:break-word;">${
         report.uncategorized_tables.map((table) => `<li>${escapeHtml(table)}</li>`).join("")
       }</ul>`,
   ));

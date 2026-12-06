@@ -257,7 +257,7 @@ export function WeeklyReportDashboard({ view }: { view: WeeklyReportView }) {
             {view.uncategorizedTables.length === 0 ? (
               <p className="text-sm text-gray-500">なし</p>
             ) : (
-              <ul className="list-inside list-disc text-sm text-gray-700">
+              <ul className="list-disc pl-5 text-sm text-gray-700 wrap-anywhere">
                 {view.uncategorizedTables.map((table) => (
                   <li key={table}>{table}</li>
                 ))}

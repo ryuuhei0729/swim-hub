@@ -35,6 +35,17 @@ Deno.test("1文字変えた署名・空文字・base64url 以外の文字・切�
   }
 });
 
+Deno.test("末尾の1文字を base64url の他の63文字に替えた署名は、どれも通らない (使われないビットだけが違うものも)", async () => {
+  const sig = await signWeekStart(SECRET, "2026-11-14");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const passed: string[] = [];
+  for (const c of alphabet) {
+    if (c === sig.at(-1)) continue;
+    if (await verifyWeekStart(SECRET, "2026-11-14", sig.slice(0, -1) + c)) passed.push(c);
+  }
+  assertEquals(passed, []);
+});
+
 Deno.test("署名の形式を固定する (変えると送信済みのメールのリンクがすべて 404 になる)", async () => {
   // 期待値は openssl で別に計算した値:
   // printf '%s' 'weekly-report-view:2026-11-14' | openssl dgst -sha256 -hmac 'local-view-secret-for-check' -binary | base64 | tr '+/' '-_' | tr -d '='

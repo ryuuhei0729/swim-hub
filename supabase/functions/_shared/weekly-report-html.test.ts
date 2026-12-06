@@ -120,10 +120,22 @@ Deno.test("metrics にある指標は、区分の表示名・動的キーの接�
 
 Deno.test("動線: コホート人数と、各段階の人数・割合を出す (0人の段階も出す)", () => {
   const text = visibleText(formatWeeklyReportHtml(makeReport()));
-  assert(text.includes("前週の新規登録者 10人 が、登録から7日以内にしたこと"), text);
-  assert(text.includes("7日以内に練習 4人 40%"), text);
-  assert(text.includes("7日以内に大会・記録 0人 0%"), text);
-  assert(text.includes("7日以内に目標 2人 20%"), text);
+  assert(text.includes("前週の新規登録者 10人 先週データなし が、登録から7日以内にしたこと"), text);
+  assert(text.includes("7日以内に練習 4人 40% 先週データなし"), text);
+  assert(text.includes("7日以内に大会・記録 0人 0% 先週データなし"), text);
+  assert(text.includes("7日以内に目標 2人 20% 先週データなし"), text);
+});
+
+Deno.test("動線: 前週の行があれば、コホート人数と各段階にも text と同じ先週比を添える", () => {
+  const report = makeReport({
+    previous_metrics: { "funnel.cohort_size": 8, "funnel.practice": 4, "funnel.team": 3 },
+    previous_email_sent_at: "2026-10-31T22:00:00+00:00",
+  });
+  const text = visibleText(formatWeeklyReportHtml(report));
+  assert(text.includes("前週の新規登録者 10人 ▲ +2 先週 8 が"), text);
+  assert(text.includes("7日以内に練習 4人 40% ± 0 先週 4"), text);
+  assert(text.includes("7日以内にチーム参加 1人 10% ▼ -2 先週 3"), text);
+  assert(text.includes("7日以内に目標 2人 20% 新規指標"), text);
 });
 
 Deno.test("動線: コホートが 0 人・キーが無い週はその旨を出す", () => {
