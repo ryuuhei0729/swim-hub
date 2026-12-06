@@ -472,4 +472,110 @@ describe("shared/messages global coverage", () => {
     expect(ja.dashboard).toHaveProperty("mobile");
     expect(ja.onboarding).toHaveProperty("stepLabels");
   });
+
+  // ---------------------------------------------------------------------------
+  // SwimHub Timer → SwimHub の受け渡し (docs/specs/timer-handoff.md 成功条件 38)
+  //   - 追加した文言 (timerHandoff.*) が 5 言語に非空で揃い、ja のコピペのまま残っていない
+  //   - 製品名は全言語で「SwimHub Timer」(ja の値に出てくるキーでは、他の言語の値にも同じ綴りで出る)
+  //   - ja では累計タイムを「スプリット」と呼び、「ラップ」とは書かない
+  //   - §3 の状態ごとの文言・Premium 切れの文言・読み込みバナーなど、画面が使うキーが揃っている
+  // キー構造の一致自体は [V-01] / [V-01-ext] が見る。ここは timerHandoff の中身に絞る。
+  // ---------------------------------------------------------------------------
+  describe("timerHandoff (SwimHub Timer からの受け渡し)", () => {
+    const allMessages: Record<string, Record<string, unknown>> = {
+      ja: jaMessages as unknown as Record<string, unknown>,
+      en: enMessages as unknown as Record<string, unknown>,
+      zh: zhMessages as unknown as Record<string, unknown>,
+      ko: koMessages as unknown as Record<string, unknown>,
+      de: deMessages as unknown as Record<string, unknown>,
+    };
+    const LOCALES = ["ja", "en", "ko", "zh", "de"] as const;
+    const NON_JA_LOCALES = ["en", "ko", "zh", "de"] as const;
+
+    const namespace = () =>
+      getValue(messagesFor(allMessages, "ja"), "timerHandoff") as Record<string, unknown> | undefined;
+    const keys = () => {
+      const ns = namespace();
+      return ns ? flattenKeys(ns, "timerHandoff") : [];
+    };
+
+    // 画面・純関数のテストが参照するキー (apps/mobile の timerHandoff 関連テストと同じ)
+    const REQUIRED_KEYS = [
+      "timerHandoff.status.not_found",
+      "timerHandoff.status.other_account",
+      "timerHandoff.status.expired",
+      "timerHandoff.status.consumed",
+      "timerHandoff.form.loadedBanner",
+      "timerHandoff.form.noMatchingStyle",
+      "timerHandoff.form.measureButton",
+      "timerHandoff.form.timerNotInstalled",
+      "timerHandoff.save.consumeFailed",
+      "timerHandoff.save.videoDroppedPremium",
+      "timerHandoff.draft.resumePrompt",
+      "timerHandoff.draft.restoredWithoutResult",
+    ] as const;
+
+    it("ja.json に timerHandoff があり、空でない", () => {
+      expect(namespace(), "ja.json に timerHandoff がありません").toBeDefined();
+      expect(keys().length).toBeGreaterThan(0);
+    });
+
+    it.each(REQUIRED_KEYS.flatMap((key) => LOCALES.map((locale) => [key, locale] as const)))(
+      "%s は %s.json に非空文字列で存在する",
+      (key, locale) => {
+        const val = getValue(messagesFor(allMessages, locale), key);
+        expect(typeof val, `${locale}.json: ${key} is missing`).toBe("string");
+        expect((val as string).trim().length, `${locale}.json: ${key} is empty`).toBeGreaterThan(0);
+      },
+    );
+
+    it("timerHandoff の全キーが 5 言語に非空で揃い、ja のコピペのまま残っていない", () => {
+      const problems: string[] = [];
+      for (const key of keys()) {
+        const jaVal = getValue(messagesFor(allMessages, "ja"), key);
+        for (const locale of NON_JA_LOCALES) {
+          const val = getValue(messagesFor(allMessages, locale), key);
+          if (typeof val !== "string" || val.trim() === "") problems.push(`${locale}: ${key} is missing/empty`);
+          else if (val === jaVal) problems.push(`${locale}: ${key} is a copy of ja ("${val}")`);
+        }
+      }
+      expect(problems).toEqual([]);
+    });
+
+    it("製品名は全言語で「SwimHub Timer」と書く", () => {
+      const problems: string[] = [];
+      for (const key of keys()) {
+        const jaVal = getValue(messagesFor(allMessages, "ja"), key);
+        if (typeof jaVal !== "string" || !jaVal.includes("SwimHub Timer")) continue;
+        for (const locale of NON_JA_LOCALES) {
+          const val = getValue(messagesFor(allMessages, locale), key);
+          if (typeof val !== "string" || !val.includes("SwimHub Timer")) {
+            problems.push(`${locale}: ${key} = ${String(val)}`);
+          }
+        }
+      }
+      for (const locale of LOCALES) {
+        for (const key of keys()) {
+          const val = getValue(messagesFor(allMessages, locale), key);
+          if (typeof val === "string" && /swim\s*hub\s*timer/i.test(val) && !val.includes("SwimHub Timer")) {
+            problems.push(`${locale}: ${key} の製品名の綴りが違う: ${val}`);
+          }
+        }
+      }
+      expect(problems).toEqual([]);
+    });
+
+    it("読み込みバナーと別アカウントの文言に製品名「SwimHub Timer」が入っている", () => {
+      for (const key of ["timerHandoff.form.loadedBanner", "timerHandoff.status.other_account"]) {
+        expect(getValue(messagesFor(allMessages, "ja"), key)).toEqual(expect.stringContaining("SwimHub Timer"));
+      }
+    });
+
+    it("ja では累計タイムを「ラップ」と書かない (「スプリット」と呼ぶ)", () => {
+      const offenders = keys()
+        .map((key) => [key, getValue(messagesFor(allMessages, "ja"), key)] as const)
+        .filter(([, val]) => typeof val === "string" && val.includes("ラップ"));
+      expect(offenders).toEqual([]);
+    });
+  });
 });

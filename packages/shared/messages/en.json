@@ -339,7 +339,8 @@
     },
     "bestBadge": {
       "first": "First"
-    }
+    },
+    "handoffGuardianNotice": "Guardian accounts cannot open measurement or scan results"
   },
   "nav": {
     "practice": "Practice Log",
@@ -5056,6 +5057,40 @@
       "close": "Close",
       "animationText": "You have new feedback",
       "skipAnimation": "Skip animation"
+    }
+  },
+  "timerHandoff": {
+    "status": {
+      "not_found": "The measurement result could not be found",
+      "other_account": "This result was measured in SwimHub Timer while signed in to a different account",
+      "expired": "This measurement result has expired (24 hours)",
+      "consumed": "This measurement result has already been saved to a record"
+    },
+    "form": {
+      "loadedBanner": "Loaded from SwimHub Timer",
+      "noMatchingStyle": "No event matches the measured distance. Please choose an event",
+      "measureButton": "Measure with SwimHub Timer",
+      "timerNotInstalled": "SwimHub Timer was not found. Please install it and try again",
+      "videoNotAttached": "The video will not be attached",
+      "measureFailed": "Could not get ready to measure. Please try again"
+    },
+    "save": {
+      "consumeFailed": "Your record has been saved",
+      "videoDroppedPremium": "Saved without the video because you are not a Premium member",
+      "videoAttachFailed": "Your record was saved, but the video could not be attached"
+    },
+    "draft": {
+      "resumePrompt": "You have a record in progress. Continue where you left off?",
+      "resume": "Continue",
+      "discard": "Discard",
+      "restoredWithoutResult": "No measurement result was sent. Your in-progress entries have been restored"
+    },
+    "select": {
+      "title": "Load measurement result",
+      "heading": "Choose the competition to add the record to",
+      "newCompetition": "Enter as a new competition",
+      "untitled": "Untitled competition",
+      "loadFailed": "Could not check the measurement result. Please check your connection and try again"
     }
   }
 }
