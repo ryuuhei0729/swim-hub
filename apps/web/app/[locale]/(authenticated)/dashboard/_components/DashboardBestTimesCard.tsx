@@ -173,8 +173,10 @@ export default function DashboardBestTimesCard() {
   // 見出しは表の上の段 (水路の切り替え・引き継ぎと同じ行)、一括入力は表の下の段 (点数化の右) に出す
   // (2026-11-09 ユーザー指定)。表を出せない読み込み中・エラー時はここで並べる
   return (
+    // xl 以上で入力モードでないときは、グリッドの行の高さ (= 左の列) いっぱいに表を伸ばす (2026-12-06 ユーザー指定)。
+    // 入力モードは入力欄で表が高くなるので、表は中身の高さに戻す
     <section
-      className={`bg-white rounded-lg shadow p-4 sm:p-5 ${isEditing ? "relative z-[70] ring-2 ring-blue-500" : ""}`}
+      className={`bg-white rounded-lg shadow p-4 sm:p-5 ${isEditing ? "relative z-[70] ring-2 ring-blue-500" : "xl:flex xl:flex-col"}`}
       data-testid="dashboard-best-times"
     >
       {backdrop}
@@ -194,7 +196,7 @@ export default function DashboardBestTimesCard() {
             {bulkInputButton}
           </div>
           {isLoading ? (
-            <div className="h-48 animate-pulse rounded bg-gray-100" aria-busy="true" />
+            <div className="h-48 animate-pulse rounded bg-gray-100 xl:h-auto xl:min-h-48 xl:flex-1" aria-busy="true" />
           ) : (
             <p className="text-sm text-red-600">{tDashboard("loadError")}</p>
           )}
@@ -207,6 +209,7 @@ export default function DashboardBestTimesCard() {
           title={title}
           footerAction={bulkInputButton}
           edit={edit}
+          fillHeight
         />
       )}
 

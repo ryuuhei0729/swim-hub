@@ -1117,7 +1117,10 @@
       "todoCount": "待办 {count}",
       "teamTitle": "{teamName}的公告",
       "showAll": "显示全部（{count}）",
-      "showLess": "收起"
+      "showLess": "收起",
+      "empty": "暂无新通知",
+      "bellAria": "通知",
+      "bellAriaWithCount": "通知（待办 {count} 项）"
     },
     "actionItems": {
       "title": "待处理事项",
@@ -1159,12 +1162,14 @@
       "relay": "接力",
       "titleWithDate": "下一场比赛（{date}）",
       "placeWithPool": "{place}（{pool}）",
-      "openGoal": "查看目标 {time} 详情"
+      "openGoal": "查看目标 {time} 详情",
+      "moreEvents": "另有 {count} 个项目"
     },
     "lastPractice": {
       "titleWithDate": "上次训练（{date}）",
       "average": "平均 {time}",
-      "openDay": "查看上次训练（{date}）的详情"
+      "openDay": "查看上次训练（{date}）的详情",
+      "moreRows": "另有 {count} 项"
     },
     "cardCarousel": {
       "previous": "上一张",

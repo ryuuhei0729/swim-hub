@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { Link, useRouter } from "@/i18n/navigation";
 import { useFullPageRouter } from "@/i18n/fullPageNavigation";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
 import { useUserQuery } from "@apps/shared/hooks";
+import { useTeamsQuery } from "@apps/shared/hooks/queries/teams";
 import Avatar from "@/components/ui/Avatar";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import LanguageSwitcher from "@/components/ui/LanguageSwitcher";
+import HeaderNotices from "./HeaderNotices";
 import {
   Bars3Icon,
   ChevronDownIcon,
@@ -24,6 +26,9 @@ interface HeaderProps {
 export default function Header({ onMenuClick }: HeaderProps) {
   const { user, supabase, signOut } = useAuth();
   const { profile } = useUserQuery(supabase, { userId: user?.id });
+  // お知らせ (ベル) 用の所属チーム。チーム画面と同じキャッシュを使う
+  const { teams: myTeams } = useTeamsQuery(supabase, { enableRealtime: false });
+  const noticeTeams = useMemo(() => myTeams.map((m) => ({ ...m, team: m.teams })), [myTeams]);
   const router = useRouter();
   // ログアウト後はページを読み直す (このユーザーの画面のキャッシュを残さない)
   const fullPageRouter = useFullPageRouter();
@@ -104,6 +109,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
         {/* 右側：スマホはハンバーガー（メニュー統合）、デスクトップはプロフィール */}
         <div className="flex items-center space-x-2">
+          {/* お知らせ (ベル)。スマホ・PC 共通 (2026-12-06 にダッシュボードのカードから移した) */}
+          <HeaderNotices teams={noticeTeams} />
+
           {/* スマホ用：アカウント画面への入口 (アバター) */}
           <Link
             href="/account"

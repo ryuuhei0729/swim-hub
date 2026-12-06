@@ -142,6 +142,17 @@ export function buildNextCompetitionRows(
 }
 
 /**
+ * 次の大会カードに並べる順 (2026-12-06 ユーザー指定。web のカードが使う)。
+ * 目標がある種目 → ベストがある種目 → どちらも無い種目 (リレー・初出場) の順で、同じ組の中は元の並びのまま。
+ * カードは先頭の数件しか出さないので、目標・ベストがある種目を先に見せる。元の配列は変えない
+ */
+export function sortNextCompetitionRows(rows: readonly NextCompetitionRow[]): NextCompetitionRow[] {
+  const rank = (row: NextCompetitionRow) =>
+    row.targetTime !== null ? 0 : row.bestTime !== null ? 1 : 2;
+  return [...rows].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
  * 次の大会の行に出す種目名。公式略称の書き方 (例: "100m Fr") にする。
  * 種目コードか距離が無いときは formatStyleAbbrev と同じ順で代わりを探す。
  */

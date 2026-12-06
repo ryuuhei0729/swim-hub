@@ -4,7 +4,6 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts";
 import CalendarContainer, { type OpenDayRequest } from "../_components/CalendarContainer";
-import DashboardNoticesSection from "../_components/DashboardNoticesSection";
 import NextCompetitionCard from "../_components/NextCompetitionCard";
 import LastPracticeCard from "../_components/LastPracticeCard";
 import DashboardCardCarousel from "../_components/DashboardCardCarousel";
@@ -107,7 +106,8 @@ export default function DashboardClient({
     initialCard.ready && (lastPracticeQuery.data !== undefined || lastPracticeQuery.isError);
 
   // Zustandストア
-  const { calendarRefreshKey, refreshCalendar } = useUIStore();
+  const { calendarRefreshKey, refreshCalendar, pendingNoticeAction, clearNoticeAction } =
+    useUIStore();
 
   // 保存でカレンダーが取り直されたら、ダッシュボードの各ブロックとベストタイムも取り直す
   useDashboardRefreshOnSave(calendarRefreshKey, user?.id);
@@ -423,6 +423,18 @@ export default function DashboardClient({
     refreshCalendar,
   });
 
+  // ヘッダーのお知らせで押されたエントリー・記録入力を、この画面のフォームで開く。
+  // 別のページから移ってきたときは、上の useLayoutEffect でフォームの状態を片付けた後にここで開く
+  useEffect(() => {
+    if (!pendingNoticeAction) return;
+    clearNoticeAction();
+    if (pendingNoticeAction.type === "entry") {
+      openEntryLogForm(pendingNoticeAction.competitionId);
+    } else {
+      void onAddRecord({ competitionId: pendingNoticeAction.competitionId });
+    }
+  }, [pendingNoticeAction, clearNoticeAction, openEntryLogForm, onAddRecord]);
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* スマホ・タブレット幅 (lg 未満) はカード同士を 6px に詰める (2026-11-09 ユーザー指定)。
@@ -431,18 +443,16 @@ export default function DashboardClient({
           sm 以上はヘッダーが 81px あり、元のすき間も 7px しかないので変えない (詰めると重なる)。
           共通レイアウトは他のページも使うので、ここだけで詰める。PC (lg 以上) は変えない */}
       <div className="w-full -mt-5 space-y-1.5 sm:mt-0 lg:space-y-4">
-        {/* お知らせ (チームごとのやること・お知らせと、記録の未入力) */}
-        <DashboardNoticesSection
-          teams={teams}
-          openEntryLogForm={openEntryLogForm}
-          onAddRecord={(competitionId) => void onAddRecord({ competitionId })}
-        />
+        {/* お知らせ (チームごとのやること・お知らせと、記録の未入力) は 2026-12-06 にヘッダーのベルへ移した。
+            そこで押したエントリー・記録入力は、下の effect で拾ってこの画面のフォームで開く */}
 
         {/* 次の大会とベストタイム表は xl 以上で横並び (2026-11-09 ユーザー指定)。
             ベストタイム表の方が横幅が要るので 2:3 で分ける。表の文字サイズはカードの幅で切り替わる
             (BestTimesTable の @container)。xl 未満は縦に積む。
-            フォーカスポイントは次の大会の下 (ベストタイム表の方が縦に長く空いていた所) に置く */}
-        <div className="grid grid-cols-1 gap-1.5 lg:gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-start">
+            フォーカスポイントは次の大会の下 (ベストタイム表の方が縦に長く空いていた所) に置く。
+            xl 以上ではベストタイム表の高さを左の列 (次の大会 + フォーカスポイント) に合わせて伸び縮みさせる
+            (2026-12-06 ユーザー指定。DashboardBestTimesCard の fill を参照) */}
+        <div className="grid grid-cols-1 gap-1.5 lg:gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="flex min-w-0 flex-col gap-1.5 lg:gap-4">
             {/* 次の大会と前回の練習を横に並べて切り替える。前回の練習が無ければ次の大会だけ */}
             <DashboardCardCarousel initialIndex={initialCard.initialIndex} ready={cardsReady}>
@@ -458,8 +468,14 @@ export default function DashboardClient({
                 <LastPracticeCard key="last-practice" practice={lastPractice} onOpenDay={openDay} />
               )}
             </DashboardCardCarousel>
-            <FocusPointsCard />
+            {/* 左の列が右より低いとき (一括入力中・表の下限に当たったとき) は、フォーカスポイントを伸ばして下端をそろえる */}
+            <div className="flex min-w-0 flex-col xl:flex-1 xl:[&>*]:flex-1">
+              <FocusPointsCard compactEmpty />
+            </div>
           </div>
+          {/* xl 以上ではグリッドの行の高さいっぱいに伸び、表の行の高さを左の列に合わせる。
+              表は中身から高さを決めない (globals.css の .best-times-fill) ので、行の高さは左の列で決まる。
+              表が潰れすぎない下限 (1行 30px) だけはカード側が持つ */}
           <DashboardBestTimesCard />
         </div>
 

@@ -8,7 +8,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import messages from "@apps/shared/messages/ja.json";
 import type { LastPractice } from "@apps/shared/utils/dashboardLastPractice";
-import DashboardCardCarousel from "../DashboardCardCarousel";
+import DashboardCardCarousel, { DashboardCardFooter } from "../DashboardCardCarousel";
 import LastPracticeCard from "../LastPracticeCard";
 
 function withIntl(ui: React.ReactElement) {
@@ -47,6 +47,28 @@ describe("DashboardCardCarousel", () => {
     expect((screen.getByRole("button", { name: "次のカード" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it("カードの一番下の行 (DashboardCardFooter) は、カルーセルの中では ‹ ● › の分を空けて必ず出し、外では中身があるときだけ出す", () => {
+    const Card = ({ name, more }: { name: string; more?: string }) => (
+      <section>
+        {name}
+        <DashboardCardFooter className={`footer-${name}`}>{more}</DashboardCardFooter>
+      </section>
+    );
+    const { container, unmount } = render(
+      withIntl(
+        <DashboardCardCarousel>
+          {[<Card key="a" name="a" />, <Card key="b" name="b" more="他 2 件" />]}
+        </DashboardCardCarousel>,
+      ),
+    );
+    expect(container.querySelector(".footer-a")).not.toBeNull();
+    expect(container.querySelector(".footer-b")?.textContent).toBe("他 2 件");
+    unmount();
+
+    const single = render(withIntl(<DashboardCardCarousel>{[<Card key="a" name="a" />]}</DashboardCardCarousel>));
+    expect(single.container.querySelector(".footer-a")).toBeNull();
   });
 
   it("開いたあとに initialIndex が変わっても、見ているカードは切り替えない", () => {

@@ -1117,7 +1117,10 @@
       "todoCount": "Zu erledigen {count}",
       "teamTitle": "Mitteilungen von {teamName}",
       "showAll": "Alle anzeigen ({count})",
-      "showLess": "Weniger anzeigen"
+      "showLess": "Weniger anzeigen",
+      "empty": "Keine neuen Mitteilungen",
+      "bellAria": "Mitteilungen",
+      "bellAriaWithCount": "Mitteilungen ({count} zu erledigen)"
     },
     "actionItems": {
       "title": "Zu erledigen",
@@ -1159,12 +1162,14 @@
       "relay": "Staffel",
       "titleWithDate": "Nächster Wettkampf ({date})",
       "placeWithPool": "{place} ({pool})",
-      "openGoal": "Ziel {time} anzeigen"
+      "openGoal": "Ziel {time} anzeigen",
+      "moreEvents": "+{count} weitere Disziplinen"
     },
     "lastPractice": {
       "titleWithDate": "Letztes Training ({date})",
       "average": "Ø {time}",
-      "openDay": "Letztes Training ({date}) ansehen"
+      "openDay": "Letztes Training ({date}) ansehen",
+      "moreRows": "+{count} weitere"
     },
     "cardCarousel": {
       "previous": "Vorherige Karte",

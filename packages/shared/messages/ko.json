@@ -1117,7 +1117,10 @@
       "todoCount": "할 일 {count}",
       "teamTitle": "{teamName} 공지",
       "showAll": "모두 보기 ({count})",
-      "showLess": "접기"
+      "showLess": "접기",
+      "empty": "새 알림이 없습니다",
+      "bellAria": "알림",
+      "bellAriaWithCount": "알림 (할 일 {count}건)"
     },
     "actionItems": {
       "title": "처리가 필요한 항목",
@@ -1159,12 +1162,14 @@
       "relay": "계영",
       "titleWithDate": "다음 대회 ({date})",
       "placeWithPool": "{place} ({pool})",
-      "openGoal": "목표 {time} 상세 보기"
+      "openGoal": "목표 {time} 상세 보기",
+      "moreEvents": "외 {count}개 종목"
     },
     "lastPractice": {
       "titleWithDate": "지난 연습 ({date})",
       "average": "평균 {time}",
-      "openDay": "지난 연습 ({date}) 상세 보기"
+      "openDay": "지난 연습 ({date}) 상세 보기",
+      "moreRows": "외 {count}건"
     },
     "cardCarousel": {
       "previous": "이전 카드",
