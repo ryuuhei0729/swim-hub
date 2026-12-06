@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
-  ScrollView,
   Pressable,
   TextInput,
   Alert,
@@ -10,19 +9,17 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
-import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
+import { SlideUpModal } from "@/components/ui/SlideUpModal";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import { colors } from "@/constants/theme";
-import type { MainStackParamList } from "@/navigation/types";
 import { isFocusPointLimitError } from "@apps/shared/api/focusPoints";
 import {
   FOCUS_POINT_MAX_ACTIVE,
-  FOCUS_POINT_NOTE_MAX_LENGTH,
   FOCUS_POINT_TITLE_MAX_LENGTH,
 } from "@apps/shared/constants/focusPoints";
 import {
@@ -33,20 +30,55 @@ import {
   useUpdateFocusPointMutation,
 } from "@apps/shared/hooks/queries/focusPoints";
 
-type NavProp = NativeStackNavigationProp<MainStackParamList>;
-type RouteProps = RouteProp<MainStackParamList, "FocusPointForm">;
+interface FocusPointFormSheetProps {
+  visible: boolean;
+  /** 編集するフォーカスポイント。省略時は追加 */
+  focusPointId?: string;
+  onClose: () => void;
+}
 
 /**
- * フォーカスポイントの追加・編集。
+ * フォーカスポイントの追加・編集のボトムシート。
+ * 入力は「泳ぎで意識すること」(30 字まで) だけ (メモは無し)。
  * 編集のときは「身についた / もう一度取り組む」と削除もここから行う。
- * ホームのカードと目標タブのカードの両方から開く
+ * ホームのカードと目標タブのカードの両方から開く。
+ * 閉じるとシートの中身はアンマウントされるので、開くたびに入力は作り直される
  */
-export const FocusPointFormScreen: React.FC = () => {
-  const navigation = useNavigation<NavProp>();
-  const route = useRoute<RouteProps>();
+export const FocusPointFormSheet: React.FC<FocusPointFormSheetProps> = ({
+  visible,
+  focusPointId,
+  onClose,
+}) => {
+  const { t } = useTranslation();
+  const insets = useSafeInsets();
+  // 保存中などは背面のタップで閉じさせない (閉じると、上限で弾かれたときのエラーが見えないまま消える)
+  const [isBusy, setIsBusy] = useState(false);
+
+  return (
+    <SlideUpModal
+      visible={visible}
+      onClose={onClose}
+      onBackdropPress={() => {
+        if (!isBusy) onClose();
+      }}
+      backdropAccessibilityLabel={t("common.close")}
+      overlayColor="rgba(0,0,0,0.4)"
+      sheetStyle={[styles.sheet, { paddingBottom: getSafeFooterPadding(16, insets.bottom) }]}
+    >
+      <FocusPointForm focusPointId={focusPointId} onClose={onClose} onBusyChange={setIsBusy} />
+    </SlideUpModal>
+  );
+};
+
+interface FocusPointFormProps {
+  focusPointId?: string;
+  onClose: () => void;
+  onBusyChange: (busy: boolean) => void;
+}
+
+const FocusPointForm: React.FC<FocusPointFormProps> = ({ focusPointId, onClose, onBusyChange }) => {
   const { t } = useTranslation();
   const { supabase, user } = useAuth();
-  const focusPointId = route.params?.focusPointId;
   const isEdit = !!focusPointId;
 
   const focusPointsQuery = useFocusPointsQuery(supabase, user?.id);
@@ -55,12 +87,11 @@ export const FocusPointFormScreen: React.FC = () => {
     : undefined;
 
   const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // 空欄のエラーはタイトル欄のすぐ下に出す (画面下のボタンの上だと、キーボードに隠れて離れて見える)
+  // 入力のエラーはタイトル欄のすぐ下に出す (下のボタンの上だと入力欄から離れて見える)
   const [titleError, setTitleError] = useState<string | null>(null);
   // 削除・状態変更のあとは一覧の再取得で対象が消える (または移る) ので、
-  // 画面を閉じるまでの間に「見つかりませんでした」を出さないための印
+  // シートが閉じ切るまでの間に「見つかりませんでした」を出さないための印
   const [isClosing, setIsClosing] = useState(false);
 
   // 編集のときは、一覧から対象が見つかった時点で1回だけ入力に流し込む
@@ -70,7 +101,6 @@ export const FocusPointFormScreen: React.FC = () => {
     if (initializedRef.current || !focusPoint) return;
     initializedRef.current = true;
     setTitle(focusPoint.title);
-    setNote(focusPoint.note ?? "");
   }, [focusPoint]);
 
   const createMutation = useCreateFocusPointMutation(supabase);
@@ -79,19 +109,29 @@ export const FocusPointFormScreen: React.FC = () => {
   const deleteMutation = useDeleteFocusPointMutation(supabase);
   const isSaving = createMutation.isPending || updateMutation.isPending;
   const isBusy = isSaving || statusMutation.isPending || deleteMutation.isPending;
+  useEffect(() => {
+    onBusyChange(isBusy);
+  }, [isBusy, onBusyChange]);
 
   const limitMessage = t("focusPoints.limitError", { max: FOCUS_POINT_MAX_ACTIVE });
+  const isTitleTooLong = title.trim().length > FOCUS_POINT_TITLE_MAX_LENGTH;
 
-  // 画面を閉じるときはキーボードも閉じる (Android は閉じないまま前の画面に残ることがある)
+  // 閉じるときはキーボードも閉じる (Android は閉じないまま残ることがある)
   const close = () => {
     Keyboard.dismiss();
-    navigation.goBack();
+    onClose();
   };
 
-  // 入力し直したら、空欄のエラーは消す
+  // 入力し直して直ったら、エラーは消す
   const handleTitleChange = (text: string) => {
     setTitle(text);
-    if (titleError && text.trim() !== "") setTitleError(null);
+    if (
+      titleError &&
+      text.trim() !== "" &&
+      text.trim().length <= FOCUS_POINT_TITLE_MAX_LENGTH
+    ) {
+      setTitleError(null);
+    }
   };
 
   const handleSave = async () => {
@@ -100,12 +140,17 @@ export const FocusPointFormScreen: React.FC = () => {
       setTitleError(t("focusPoints.form.titleRequired"));
       return;
     }
+    // 上限を下げる前に作った、30 字を超えるものを編集したとき
+    if (isTitleTooLong) {
+      setTitleError(t("focusPoints.form.titleTooLong", { max: FOCUS_POINT_TITLE_MAX_LENGTH }));
+      return;
+    }
     setError(null);
     try {
       if (focusPointId) {
-        await updateMutation.mutateAsync({ id: focusPointId, input: { title, note } });
+        await updateMutation.mutateAsync({ id: focusPointId, input: { title } });
       } else {
-        await createMutation.mutateAsync({ title, note });
+        await createMutation.mutateAsync({ title });
       }
       close();
     } catch (err) {
@@ -180,32 +225,46 @@ export const FocusPointFormScreen: React.FC = () => {
     );
   };
 
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.headerTitle} accessibilityRole="header">
+        {isEdit ? t("focusPoints.form.editTitle") : t("focusPoints.form.createTitle")}
+      </Text>
+      <Pressable
+        onPress={close}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={t("common.close")}
+      >
+        <Feather name="x" size={22} color="#6B7280" />
+      </Pressable>
+    </View>
+  );
+
   if (isEdit && !focusPoint && !isClosing) {
     return (
-      <View style={styles.container}>
+      <>
+        {header}
         {focusPointsQuery.isPending && !focusPointsQuery.isError ? (
-          <LoadingSpinner />
+          <View style={styles.centerBox}>
+            <LoadingSpinner />
+          </View>
         ) : (
           <Text style={styles.centerMessage}>{t("focusPoints.form.notFound")}</Text>
         )}
-      </View>
+      </>
     );
   }
 
   return (
-    <FormKeyboardAvoidingView style={styles.container}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
+    <>
+      {header}
+      <View style={styles.body}>
         <View style={styles.section}>
-          <Text style={styles.label}>
-            {t("focusPoints.form.titleLabel")}
-          </Text>
-          {/* 長いタイトルも全文が見えるよう折り返す。改行は入れさせず、リターンで閉じる */}
+          <Text style={styles.label}>{t("focusPoints.form.titleLabel")}</Text>
+          {/* 長めのタイトルも全文が見えるよう折り返す。改行は入れさせず、リターンで閉じる */}
           <TextInput
-            style={[styles.input, styles.titleInput]}
+            style={styles.input}
             value={title}
             onChangeText={handleTitleChange}
             placeholder={t("focusPoints.form.titlePlaceholder")}
@@ -223,25 +282,9 @@ export const FocusPointFormScreen: React.FC = () => {
               {titleError}
             </Text>
           )}
-          <Text style={styles.counter}>
+          <Text style={[styles.counter, isTitleTooLong && styles.counterOver]}>
             {title.length} / {FOCUS_POINT_TITLE_MAX_LENGTH}
           </Text>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.label}>{t("focusPoints.form.noteLabel")}</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            value={note}
-            onChangeText={setNote}
-            placeholder={t("focusPoints.form.notePlaceholder")}
-            placeholderTextColor="#9CA3AF"
-            maxLength={FOCUS_POINT_NOTE_MAX_LENGTH}
-            multiline
-            textAlignVertical="top"
-            accessibilityLabel={t("focusPoints.form.noteLabel")}
-            testID="focus-point-note-input"
-          />
         </View>
 
         {focusPoint && (
@@ -276,10 +319,8 @@ export const FocusPointFormScreen: React.FC = () => {
             {t("focusPoints.form.reactivateUnavailable", { max: FOCUS_POINT_MAX_ACTIVE })}
           </Text>
         )}
-      </ScrollView>
 
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
-        {/* 「もう一度取り組む」が上限で止められたときは、ボタンの下の説明と同じ内容になるので重ねて出さない */}
+        {/* 「もう一度取り組む」が上限で止められたときは、上の説明と同じ内容になるので重ねて出さない */}
         {error && !(error === limitMessage && !canReactivate) && (
           <Text style={styles.errorText} accessibilityRole="alert">
             {error}
@@ -300,22 +341,36 @@ export const FocusPointFormScreen: React.FC = () => {
             </Text>
           )}
         </Pressable>
-      </SafeAreaView>
-    </FormKeyboardAvoidingView>
+      </View>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F9FAFB",
+  sheet: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     padding: 16,
-    gap: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E7EB",
+  },
+  headerTitle: {
+    flex: 1,
+    marginRight: 12,
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#111827",
+  },
+  body: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 14,
   },
   section: {
     gap: 8,
@@ -328,20 +383,18 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 44,
     paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: "#D1D5DB",
     backgroundColor: "#FFFFFF",
     fontSize: 16,
     color: colors.textPrimary,
-  },
-  titleInput: {
-    paddingTop: 10,
-    paddingBottom: 10,
     textAlignVertical: "top",
   },
   hint: {
-    marginTop: -8,
+    marginTop: -6,
     fontSize: 12,
     lineHeight: 18,
     color: colors.textSecondary,
@@ -351,11 +404,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
   },
-  textArea: {
-    minHeight: 96,
-    paddingTop: 10,
-    paddingBottom: 10,
-    fontSize: 15,
+  counterOver: {
+    color: "#EF4444",
   },
   actions: {
     flexDirection: "row",
@@ -365,8 +415,8 @@ const styles = StyleSheet.create({
     flex: 2,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 48,
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: 10,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -381,8 +431,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 48,
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: 10,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: "#FCA5A5",
@@ -400,20 +450,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#EF4444",
   },
+  centerBox: {
+    paddingVertical: 32,
+    alignItems: "center",
+  },
   centerMessage: {
     padding: 24,
     fontSize: 15,
     color: "#374151",
     textAlign: "center",
-  },
-  footer: {
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
   primaryButton: {
     height: 48,

@@ -81,6 +81,8 @@
     "add": "追加",
     "edit": "編集",
     "delete": "削除",
+    "share": "共有",
+    "moreActions": "その他の操作",
     "new": "新規",
     "draft": "下書き",
     "notSet": "未設定",
@@ -1341,6 +1343,9 @@
     "filterSheet": {
       "title": "絞り込み",
       "tagsAndNote": "(選択したすべてのタグを含む練習ログがある日のみ表示)"
+    },
+    "list": {
+      "average": "平均"
     }
   },
   "mypage": {
@@ -3440,6 +3445,7 @@
     },
     "waPointsCompare": {
       "buttonLabel": "WAポイントで比較",
+      "headerButtonLabel": "WA比較",
       "infoAriaLabel": "WAポイントとは",
       "infoTooltip": "WAポイントは World Aquatics（世界水泳連盟）の公式ポイント制度です。世界記録級の基準タイムを1000点とし、「1000×(基準タイム÷記録)³」で算出します。種目やコースが異なっても泳力を比較できる指標です。",
       "modalTitle": "WAポイントで比較",
@@ -4430,6 +4436,25 @@
     "bestBadge": {
       "first": "初",
       "personalBest": "自己ベスト"
+    },
+    "list": {
+      "all": "全て",
+      "more": "その他",
+      "pickEvent": "種目を選ぶ",
+      "noRecordsForStroke": "記録なし",
+      "enterRecord": "記録を入力",
+      "personalBest": "自己ベスト",
+      "bestOneYearAgo": "1年前の自己ベスト",
+      "asOf": "{date} 時点",
+      "improvedInYear": "この1年で {diff} 速くなった",
+      "noChangeInYear": "この1年は更新なし",
+      "noMatchingRecords": "条件に合う記録はありません",
+      "poolShortAbbrev": "短水路",
+      "poolLongAbbrev": "長水路",
+      "relayOnly": "引き継ぎ",
+      "relayBest": "引き継ぎベスト",
+      "relayBestOneYearAgo": "1年前の引き継ぎベスト",
+      "year": "{year}年"
     }
   },
   "forms": {
@@ -4908,7 +4933,6 @@
   },
   "focusPoints": {
     "title": "フォーカスポイント",
-    "count": "{count} / {max}",
     "add": "＋ 追加",
     "addAria": "フォーカスポイントを追加",
     "editAria": "「{title}」を編集",
@@ -4924,8 +4948,7 @@
       "titleLabel": "泳ぎで意識すること",
       "titlePlaceholder": "例: 右手の入水を遠くに",
       "titleRequired": "意識することを入力してください",
-      "noteLabel": "メモ（任意）",
-      "notePlaceholder": "コーチに言われたこと、うまくいったときのコツなど",
+      "titleTooLong": "{max}文字以内で入力してください",
       "create": "追加する",
       "save": "保存する",
       "cancel": "キャンセル",

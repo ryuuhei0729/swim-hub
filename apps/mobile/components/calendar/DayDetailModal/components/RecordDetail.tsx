@@ -38,6 +38,7 @@ import type { MainStackParamList } from "@/navigation/types";
 import { styles } from "../styles";
 import type { RecordDetailProps, RecordData } from "../types";
 import { TeamRecordsButton } from "./TeamRecordsButton";
+import { MoreActionsButton } from "@/components/ui/MoreActionsButton";
 
 /** records テーブルから取得した行 (キャッシュにはこの形のまま持つ) */
 interface RecordFromDB {
@@ -221,6 +222,50 @@ export const RecordCard: React.FC<{
   // ベスト判定バッジ用の大会日 (複数日の大会でもその大会の開始日で判定する。web と同じ)
   const competitionDate = records[0]?.metadata?.competition?.date ?? records[0]?.date;
 
+  // 編集 (「…」のメニューから)
+  const handleEdit = () => {
+    if (!onEditRecord) return;
+    const firstCalendarRecord = records[0];
+    const calendarItem: CalendarItem = {
+      id: record.id,
+      type: "record",
+      date: firstCalendarRecord?.date || "",
+      title: record.styleName,
+      place,
+      note: record.note || undefined,
+      metadata: {
+        record: {
+          time: record.time,
+          is_relaying: record.isRelaying,
+          reaction_time: record.reactionTime,
+          video_path: record.videoPath ?? undefined,
+          video_thumbnail_path: record.videoThumbnailPath ?? undefined,
+          style: {
+            id: record.styleId.toString(),
+            name_jp: record.styleName,
+            distance: record.styleDistance,
+          },
+          competition_id: competitionId,
+        },
+        competition: firstCalendarRecord?.metadata?.competition,
+        style: {
+          id: record.styleId,
+          name_jp: record.styleName,
+          distance: record.styleDistance,
+        },
+        // PM報告(Warning2トリアージ): poolType は上の handleShare 同様
+        // StandaloneRecordDetailModal.tsx 経由では undefined になり得る。ただし
+        // その唯一の呼び出し元は onEditRecord={() => onEdit(record)} と自前の
+        // record をそのまま使い、この calendarItem 引数を読まずに捨てているため
+        // 現状は未消費(死んでいる)。onEditRecord の配線が将来変わると発火しうる
+        // ため、挙動を変える判断はできず現状維持で残す。
+        pool_type: poolType ?? 0,
+      },
+    };
+    onEditRecord(calendarItem);
+    onClose?.();
+  };
+
   return (
     <View
       style={[styles.recordCard, { backgroundColor: cardBackgroundColor, borderColor: cardBorderColor }]}
@@ -230,70 +275,40 @@ export const RecordCard: React.FC<{
         {/* シェア・編集・削除ボタン（右上） */}
         <View style={styles.recordCardActions}>
           <View style={styles.recordCardActionsRow}>
-            <Pressable
-              style={styles.recordCardActionButton}
-              onPress={handleShare}
-              accessibilityRole="button"
-              accessibilityLabel={t("dashboard.competition.shareRecord")}
-            >
-              <Feather name="share-2" size={18} color="#0891B2" />
-            </Pressable>
-            {onEditRecord && (
-              <Pressable
-                style={styles.recordCardActionButton}
-                onPress={() => {
-                  const firstCalendarRecord = records[0];
-                  const calendarItem: CalendarItem = {
-                    id: record.id,
-                    type: "record",
-                    date: firstCalendarRecord?.date || "",
-                    title: record.styleName,
-                    place,
-                    note: record.note || undefined,
-                    metadata: {
-                      record: {
-                        time: record.time,
-                        is_relaying: record.isRelaying,
-                        reaction_time: record.reactionTime,
-                        video_path: record.videoPath ?? undefined,
-                        video_thumbnail_path: record.videoThumbnailPath ?? undefined,
-                        style: {
-                          id: record.styleId.toString(),
-                          name_jp: record.styleName,
-                          distance: record.styleDistance,
-                        },
-                        competition_id: competitionId,
+            {/* 編集・共有・削除は「…」のメニューにまとめる (2026-12-04 ユーザー指定) */}
+            <MoreActionsButton
+              testID={`record-more-${record.id}`}
+              actions={[
+                ...(onEditRecord
+                  ? [
+                      {
+                        key: "edit",
+                        label: t("common.edit"),
+                        icon: "edit-2" as const,
+                        onPress: handleEdit,
                       },
-                      competition: firstCalendarRecord?.metadata?.competition,
-                      style: {
-                        id: record.styleId,
-                        name_jp: record.styleName,
-                        distance: record.styleDistance,
+                    ]
+                  : []),
+                {
+                  key: "share",
+                  label: t("common.share"),
+                  icon: "share-2" as const,
+                  accessibilityLabel: t("dashboard.competition.shareRecord"),
+                  onPress: handleShare,
+                },
+                ...(onDeleteRecord
+                  ? [
+                      {
+                        key: "delete",
+                        label: t("common.delete"),
+                        icon: "trash-2" as const,
+                        destructive: true,
+                        onPress: () => onDeleteRecord(record.id),
                       },
-                      // PM報告(Warning2トリアージ): poolType は上の handleShare 同様
-                      // StandaloneRecordDetailModal.tsx 経由では undefined になり得る。ただし
-                      // その唯一の呼び出し元は onEditRecord={() => onEdit(record)} と自前の
-                      // record をそのまま使い、この calendarItem 引数を読まずに捨てているため
-                      // 現状は未消費(死んでいる)。onEditRecord の配線が将来変わると発火しうる
-                      // ため、挙動を変える判断はできず現状維持で残す。
-                      pool_type: poolType ?? 0,
-                    },
-                  };
-                  onEditRecord(calendarItem);
-                  onClose?.();
-                }}
-              >
-                <Feather name="edit-2" size={18} color="#2563EB" />
-              </Pressable>
-            )}
-            {onDeleteRecord && (
-              <Pressable
-                style={styles.recordCardActionButton}
-                onPress={() => onDeleteRecord(record.id)}
-              >
-                <Feather name="trash-2" size={18} color="#EF4444" />
-              </Pressable>
-            )}
+                    ]
+                  : []),
+              ]}
+            />
           </View>
         </View>
 
@@ -684,15 +699,34 @@ export const RecordDetail: React.FC<RecordDetailProps> = ({
             </View>
           </View>
           <View style={styles.competitionHeaderActions}>
-            {onEditCompetition && !isTeamCompetition && (
-              <Pressable style={styles.competitionHeaderButton} onPress={onEditCompetition}>
-                <Feather name="edit-2" size={18} color="#2563EB" />
-              </Pressable>
-            )}
-            {onDeleteCompetition && !isTeamCompetition && (
-              <Pressable style={styles.competitionHeaderButton} onPress={onDeleteCompetition}>
-                <Feather name="trash-2" size={20} color="#EF4444" />
-              </Pressable>
+            {/* 編集・削除は「…」のメニューにまとめる (2026-12-04 ユーザー指定) */}
+            {!isTeamCompetition && (
+              <MoreActionsButton
+                testID="competition-more"
+                actions={[
+                  ...(onEditCompetition
+                    ? [
+                        {
+                          key: "edit",
+                          label: t("common.edit"),
+                          icon: "edit-2" as const,
+                          onPress: onEditCompetition,
+                        },
+                      ]
+                    : []),
+                  ...(onDeleteCompetition
+                    ? [
+                        {
+                          key: "delete",
+                          label: t("common.delete"),
+                          icon: "trash-2" as const,
+                          destructive: true,
+                          onPress: onDeleteCompetition,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             )}
             {isTeamCompetition && teamId && (
               <Pressable
@@ -728,11 +762,11 @@ export const RecordDetail: React.FC<RecordDetailProps> = ({
       {/* 記録カード一覧 */}
       <View style={styles.recordsList}>
         {loading ? (
-          <View style={styles.recordCard}>
+          <View style={[styles.recordCard, styles.recordCardMessage]}>
             <Text style={styles.loadingText}>{t("dashboard.dayDetail.recordsLoading")}</Text>
           </View>
         ) : actualRecords.length === 0 ? (
-          <View style={styles.recordCard}>
+          <View style={[styles.recordCard, styles.recordCardMessage]}>
             <Text style={styles.emptyText}>{t("dashboard.dayDetail.recordsEmpty")}</Text>
             {onAddRecord && (
               <Pressable

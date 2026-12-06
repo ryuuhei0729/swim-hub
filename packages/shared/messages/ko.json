@@ -81,6 +81,8 @@
     "add": "추가",
     "edit": "편집",
     "delete": "삭제",
+    "share": "공유",
+    "moreActions": "더보기",
     "new": "신규",
     "draft": "임시 저장",
     "notSet": "미설정",
@@ -1341,6 +1343,9 @@
     "filterSheet": {
       "title": "필터",
       "tagsAndNote": "(선택한 모든 태그를 포함하는 기록이 있는 날짜만 표시)"
+    },
+    "list": {
+      "average": "평균"
     }
   },
   "mypage": {
@@ -3440,6 +3445,7 @@
     },
     "waPointsCompare": {
       "buttonLabel": "WA 포인트로 비교",
+      "headerButtonLabel": "WA 비교",
       "infoAriaLabel": "WA 포인트란?",
       "infoTooltip": "WA 포인트는 World Aquatics(세계수영연맹)의 공식 포인트 제도입니다. 세계기록급 기준 시간을 1000점으로 설정하고 \"1000×(기준 시간÷기록)³\"로 산출합니다. 종목과 코스가 달라도 수영 실력을 비교할 수 있는 지표입니다.",
       "modalTitle": "WA 포인트로 비교",
@@ -4430,6 +4436,25 @@
     "bestBadge": {
       "first": "첫 기록",
       "personalBest": "개인 최고 기록"
+    },
+    "list": {
+      "all": "전체",
+      "more": "더보기",
+      "pickEvent": "종목 선택",
+      "noRecordsForStroke": "기록 없음",
+      "enterRecord": "기록 입력",
+      "personalBest": "개인 최고 기록",
+      "bestOneYearAgo": "1년 전 최고 기록",
+      "asOf": "{date} 기준",
+      "improvedInYear": "1년 동안 {diff} 단축",
+      "noChangeInYear": "1년간 기록 경신 없음",
+      "noMatchingRecords": "조건에 맞는 기록이 없습니다",
+      "poolShortAbbrev": "단수로",
+      "poolLongAbbrev": "장수로",
+      "relayOnly": "이어받기",
+      "relayBest": "이어받기 최고 기록",
+      "relayBestOneYearAgo": "1년 전 이어받기 최고 기록",
+      "year": "{year}년"
     }
   },
   "forms": {
@@ -4908,7 +4933,6 @@
   },
   "focusPoints": {
     "title": "포커스 포인트",
-    "count": "{count} / {max}",
     "add": "＋ 추가",
     "addAria": "포커스 포인트 추가",
     "editAria": "\"{title}\" 편집",
@@ -4924,8 +4948,7 @@
       "titleLabel": "의식할 점",
       "titlePlaceholder": "예: 오른손 입수를 멀리",
       "titleRequired": "의식할 점을 입력하세요",
-      "noteLabel": "메모 (선택)",
-      "notePlaceholder": "코치가 한 말, 잘 됐을 때의 요령 등",
+      "titleTooLong": "{max}자 이내로 입력해 주세요",
       "create": "추가",
       "save": "저장",
       "cancel": "취소",

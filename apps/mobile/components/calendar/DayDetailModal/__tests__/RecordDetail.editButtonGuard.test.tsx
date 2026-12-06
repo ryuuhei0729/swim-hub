@@ -50,6 +50,7 @@ vi.mock("react-native", async (importOriginal) => {
 
 import { RecordDetail } from "../components/RecordDetail";
 import type { RecordDetailProps } from "../types";
+import { getMenuIcon, queryMenuIcon } from "./helpers/moreActions";
 
 function renderRecordDetail(
   props: Partial<Omit<RecordDetailProps, "isTeamCompetition">> & {
@@ -92,12 +93,12 @@ describe("RecordDetail 編集ボタンの isTeamCompetition ガード", () => {
     renderRecordDetail({ isTeamCompetition: true });
 
     expect(screen.getByText("テスト大会")).toBeTruthy();
-    expect(screen.queryByTestId("icon-edit-2")).toBeNull();
+    expect(queryMenuIcon("edit-2")).toBeNull();
   });
 
   it("[V-M-RE02] isTeamCompetition=false (個人大会) のとき編集ボタンが描画される (セレクタの健全性確認)", () => {
     renderRecordDetail({ isTeamCompetition: false });
 
-    expect(screen.getByTestId("icon-edit-2")).toBeTruthy();
+    expect(getMenuIcon("edit-2")).toBeTruthy();
   });
 });

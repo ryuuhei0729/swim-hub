@@ -15,7 +15,7 @@ import { cardSurface, colors, sectionSurface } from "@/constants/theme";
 /**
  * 各画面の初回読み込み中に出すスケルトン
  *
- * 寸法・余白は読み込み後に出る本物の部品 (ListToolbar / PracticeItem / RecordItem / GoalCard /
+ * 寸法・余白は読み込み後に出る本物の部品 (PracticeListRows / RecordListRows / GoalCard /
  * TeamDetailView / ProfileDisplay / AccountList / NextCompetitionCard / CalendarView /
  * DashboardBestTimesSection 等) の StyleSheet に合わせてある。データが届いたときに部品が
  * 同じ位置へ差し替わり、画面が組み替わって見えないようにするため。
@@ -57,40 +57,32 @@ const Line: React.FC<LineProps> = ({ width, size, lineHeight, style }) => (
 // 練習・大会 (記録タブ)
 // =============================================================================
 
-/** 一覧の上の「件数 / 並べ替え / 絞り込み」バー (ListToolbar) */
-const ListToolbarSkeleton: React.FC = () => (
-  <View style={styles.toolbar}>
-    <Line width={36} size={13} />
-    <View style={styles.toolbarActions}>
-      {range(2).map((i) => (
-        <View key={i} style={styles.toolbarButton}>
-          <SkeletonBlock width={14} height={14} radius={4} />
-          <Line width={48} size={12} />
-        </View>
-      ))}
-    </View>
-  </View>
-);
-
-/** 練習: 1枚 = 1練習ログ (日付 / タイトル / 場所、2行目に距離・サークル・種目とタグ) */
+/**
+ * 練習: 上のタグのボタン + 月の見出しの下に 1 日 1 行 (左に日付、右に練習名・メニューと平均・タグ)。
+ * PracticeTagChips と DateGroupedList (dateListStyles) と同じ寸法
+ */
 export const PracticeListSkeleton: React.FC = () => (
   <Skeleton>
-    <ListToolbarSkeleton />
-    <View style={styles.list}>
-      {range(8).map((i) => (
-        <View key={i} style={styles.practiceCard}>
-          <View style={styles.practiceRow}>
-            <Line width={72} size={13} lineHeight={18} />
-            <Line width={pick(TITLE_WIDTHS, i)} size={14} lineHeight={20} style={styles.flex} />
-            <View style={styles.place}>
-              <SkeletonBlock width={12} height={12} radius={6} />
-              <Line width={48} size={12} lineHeight={16} />
-            </View>
+    <View style={styles.practiceChips}>
+      {[96, 64, 56, 72].map((width, i) => (
+        <SkeletonBlock key={i} width={width} height={34} radius={17} />
+      ))}
+    </View>
+    <Line width={96} size={14} style={styles.practiceMonth} />
+    <View style={styles.practiceMonthCard}>
+      {range(7).map((i) => (
+        <View key={i} style={[styles.practiceDayRow, i > 0 && styles.practiceDayDivider]}>
+          <View style={styles.practiceDate}>
+            <Line width={20} size={17} />
+            <Line width={14} size={11} />
           </View>
-          <View style={styles.practiceSecondRow}>
-            <Line width={pick(BODY_WIDTHS, i)} size={12} lineHeight={18} style={styles.flex} />
-            <SkeletonBlock width={44} height={20} radius={10} />
-            {i % 2 === 0 && <SkeletonBlock width={36} height={20} radius={10} />}
+          <View style={styles.practiceDayBody}>
+            <Line width={pick(TITLE_WIDTHS, i)} size={14} lineHeight={20} />
+            <View style={styles.practiceSecondRow}>
+              <Line width={pick(BODY_WIDTHS, i)} size={13} lineHeight={18} style={styles.flex} />
+              <Line width={52} size={16} />
+            </View>
+            {i % 2 === 0 && <SkeletonBlock width={64} height={18} radius={9} />}
           </View>
         </View>
       ))}
@@ -98,30 +90,35 @@ export const PracticeListSkeleton: React.FC = () => (
   </Skeleton>
 );
 
-/** 大会: 1枚 = 1記録 (日付 / 大会名 / ベストとの差、2行目に場所と水路・種目・タイム) */
+/**
+ * 大会: 上の種目のボタン + 月の見出しの下に 1 大会 1 行 (左に日付、右に大会名と種目ごとのタイム・ベスト差)。
+ * RecordEventChips と DateGroupedList (dateListStyles) と同じ寸法。スタイルは練習と共通 (practice* の名前のまま使う)
+ */
 export const RecordListSkeleton: React.FC = () => (
   <Skeleton>
-    <ListToolbarSkeleton />
-    <View style={styles.list}>
-      {range(7).map((i) => (
-        <View key={i} style={styles.recordCard}>
-          <View style={styles.row}>
-            <Line width={76} size={14} />
-            <Line width={pick(TITLE_WIDTHS, i)} size={16} style={styles.flex} />
-            {/* BestTimeBadge (角丸 6 の四角。「初」や「Best+0.39」) */}
-            <SkeletonBlock width={pick(BADGE_WIDTHS, i)} height={20} radius={6} />
+    <View style={styles.practiceChips}>
+      {[64, 72, 64, 56, 56].map((width, i) => (
+        <SkeletonBlock key={i} width={width} height={34} radius={17} />
+      ))}
+    </View>
+    <Line width={96} size={14} style={styles.practiceMonth} />
+    <View style={styles.practiceMonthCard}>
+      {range(5).map((i) => (
+        <View key={i} style={[styles.practiceDayRow, i > 0 && styles.practiceDayDivider]}>
+          <View style={styles.practiceDate}>
+            <Line width={20} size={17} />
+            <Line width={14} size={11} />
           </View>
-          <View style={styles.rowSpaceBetween}>
-            <View style={styles.place}>
-              <SkeletonBlock width={12} height={12} radius={6} />
-              <Line width={72} size={13} />
-            </View>
-            <View style={styles.row}>
-              {/* 水路はピル (padding 8/4・角丸 12) */}
-              <SkeletonBlock width={52} height={22} radius={11} />
-              <Line width={56} size={18} />
-              <Line width={64} size={18} />
-            </View>
+          <View style={styles.practiceDayBody}>
+            <Line width={pick(TITLE_WIDTHS, i)} size={14} lineHeight={20} />
+            {range(i % 2 === 0 ? 2 : 1).map((j) => (
+              <View key={j} style={styles.practiceSecondRow}>
+                <Line width={pick(BODY_WIDTHS, i + j)} size={13} lineHeight={18} style={styles.flex} />
+                <Line width={48} size={16} />
+                {/* BestTimeBadge (「初」や「Best+0.39」) */}
+                <SkeletonBlock width={pick(BADGE_WIDTHS, i + j)} height={18} radius={6} />
+              </View>
+            ))}
           </View>
         </View>
       ))}
@@ -474,81 +471,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  rowSpaceBetween: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  // PracticeItem.placeContainer / RecordItem.placeRow (ピンのアイコン + 場所)
-  place: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-  },
 
   // ---- 練習・大会 ----
-  // ListToolbar.container / actions / button
-  toolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  toolbarActions: {
+  // PracticeTagChips / RecordEventChips の container / row
+  practiceChips: {
     flexDirection: "row",
     gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 2,
   },
-  toolbarButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: TABLE_BORDER,
-    backgroundColor: colors.surface,
+  // DateGroupedList の dateListStyles.sectionHeader
+  practiceMonth: {
+    marginHorizontal: 18,
+    marginTop: 12,
+    marginBottom: 6,
   },
-  // PracticesScreen / RecordsScreen の FlashList contentContainerStyle
-  list: {
-    paddingVertical: 8,
-  },
-  // PracticeItem.container + content
-  practiceCard: {
+  // DateGroupedList の dateListStyles.segment (月のカード)
+  practiceMonthCard: {
     ...cardSurface,
     marginHorizontal: 16,
-    marginVertical: 3,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 5,
+    borderRadius: 14,
+    overflow: "hidden",
   },
-  // PracticeItem.row
-  practiceRow: {
+  // DateGroupedList の dateListStyles.row
+  practiceDayRow: {
     flexDirection: "row",
-    alignItems: "center",
-    minHeight: 20,
-    gap: 8,
+    gap: 10,
+    paddingVertical: 8,
+    paddingLeft: 8,
+    paddingRight: 12,
   },
-  // PracticeItem.secondRow
+  practiceDayDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E2E8F0",
+  },
+  // DateGroupedList の dateListStyles.dateColumn
+  practiceDate: {
+    width: 40,
+    alignItems: "center",
+    gap: 4,
+    paddingTop: 1,
+  },
+  practiceDayBody: {
+    flex: 1,
+    gap: 6,
+  },
+  // メニューの行 (メニュー + 平均)
   practiceSecondRow: {
     flexDirection: "row",
     alignItems: "center",
     minHeight: 20,
     gap: 6,
   },
-  // RecordItem.container + content
-  recordCard: {
-    ...cardSurface,
-    marginHorizontal: 16,
-    marginVertical: 3,
-    padding: 16,
-    gap: 8,
-  },
-
   // ---- 目標 ----
   // GoalsScreen.scrollContent
   goalList: {

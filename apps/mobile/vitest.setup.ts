@@ -431,6 +431,7 @@ vi.mock("react-native-reanimated", async () => {
       View: createAnimatedComponent(RN.View as React.ComponentType<AnyProps>),
       Text: createAnimatedComponent(RN.Text as React.ComponentType<AnyProps>),
       ScrollView: createAnimatedComponent(RN.ScrollView as React.ComponentType<AnyProps>),
+      FlatList: createAnimatedComponent(RN.FlatList as unknown as React.ComponentType<AnyProps>),
       createAnimatedComponent,
     },
     createAnimatedComponent,
@@ -455,6 +456,8 @@ vi.mock("react-native-reanimated", async () => {
       return ref.current;
     },
     useAnimatedStyle: (fn: () => unknown) => fn(),
+    // スクロールのイベントは jsdom では発生しないので、何もしないハンドラを返す
+    useAnimatedScrollHandler: () => () => {},
     useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
     useAnimatedReaction: () => {},
     useReducedMotion: () => false,
@@ -496,6 +499,16 @@ vi.mock("react-native-reanimated", async () => {
     Layout: chainable(),
   };
 });
+
+// react-native-worklets のモック (UI スレッドから JS に戻す関数は、その場で呼ぶ)
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => {
+    fn(...args);
+  },
+  scheduleOnUI: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => {
+    fn(...args);
+  },
+}));
 
 // グローバルなモック設定
 global.ResizeObserver = vi.fn().mockImplementation(() => ({

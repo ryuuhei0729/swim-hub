@@ -9,7 +9,6 @@ import { useAuth } from "@/contexts";
 import { isFocusPointLimitError } from "@apps/shared/api/focusPoints";
 import {
   FOCUS_POINT_MAX_ACTIVE,
-  FOCUS_POINT_NOTE_MAX_LENGTH,
   FOCUS_POINT_TITLE_MAX_LENGTH,
 } from "@apps/shared/constants/focusPoints";
 import {
@@ -28,7 +27,7 @@ interface FocusPointFormModalProps {
 }
 
 /**
- * フォーカスポイントの追加・編集モーダル。
+ * フォーカスポイントの追加・編集モーダル。入力は「泳ぎで意識すること」(30 字まで) だけ (メモは無し)。
  * 編集のときは「身についた / もう一度取り組む」と削除もここから行う。
  * 開くたびに入力を作り直すため、呼び出し側は開いている間だけマウントする
  */
@@ -38,7 +37,7 @@ export default function FocusPointFormModal({ focusPoint, onClose }: FocusPointF
   const isEdit = focusPoint !== null;
 
   const [title, setTitle] = useState(focusPoint?.title ?? "");
-  const [note, setNote] = useState(focusPoint?.note ?? "");
+  const isTitleTooLong = title.trim().length > FOCUS_POINT_TITLE_MAX_LENGTH;
   const [error, setError] = useState<string | null>(null);
   // 空欄のエラーはタイトル欄のすぐ下に出す (ボタンの上だと入力欄から離れて見える)
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -69,12 +68,17 @@ export default function FocusPointFormModal({ focusPoint, onClose }: FocusPointF
       setTitleError(t("form.titleRequired"));
       return;
     }
+    // 上限を下げる前に作った、30 字を超えるものを編集したとき
+    if (isTitleTooLong) {
+      setTitleError(t("form.titleTooLong", { max: FOCUS_POINT_TITLE_MAX_LENGTH }));
+      return;
+    }
     setError(null);
     try {
       if (isEdit) {
-        await updateMutation.mutateAsync({ id: focusPoint.id, input: { title, note } });
+        await updateMutation.mutateAsync({ id: focusPoint.id, input: { title } });
       } else {
-        await createMutation.mutateAsync({ title, note });
+        await createMutation.mutateAsync({ title });
       }
       onClose();
     } catch (err) {
@@ -130,9 +134,16 @@ export default function FocusPointFormModal({ focusPoint, onClose }: FocusPointF
               type="text"
               value={title}
               onChange={(e) => {
-                setTitle(e.target.value);
-                // 入力し直したら、空欄のエラーは消す
-                if (titleError && e.target.value.trim() !== "") setTitleError(null);
+                const next = e.target.value;
+                setTitle(next);
+                // 入力し直して直ったら、エラーは消す
+                if (
+                  titleError &&
+                  next.trim() !== "" &&
+                  next.trim().length <= FOCUS_POINT_TITLE_MAX_LENGTH
+                ) {
+                  setTitleError(null);
+                }
               }}
               maxLength={FOCUS_POINT_TITLE_MAX_LENGTH}
               placeholder={t("form.titlePlaceholder")}
@@ -148,24 +159,12 @@ export default function FocusPointFormModal({ focusPoint, onClose }: FocusPointF
                 {titleError}
               </p>
             )}
-            <p id="focus-point-title-count" className="text-right text-xs text-gray-500">
+            <p
+              id="focus-point-title-count"
+              className={`text-right text-xs ${isTitleTooLong ? "text-red-600" : "text-gray-500"}`}
+            >
               {title.length} / {FOCUS_POINT_TITLE_MAX_LENGTH}
             </p>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="focus-point-note" className="block text-sm font-medium text-gray-700">
-              {t("form.noteLabel")}
-            </label>
-            <textarea
-              id="focus-point-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={FOCUS_POINT_NOTE_MAX_LENGTH}
-              rows={3}
-              placeholder={t("form.notePlaceholder")}
-              className="block w-full resize-none rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
           </div>
 
           {/* 「もう一度取り組む」が上限で止められたときは、下の説明と同じ内容になるので重ねて出さない */}

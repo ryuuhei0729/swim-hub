@@ -21,6 +21,7 @@ import { darkenHex } from "@/utils/colorTone";
 import { styles } from "../styles";
 import type { EntryDetailProps, EntryData } from "../types";
 import { TeamRecordsButton } from "./TeamRecordsButton";
+import { MoreActionsButton } from "@/components/ui/MoreActionsButton";
 
 // DayDetailModal から渡ってくる未カスタマイズ時のフォールバック色 (旧デフォルト青)。
 // RecordDetail と同一の判定・フォールバック値を使う(見た目のパリティのため)。
@@ -223,6 +224,65 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
     return null;
   }
 
+  // 大会の編集 (「…」のメニューから)
+  const handleEditCompetition = () => {
+    // CalendarItemを構築して渡す
+    const firstEntry = entries[0];
+    if (firstEntry && onEditCompetition) {
+      const competitionItem: CalendarItem = {
+        id: competitionId,
+        type: firstEntry.metadata?.competition?.team_id
+          ? "team_competition"
+          : "competition",
+        title: competitionName,
+        date: firstEntry.date || "",
+        place: place || undefined,
+        note: note || undefined,
+        metadata: {
+          competition: {
+            id: competitionId,
+            title: competitionName,
+            date: firstEntry.date || "",
+            end_date: null,
+            place: place || null,
+            // poolType は EntryDetailProps 上 optional。唯一の呼び出し元
+            // DayDetailModal.tsx は firstEntry.metadata?.competition?.pool_type ?? 0
+            // で既に解決済みの値を渡すため、実際に undefined になる経路は無い。
+            pool_type: poolType ?? 0,
+            team_id: firstEntry.metadata?.competition?.team_id || null,
+          },
+        },
+      };
+      onEditCompetition(competitionItem);
+      onClose?.();
+    }
+  };
+
+  // エントリーの編集 (「…」のメニューから)
+  const handleEditEntries = () => {
+    // actualEntriesから最初のエントリーを取得して編集対象とする
+    if (actualEntries.length > 0 && !loading) {
+      const firstActualEntry = actualEntries[0];
+      const firstCalendarEntry = entries[0];
+      if (firstActualEntry && firstCalendarEntry && onEditEntry) {
+        // 実際のエントリーIDを使用してCalendarItemを構築
+        const entryItem: CalendarItem = {
+          ...firstCalendarEntry,
+          id: firstActualEntry.id, // 実際のエントリーIDを使用
+        };
+        onEditEntry(entryItem);
+        onClose?.();
+      }
+    } else if (entries.length > 0 && onEditEntry) {
+      // actualEntriesがまだ読み込まれていない場合は、CalendarItemをそのまま使用
+      const firstEntry = entries[0];
+      if (firstEntry) {
+        onEditEntry(firstEntry);
+        onClose?.();
+      }
+    }
+  };
+
   return (
     <View
       style={[
@@ -237,49 +297,34 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
             <Text style={styles.competitionHeaderTitle}>{competitionName}</Text>
           </View>
           <View style={styles.competitionHeaderActions}>
-            {onEditCompetition && !isTeamCompetition && (
-              <Pressable
-                style={styles.competitionHeaderActionButton}
-                onPress={() => {
-                  // CalendarItemを構築して渡す
-                  const firstEntry = entries[0];
-                  if (firstEntry && onEditCompetition) {
-                    const competitionItem: CalendarItem = {
-                      id: competitionId,
-                      type: firstEntry.metadata?.competition?.team_id
-                        ? "team_competition"
-                        : "competition",
-                      title: competitionName,
-                      date: firstEntry.date || "",
-                      place: place || undefined,
-                      note: note || undefined,
-                      metadata: {
-                        competition: {
-                          id: competitionId,
-                          title: competitionName,
-                          date: firstEntry.date || "",
-                          end_date: null,
-                          place: place || null,
-                          // poolType は EntryDetailProps 上 optional。唯一の呼び出し元
-                          // DayDetailModal.tsx は firstEntry.metadata?.competition?.pool_type ?? 0
-                          // で既に解決済みの値を渡すため、実際に undefined になる経路は無い。
-                          pool_type: poolType ?? 0,
-                          team_id: firstEntry.metadata?.competition?.team_id || null,
+            {/* 編集・削除は「…」のメニューにまとめる (2026-12-04 ユーザー指定) */}
+            {!isTeamCompetition && (
+              <MoreActionsButton
+                testID="entry-competition-more"
+                actions={[
+                  ...(onEditCompetition
+                    ? [
+                        {
+                          key: "edit",
+                          label: t("common.edit"),
+                          icon: "edit-2" as const,
+                          onPress: handleEditCompetition,
                         },
-                      },
-                    };
-                    onEditCompetition(competitionItem);
-                    onClose?.();
-                  }
-                }}
-              >
-                <Feather name="edit-2" size={18} color="#2563EB" />
-              </Pressable>
-            )}
-            {onDeleteCompetition && !isTeamCompetition && (
-              <Pressable style={styles.competitionHeaderActionButton} onPress={onDeleteCompetition}>
-                <Feather name="trash-2" size={18} color="#EF4444" />
-              </Pressable>
+                      ]
+                    : []),
+                  ...(onDeleteCompetition
+                    ? [
+                        {
+                          key: "delete",
+                          label: t("common.delete"),
+                          icon: "trash-2" as const,
+                          destructive: true,
+                          onPress: onDeleteCompetition,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             )}
           </View>
         </View>
@@ -292,7 +337,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
       </View>
 
       {note && (
-        <View style={styles.competitionNoteContainer}>
+        <View style={[styles.competitionNoteContainer, localStyles.widen]}>
           <Text style={styles.competitionNoteText}>{note}</Text>
         </View>
       )}
@@ -310,34 +355,18 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
             {t("dashboard.dayDetail.entryAlreadyTitle")}
           </Text>
           {onEditEntry && (
-            <Pressable
-              style={styles.entrySectionHeaderActionButton}
-              onPress={() => {
-                // actualEntriesから最初のエントリーを取得して編集対象とする
-                if (actualEntries.length > 0 && !loading) {
-                  const firstActualEntry = actualEntries[0];
-                  const firstCalendarEntry = entries[0];
-                  if (firstActualEntry && firstCalendarEntry && onEditEntry) {
-                    // 実際のエントリーIDを使用してCalendarItemを構築
-                    const entryItem: CalendarItem = {
-                      ...firstCalendarEntry,
-                      id: firstActualEntry.id, // 実際のエントリーIDを使用
-                    };
-                    onEditEntry(entryItem);
-                    onClose?.();
-                  }
-                } else if (entries.length > 0 && onEditEntry) {
-                  // actualEntriesがまだ読み込まれていない場合は、CalendarItemをそのまま使用
-                  const firstEntry = entries[0];
-                  if (firstEntry) {
-                    onEditEntry(firstEntry);
-                    onClose?.();
-                  }
-                }
-              }}
-            >
-              <Feather name="edit-2" size={18} color="#2563EB" />
-            </Pressable>
+            <MoreActionsButton
+              testID="entry-section-more"
+              size={18}
+              actions={[
+                {
+                  key: "edit",
+                  label: t("common.edit"),
+                  icon: "edit-2" as const,
+                  onPress: handleEditEntries,
+                },
+              ]}
+            />
           )}
         </View>
 
@@ -373,17 +402,25 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
                 {entry.note && entry.note.trim().length > 0 && (
                   <Text style={styles.entryCardNote}>{entry.note}</Text>
                 )}
-                {/* エントリー1件の削除 (確認は onDeleteEntry 側で出す。web と同じ) */}
+                {/* エントリー1件の削除 (確認は onDeleteEntry 側で出す。web と同じ)。「…」のメニューから */}
                 {canDeleteEntries && onDeleteEntry && (
-                  <Pressable
-                    style={localStyles.entryDeleteButton}
-                    onPress={() => onDeleteEntry(entry.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("dashboard.entry.deleteEntry")}
-                    testID={`delete-entry-button-${entry.id}`}
-                  >
-                    <Feather name="trash-2" size={16} color="#EF4444" />
-                  </Pressable>
+                  <View style={localStyles.entryDeleteButton}>
+                    <MoreActionsButton
+                      testID={`entry-more-${entry.id}`}
+                      size={18}
+                      actions={[
+                        {
+                          key: "delete",
+                          label: t("common.delete"),
+                          icon: "trash-2" as const,
+                          accessibilityLabel: t("dashboard.entry.deleteEntry"),
+                          destructive: true,
+                          testID: `delete-entry-button-${entry.id}`,
+                          onPress: () => onDeleteEntry(entry.id),
+                        },
+                      ]}
+                    />
+                  </View>
                 )}
               </View>
             ))}
@@ -394,7 +431,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
       {/* 大会記録を追加ボタン */}
       {onAddRecord && (
         <Pressable
-          style={styles.addCompetitionRecordButton}
+          style={[styles.addCompetitionRecordButton, localStyles.widen]}
           onPress={() => {
             const firstEntry = entries[0];
             const dateParam = firstEntry?.date || "";
@@ -411,12 +448,14 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
 
       {/* チーム大会: メンバー全員の記録はチーム画面の予定タブの詳細で見る */}
       {isTeamCompetition && teamId && (
-        <TeamRecordsButton
-          teamId={teamId}
-          kind="competition"
-          eventId={competitionId}
-          onClose={onClose}
-        />
+        <View style={localStyles.widen}>
+          <TeamRecordsButton
+            teamId={teamId}
+            kind="competition"
+            eventId={competitionId}
+            onClose={onClose}
+          />
+        </View>
       )}
 
       {/* 添付画像 */}
@@ -455,14 +494,19 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
 
 // 画像ギャラリーは RecordDetail と同じ見た目にする
 const localStyles = StyleSheet.create({
+  // 大会の枠の中の箱とボタンは、オレンジのカードと同じく枠から 4px まで広げて左右の端を揃える
+  // (枠の padding 12 から -8。記録の画面の recordsList と同じ。2026-12-04 ユーザー指定)
+  widen: {
+    marginHorizontal: -8,
+  },
   entryCardWithDelete: {
     paddingRight: 36,
   },
+  // エントリー1件の「…」(右上)
   entryDeleteButton: {
     position: "absolute",
-    top: 6,
-    right: 6,
-    padding: 4,
+    top: 4,
+    right: 4,
   },
   gallery: {
     marginTop: 12,

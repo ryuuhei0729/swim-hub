@@ -683,8 +683,8 @@ describe("TeamMemberList - D-1 クエリのフィールド網羅性 + セル詳�
 // 元の [V-N1-01] は「メンバータブのボタンから開くとバッチ取得になる」を検証していたが、
 // 入口が無くなったため**同じ形では成立しない**。ただし削除はしない:
 //   - 「メンバータブに無い」= 本ケース (下) が担保
-//   - 「ランキングタブにある」= components/teams/rankings/__tests__/
-//     TeamRankings.waPointsCompare.test.tsx が担保
+//   - 「ランキングにある」= screens/__tests__/TeamRankingsScreen.waPointsCompare.test.tsx が担保
+//     (2026-12-03 にランキング画面のヘッダー右上へ移した)
 //   - 「取得が .in("user_id",[全員]) + .eq("is_relaying",false) の1回」=
 //     wa-points-compare/__tests__/WaPointsCompareModal.test.tsx の
 //     [V-N1-01 移設] が引き取り済み (入口に依存しない層へ移した)

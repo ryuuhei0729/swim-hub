@@ -18,7 +18,7 @@
  *   RecordsScreen.refreshDrift.test.tsx と同一のモック基盤 (react-navigation /
  *   @shopify/flash-list 軽量スタブ / RecordAPI クラスモック) を流用しつつ、
  *   `@/components/calendar` の DayDetailModal を props キャプチャ用スタブに差し替え、
- *   `@/components/records` の RecordItem/EntryOnlySection も onPress 引数をそのまま
+ *   一覧の行 (CompetitionRow。旧 RecordItem/EntryOnlySection) も onPress 引数をそのまま
  *   forward する軽量スタブに差し替える (実際のカードUI描画はこのテストの関心事ではない)。
  *
  * トートロジー防止メモ:
@@ -152,39 +152,43 @@ vi.mock("@/components/calendar", () => ({
   CalendarView: () => null,
 }));
 
-// RecordItem/EntryOnlySection は実UIを持たず、onPress 引数だけをテストから駆動できる
-// 軽量スタブに差し替える (カードUIの描画は本テストの関心事ではない)
-vi.mock("@/components/records", () => ({
-  RecordItem: ({
-    record,
-    onPress,
+// 一覧の行 (CompetitionRow) は実UIを持たず、onRecordPress / onEntryPress 引数だけを
+// テストから駆動できる軽量スタブに差し替える (行の描画は本テストの関心事ではない)。
+// 2026-12-03 の作り直しで、エントリー済み(記録未登録)の大会も記録と同じ一覧 (大会ごとの行) に入った
+vi.mock("@/components/records/RecordListRows", () => ({
+  CompetitionRow: ({
+    group,
+    onRecordPress,
+    onEntryPress,
   }: {
-    record: RecordWithDetails;
-    onPress: (record: RecordWithDetails) => void;
-  }) => (
-    <button data-testid={`record-item-${record.id}`} onClick={() => onPress(record)}>
-      {record.competition?.title ?? "record"}
-    </button>
-  ),
-  EntryOnlySection: ({
-    items,
-    onItemPress,
-  }: {
-    items: EntryOnlyItem[];
-    onItemPress: (item: EntryOnlyItem) => void;
+    group: { records: RecordWithDetails[]; entries: EntryOnlyItem[] };
+    onRecordPress: (record: RecordWithDetails) => void;
+    onEntryPress: (entry: EntryOnlyItem) => void;
   }) => (
     <div>
-      {items.map((item) => (
+      {group.records.map((record) => (
         <button
-          key={item.competitionId}
-          data-testid={`entry-only-${item.competitionId}`}
-          onClick={() => onItemPress(item)}
+          key={record.id}
+          data-testid={`record-item-${record.id}`}
+          onClick={() => onRecordPress(record)}
         >
-          {item.competitionName}
+          {record.competition?.title ?? "record"}
+        </button>
+      ))}
+      {group.entries.slice(0, 1).map((entry) => (
+        <button
+          key={entry.entryId}
+          data-testid={`entry-only-${entry.competitionId}`}
+          onClick={() => onEntryPress(entry)}
+        >
+          {entry.competitionName}
         </button>
       ))}
     </div>
   ),
+  EventRecordRow: () => null,
+}));
+vi.mock("@/components/records", () => ({
   StandaloneRecordDetailModal: () => null,
 }));
 

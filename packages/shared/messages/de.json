@@ -81,6 +81,8 @@
     "add": "Hinzufügen",
     "edit": "Bearbeiten",
     "delete": "Löschen",
+    "share": "Teilen",
+    "moreActions": "Weitere Aktionen",
     "new": "Neu",
     "draft": "Entwurf",
     "notSet": "Nicht festgelegt",
@@ -1341,6 +1343,9 @@
     "filterSheet": {
       "title": "Filtern",
       "tagsAndNote": "(Zeigt nur Tage mit einem Eintrag, der alle ausgewählten Tags enthält)"
+    },
+    "list": {
+      "average": "Ø"
     }
   },
   "mypage": {
@@ -3440,6 +3445,7 @@
     },
     "waPointsCompare": {
       "buttonLabel": "Nach WA-Punkten vergleichen",
+      "headerButtonLabel": "WA-Punkte",
       "infoAriaLabel": "Was sind WA-Punkte?",
       "infoTooltip": "WA-Punkte sind das offizielle Punktesystem von World Aquatics. Eine Basiszeit auf Weltrekordniveau entspricht 1000 Punkten und wird als „1000 × (Basiszeit ÷ Zeit)³“ berechnet. So lässt sich die Schwimmleistung über Disziplinen und Bahnlängen hinweg vergleichen.",
       "modalTitle": "Nach WA-Punkten vergleichen",
@@ -4430,6 +4436,25 @@
     "bestBadge": {
       "first": "Debüt",
       "personalBest": "Persönliche Bestzeit"
+    },
+    "list": {
+      "all": "Alle",
+      "more": "Mehr",
+      "pickEvent": "Disziplin wählen",
+      "noRecordsForStroke": "Keine Zeiten",
+      "enterRecord": "Zeit eintragen",
+      "personalBest": "Bestzeit",
+      "bestOneYearAgo": "Bestzeit vor 1 Jahr",
+      "asOf": "Stand {date}",
+      "improvedInYear": "{diff} schneller als vor 1 Jahr",
+      "noChangeInYear": "Keine neue Bestzeit seit 1 Jahr",
+      "noMatchingRecords": "Keine passenden Zeiten",
+      "poolShortAbbrev": "25 m",
+      "poolLongAbbrev": "50 m",
+      "relayOnly": "Staffel",
+      "relayBest": "Staffel-Bestzeit",
+      "relayBestOneYearAgo": "Staffel-Bestzeit vor 1 Jahr",
+      "year": "{year}"
     }
   },
   "forms": {
@@ -4908,7 +4933,6 @@
   },
   "focusPoints": {
     "title": "Fokuspunkte",
-    "count": "{count} / {max}",
     "add": "+ Hinzufügen",
     "addAria": "Fokuspunkt hinzufügen",
     "editAria": "„{title}“ bearbeiten",
@@ -4924,8 +4948,7 @@
       "titleLabel": "Worauf du achten willst",
       "titlePlaceholder": "z. B. Rechte Hand weiter vorne eintauchen",
       "titleRequired": "Gib ein, worauf du achten willst",
-      "noteLabel": "Notiz (optional)",
-      "notePlaceholder": "Was dein Trainer gesagt hat, Tipps, die geholfen haben usw.",
+      "titleTooLong": "Bitte höchstens {max} Zeichen eingeben",
       "create": "Hinzufügen",
       "save": "Speichern",
       "cancel": "Abbrechen",

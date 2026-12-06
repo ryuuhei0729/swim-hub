@@ -78,6 +78,8 @@
     "add": "Add",
     "edit": "Edit",
     "delete": "Delete",
+    "share": "Share",
+    "moreActions": "More actions",
     "new": "New",
     "draft": "Draft",
     "notSet": "Not set",
@@ -1338,6 +1340,9 @@
     "filterSheet": {
       "title": "Filter",
       "tagsAndNote": "(Only shows days with a log matching all selected tags)"
+    },
+    "list": {
+      "average": "Avg"
     }
   },
   "mypage": {
@@ -3434,6 +3439,7 @@
     },
     "waPointsCompare": {
       "buttonLabel": "Compare by WA Points",
+      "headerButtonLabel": "WA Points",
       "infoAriaLabel": "What are WA Points?",
       "infoTooltip": "WA Points is World Aquatics' official points system. A world-record-level base time scores 1000 points, calculated as \"1000×(base time ÷ your time)³\", so performances can be compared across events and courses.",
       "modalTitle": "Compare by WA Points",
@@ -4427,6 +4433,25 @@
     "bestBadge": {
       "first": "First",
       "personalBest": "Personal Best"
+    },
+    "list": {
+      "all": "All",
+      "more": "More",
+      "pickEvent": "Choose an event",
+      "noRecordsForStroke": "No results",
+      "enterRecord": "Add result",
+      "personalBest": "Personal best",
+      "bestOneYearAgo": "Best 1 year ago",
+      "asOf": "As of {date}",
+      "improvedInYear": "{diff} faster this year",
+      "noChangeInYear": "No new best this year",
+      "noMatchingRecords": "No matching records",
+      "poolShortAbbrev": "SCM",
+      "poolLongAbbrev": "LCM",
+      "relayOnly": "Relay",
+      "relayBest": "Relay best",
+      "relayBestOneYearAgo": "Relay best 1 year ago",
+      "year": "{year}"
     }
   },
   "forms": {
@@ -4905,7 +4930,6 @@
   },
   "focusPoints": {
     "title": "Focus points",
-    "count": "{count} / {max}",
     "add": "+ Add",
     "addAria": "Add a focus point",
     "editAria": "Edit \"{title}\"",
@@ -4921,8 +4945,7 @@
       "titleLabel": "What to focus on",
       "titlePlaceholder": "e.g. Reach further on the right-hand entry",
       "titleRequired": "Enter what you want to focus on",
-      "noteLabel": "Note (optional)",
-      "notePlaceholder": "What your coach said, tips that worked, etc.",
+      "titleTooLong": "Please keep it to {max} characters or fewer",
       "create": "Add",
       "save": "Save",
       "cancel": "Cancel",

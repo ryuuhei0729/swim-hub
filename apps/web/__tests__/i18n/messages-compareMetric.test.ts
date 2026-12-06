@@ -33,7 +33,7 @@
  * Sprint Contract 検証観点:
  *   [V-I01] 上記キーが ja/en/de/ko/zh の5言語すべてに空でない文字列として存在する
  *   [V-I02] en.json の値に日本語文字が含まれない (翻訳漏れ検出)
- *   [V-I03] 新規キーを既存の `teams.waPointsCompare` 名前空間 (既存10キー厳密一致テストが
+ *   [V-I03] 新規キーを既存の `teams.waPointsCompare` 名前空間 (既知の11キーの厳密一致テストが
  *           WaPointsInfoTooltip.test.tsx に既にある) に追加していないこと (回帰ガード)
  *   [V-I04] ageCategory.* の5区分と compareMetric.* の3指標が、それぞれ他と重複しない
  *           一意な文言であること (コピペミスで同じ文言が複数キーに入る事故の検出)
@@ -115,9 +115,12 @@ describe("[V-I02] en.json の値に日本語文字が含まれない (翻訳漏�
 });
 
 describe("[V-I03] 新規キーは既存 teams.waPointsCompare 名前空間に追加されていない (回帰ガード)", () => {
-  it("teams.waPointsCompare のキー一覧は既存10キーのみのままである (WaPointsInfoTooltip.test.tsx の厳密一致テストと対称の確認)", () => {
+  it("teams.waPointsCompare のキー一覧は既知の11キーのみである (WaPointsInfoTooltip.test.tsx の厳密一致テストと対称の確認)", () => {
+    // headerButtonLabel はモバイルのランキング画面のヘッダーに置いた「WA比較」ボタンの文言 (2026-12-03 追加)。
+    // compareMetric の新規キーではないので、ここに加える
     const KNOWN_KEYS = [
       "buttonLabel",
+      "headerButtonLabel",
       "infoAriaLabel",
       "infoTooltip",
       "modalTitle",

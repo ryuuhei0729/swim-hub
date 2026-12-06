@@ -8,7 +8,8 @@
  *           scope="practice" / targetId=そのログのid / titleOverride=practice.title
  *           (未入力なら「練習」) が渡る
  *   [V-48b] ログが0件の行 (log===null) をタップすると、targetId=practice.id が渡る
- *           (buildPracticeLogRows の id 契約: log?.id ?? practice.id と一致すること)
+ *           (id 契約: log?.id ?? practice.id。2026-12-03 の一覧の作り直し以降は
+ *           PracticesScreen の handlePracticePress がこの契約で targetId を決める)
  *   [V-48c] 同じ練習に複数ログがあるとき、どのログの行をタップしたかで targetId が変わる
  *           (兄弟ログの id を誤って渡さない)
  *
@@ -25,8 +26,8 @@
  *
  * トートロジー防止メモ:
  *   期待値 (どのケースでどの id が targetId になるべきか) は Planner が実測した
- *   buildPracticeLogRows の id 契約 (`id: log?.id ?? practice.id`, packages/shared/utils/
- *   practiceLogRows.ts) と PM 確定仕様 (タップした1件のみ) から導出したものであり、
+ *   id 契約 (`id: log?.id ?? practice.id`。当時は packages/shared/utils/practiceLogRows.ts の
+ *   buildPracticeLogRows が担っていた) と PM 確定仕様 (タップした1件のみ) から導出したものであり、
  *   PracticesScreen.tsx の実装を読んでコピーしたものではない。
  */
 
@@ -139,6 +140,10 @@ vi.mock("@/contexts/AuthProvider", () => ({
 
 import { PracticesScreen } from "../PracticesScreen";
 
+/** メニュー1件の行 (Pressable)。RN モックは accessibilityLabel を属性 accessibilitylabel のまま出す */
+const menuButtonsOf = (label: string) =>
+  Array.from(document.querySelectorAll<HTMLElement>(`button[accessibilitylabel="${label}"]`));
+
 function createWrapper(queryClient: QueryClient) {
   return ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -207,12 +212,13 @@ describe("PracticesScreen — 行タップで DayDetailModal に渡る targetId/
 
     await waitFor(() => expect(apiMocks.getPractices).toHaveBeenCalled());
 
-    // ListToolbar/SortBottomSheet 等にも button 要素があるため、練習カード固有のタイトル
-    // テキストから closest("button") でカード自体の Pressable を辿る
-    // (PracticeItem.test.tsx と同一のセレクタ手法)。practice_logs 配列順 = 表示順。
-    const titleNodes = screen.getAllByText("朝練");
-    expect(titleNodes.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(titleNodes[0]!.closest("button")!);
+    // 2026-12-03 の作り直しで、練習名は1回だけ出し、メニュー1件ごとに押せる行になった。
+    // メニューの行は読み上げ用のラベル「練習名 メニュー」で引く。practice_logs 配列順 = 表示順。
+    const menuButtons = menuButtonsOf("朝練 100m × 4");
+    expect(menuButtons).toHaveLength(2);
+    // 練習名は同じ練習のメニューごとにくり返さない
+    expect(screen.getAllByText("朝練")).toHaveLength(1);
+    fireEvent.click(menuButtons[0]!);
 
     await waitFor(() => expect(capturedModalProps.current).not.toBeNull());
     expect(capturedModalProps.current?.scope).toBe("practice");
@@ -220,15 +226,15 @@ describe("PracticesScreen — 行タップで DayDetailModal に渡る targetId/
     expect(capturedModalProps.current?.titleOverride).toBe("朝練");
   });
 
-  it("[V-48c] 同じ練習の2件目のログ行をタップすると targetId が別のログidになる", async () => {
+  it("[V-48c] 同じ練習の2件目のメニューの行をタップすると targetId が別のログidになる", async () => {
     apiMocks.getPractices.mockResolvedValue([PRACTICE_WITH_TITLE]);
     render(<PracticesScreen />, { wrapper: createWrapper(queryClient) });
 
     await waitFor(() => expect(apiMocks.getPractices).toHaveBeenCalled());
 
-    const titleNodes = screen.getAllByText("朝練");
-    expect(titleNodes.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(titleNodes[1]!.closest("button")!);
+    const menuButtons = menuButtonsOf("朝練 100m × 4");
+    expect(menuButtons).toHaveLength(2);
+    fireEvent.click(menuButtons[1]!);
 
     await waitFor(() => expect(capturedModalProps.current).not.toBeNull());
     expect(capturedModalProps.current?.targetId).toBe("log-B");

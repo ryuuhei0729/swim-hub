@@ -38,6 +38,7 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { buildAuthContext } from "@/__tests__/helpers/authContext";
 
 import { EntryDetail } from "../components/EntryDetail";
+import { getAllMenuIcons, queryMenuIcon } from "./helpers/moreActions";
 
 const ENTRY_ROWS = [
   { id: "entry-a", style_id: 1, entry_time: 60.5, note: null, style: { id: 1, name_jp: "100m自由形", style: "fr" } },
@@ -94,8 +95,8 @@ describe("EntryDetail エントリーの削除・大会画像・チームの記�
     );
 
     // 大会の削除 (onDeleteCompetition) は渡していないので、ゴミ箱はエントリーの分だけ
-    await waitFor(() => expect(screen.getAllByTestId("icon-trash-2")).toHaveLength(2));
-    fireEvent.click(screen.getAllByTestId("icon-trash-2")[1]!.closest("button")!); // 直前で2件あることを確認済み
+    await waitFor(() => expect(getAllMenuIcons("trash-2")).toHaveLength(2));
+    fireEvent.click(getAllMenuIcons("trash-2")[1]!.closest("button")!); // 直前で2件あることを確認済み
     expect(onDeleteEntry).toHaveBeenCalledWith("entry-b");
   });
 
@@ -151,7 +152,7 @@ describe("EntryDetail エントリーの削除・大会画像・チームの記�
       />,
     );
 
-    await waitFor(() => expect(screen.getAllByTestId("icon-trash-2")).toHaveLength(2));
+    await waitFor(() => expect(getAllMenuIcons("trash-2")).toHaveLength(2));
   });
 
   it.each([
@@ -172,6 +173,6 @@ describe("EntryDetail エントリーの削除・大会画像・チームの記�
     );
 
     await waitFor(() => expect(screen.getByText("100m自由形")).toBeTruthy());
-    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
+    expect(queryMenuIcon("trash-2")).toBeNull();
   });
 });

@@ -77,9 +77,10 @@ describe("[V-WAI 反転] TeamMemberList から WAポイント比較ボタン + i
   // 削除すると「ボタンがどこにも無い」状態でも全 green になり、移設の失敗
   // (= 機能の消失) を誰も検出できなくなる。
   //
-  // 移設先の検証 (配置・ポップアップ本文・比較モーダルを開かないこと) は
-  //   components/teams/rankings/__tests__/TeamRankings.waPointsCompare.test.tsx
-  // の [V-B36]〜[V-B38] が引き継いでいる。
+  // 移設先の検証は (2026-12-03 にボタンはランキング画面のヘッダー右上、info は比較シートの見出しへ移した)
+  //   ボタン: screens/__tests__/TeamRankingsScreen.waPointsCompare.test.tsx
+  //   info (WA 専用の説明がシートの中で開く): wa-points-compare/__tests__/WaPointsCompareModal.test.tsx
+  // が引き継いでいる。
   // ---------------------------------------------------------------------------
   it("[V-WAI-01 反転] メンバータブに「WAポイントで比較」ボタンと info アイコンが存在しない", () => {
     const { container } = renderList();

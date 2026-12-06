@@ -65,7 +65,6 @@ export const TeamMemberFocusPoints: React.FC<TeamMemberFocusPointsProps> = ({
             </View>
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>{point.title}</Text>
-              {point.note ? <Text style={styles.rowNote}>{point.note}</Text> : null}
             </View>
           </View>
         ))}
@@ -202,11 +201,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     color: colors.textPrimary,
-  },
-  rowNote: {
-    marginTop: 2,
-    fontSize: 12,
-    color: colors.textSecondary,
   },
   mastered: {
     marginTop: 4,

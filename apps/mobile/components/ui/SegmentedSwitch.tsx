@@ -3,8 +3,9 @@
 // =============================================================================
 // セグメントスイッチ。ランキングの絞り込みと、距離・種目などのチップ選択で共有する。
 // グレーの枠の中に選択肢を並べ、選択中だけを塗る。塗り方は `appearance` で選ぶ:
-//   - raised (既定): 白く浮かせる。ランキング (web の FilterRadioGroup の variant="switch" と同じ)
-//   - primary: 青地に白。距離・種目・泳法の選択 (web の segmentedSwitchStyles と同じ)
+//   - raised (既定): 白く浮かせる (web の FilterRadioGroup の variant="switch" と同じ)。
+//     2026-12-03 にランキングも primary に変えたため、今はどこからも使っていない
+//   - primary: 青地に白。距離・種目・泳法の選択とランキング (web の segmentedSwitchStyles と同じ)
 // `startsNewRow` の選択肢の前には
 // 縦線を挟む (種目の 個人 | リレー の区切り)。
 // 枠ごと横スクロールにできる (`scrollable`)。種目・距離のように選択肢が多い軸で使い、
@@ -27,7 +28,7 @@ export interface SwitchOption<T extends string | number> {
   startsNewRow?: boolean;
 }
 
-/** 選択中の見た目。raised = 白く浮かせる (ランキング)、primary = 青地に白文字 */
+/** 選択中の見た目。raised = 白く浮かせる、primary = 青地に白文字 (練習ログ・ランキング) */
 export type SwitchAppearance = "raised" | "primary";
 
 export interface SegmentedSwitchProps<T extends string | number> {

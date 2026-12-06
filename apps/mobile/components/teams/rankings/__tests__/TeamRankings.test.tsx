@@ -202,7 +202,7 @@ function renderRankings() {
   });
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <TeamRankings teamId={TEAM_ID} members={[]} />
+      <TeamRankings teamId={TEAM_ID} />
     </QueryClientProvider>,
   );
   // `queryClient` を返すのは「セッション中に styles マスターが変わった」状態を
@@ -224,7 +224,7 @@ async function lastRpcArgs(fake: ReturnType<typeof makeSupabase>, atLeast = 1) {
 // 旧ヘルパ `filterButton` / `filterBadgeText` / `openFilterSheet` は対象が無くなったので削除。
 //
 // ⚠️ RN モックでは `testID` が DOM 属性 `testid` になる (data-testid ではない) ので
-//    属性セレクタで引く。選択中は SegmentedSwitch の itemSelected (#FFFFFF) で判定する
+//    属性セレクタで引く。選択中は SegmentedSwitch の itemSelectedPrimary (#2563EB) で判定する
 //    (`accessibilityState` は DOM に出ない)。
 // ---------------------------------------------------------------------------
 type FilterGroup = "gender" | "pool-type" | "event" | "distance" | "period" | "scope" | "aggregation";
@@ -241,7 +241,7 @@ const optionNodes = (group: FilterGroup) =>
   );
 const filterOption = (group: FilterGroup, value: string | number) =>
   getTid(`team-rankings-${group}-option-${value}`);
-const isSelectedOption = (node: HTMLElement) => node.style.backgroundColor === "rgb(255, 255, 255)";
+const isSelectedOption = (node: HTMLElement) => node.style.backgroundColor === "rgb(37, 99, 235)";
 const selectedLabels = (group: FilterGroup) =>
   optionNodes(group)
     .filter(isSelectedOption)
@@ -974,7 +974,7 @@ describe("TeamRankings (mobile)", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { container } = render(
       <QueryClientProvider client={queryClient}>
-        <TeamRankings teamId={TEAM_ID} members={[]} />
+        <TeamRankings teamId={TEAM_ID} />
       </QueryClientProvider>,
     );
 

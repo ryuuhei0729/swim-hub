@@ -12,7 +12,8 @@
  *               `infoTooltip` を内部で解決して表示する。呼び出し元ごとに独立した
  *               data-testid を持てる (同じコンポーネントを複数箇所で使っても衝突しない)
  *   [V-ICON-16] 新規 i18n キーを追加せず、既存 `teams.waPointsCompare` 名前空間の
- *               既存キー (10個) のみで完結する (回帰ガード)
+ *               既知のキー (11個) のみで完結する (回帰ガード。headerButtonLabel は
+ *               2026-12-03 にモバイルのランキング画面のヘッダーの「WA比較」ボタン用に追加)
  *   [V-ICON-ARIA] info ボタンの aria-describedby が、実在するツールチップ要素の id を
  *               指し、その要素が期待する説明文を含む (id 文字列の存在確認だけで終わらせず、
  *               参照先の実体まで検証する)。同一ページに複数インスタンスがあっても
@@ -117,9 +118,10 @@ describe("[V-ICON-15] WaPointsInfoTooltip: teams.waPointsCompare の翻訳を内
     expect(screen.getByTestId("info-tooltip")).toHaveTextContent(EXPECTED_EN_TOOLTIP_TEXT);
   });
 
-  it("[V-ICON-16] 新規 i18n キーは追加されていない (teams.waPointsCompare は既存10キーのみ)", () => {
+  it("[V-ICON-16] 新規 i18n キーは追加されていない (teams.waPointsCompare は既知の11キーのみ)", () => {
     const KNOWN_KEYS = [
       "buttonLabel",
+      "headerButtonLabel",
       "infoAriaLabel",
       "infoTooltip",
       "modalTitle",

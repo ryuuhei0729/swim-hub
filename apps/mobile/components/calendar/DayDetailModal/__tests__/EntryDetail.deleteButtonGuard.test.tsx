@@ -52,6 +52,7 @@ import { buildAuthContext } from "@/__tests__/helpers/authContext";
 
 import { EntryDetail } from "../components/EntryDetail";
 import type { EntryDetailProps } from "../types";
+import { getMenuIcon, queryMenuIcon } from "./helpers/moreActions";
 
 function makeEntry(overrides: Partial<CalendarItem> = {}): CalendarItem {
   return {
@@ -103,14 +104,14 @@ describe("EntryDetail 削除ボタンの isTeamCompetition ガード", () => {
     await waitFor(() => {
       expect(screen.getByText("テスト大会")).toBeTruthy();
     });
-    expect(screen.queryByTestId("icon-trash-2")).toBeNull();
+    expect(queryMenuIcon("trash-2")).toBeNull();
   });
 
   it("[V-M-E02] isTeamCompetition=false (個人大会) のとき削除ボタンが描画される (セレクタの健全性確認)", async () => {
     renderEntryDetail({ isTeamCompetition: false });
 
     await waitFor(() => {
-      expect(screen.getByTestId("icon-trash-2")).toBeTruthy();
+      expect(getMenuIcon("trash-2")).toBeTruthy();
     });
   });
 });

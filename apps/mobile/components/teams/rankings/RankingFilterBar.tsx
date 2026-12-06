@@ -149,10 +149,21 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* 性別と水路は選択肢が2〜3個なので1行に並べる */}
+      {/* 水路と性別は選択肢が2〜3個なので1行に並べる。水路を先に置く (2026-12-03 ユーザー指定) */}
       <View style={styles.inlineRow}>
+        <SegmentedSwitch<PoolType>
+          appearance="primary"
+          accessibilityLabel={t("teams.ranking.filter.poolType")}
+          options={(isIndividual ? RANKING_POOL_TYPE_VALUES : RELAY_RANKING_POOL_TYPE_VALUES).map(
+            (poolType) => ({ value: poolType, label: poolTypeLabel(poolType) }),
+          )}
+          selectedValue={state.poolType}
+          onSelect={handlePoolTypeSelect}
+          testID="team-rankings-pool-type"
+        />
         {isIndividual ? (
           <SegmentedSwitch<RankingGenderFilter>
+            appearance="primary"
             accessibilityLabel={t("teams.ranking.filter.gender")}
             options={RANKING_GENDER_VALUES.map((gender) => ({
               value: gender,
@@ -165,6 +176,7 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
           />
         ) : (
           <SegmentedSwitch<RelayRankingGenderFilter>
+            appearance="primary"
             accessibilityLabel={t("teams.ranking.relay.filter.genderCategory")}
             options={RELAY_RANKING_GENDER_VALUES.map((category) => ({
               value: category,
@@ -175,19 +187,11 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
             testID="team-rankings-gender"
           />
         )}
-        <SegmentedSwitch<PoolType>
-          accessibilityLabel={t("teams.ranking.filter.poolType")}
-          options={(isIndividual ? RANKING_POOL_TYPE_VALUES : RELAY_RANKING_POOL_TYPE_VALUES).map(
-            (poolType) => ({ value: poolType, label: poolTypeLabel(poolType) }),
-          )}
-          selectedValue={state.poolType}
-          onSelect={handlePoolTypeSelect}
-          testID="team-rankings-pool-type"
-        />
       </View>
 
       {eventOptions.length > 0 && (
         <SegmentedSwitch<RankingEventValue>
+          appearance="primary"
           accessibilityLabel={t("teams.ranking.filter.style")}
           options={eventOptions}
           selectedValue={toRankingEventValue(state.event)}
@@ -199,6 +203,7 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
 
       {distanceChoices.length > 0 && (
         <SegmentedSwitch<number>
+          appearance="primary"
           accessibilityLabel={t("teams.ranking.filter.distance")}
           options={distanceChoices.map((choice) => ({
             value: choice.distance,
@@ -253,6 +258,7 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
               <Text style={styles.sheetNote}>{t("teams.ranking.period.fiscalYearNote")}</Text>
             )}
             <SegmentedSwitch<RankingPeriodValue>
+              appearance="primary"
               accessibilityLabel={t("teams.ranking.filter.period")}
               options={periodOptions}
               selectedValue={toRankingPeriodValue(state.period)}
@@ -268,6 +274,7 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
                 <Text style={styles.sheetNote}>{t("teams.ranking.scope.allCompetitionsNote")}</Text>
               )}
               <SegmentedSwitch<RankingScope>
+                appearance="primary"
                 accessibilityLabel={t("teams.ranking.filter.scope")}
                 options={scopeOptions}
                 selectedValue={state.scope}
@@ -280,6 +287,7 @@ export const RankingFilterBar: React.FC<RankingFilterBarProps> = ({
             <View style={styles.sheetGroup}>
               <Text style={styles.sheetLabel}>{t("teams.ranking.filter.aggregation")}</Text>
               <SegmentedSwitch<RankingAggregation>
+                appearance="primary"
                 accessibilityLabel={t("teams.ranking.filter.aggregation")}
                 options={aggregationOptions}
                 selectedValue={state.aggregation}

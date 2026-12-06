@@ -77,9 +77,6 @@ export default function MemberFocusPoints({ teamId, memberId }: MemberFocusPoint
                     <span className="block text-sm font-semibold text-gray-900 break-words">
                       {point.title}
                     </span>
-                    {point.note && (
-                      <span className="mt-0.5 block text-xs text-gray-500 break-words">{point.note}</span>
-                    )}
                   </span>
                 </li>
               ))}

@@ -17,7 +17,7 @@
  *              証明、V-M-PE01 の偽陽性防止・非退行)
  */
 
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
 import { renderWithQuery as render } from "@/__tests__/helpers/testUtils";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createMockSupabaseClient } from "@/__mocks__/supabase";
@@ -55,6 +55,7 @@ vi.mock("react-native", async (importOriginal) => {
 });
 
 import { PracticeLogDetail } from "../components/PracticeLogDetail";
+import { getMenuIcon, queryMenuIcon } from "./helpers/moreActions";
 
 function makeItem(type: CalendarItem["type"], id: string, teamId?: string): CalendarItem {
   return {
@@ -98,7 +99,7 @@ describe("PracticeLogDetail (practice/team_practice) 練習編集ボタンの te
     const onEditPractice = vi.fn();
     renderItem(makeItem("team_practice", "practice-team-1", "team-x"), true, { onEditPractice });
 
-    expect(screen.queryByTestId("icon-edit-2")).toBeNull();
+    expect(queryMenuIcon("edit-2")).toBeNull();
   });
 
   it("[V-M-PE02] type=practice (個人練習) では練習編集ボタンが描画され、押下で onEditPractice(item) が呼ばれる (セレクタの健全性確認・非退行)", () => {
@@ -106,7 +107,7 @@ describe("PracticeLogDetail (practice/team_practice) 練習編集ボタンの te
     const item = makeItem("practice", "practice-personal-1");
     renderItem(item, true, { onEditPractice });
 
-    fireEvent.click(screen.getByTestId("icon-edit-2").closest("button")!);
+    fireEvent.click(getMenuIcon("edit-2").closest("button")!);
 
     expect(onEditPractice).toHaveBeenCalledTimes(1);
     expect(onEditPractice).toHaveBeenCalledWith(item);
