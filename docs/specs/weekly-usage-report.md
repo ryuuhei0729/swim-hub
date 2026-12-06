@@ -183,12 +183,27 @@ Timer の利用はサーバーに記録されていない (IndexedDB のみ。`a
 
 ## メール
 
-- テキストのみ。件名は `【週次レポート】2026/10/31〜11/06 の利用状況` (期間は JST、終了日は金曜の包含表記)
+- text と HTML の両方を送る (HTML は 2026-12-06 追加。下の「HTML メール」)。件名は `【週次レポート】2026/10/31〜11/06 の利用状況` (期間は JST、終了日は金曜の包含表記)
 - 本文
   - 冒頭に集計期間 (JST) と生成時刻を書く
   - 区分 1〜9 の順に、見出し行と「表示名: 今週の値 (先週 N / +差分)」を並べる。減少は `-3`、同じなら `±0`
   - 末尾に「その他の指標」(ラベルの無いキー) と「未分類テーブル」を置く
   - 前週分の `email_sent_at` が NULL なら「前週のレポートは未送信でした」と注記する
+
+## グラフのページ (2026-11-21 追加)
+
+- text は冒頭の生成時刻の次の行に「グラフで見る: <URL>」を、HTML は見出しの下にボタンを載せる。URL は `{WEEKLY_REPORT_VIEW_BASE_URL (既定 https://swim-hub.app)}/ja/weekly-report/{week_start}?sig={署名}`
+- 署名は `WEEKLY_REPORT_VIEW_SECRET` を鍵にした HMAC-SHA256 (対象は `weekly-report-view:{week_start}`、base64url)。署名と検証は `supabase/functions/_shared/weekly-report-signature.ts` の1か所にあり、Web も同じファイルを import する。secret が無ければリンクを載せない
+- ページは swim-hub Web の `apps/web/app/[locale]/weekly-report/[weekStart]/`。ログイン不要 (middleware の publicRoutes)。署名なし・不一致・土曜の yyyy-MM-dd でない・その週の行が無いときは 404。`noindex` と `referrer: no-referrer` を付ける
+- 表示: 主要4指標 (新規登録・アクティブユーザー・有料会員 (provider 合計)・AI 読み取り回数 (app・種類の合計)) のタイルと12週の小さな推移、新規登録とアクティブユーザーの12週の折れ線 (行の無い週は途切れる)、動線、区分 1〜8 の今週/先週の比較バー、その他の指標、未分類テーブル
+- 区分・表示名・動線の割合・主要4指標 (`KEY_METRICS`) は `weekly-report-format.ts` をメールと共有する。先週比はメールと同じく、ちょうど7日前の行とだけ比べる
+
+## HTML メール (2026-12-06 追加)
+
+- `supabase/functions/_shared/weekly-report-html.ts` の `formatWeeklyReportHtml`。Resend に `text` と `html` を両方渡す (HTML を表示しないメーラーは text を出す)
+- Gmail で消える・動かない `<style>`・`<script>`・SVG・画像を使わず、table とインライン style だけで組む。推移のグラフは載せず、グラフのページへのボタンで代える (RPC が返すのは今週と先週だけ)
+- 並び: 見出し (集計期間・生成時刻・前週未送信の注記) → グラフのページへのボタン (secret があるときだけ) → 主要4指標のタイル (2 × 2) → 動線の棒 → 区分 1〜8 の今週/先週の棒 → その他の指標 → 未分類テーブル
+- 先週比・注記・落とさない指標の扱いは text と同じ。指標キーと未分類テーブル名は DB 由来なので HTML エスケープする
 
 ## Edge Function の入出力
 
@@ -253,7 +268,6 @@ docs/ops/weekly-usage-report.md                          secret と vault の設
 ### 範囲外
 - 課金のイベントログ (webhook の改修)
 - 閲覧ベースのアクティブユーザー (トラッキングの新設)
-- HTML メール・グラフ・ダッシュボード
 - 過去の週のバックフィル
 - pgTAP を CI に載せること (現状 CI で走っていない。別タスク)
 - scanner / timer 側のコード変更

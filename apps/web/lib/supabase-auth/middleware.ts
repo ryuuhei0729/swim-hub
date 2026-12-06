@@ -198,6 +198,8 @@ export async function updateSession(request: NextRequest) {
     "/tokushoho",
     "/pricing",
     "/time-level",
+    // 運営者向けの週次利用レポート。ログインではなく、ページ側で署名付きリンク (?sig=) を検証する
+    "/weekly-report",
     "/api",
     "/_next",
   ];
