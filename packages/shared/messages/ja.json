@@ -342,7 +342,8 @@
     },
     "bestBadge": {
       "first": "初"
-    }
+    },
+    "handoffGuardianNotice": "保護者アカウントでは、この計測結果や読み取り結果を開けません"
   },
   "nav": {
     "practice": "練習記録",
@@ -5054,6 +5055,40 @@
       "close": "閉じる",
       "animationText": "フィードバックが届きました",
       "skipAnimation": "アニメーションをスキップ"
+    }
+  },
+  "timerHandoff": {
+    "status": {
+      "not_found": "計測結果が見つかりません",
+      "other_account": "SwimHub Timer で別のアカウントにログインして計測された結果です",
+      "expired": "計測結果の期限（24時間）が切れています",
+      "consumed": "この計測結果はすでに記録に保存されています"
+    },
+    "form": {
+      "loadedBanner": "SwimHub Timer から読み込みました",
+      "noMatchingStyle": "計測した距離に一致する種目がありません。種目を選んでください",
+      "measureButton": "SwimHub Timer で計測",
+      "timerNotInstalled": "SwimHub Timer が見つかりません。インストールしてからもう一度お試しください",
+      "videoNotAttached": "動画は添付されません",
+      "measureFailed": "計測の準備に失敗しました。もう一度お試しください"
+    },
+    "save": {
+      "consumeFailed": "記録は保存されています",
+      "videoDroppedPremium": "Premium ではないため、動画は添付せずに保存しました",
+      "videoAttachFailed": "記録は保存されましたが、動画を添付できませんでした"
+    },
+    "draft": {
+      "resumePrompt": "入力途中の記録があります。続きから入力しますか？",
+      "resume": "続きから入力",
+      "discard": "破棄する",
+      "restoredWithoutResult": "計測結果は送られていません。入力途中の内容を戻しました"
+    },
+    "select": {
+      "title": "計測結果の読み込み",
+      "heading": "記録を追加する大会を選んでください",
+      "newCompetition": "新しい大会として入力",
+      "untitled": "名称未設定の大会",
+      "loadFailed": "計測結果を確認できませんでした。通信状況を確認してもう一度お試しください"
     }
   }
 }

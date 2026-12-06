@@ -18,6 +18,7 @@
 import { render } from "@testing-library/react";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import ja from "@apps/shared/messages/ja.json";
 
 vi.mock("@/screens/PracticeFormScreen", () => ({ PracticeFormScreen: () => null }));
 vi.mock("@/screens/PracticeLogFormScreen", () => ({ PracticeLogFormScreen: () => null }));
@@ -26,6 +27,11 @@ vi.mock("@/screens/PracticeTimeFormScreen", () => ({ PracticeTimeFormScreen: () 
 vi.mock("@/screens/RecordFormScreen", () => ({ RecordFormScreen: () => null }));
 vi.mock("@/screens/CompetitionBasicFormScreen", () => ({ CompetitionBasicFormScreen: () => null }));
 vi.mock("@/screens/CompetitionTabFormScreen", () => ({ CompetitionTabFormScreen: () => null }));
+// SwimHub Timer の受け渡しで「記録を追加する大会」を選ぶ画面。未モックだと実物が AuthProvider 経由で
+// expo-auth-session (expo-modules-core の CodedError 未モック) に到達して落ちる
+vi.mock("@/screens/TimerResultCompetitionSelectScreen", () => ({
+  TimerResultCompetitionSelectScreen: () => null,
+}));
 vi.mock("@/screens/EntryLogFormScreen", () => ({ EntryLogFormScreen: () => null }));
 // TeamRecordBulkFormScreen (旧・チーム大会記録の代理入力画面) は2階層化に伴い
 // TeamRecordStyleListScreen (一覧) / TeamRecordStyleDetailScreen (詳細) の
@@ -169,6 +175,12 @@ describe("MainStack — 登録された画面", () => {
     expect(resolve("GoalForm", { goalId: "g1" })).toBe("目標編集");
     expect(resolve("MilestoneForm", { goalId: "g1" })).toBe("マイルストーン作成");
     expect(resolve("MilestoneForm", { goalId: "g1", milestoneId: "m1" })).toBe("マイルストーン編集");
+  });
+
+  it("[timer-handoff] TimerResultCompetitionSelect が1つ登録され、タイトルが付いている", () => {
+    const registered = stackMocks.screens.filter((s) => s.name === "TimerResultCompetitionSelect");
+    expect(registered).toHaveLength(1);
+    expect((registered[0]!.options as { title?: string }).title).toBe(ja.timerHandoff.select.title);
   });
 
   it("[account] 設定 (Settings) は無く、アカウント配下の3画面がアカウントの行と同じタイトルで登録されている", () => {

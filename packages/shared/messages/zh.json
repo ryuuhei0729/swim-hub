@@ -342,7 +342,8 @@
     },
     "bestBadge": {
       "first": "首次"
-    }
+    },
+    "handoffGuardianNotice": "监护人账号无法打开计时结果或扫描结果"
   },
   "nav": {
     "practice": "训练记录",
@@ -5054,6 +5055,40 @@
       "close": "关闭",
       "animationText": "收到了反馈",
       "skipAnimation": "跳过动画"
+    }
+  },
+  "timerHandoff": {
+    "status": {
+      "not_found": "找不到计时结果",
+      "other_account": "这是在 SwimHub Timer 中以其他账号登录时计时的结果",
+      "expired": "计时结果已过期（24小时）",
+      "consumed": "该计时结果已保存到成绩记录中"
+    },
+    "form": {
+      "loadedBanner": "已从 SwimHub Timer 读取",
+      "noMatchingStyle": "没有与所计时距离相符的项目，请选择项目",
+      "measureButton": "用 SwimHub Timer 计时",
+      "timerNotInstalled": "未找到 SwimHub Timer，请安装后再试",
+      "videoNotAttached": "不会附加视频",
+      "measureFailed": "计时准备失败，请重试"
+    },
+    "save": {
+      "consumeFailed": "成绩已保存",
+      "videoDroppedPremium": "由于不是 Premium 会员，已在不附加视频的情况下保存",
+      "videoAttachFailed": "成绩已保存，但视频未能附加"
+    },
+    "draft": {
+      "resumePrompt": "有尚未完成的成绩记录，是否继续输入？",
+      "resume": "继续输入",
+      "discard": "放弃",
+      "restoredWithoutResult": "没有收到计时结果，已恢复您输入到一半的内容"
+    },
+    "select": {
+      "title": "读取计时结果",
+      "heading": "请选择要添加成绩的比赛",
+      "newCompetition": "作为新比赛输入",
+      "untitled": "未命名比赛",
+      "loadFailed": "无法确认计时结果，请检查网络后重试"
     }
   }
 }

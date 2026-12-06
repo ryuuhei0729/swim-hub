@@ -17,7 +17,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { format, parseISO, isValid, isBefore } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateCalendarAfterSave } from "@/hooks/dayDetailQueries";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/providers/ToastProvider";
 import { hasPendingAchievementPrompt, requestStoreReviewOnce } from "@/lib/storeReview";
@@ -89,6 +89,28 @@ import {
 import { resolveEntryMutations } from "@/utils/entryMutations";
 import type { ResolveExistingEntry, ResolveFormEntry } from "@/utils/entryMutations";
 import { resolveInitialEntryTabIndex } from "@/utils/entryTabIndex";
+import { countBillableSplitTimes, limitSplitTimesForFreePlan } from "@/utils/splitTimeLimit";
+import {
+  buildTimerHandoffRecordInput,
+  mergeTimerHandoffNote,
+  narrowStylesByRaceDistance,
+  type TimerHandoff,
+} from "@/lib/timerHandoff/applyTimerHandoff";
+import { consumeTimerHandoff, fetchTimerHandoff } from "@/lib/timerHandoff/api";
+import {
+  clearCompetitionFormDraft,
+  loadCompetitionFormDraft,
+  type CompetitionFormDraft,
+  saveCompetitionFormDraft,
+} from "@/lib/timerHandoff/competitionFormDraft";
+import {
+  parseCompetitionFormDraftForm,
+  type CompetitionFormDraftForm,
+  type DraftEntryRow,
+  type DraftRecordRow,
+  type DraftSplitTime,
+} from "@/lib/timerHandoff/competitionFormDraftForm";
+import { openTimerMeasure } from "@/lib/timerHandoff/openTimerApp";
 import type { MainStackParamList } from "@/navigation/types";
 import type { Style, PoolType, RecordInsert } from "@apps/shared/types";
 
@@ -105,44 +127,13 @@ const COMPETITION_TAB_LABEL_KEYS: Record<CompetitionTab, string> = {
   record: "competition.form.tabRecord",
 };
 
-// ---- エントリー行 ----
-interface EntryDraftRow {
-  /** ドラフトローカルID */
-  draftId: string;
-  /** 既存DBエントリーID (編集時) */
-  existingEntryId?: string;
-  styleId: string;
-  entryTime: number;
-  entryTimeDisplayValue: string;
-  note: string;
-  /** リレー区分 (web EntryDraft.isRelaying と同一) */
-  isRelaying: boolean;
-}
-
-// ---- スプリットタイム ----
-interface SplitTimeData {
-  distance: number | string;
-  splitTime: number;
-  splitTimeDisplayValue: string;
-}
-
-// ---- レースレコード行 ----
-interface RecordDraftRow {
-  /** ドラフトローカルID */
-  draftId: string;
-  /** 既存DBレコードID (編集時) */
-  existingRecordId?: string;
-  styleId: string;
-  time: number;
-  timeDisplayValue: string;
-  isRelaying: boolean;
-  splitTimes: SplitTimeData[];
-  note: string;
-  reactionTime: string;
-  /** 既存動画パス (編集時に表示・削除・差し替え可能にする) */
-  videoPath: string | null;
-  videoThumbnailPath: string | null;
-}
+// ---- エントリー行 / スプリットタイム / レースレコード行 ----
+// 形は SwimHub Timer 計測中の下書き (competitionFormDraftForm) と共有する。
+// RecordDraftRow.videoPath は既存動画パス (編集時に表示・削除・差し替え可能にする)。
+// 受け渡しの動画 (#51/#52) のプレビューにも使う。
+type EntryDraftRow = DraftEntryRow;
+type SplitTimeData = DraftSplitTime;
+type RecordDraftRow = DraftRecordRow;
 
 function createEmptyEntry(): EntryDraftRow {
   return {
@@ -190,8 +181,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
     initialTab,
     targetEntryId,
     origin,
+    timerHandoffId,
+    timerDraftRequestId,
   } = route.params;
-  const { supabase, user: authUser, subscription, getAccessToken } = useAuth();
+  const { supabase, user: authUser, subscription, getAccessToken, refreshSubscription } = useAuth();
   const isPremium = checkIsPremium(subscription);
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -323,6 +316,47 @@ export const CompetitionTabFormScreen: React.FC = () => {
 
   // ---- 二重送信防止 ----
   const isSubmittingRef = useRef(false);
+
+  // ---- SwimHub Timer の受け渡し (timer-handoff) ----
+  // 反映する受け渡し (#51/#52: 大会選択から / #53: 計測から戻ったとき) と、計測に行く前の下書き (#53)。
+  // どちらも種目一覧と既存データの読み込みが終わってから、記録タブの行へ一度だけ反映する
+  const [loadingTimerSource, setLoadingTimerSource] = useState(
+    !!timerHandoffId || !!timerDraftRequestId,
+  );
+  const timerSourceRef = useRef<{
+    handoff: TimerHandoff | null;
+    draftForm: CompetitionFormDraftForm | null;
+    draft: CompetitionFormDraft | null;
+    /** 下書きに入っていた反映済みの受け渡し (取得できたものだけ) */
+    restoredHandoffs: Record<string, TimerHandoff>;
+  } | null>(null);
+  const timerAppliedRef = useRef(false);
+  // 反映が終わるまで (VideoUploader などが反映前の値で初期化されないよう) 読み込み中の表示にする
+  const [timerApplied, setTimerApplied] = useState(!timerHandoffId && !timerDraftRequestId);
+  // 受け渡しを反映した記録行 (draftId → 反映した受け渡し)。
+  // バナー・種目候補の絞り込み・動画プレビューの出し分けに使う
+  const [timerTargets, setTimerTargets] = useState<
+    Record<
+      string,
+      {
+        handoff: TimerHandoff;
+        /** 種目が未選択のとき、この距離の種目に絞る */
+        narrowDistance: number | null;
+        /** Premium でないため動画を添付しない */
+        videoNotAttached: boolean;
+      }
+    >
+  >({});
+  // 保存後に consume する受け渡し (記録行 draftId → handoffId)。同じ行に反映し直したら最後の 1 件だけ
+  const timerLinksRef = useRef<Map<string, string>>(new Map());
+  // 計測に出た行 (戻りのリンクが来たら、この画面に残っている入力へそのまま反映する)
+  const pendingMeasureRef = useRef<{ requestId: string; draftId: string } | null>(null);
+  // 反映にはサブスクの取得が済んでいる必要がある (Premium でないとスプリットを 3 件に切るため)
+  const [subscriptionSettled, setSubscriptionSettled] = useState(
+    !timerHandoffId || subscription !== null,
+  );
+  // この画面が持っている下書き (#53) の requestId。保存成功・破棄で消す
+  const draftRequestIdRef = useRef<string | null>(null);
 
   // ---- 再保存で二重登録しないための ID 管理 ----
   // 低速回線では保存の途中 (記録の作成後、スプリットや動画の保存中など) で失敗したり、
@@ -461,11 +495,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
           // 先頭要素アクセスであることが保証される (Doctrine 2.6)
           const defaultStyleId = String(stylesData[0]!.id);
           defaultEntryStyleIdRef.current = defaultStyleId;
+          // 計測結果を入れる記録行の種目は自動選択しない (利用者が選ぶ)
+          const recordDefaultStyleId = timerHandoffId ? "" : defaultStyleId;
           setEntries((prev) =>
             prev.map((e, i) => (i === 0 && !e.styleId ? { ...e, styleId: defaultStyleId } : e)),
           );
           setRecords((prev) =>
-            prev.map((r, i) => (i === 0 && !r.styleId ? { ...r, styleId: defaultStyleId } : r)),
+            prev.map((r, i) => (i === 0 && !r.styleId ? { ...r, styleId: recordDefaultStyleId } : r)),
           );
           // 新規作成モードのみ: snapshot 側の1行目にも同じデフォルト種目を反映し、
           // 「自動セットされただけ」の行が編集扱いにならないようにする
@@ -477,7 +513,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                 i === 0 && !e.styleId ? { ...e, styleId: defaultStyleId } : e,
               ),
               records: snapshotRef.current.records.map((r, i) =>
-                i === 0 && !r.styleId ? { ...r, styleId: defaultStyleId } : r,
+                i === 0 && !r.styleId ? { ...r, styleId: recordDefaultStyleId } : r,
               ),
             };
           }
@@ -654,6 +690,236 @@ export const CompetitionTabFormScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ---- SwimHub Timer の受け渡し: サブスクの取得待ち ----
+  // 取得に失敗した (取得後も subscription が null の) ときは Free として扱い、そのまま反映する
+  // (他の画面の上限判定と同じ。checkIsPremium(null) は false)
+  useEffect(() => {
+    if (subscriptionSettled) return;
+    if (subscription !== null) {
+      setSubscriptionSettled(true);
+      return;
+    }
+    let isCurrent = true;
+    Promise.resolve()
+      .then(() => refreshSubscription())
+      .catch(() => {})
+      .finally(() => {
+        if (isCurrent) setSubscriptionSettled(true);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [subscription, subscriptionSettled, refreshSubscription]);
+
+  // 反映した行を記録しておく (保存後の consume・バナー・種目の絞り込み・動画プレビュー用)。
+  // 新しい行の記録 ID は受け渡しの ID にして、再保存でも同じ記録の更新になるようにする
+  const registerTimerTarget = (
+    row: RecordDraftRow,
+    filled: RecordDraftRow,
+    handoff: TimerHandoff,
+    premium: boolean,
+  ) => {
+    if (!row.existingRecordId) draftRecordIdsRef.current.set(row.draftId, handoff.id);
+    // 画面の動画 (受け渡しのプレビュー) と保存で付く動画を一致させる (作り直す uploader からは消える)
+    pendingVideoAssetRef.current.delete(row.draftId);
+    syncPendingVideoCount();
+    timerLinksRef.current.set(row.draftId, handoff.id);
+    setTimerTargets((prev) => ({
+      ...prev,
+      [row.draftId]: {
+        handoff,
+        narrowDistance: filled.styleId === "" ? handoff.race_distance : null,
+        videoNotAttached: !premium && handoff.video_path !== null,
+      },
+    }));
+  };
+
+  // ---- SwimHub Timer の受け渡し: 反映するデータの取得 ----
+  useEffect(() => {
+    if (!timerHandoffId && !timerDraftRequestId) return;
+    let isMounted = true;
+    const load = async () => {
+      let handoff: TimerHandoff | null = null;
+      let draftForm: CompetitionFormDraftForm | null = null;
+      let loadedDraft: CompetitionFormDraft | null = null;
+      const restoredHandoffs: Record<string, TimerHandoff> = {};
+      try {
+        if (timerDraftRequestId && authUser) {
+          const draft = await loadCompetitionFormDraft({
+            userId: authUser.id,
+            requestId: timerDraftRequestId,
+          });
+          draftForm = draft ? parseCompetitionFormDraftForm(draft.form) : null;
+          loadedDraft = draftForm ? draft : null;
+          // 計測に出る前に反映済みだった受け渡し。バナー・動画プレビューを作り直すため取得する
+          // (取得できなくても、保存での consume には影響しない)
+          for (const [draftId, linkedId] of Object.entries(draftForm?.timerLinks ?? {})) {
+            if (linkedId === timerHandoffId) continue;
+            const linked = await fetchTimerHandoff(supabase, linkedId).catch(() => null);
+            if (linked) restoredHandoffs[draftId] = linked;
+          }
+        }
+        if (timerHandoffId) {
+          handoff = await fetchTimerHandoff(supabase, timerHandoffId);
+          if (!handoff && isMounted) {
+            Alert.alert(t("common.notice"), t("timerHandoff.status.not_found"));
+          }
+        }
+      } catch (error) {
+        console.error("計測結果の取得エラー:", error);
+        if (isMounted) Alert.alert(t("common.error"), t("timerHandoff.select.loadFailed"));
+      }
+      if (!isMounted) return;
+      timerSourceRef.current = { handoff, draftForm, draft: loadedDraft, restoredHandoffs };
+      setLoadingTimerSource(false);
+    };
+    void load();
+    return () => {
+      isMounted = false;
+    };
+    // 画面を開いたときの route params で一度だけ取得する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- SwimHub Timer の受け渡し: 記録タブの行への反映 ----
+  // 下書き (#53) があれば先にフォームを復元し、そのうえで対象行へ受け渡しを反映する。
+  // 反映先: #53 は下書きの対象行 (タイム・スプリットは置き換え、メモは追記) /
+  // #51/#52 は新しい行 (新しい大会なら最初の空の行、既存の大会なら追加した行)。
+  // 新しい行の記録 ID は受け渡しの ID にして、再保存・再オープンでも同じ記録の更新になるようにする
+  useEffect(() => {
+    if (
+      loadingTimerSource ||
+      loadingExisting ||
+      loadingStyles ||
+      !subscriptionSettled ||
+      timerAppliedRef.current
+    ) {
+      return;
+    }
+    timerAppliedRef.current = true;
+    const source = timerSourceRef.current;
+    if (!source) {
+      setTimerApplied(true);
+      return;
+    }
+    const { handoff, draftForm, draft, restoredHandoffs } = source;
+
+    let nextRecords = records;
+    let nextActiveRecordIndex = activeRecordIndex;
+    let targetDraftId: string | null = null;
+    if (draftForm) {
+      setDate(draftForm.date);
+      setEndDate(draftForm.endDate);
+      setTitle(draftForm.title);
+      setPlace(draftForm.place);
+      setPoolType(draftForm.poolType);
+      setCompetitionNote(draftForm.competitionNote);
+      setEntries(draftForm.entries);
+      setActiveEntryIndex(draftForm.activeEntryIndex);
+      nextRecords = draftForm.records;
+      nextActiveRecordIndex = draftForm.activeRecordIndex;
+      targetDraftId = draftForm.targetRecordDraftId;
+      draftRequestIdRef.current = timerDraftRequestId ?? null;
+      // 計測に出る前に反映済みだった受け渡しを引き継ぐ (保存で、それぞれ consume する)
+      for (const [draftId, linkedId] of Object.entries(draftForm.timerLinks ?? {})) {
+        const row = nextRecords.find((r) => r.draftId === draftId);
+        if (!row) continue;
+        timerLinksRef.current.set(draftId, linkedId);
+        if (!row.existingRecordId) draftRecordIdsRef.current.set(draftId, linkedId);
+        const linked = restoredHandoffs[draftId];
+        if (linked) {
+          setTimerTargets((prev) => ({
+            ...prev,
+            [draftId]: {
+              handoff: linked,
+              narrowDistance: row.styleId === "" ? linked.race_distance : null,
+              videoNotAttached: !isPremium && linked.video_path !== null,
+            },
+          }));
+        }
+      }
+      // 復元したこのフォームが、計測から戻る先になる。下書きの戻り先をこのフォームの route.key に
+      // 書き直し、計測中の行を引き継ぐ (戻りのリンクが来たら、新しく開かずにここへ戻って反映する)
+      if (draft && route.key && draftForm.sourceRouteKey !== route.key) {
+        void saveCompetitionFormDraft({
+          ...draft,
+          form: { ...draft.form, sourceRouteKey: route.key },
+        }).catch(() => {});
+      }
+      if (!handoff && timerDraftRequestId && targetDraftId) {
+        pendingMeasureRef.current = { requestId: timerDraftRequestId, draftId: targetDraftId };
+      }
+    }
+
+    if (handoff) {
+      const input = buildTimerHandoffRecordInput(handoff, { isPremium });
+      let target = targetDraftId ? nextRecords.find((r) => r.draftId === targetDraftId) : undefined;
+      if (!target) {
+        if (!isEditMode && !draftForm) {
+          target = nextRecords[0];
+        } else {
+          target = createEmptyRecord();
+          nextRecords = [...nextRecords, target];
+        }
+      }
+      if (target) {
+        const targetRow = target;
+        const filled = fillRecordFromHandoff(targetRow, input);
+        nextRecords = nextRecords.map((r) => (r.draftId === targetRow.draftId ? filled : r));
+        nextActiveRecordIndex = nextRecords.findIndex((r) => r.draftId === targetRow.draftId);
+        registerTimerTarget(targetRow, filled, handoff, isPremium);
+
+        const notices = buildHandoffNotices(t, handoff, input.droppedSplitCount, filled, swimStyles);
+        if (notices.length > 0) Alert.alert(t("common.notice"), notices.join("\n\n"));
+      }
+    }
+
+    setRecords(nextRecords);
+    setActiveRecordIndex(nextActiveRecordIndex);
+    setTimerApplied(true);
+    // 種目・既存データの読み込みと取得が終わった一度だけ実行する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingTimerSource, loadingExisting, loadingStyles, subscriptionSettled]);
+
+  // ---- SwimHub Timer の受け渡し: 計測に出たフォームへ戻ってきたとき (#53) ----
+  // 元のフォームがスタックに残っているときは、新しく開かずにこの画面へ戻り、params だけが変わる。
+  // 下書きからは復元せず、今の入力のまま、計測に出た行にだけ反映する
+  useEffect(() => {
+    const pending = pendingMeasureRef.current;
+    if (!timerHandoffId || !pending || timerDraftRequestId !== pending.requestId) return;
+    if (!subscriptionSettled) return;
+    pendingMeasureRef.current = null;
+    let isMounted = true;
+    const applyInPlace = async () => {
+      try {
+        const handoff = await fetchTimerHandoff(supabase, timerHandoffId);
+        if (!isMounted) return;
+        if (!handoff) {
+          Alert.alert(t("common.notice"), t("timerHandoff.status.not_found"));
+          return;
+        }
+        const targetRow = records.find((r) => r.draftId === pending.draftId);
+        if (!targetRow) return;
+        const input = buildTimerHandoffRecordInput(handoff, { isPremium });
+        const filled = fillRecordFromHandoff(targetRow, input);
+        setRecords((prev) => prev.map((r) => (r.draftId === filled.draftId ? filled : r)));
+        setActiveRecordIndex(records.findIndex((r) => r.draftId === filled.draftId));
+        registerTimerTarget(targetRow, filled, handoff, isPremium);
+        const notices = buildHandoffNotices(t, handoff, input.droppedSplitCount, filled, swimStyles);
+        if (notices.length > 0) Alert.alert(t("common.notice"), notices.join("\n\n"));
+      } catch (error) {
+        console.error("計測結果の取得エラー:", error);
+        if (isMounted) Alert.alert(t("common.error"), t("timerHandoff.select.loadFailed"));
+      }
+    };
+    void applyInPlace();
+    return () => {
+      isMounted = false;
+    };
+    // 戻りのリンクで params が変わったときだけ実行する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timerHandoffId, timerDraftRequestId, subscriptionSettled]);
+
   // ---- 日付変更時: エントリータブ表示制御 ----
   useEffect(() => {
     if (activeTab === "entry" && !isEntryTabVisible(date)) {
@@ -774,6 +1040,22 @@ export const CompetitionTabFormScreen: React.FC = () => {
   }, [date, endDate, title, place, poolType, competitionNote, entries, records]);
   const shouldPreventRemove = !isSaved && (changedFromSnapshot || pendingVideoCount > 0);
 
+  // 下書き (#53) があるフォームを、保存せずに閉じたら下書きを消す (再起動時に聞かれないように)。
+  // 変更があるときの破棄は、破棄の確認の中で消す。計測に出ている間 (画面を開いたまま timer へ
+  // 移っている間) は画面が閉じないので、ここには来ない。
+  // 既存の画面テストの navigation モックに addListener が無いため、任意呼び出しにしている。
+  const shouldPreventRemoveRef = useRef(shouldPreventRemove);
+  shouldPreventRemoveRef.current = shouldPreventRemove;
+  useEffect(
+    () =>
+      navigation.addListener?.("beforeRemove", () => {
+        if (shouldPreventRemoveRef.current || !draftRequestIdRef.current) return;
+        draftRequestIdRef.current = null;
+        void clearCompetitionFormDraft().catch(() => {});
+      }),
+    [navigation],
+  );
+
   usePreventRemove(shouldPreventRemove, ({ data }) => {
     Alert.alert(
       t("common.discardTitle"),
@@ -783,7 +1065,11 @@ export const CompetitionTabFormScreen: React.FC = () => {
         {
           text: t("common.discard"),
           style: "destructive",
-          onPress: () => navigation.dispatch(data.action),
+          onPress: () => {
+            // 破棄した下書き (#53) が残ると、再起動時に「続きから入力しますか？」と聞かれてしまう
+            if (draftRequestIdRef.current) void clearCompetitionFormDraft().catch(() => {});
+            navigation.dispatch(data.action);
+          },
         },
       ],
     );
@@ -1396,6 +1682,47 @@ export const CompetitionTabFormScreen: React.FC = () => {
         }
       }
 
+      // --- SwimHub Timer の受け渡しを、保存した記録に紐づける ---
+      // 記録の保存が済んでから呼ぶ。失敗しても記録は保存済みなので、お知らせだけ出す
+      // (保存し直せば、記録 ID が同じなので同じ記録の更新になる)
+      // このフォームで反映した受け渡しを、それぞれ反映した行の記録に紐づける
+      if (savedCompetitionId && showRecordTab) {
+        const noticeKeys = new Set<string>();
+        for (const [targetDraftId, handoffId] of Array.from(timerLinksRef.current.entries())) {
+          const targetRow = records.find((r) => r.draftId === targetDraftId);
+          const targetRecordId =
+            createdRecordIdsRef.current.get(targetDraftId) ?? targetRow?.existingRecordId;
+          if (!targetRow || targetRow.styleId === "" || !(targetRow.time > 0) || !targetRecordId) {
+            continue;
+          }
+          const consumed = await consumeTimerHandoff({
+            handoffId,
+            recordId: targetRecordId,
+            accessToken,
+          });
+          if (!consumed) noticeKeys.add("timerHandoff.save.consumeFailed");
+          else if (consumed.videoDropped === "premium_required") {
+            noticeKeys.add("timerHandoff.save.videoDroppedPremium");
+          } else if (consumed.videoDropped === "attach_failed") {
+            noticeKeys.add("timerHandoff.save.videoAttachFailed");
+          }
+        }
+        if (noticeKeys.size > 0) {
+          Alert.alert(
+            t("common.notice"),
+            Array.from(noticeKeys)
+              .map((key) => t(key))
+              .join("\n\n"),
+          );
+        }
+      }
+
+      // 計測に行く前の下書き (#53) は、保存できたので消す
+      if (draftRequestIdRef.current) {
+        draftRequestIdRef.current = null;
+        await clearCompetitionFormDraft().catch(() => {});
+      }
+
       // クエリ無効化
       void invalidateCalendarAfterSave(queryClient, { competitionId: savedCompetitionId });
       if (competitionTeamId) {
@@ -1455,6 +1782,76 @@ export const CompetitionTabFormScreen: React.FC = () => {
     syncPendingVideoCount,
     t,
   ]);
+
+  // ---- SwimHub Timer で計測 (#53) ----
+  // フォーム全体の下書きを保存してから timer を開く。戻りのリンクで下書きから復元し、
+  // 計測した行に結果を反映する。端末のローカル画像・保留中の動画は下書きに含めない
+  const handleMeasureWithTimer = useCallback(
+    async (record: RecordDraftRow) => {
+      if (!authUser) return;
+      const requestId = randomUUID();
+      const form: CompetitionFormDraftForm = {
+        competitionId: resolvedCompetitionId ?? null,
+        sourceRouteKey: route.key ?? null,
+        teamId: competitionTeamId,
+        date,
+        endDate,
+        title,
+        place,
+        poolType,
+        competitionNote,
+        entries,
+        records,
+        activeEntryIndex,
+        activeRecordIndex,
+        targetRecordDraftId: record.draftId,
+        timerLinks: Object.fromEntries(timerLinksRef.current),
+      };
+      try {
+        await saveCompetitionFormDraft({
+          requestId,
+          userId: authUser.id,
+          savedAt: new Date().toISOString(),
+          form,
+        });
+      } catch (error) {
+        console.error("下書きの保存エラー:", error);
+        Alert.alert(t("common.error"), t("timerHandoff.form.measureFailed"));
+        return;
+      }
+      draftRequestIdRef.current = requestId;
+      pendingMeasureRef.current = { requestId, draftId: record.draftId };
+      const distance = swimStyles.find((s) => String(s.id) === record.styleId)?.distance ?? null;
+      const result = await openTimerMeasure({ requestId, distance });
+      if (result !== "opened") {
+        // timer を開けなかった。戻りのリンクは来ないので、保存した下書きは要らない
+        draftRequestIdRef.current = null;
+        pendingMeasureRef.current = null;
+        await clearCompetitionFormDraft().catch(() => {});
+        if (result === "unavailable") {
+          Alert.alert(t("common.notice"), t("timerHandoff.form.timerNotInstalled"));
+        }
+      }
+    },
+    [
+      authUser,
+      route.key,
+      resolvedCompetitionId,
+      competitionTeamId,
+      date,
+      endDate,
+      title,
+      place,
+      poolType,
+      competitionNote,
+      entries,
+      records,
+      activeEntryIndex,
+      activeRecordIndex,
+      swimStyles,
+      t,
+    ],
+  );
 
   // ---- エントリー操作 ----
   const addEntry = useCallback(() => {
@@ -1861,14 +2258,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
   // ---- スプリットタイム操作 ----
   // Free プランの課金対象カウントはゴール地点スプリット (distance === raceDistance) を除外する
   // (web useRecordLogForm.countBillableSplitTimes と同一)
-  const countBillableSplitTimes = useCallback(
+  const countBillableSplitTimesOf = useCallback(
     (record: RecordDraftRow): number => {
       const style = swimStyles.find((s) => s.id.toString() === record.styleId);
-      const raceDistance = style?.distance;
-      if (!raceDistance) return record.splitTimes.length;
-      return record.splitTimes.filter(
-        (st) => !(typeof st.distance === "number" && st.distance === raceDistance),
-      ).length;
+      return countBillableSplitTimes(record.splitTimes, style?.distance);
     },
     [swimStyles],
   );
@@ -1878,9 +2271,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
       if (isPremium) return false;
       const record = records.find((r) => r.draftId === draftId);
       if (!record) return false;
-      return countBillableSplitTimes(record) >= FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD;
+      return countBillableSplitTimesOf(record) >= FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD;
     },
-    [isPremium, records, countBillableSplitTimes],
+    [isPremium, records, countBillableSplitTimesOf],
   );
 
   const handleAddSplitTime = useCallback((draftId: string) => {
@@ -1889,7 +2282,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
         if (r.draftId !== draftId) return r;
         if (
           !isPremium &&
-          countBillableSplitTimes(r) >= FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD
+          countBillableSplitTimesOf(r) >= FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD
         )
           return r;
         return {
@@ -1901,7 +2294,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
         };
       }),
     );
-  }, [isPremium, countBillableSplitTimes]);
+  }, [isPremium, countBillableSplitTimesOf]);
 
   // 25m/50m ごとの一括追加 (web useRecordLogForm handleAddSplitTimesEvery25m/50m と同一)
   const addSplitTimesEvery = useCallback(
@@ -1935,18 +2328,11 @@ export const CompetitionTabFormScreen: React.FC = () => {
 
           // Free ユーザーは制限内に切り詰める (ゴール地点スプリットは常に許可)
           if (!isPremium) {
-            const billableCount = countBillableSplitTimes(r);
-            const maxNewBillable = FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD - billableCount;
-            let billableAdded = 0;
-            newSplits = newSplits.filter((st) => {
-              const isRaceDist = typeof st.distance === "number" && st.distance === raceDistance;
-              if (isRaceDist) return true;
-              if (billableAdded < maxNewBillable) {
-                billableAdded++;
-                return true;
-              }
-              return false;
-            });
+            newSplits = limitSplitTimesForFreePlan(newSplits, {
+              isPremium,
+              raceDistance,
+              existingBillableCount: countBillableSplitTimesOf(r),
+            }).splitTimes;
             if (newSplits.length === 0) return r;
           }
 
@@ -1954,7 +2340,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
         }),
       );
     },
-    [swimStyles, isPremium, countBillableSplitTimes],
+    [swimStyles, isPremium, countBillableSplitTimesOf],
   );
 
   const handleSplitTimeChange = useCallback(
@@ -2118,7 +2504,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
   );
 
   // ---- ローディング ----
-  if (loadingExisting || loadingStyles || isResolvingCompetitionPermission) {
+  if (loadingExisting || loadingStyles || !timerApplied || isResolvingCompetitionPermission) {
     return (
       <View style={styles.container}>
         <LoadingSpinner fullScreen message={t("competition.mobile.loadingInfo")} />
@@ -2464,6 +2850,19 @@ export const CompetitionTabFormScreen: React.FC = () => {
                 ? swimStyles.find((s) => s.id.toString() === record.styleId)
                 : undefined;
               const raceDistance = recordStyle?.distance;
+              // SwimHub Timer の計測結果を入れた行で種目が未選択のときは、計測した距離の種目に絞る
+              // (自動選択はしない)。同じ距離の種目が無ければ絞らない
+              const timerTarget = record ? timerTargets[record.draftId] : undefined;
+              const isTimerTargetRow = !!timerTarget;
+              const recordStyleOptions =
+                timerTarget && timerTarget.narrowDistance != null
+                  ? narrowStylesByRaceDistance(swimStyles, timerTarget.narrowDistance).styles
+                  : swimStyles;
+              // 受け渡しの動画のプレビュー (削除・差し替えはできない。保存すると記録に紐づく)
+              const isTimerPreviewVideo =
+                isTimerTargetRow &&
+                !!record?.videoPath &&
+                record.videoPath === timerTarget?.handoff.video_path;
               // リレー可否 (StyleChipSelector 内部の canRelay 判定と同一)
               const recordStyleOption = recordStyle ? getStyleOption(recordStyle.id) : undefined;
               const canRelayCurrentStyle =
@@ -2551,6 +2950,12 @@ export const CompetitionTabFormScreen: React.FC = () => {
                 >
                   {record != null && (
                     <View key={record.draftId}>
+                  {isTimerTargetRow && (
+                    <View style={styles.timerBanner}>
+                      <Ionicons name="stopwatch-outline" size={16} color="#1D4ED8" />
+                      <Text style={styles.timerBannerText}>{t("timerHandoff.form.loadedBanner")}</Text>
+                    </View>
+                  )}
                   {/* 参照バッジ: エントリータイム (blue) + ベストタイム (green) */}
                   {(linkedEntryTime != null || recordBestTime || recordGoalTarget != null) && (
                     <View style={styles.bestTimeBadgeRow}>
@@ -2584,7 +2989,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                       <Text style={styles.required}>*</Text>
                     </Text>
                     <StyleChipSelector
-                      styles={swimStyles}
+                      styles={recordStyleOptions}
                       value={record.styleId}
                       onChange={(styleId) =>
                         handleRecordStyleChange(record.draftId, styleId)
@@ -2596,6 +3001,20 @@ export const CompetitionTabFormScreen: React.FC = () => {
                       <Text style={styles.errorText}>{recordErrors[`style-${index}`]}</Text>
                     )}
                   </View>
+
+                  {/* SwimHub Timer で計測 (#53): 下書きを保存して timer を開き、戻ったらこの行に反映する */}
+                  <Pressable
+                    style={[styles.timerMeasureButton, isSaving && styles.buttonDisabled]}
+                    onPress={() => void handleMeasureWithTimer(record)}
+                    disabled={isSaving}
+                    accessibilityRole="button"
+                    testID={`record-timer-measure-${index + 1}`}
+                  >
+                    <Ionicons name="stopwatch-outline" size={16} color="#2563EB" />
+                    <Text style={styles.timerMeasureButtonText}>
+                      {t("timerHandoff.form.measureButton")}
+                    </Text>
+                  </Pressable>
 
                   {/* タイム + 反応時間 */}
                   <View style={styles.timeReactionRow}>
@@ -2824,12 +3243,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
                   <View style={styles.field}>
                     <Text style={styles.label}>{t("recordMobile.form.videoLabel")}</Text>
                     <VideoUploader
-                      key={record.draftId}
+                      key={`${record.draftId}:${timerTarget?.handoff.id ?? ""}`}
                       type="record"
                       id={record.existingRecordId}
                       existingVideoPath={record.videoPath}
                       existingThumbnailPath={record.videoThumbnailPath}
                       isPremium={isPremium}
+                      disabled={isTimerPreviewVideo}
                       onUploadComplete={(vPath, tPath) =>
                         updateRecord(record.draftId, {
                           videoPath: vPath,
@@ -2851,6 +3271,11 @@ export const CompetitionTabFormScreen: React.FC = () => {
                         syncPendingVideoCount();
                       }}
                     />
+                    {isTimerTargetRow && timerTarget?.videoNotAttached && (
+                      <Text style={styles.timerVideoNotAttachedText}>
+                        {t("timerHandoff.form.videoNotAttached")}
+                      </Text>
+                    )}
                   </View>
                     </View>
                   )}
@@ -2927,6 +3352,44 @@ export const CompetitionTabFormScreen: React.FC = () => {
 };
 
 // ---- ヘルパー関数 ----
+
+/** 計測結果を記録行に反映する。タイム・スプリットは置き換え、メモは追記、動画は受け渡しにあれば置き換える */
+function fillRecordFromHandoff(
+  row: RecordDraftRow,
+  input: ReturnType<typeof buildTimerHandoffRecordInput>,
+): RecordDraftRow {
+  return {
+    ...row,
+    time: input.time,
+    timeDisplayValue: input.timeDisplayValue,
+    splitTimes: input.splitTimes,
+    note: mergeTimerHandoffNote(row.note, input.note),
+    videoPath: input.videoPath ?? row.videoPath,
+    videoThumbnailPath: input.videoThumbnailPath ?? row.videoThumbnailPath,
+  };
+}
+
+/** 反映したときに知らせること (Free のスプリット上限・候補の種目が無い) */
+function buildHandoffNotices(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  handoff: TimerHandoff,
+  droppedSplitCount: number,
+  filled: RecordDraftRow,
+  swimStyles: Style[],
+): string[] {
+  const notices: string[] = [];
+  if (droppedSplitCount > 0) {
+    notices.push(t("forms.premium.splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD }));
+  }
+  if (
+    filled.styleId === "" &&
+    handoff.race_distance != null &&
+    !narrowStylesByRaceDistance(swimStyles, handoff.race_distance).matched
+  ) {
+    notices.push(t("timerHandoff.form.noMatchingStyle"));
+  }
+  return notices;
+}
 
 function formatSecondsToDisplay(seconds: number): string {
   if (!seconds || seconds <= 0) return "";
@@ -3275,6 +3738,44 @@ const styles = StyleSheet.create({
   errorBannerText: {
     fontSize: 13,
     color: "#B91C1C",
+  },
+  timerBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#DBEAFE", // blue-100
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  timerBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#1D4ED8", // blue-700
+  },
+  timerMeasureButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#2563EB",
+    backgroundColor: "#FFFFFF",
+    marginBottom: 12,
+  },
+  timerMeasureButtonText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#2563EB",
+  },
+  timerVideoNotAttachedText: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 6,
   },
   guardMessage: {
     backgroundColor: "#FFFBEB",

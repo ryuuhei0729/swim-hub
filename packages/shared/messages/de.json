@@ -342,7 +342,8 @@
     },
     "bestBadge": {
       "first": "Debüt"
-    }
+    },
+    "handoffGuardianNotice": "Mit einem Elternkonto können Mess- oder Scanergebnisse nicht geöffnet werden"
   },
   "nav": {
     "practice": "Trainingsprotokoll",
@@ -5054,6 +5055,40 @@
       "close": "Schließen",
       "animationText": "Neues Feedback erhalten",
       "skipAnimation": "Animation überspringen"
+    }
+  },
+  "timerHandoff": {
+    "status": {
+      "not_found": "Das Messergebnis wurde nicht gefunden",
+      "other_account": "Dieses Ergebnis wurde in SwimHub Timer mit einem anderen Konto gemessen",
+      "expired": "Das Messergebnis ist abgelaufen (24 Stunden)",
+      "consumed": "Dieses Messergebnis wurde bereits in einem Eintrag gespeichert"
+    },
+    "form": {
+      "loadedBanner": "Aus SwimHub Timer geladen",
+      "noMatchingStyle": "Keine Disziplin passt zur gemessenen Distanz. Bitte wählen Sie eine Disziplin",
+      "measureButton": "Mit SwimHub Timer messen",
+      "timerNotInstalled": "SwimHub Timer wurde nicht gefunden. Bitte installieren Sie die App und versuchen Sie es erneut",
+      "videoNotAttached": "Das Video wird nicht angehängt",
+      "measureFailed": "Die Messung konnte nicht vorbereitet werden. Bitte versuchen Sie es erneut"
+    },
+    "save": {
+      "consumeFailed": "Ihr Eintrag ist gespeichert",
+      "videoDroppedPremium": "Ohne Video gespeichert, da Sie kein Premium-Mitglied sind",
+      "videoAttachFailed": "Ihr Eintrag wurde gespeichert, das Video konnte aber nicht angehängt werden"
+    },
+    "draft": {
+      "resumePrompt": "Es gibt einen angefangenen Eintrag. Möchten Sie dort weitermachen?",
+      "resume": "Weitermachen",
+      "discard": "Verwerfen",
+      "restoredWithoutResult": "Es wurde kein Messergebnis übermittelt. Ihre bisherigen Eingaben wurden wiederhergestellt"
+    },
+    "select": {
+      "title": "Messergebnis laden",
+      "heading": "Wählen Sie den Wettkampf, zu dem der Eintrag hinzugefügt werden soll",
+      "newCompetition": "Als neuen Wettkampf eingeben",
+      "untitled": "Wettkampf ohne Namen",
+      "loadFailed": "Das Messergebnis konnte nicht geprüft werden. Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
     }
   }
 }

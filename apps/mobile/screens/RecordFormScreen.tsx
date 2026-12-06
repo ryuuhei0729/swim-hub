@@ -55,6 +55,7 @@ import { localizedStyleName } from "@/utils/styleName";
 import { canRelay, getStyleOption } from "@/components/besttime/styleOptions";
 import { checkIsPremium, canUploadImage } from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
+import { countBillableSplitTimes, limitSplitTimesForFreePlan } from "@/utils/splitTimeLimit";
 import { LapTimeDisplay } from "@/components/records";
 import { GoalTargetBadge } from "@/components/records/GoalTargetBadge";
 import { findGoalTargetTime } from "@apps/shared/utils/goalTarget";
@@ -718,12 +719,10 @@ export const RecordFormScreen: React.FC = () => {
 
   // Free プランの上限判定で課金対象となる split 数
   // （最終スプリット = distance が raceDistance と一致するもの = メインタイムのミラーなので除外）
-  const billableSplitCount = useMemo(() => {
-    if (!selectedStyleDistance) return splitTimes.length;
-    return splitTimes.filter(
-      (st) => !(typeof st.distance === "number" && st.distance === selectedStyleDistance),
-    ).length;
-  }, [splitTimes, selectedStyleDistance]);
+  const billableSplitCount = useMemo(
+    () => countBillableSplitTimes(splitTimes, selectedStyleDistance),
+    [splitTimes, selectedStyleDistance],
+  );
 
   // スプリットタイムの追加可否（Free: 課金対象3個まで、最終スプリットは除外）
   const splitTimeLimitReached =
@@ -739,23 +738,12 @@ export const RecordFormScreen: React.FC = () => {
   const sliceByFreeLimit = (
     newSplits: Array<{ distance: number; splitTime: number }>,
     raceDistance: number,
-  ) => {
-    if (isPremium) return newSplits;
-    const maxNewBillable = FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD - billableSplitCount;
-    if (maxNewBillable <= 0) {
-      // 課金対象は追加不可。最終スプリットのみ許可
-      return newSplits.filter((s) => s.distance === raceDistance);
-    }
-    let billableAdded = 0;
-    return newSplits.filter((s) => {
-      if (s.distance === raceDistance) return true;
-      if (billableAdded < maxNewBillable) {
-        billableAdded++;
-        return true;
-      }
-      return false;
-    });
-  };
+  ) =>
+    limitSplitTimesForFreePlan(newSplits, {
+      isPremium,
+      raceDistance,
+      existingBillableCount: billableSplitCount,
+    }).splitTimes;
 
   // スプリットタイムを25mごとに追加
   const handleAddSplitTimesEvery25m = () => {

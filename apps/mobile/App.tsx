@@ -21,6 +21,11 @@ import { MainStack } from "./navigation/MainStack";
 import { GuardianStack } from "./navigation/GuardianStack";
 import { OnboardingStack } from "./navigation/OnboardingStack";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { HandoffLinkDispatcher } from "./components/HandoffLinkDispatcher";
+import { CompetitionDraftResumePrompt } from "./components/CompetitionDraftResumePrompt";
+import { useHandoffLinkReceiver } from "./hooks/useHandoffLinkReceiver";
+import { navigationRef } from "./navigation/navigationRef";
+import { useHandoffInboxStore } from "./stores/handoffInboxStore";
 import { MilestoneAchievementPrompter } from "./components/goals/MilestoneAchievementPrompter";
 import { supabase } from "./lib/supabase";
 import { env } from "./lib/env";
@@ -89,6 +94,11 @@ const AppNavigator: React.FC = () => {
   } = useAuth();
   const { isConnected, isInternetReachable } = useNetwork();
   const { t } = useTranslation();
+  // swimhub://timer-result/... などのリンクを、未ログインでも受け取って保留する
+  useHandoffLinkReceiver();
+  const hasPendingTimerResultLink = useHandoffInboxStore(
+    (state) => state.pending?.kind === "timer-result",
+  );
 
   // デバッグ: レンダリング状態をログ出力
   if (__DEV__) {
@@ -167,8 +177,19 @@ const AppNavigator: React.FC = () => {
       <OfflineBanner visible={isOffline} />
       {/* ダウンロード済みの OTA があれば「再起動して更新」を案内する (開発中・updates 無効時は出ない) */}
       <UpdateAvailableBanner atTop={!isOffline} />
-      <NavigationContainer>
+      <NavigationContainer ref={navigationRef}>
         {renderStack()}
+        <HandoffLinkDispatcher />
+        <CompetitionDraftResumePrompt
+          hasPendingTimerResultLink={hasPendingTimerResultLink}
+          onResume={(params) =>
+            // 行き先は MainStack の中の画面。ルートの型には載っていないので型を外して渡す
+            (navigationRef as unknown as { navigate: (name: string, params: object) => void }).navigate(
+              "CompetitionTabForm",
+              params,
+            )
+          }
+        />
         {isAuthenticated && onboardingCompleted && !showGuardian && <MilestoneAchievementPrompter />}
         <StatusBar
           style={isAuthenticated && !onboardingCompleted && !showGuardian ? "light" : "auto"}

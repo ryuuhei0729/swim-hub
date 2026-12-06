@@ -16,6 +16,10 @@ import { PREMIUM_ERROR_CODE } from "@swim-hub/shared/constants/premium";
 import type { PremiumRequiredError } from "@swim-hub/shared/constants/premium";
 import { rejectIfGuardian } from "@/lib/guardian-guard";
 
+type UploadType = "record" | "practice-log" | "timer-handoff";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(request: NextRequest) {
   try {
     const auth = await authenticateApiRequest(request);
@@ -56,9 +60,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse, { status: 403 });
     }
 
-    let body: { type: "record" | "practice-log"; id: string; contentType: string };
+    let body: { type: UploadType; id: string; contentType: string };
     try {
-      body = await request.json() as { type: "record" | "practice-log"; id: string; contentType: string };
+      body = await request.json() as { type: UploadType; id: string; contentType: string };
     } catch {
       return NextResponse.json({ error: "リクエストボディが不正です" }, { status: 400 });
     }
@@ -68,8 +72,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "type, id, contentType が必要です" }, { status: 400 });
     }
 
-    if (!["record", "practice-log"].includes(type)) {
-      return NextResponse.json({ error: "type は record または practice-log である必要があります" }, { status: 400 });
+    if (!["record", "practice-log", "timer-handoff"].includes(type)) {
+      return NextResponse.json(
+        { error: "type は record, practice-log, timer-handoff のいずれかである必要があります" },
+        { status: 400 },
+      );
+    }
+
+    // SwimHub Timer からの受け渡し動画: id はパスに入るので UUID に限る
+    if (type === "timer-handoff" && !UUID_PATTERN.test(id)) {
+      return NextResponse.json({ error: "id は UUID である必要があります" }, { status: 400 });
     }
 
     if (!["video/mp4", "video/quicktime"].includes(contentType)) {
@@ -81,17 +93,20 @@ export async function POST(request: NextRequest) {
     }
 
     // 所有者確認（本人 OR 当該チームの active admin による代理）
-    const authz =
-      type === "record"
-        ? await authorizeRecordVideoMutation(supabase, id, user.id)
-        : await authorizePracticeLogVideoMutation(supabase, id, user.id);
+    // timer-handoff は記録・練習ログに紐づく前の一時動画で、パスを user.id で固定するので確認しない
+    if (type !== "timer-handoff") {
+      const authz =
+        type === "record"
+          ? await authorizeRecordVideoMutation(supabase, id, user.id)
+          : await authorizePracticeLogVideoMutation(supabase, id, user.id);
 
-    if (!authz.ok) {
-      return NextResponse.json({ error: authz.error }, { status: authz.status });
+      if (!authz.ok) {
+        return NextResponse.json({ error: authz.error }, { status: authz.status });
+      }
     }
 
     // R2 パス生成
-    const prefix = type === "record" ? "records" : "practice-logs";
+    const prefix = type === "record" ? "records" : type === "practice-log" ? "practice-logs" : "timer-handoff";
     const videoPath = `videos/${user.id}/${prefix}/${id}.mp4`;
     const thumbnailPath = `thumbnails/${user.id}/${prefix}/${id}.jpg`;
 
