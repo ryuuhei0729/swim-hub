@@ -50,6 +50,12 @@ import { ItemTabs } from "@/components/forms/ItemTabs";
 import { PracticeLogTemplateSelectModal } from "@/components/practices/PracticeLogTemplateSelectModal";
 import { TimesheetScanModal } from "@/components/teams/TimesheetScanModal";
 import type { ScanMenuDraft } from "@apps/shared/utils/timesheetScan";
+import { useScannerHandoffQuery } from "@/hooks/useScannerHandoffQuery";
+import {
+  consumeScannerHandoffWithRetry,
+  removeScannerHandoffMarker,
+  writeScannerHandoffMarker,
+} from "@/lib/scannerHandoff";
 
 /**
  * 「AIで画像から読み取る」(タイム表のスキャン) の入口を出すか。
@@ -163,7 +169,7 @@ interface ExistingPracticeLog {
 export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
-  const { practiceId, teamId } = route.params;
+  const { practiceId, teamId, scannerHandoffId } = route.params;
   const { supabase, subscription, user, getAccessToken } = useAuth();
   const { t } = useTranslation();
   const toast = useToast();
@@ -224,6 +230,14 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const [templateModalMenuId, setTemplateModalMenuId] = useState<string | null>(null);
   const [showTemplateSelectModal, setShowTemplateSelectModal] = useState(false);
   const [showScanModal, setShowScanModal] = useState(false);
+  // SwimHub Scanner から取り込むとき (scannerHandoffId あり) だけ解析結果を読む。通常の開き方では何も読まない
+  const scannerHandoff = useScannerHandoffQuery(scannerHandoffId);
+  const scannerResult = scannerHandoff.data?.payload;
+  const scannerOpenedRef = useRef(false);
+  const scannerFailureShownRef = useRef(false);
+  const scannerFinishedRef = useRef(false);
+  // 解析結果を handleScanApply で反映したか。反映せずに保存したときは、マーカーも consume も使わない (§7.2 B1)
+  const scannerAppliedRef = useRef(false);
   // TagSelectModal ⇄ TagManageModal の遷移 (二重マウント競合の修正) は共通フックに集約。
   const {
     showTagManageModal,
@@ -415,11 +429,49 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   });
 
   useEffect(() => {
-    if (isSaved) {
+    if (!isSaved) return;
+    if (!scannerHandoffId || !scannerAppliedRef.current) {
       toast.success(t("common.savedToast"));
       navigation.goBack();
+      return;
     }
-  }, [isSaved, navigation, t, toast]);
+    // SwimHub Scanner の取り込み: 保存済みの申告 (consume) を終えてから戻る。
+    // 戻り先の取り込み画面が状態を取り直したときに、使用済みになっているようにするため
+    if (scannerFinishedRef.current) return;
+    scannerFinishedRef.current = true;
+    void (async () => {
+      const consumed = await consumeScannerHandoffWithRetry(supabase, {
+        handoffId: scannerHandoffId,
+        practiceId,
+      });
+      if (consumed) {
+        if (user) await removeScannerHandoffMarker(user.id, scannerHandoffId);
+        toast.success(t("common.savedToast"));
+      } else {
+        // 練習ログは保存済み。マーカーを残すので、同じリンクを開き直すと consume だけをやり直す
+        Alert.alert(t("common.notice"), t("scannerHandoff.consumeFailed"));
+      }
+      navigation.goBack();
+    })();
+  }, [isSaved, navigation, t, toast, scannerHandoffId, supabase, practiceId, user]);
+
+  // 解析結果が読めたら、練習・メンバーの読み込みが終わるのを待って解析結果のモーダルを開く
+  const canOpenScannerResult = !loading && !membersLoading && isCurrentUserAdmin;
+  useEffect(() => {
+    if (!scannerResult || !canOpenScannerResult || scannerOpenedRef.current) return;
+    scannerOpenedRef.current = true;
+    setShowScanModal(true);
+  }, [scannerResult, canOpenScannerResult]);
+
+  // 解析結果が読めない (形式が不正・読み込み失敗) ときは、モーダルを開かず知らせる
+  useEffect(() => {
+    if (!scannerHandoffId || scannerHandoff.isLoading || scannerResult || scannerFailureShownRef.current) return;
+    scannerFailureShownRef.current = true;
+    Alert.alert(
+      t("common.error"),
+      scannerHandoff.isError ? t("scannerHandoff.loadFailed") : t("scannerHandoff.invalidFormat"),
+    );
+  }, [scannerHandoffId, scannerHandoff.isLoading, scannerHandoff.isError, scannerResult, t]);
 
   /** × で消す前に確認するか: 既存ログのメニュー、またはタイム・動画・メモ・タグがあるメニュー */
   const shouldConfirmMenuRemove = (menu: PracticeMenu): boolean =>
@@ -535,7 +587,8 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // ---- 写真からタイム表を読み取る (web PracticeLogClient の handleOcrApply と同じ) ----
   // 読み取った種目ごとのメニューを、開いたままの初期メニューなら置き換え、
   // 入力済みのメニューがあれば「上書き」か「後ろに追加」かを選んでもらう
-  const handleScanApply = (drafts: ScanMenuDraft[]) => {
+  // alertTitle: 上限で落としたときの Alert の見出し。通常は common.error、Scanner の取り込みは common.notice
+  const handleScanApply = (drafts: ScanMenuDraft[], alertTitle: string = t("common.error")) => {
     if (drafts.length === 0) return;
     // Free の入力者は、メンバー1人・1メニューあたり上限までにする (超えた分は入れず、その場で知らせる)
     let truncated = false;
@@ -568,16 +621,20 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
       videoAssets: {},
     }));
     if (truncated) {
-      Alert.alert(
-        t("common.error"),
-        t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember }),
-      );
+      Alert.alert(alertTitle, t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember }));
     }
+    // 実際にフォームへ反映した時点 (確認なしの置き換え・上書き・追加) で、取り込み済みの印を立てる。
+    // 上書き / 追加の確認でキャンセルしたときは立てない (§7.2 B1)
+    const markScannerApplied = () => {
+      if (scannerHandoffId) scannerAppliedRef.current = true;
+    };
     const overwrite = () => {
+      markScannerApplied();
       setMenus(scannedMenus);
       setActiveMenuIndex(0);
     };
     const append = () => {
+      markScannerApplied();
       setMenus((prev) => {
         setActiveMenuIndex(prev.length);
         return [...prev, ...scannedMenus];
@@ -749,7 +806,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
 
   // ---- 保存（Web handleSubmit と同フロー：replace_practice_logs RPC）----
   const handleSubmit = async () => {
-    if (saving) return;
+    if (saving || isSaved) return;
     setSaving(true);
 
     try {
@@ -843,6 +900,12 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         if (Array.isArray(r.log_ids)) {
           logIds = r.log_ids.filter((v): v is string => typeof v === "string");
         }
+      }
+
+      // SwimHub Scanner の取り込み: 保存が成功したら、consume より先に端末へ印を残す。
+      // consume が失敗しても、同じリンクを開き直したときに二重に取り込まないため (§1.6)
+      if (scannerHandoffId && scannerAppliedRef.current && user) {
+        await writeScannerHandoffMarker(user.id, scannerHandoffId, practiceId);
       }
 
       // 代理動画アップロード（Premium のみ）。失敗はログ保存を妨げない（部分失敗は集約）。
@@ -974,6 +1037,20 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
 
   return (
     <FormKeyboardAvoidingView style={styles.container}>
+      {/* SwimHub Scanner の取り込み中だけ。モーダルを閉じても解析結果を開き直せる (読み取りの入口は閉じたまま) */}
+      {scannerResult && (
+        <View style={styles.scannerBanner} testID="scanner-handoff-banner">
+          <Text style={styles.scannerBannerText}>{t("scannerHandoff.importedBanner")}</Text>
+          <Pressable
+            onPress={() => setShowScanModal(true)}
+            disabled={saving}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={styles.scannerBannerAction}>{t("scannerHandoff.openResult")}</Text>
+          </Pressable>
+        </View>
+      )}
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -1411,7 +1488,8 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         visible={showScanModal}
         onClose={() => setShowScanModal(false)}
         members={memberSelectCandidates}
-        onApply={handleScanApply}
+        onApply={(drafts) => handleScanApply(drafts, scannerResult ? t("common.notice") : undefined)}
+        initialResult={scannerResult}
       />
 
       {/* テンプレート選択モーダル (個人側 PracticeTabFormScreen と共通コンポーネント) */}
@@ -1484,6 +1562,19 @@ const styles = StyleSheet.create({
   },
   practiceTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
   practiceSubtitle: { fontSize: 13, color: "#6B7280", marginTop: 4 },
+  scannerBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: "#EEF2FF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#C7D2FE",
+  },
+  scannerBannerText: { flex: 1, fontSize: 13, color: "#3730A3" },
+  scannerBannerAction: { fontSize: 13, fontWeight: "700", color: "#4F46E5" },
   placeRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 },
   placeText: { fontSize: 13, color: "#6B7280" },
   scanButton: {

@@ -339,7 +339,8 @@
     },
     "bestBadge": {
       "first": "First"
-    }
+    },
+    "handoffGuardianNotice": "Guardian accounts cannot open measurement or scan results"
   },
   "nav": {
     "practice": "Practice Log",
@@ -5052,5 +5053,50 @@
       "animationText": "You have new feedback",
       "skipAnimation": "Skip animation"
     }
+  },
+  "scannerHandoff": {
+    "pageTitle": "Import Results",
+    "summaryTitle": "SwimHub Scanner results",
+    "summaryMenu": "{distance}m × {repCount} reps × {setCount} sets",
+    "summaryCircle": "Interval {circle}",
+    "summarySwimmers": "{count} swimmers",
+    "dateLabel": "Date (JST)",
+    "currentAccount": "Current account: {email}",
+    "status": {
+      "notFound": "The results could not be found",
+      "otherAccount": "These results were analyzed while signed in to a different account in SwimHub Scanner",
+      "expired": "These results expired (24 hours). Please send them again from SwimHub Scanner",
+      "consumed": "These results have already been saved to a practice log"
+    },
+    "invalidFormat": "The format of these results is invalid",
+    "loadFailed": "Could not load the results. Check your connection and try again",
+    "retry": "Try again",
+    "guardianNotice": "Guardian accounts cannot import results",
+    "alreadySaved": "These results have already been saved",
+    "noAdminTeamWeb": "You are not an admin of any team. On the web, results are imported into a team's practice log. To import into your own practice log, use the SwimHub app",
+    "logoutAndRelogin": "Log out and sign in with a different account",
+    "logoutFailed": "Could not log out. Please try again",
+    "practicesLoadFailed": "Could not load practices. Check your connection and try again",
+    "createPracticeFailed": "Could not create the practice. Please try again",
+    "imported": "Imported",
+    "consumeFailed": "The practice log has been saved, but updating the import status failed",
+    "importToTeam": "Import to a team",
+    "importToTeamHint": "Choose from teams where you are an admin",
+    "importToSelf": "Import to my practice",
+    "importToSelfHint": "Pick your own row from the table",
+    "noAdminTeam": "You are not an admin of any team, so you can only import to your own practice",
+    "nextStepHint": "Next, choose that day's practice or create a new one",
+    "chooseTeam": "Choose a team to import to",
+    "choosePractice": "Choose a practice to import to",
+    "createNew": "Create new",
+    "createNewHint": "Enter the place and title to create a practice",
+    "noPracticeOnDate": "There is no practice on this day yet",
+    "untitledPractice": "(No title)",
+    "changeDestination": "Choose a different destination",
+    "importedBanner": "Loaded from SwimHub Scanner",
+    "chooseSwimmer": "Select your own row",
+    "swimmerLabel": "No. {no} {name}",
+    "unnamedSwimmer": "(No name)",
+    "openResult": "Open results"
   }
 }

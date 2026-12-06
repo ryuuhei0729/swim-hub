@@ -157,3 +157,86 @@ describe("onboarding/page.tsx — redirect() の locale 対応 (項目3)", () =>
     expect(result).toBeTruthy();
   });
 });
+
+// ---------------------------------------------------------------------------
+// SwimHub Scanner の取り込み画面へ戻す (docs/specs/scanner-handoff.md W10、成功条件 43 / 44)
+//
+// 前提 (★ QA が決めた):
+//   OnboardingPage({ searchParams }) — searchParams: Promise<{ redirect_to?: string | string[] }> (Next.js 16 の形)。
+//   引数なしの呼び出し (上の既存テスト) も今までどおり動くこと。
+//   完了済み: redirect_to を resolveSafeLocalRedirect (getSafeRedirectUrl を含む) に通した先へ送る。不正なら /{locale}/dashboard
+//   未完了:   OnboardingWizard に redirectTo (locale を剥がした安全なパス。例 "/scanner-import/{id}") を渡す。
+//             無い・不正なときは undefined か "/dashboard"
+// ---------------------------------------------------------------------------
+describe("onboarding/page.tsx — redirect_to の引き継ぎ (scanner-handoff W10)", () => {
+  const ID = "8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab";
+  type PageWithProps = (props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) => Promise<unknown>;
+
+  async function loadPage(): Promise<PageWithProps> {
+    return (await loadOnboardingPage()) as unknown as PageWithProps;
+  }
+
+  /** 戻り値の要素ツリーから OnboardingWizard (モック) の props を探す */
+  function findWizardProps(node: unknown): Record<string, unknown> | null {
+    if (!node || typeof node !== "object") return null;
+    const el = node as { type?: unknown; props?: Record<string, unknown> };
+    if (el.props && typeof el.type === "function") {
+      const rendered = (el.type as (p: unknown) => unknown)(el.props) as { type?: string; props?: Record<string, unknown> };
+      if (rendered?.type === "OnboardingWizardMock") return rendered.props ?? null;
+    }
+    if ((node as { type?: string }).type === "OnboardingWizardMock") return (node as { props: Record<string, unknown> }).props;
+    const children = el.props?.children;
+    for (const child of Array.isArray(children) ? children : [children]) {
+      const found = findWizardProps(child);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  beforeEach(() => {
+    mockGetLocale.mockResolvedValue("ja");
+    mockGetServerUser.mockResolvedValue({ id: "user-1" });
+  });
+
+  it("完了済みで redirect_to=/ja/scanner-import/{id} なら、そこへ送る (二重 prefix にしない)", async () => {
+    mockGetServerUserProfile.mockResolvedValue({ onboarding_completed: true });
+    const Page = await loadPage();
+    const url = await captureRedirectUrl(() =>
+      Page({ searchParams: Promise.resolve({ redirect_to: `/ja/scanner-import/${ID}` }) }),
+    );
+    expect(url).toBe(`/ja/scanner-import/${ID}`);
+  });
+
+  it("完了済みで redirect_to が無ければ従来どおり /ja/dashboard", async () => {
+    mockGetServerUserProfile.mockResolvedValue({ onboarding_completed: true });
+    const Page = await loadPage();
+    const url = await captureRedirectUrl(() => Page({ searchParams: Promise.resolve({}) }));
+    expect(url).toBe("/ja/dashboard");
+  });
+
+  it.each(["//evil.com", "/\\evil.com", "/%2F%2Fevil.com", "https://evil.com", "/ja/../../evil.com"])(
+    "完了済みで不正な redirect_to (%s) は /ja/dashboard",
+    async (bad) => {
+      mockGetServerUserProfile.mockResolvedValue({ onboarding_completed: true });
+      const Page = await loadPage();
+      const url = await captureRedirectUrl(() => Page({ searchParams: Promise.resolve({ redirect_to: bad }) }));
+      expect(url).toBe("/ja/dashboard");
+    },
+  );
+
+  it("未完了なら OnboardingWizard に locale を剥がした安全なパスを redirectTo で渡す", async () => {
+    mockGetServerUserProfile.mockResolvedValue({ onboarding_completed: false });
+    const Page = await loadPage();
+    const result = await Page({ searchParams: Promise.resolve({ redirect_to: `/ja/scanner-import/${ID}` }) });
+    expect(findWizardProps(result)?.redirectTo).toBe(`/scanner-import/${ID}`);
+  });
+
+  it("未完了で不正な redirect_to は OnboardingWizard に渡さない", async () => {
+    mockGetServerUserProfile.mockResolvedValue({ onboarding_completed: false });
+    const Page = await loadPage();
+    const result = await Page({ searchParams: Promise.resolve({ redirect_to: "//evil.com" }) });
+    const props = findWizardProps(result);
+    expect(props, "OnboardingWizard が見つからない").not.toBeNull();
+    expect([undefined, null, "/dashboard"]).toContain(props!.redirectTo);
+  });
+});

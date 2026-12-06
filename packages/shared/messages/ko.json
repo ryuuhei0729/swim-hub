@@ -342,7 +342,8 @@
     },
     "bestBadge": {
       "first": "첫 기록"
-    }
+    },
+    "handoffGuardianNotice": "보호자 계정에서는 측정 결과나 스캔 결과를 열 수 없습니다"
   },
   "nav": {
     "practice": "연습 기록",
@@ -5055,5 +5056,50 @@
       "animationText": "피드백이 도착했습니다",
       "skipAnimation": "애니메이션 건너뛰기"
     }
+  },
+  "scannerHandoff": {
+    "pageTitle": "분석 결과 가져오기",
+    "summaryTitle": "SwimHub Scanner 분석 결과",
+    "summaryMenu": "{distance}m × {repCount}회 × {setCount}세트",
+    "summaryCircle": "서클 {circle}",
+    "summarySwimmers": "선수 {count}명",
+    "dateLabel": "날짜 (JST)",
+    "currentAccount": "현재 계정: {email}",
+    "status": {
+      "notFound": "분석 결과를 찾을 수 없습니다",
+      "otherAccount": "SwimHub Scanner에서 다른 계정으로 로그인하여 분석된 결과입니다",
+      "expired": "분석 결과의 기한(24시간)이 지났습니다. SwimHub Scanner에서 다시 보내 주세요",
+      "consumed": "이 분석 결과는 이미 연습 로그에 저장되었습니다"
+    },
+    "invalidFormat": "분석 결과의 형식이 올바르지 않습니다",
+    "loadFailed": "분석 결과를 불러오지 못했습니다. 통신 상태를 확인하고 다시 시도해 주세요",
+    "retry": "다시 시도",
+    "guardianNotice": "보호자 계정으로는 가져올 수 없습니다",
+    "alreadySaved": "이 분석 결과는 이미 저장되었습니다",
+    "noAdminTeamWeb": "관리자로 등록된 팀이 없습니다. 웹에서는 팀의 연습 기록으로 가져옵니다. 내 연습 기록으로 가져오려면 SwimHub 앱을 이용해 주세요",
+    "logoutAndRelogin": "로그아웃하고 다른 계정으로 로그인",
+    "logoutFailed": "로그아웃하지 못했습니다. 다시 시도해 주세요",
+    "practicesLoadFailed": "연습을 불러오지 못했습니다. 연결을 확인한 후 다시 시도해 주세요",
+    "createPracticeFailed": "연습을 만들지 못했습니다. 다시 시도해 주세요",
+    "imported": "가져왔습니다",
+    "consumeFailed": "연습 로그는 저장되었습니다. 가져오기 상태 업데이트에 실패했습니다",
+    "importToTeam": "팀에 가져오기",
+    "importToTeamHint": "관리자로 있는 팀에서 선택합니다",
+    "importToSelf": "내 연습에 가져오기",
+    "importToSelfHint": "표에서 내 행을 선택합니다",
+    "noAdminTeam": "관리자로 있는 팀이 없어 내 연습에만 가져올 수 있습니다",
+    "nextStepHint": "다음으로 그날의 연습을 선택하거나 새로 만듭니다",
+    "chooseTeam": "가져올 팀 선택",
+    "choosePractice": "가져올 연습 선택",
+    "createNew": "새로 만들기",
+    "createNewHint": "장소와 제목을 입력해 연습을 만듭니다",
+    "noPracticeOnDate": "이 날은 아직 연습이 없습니다",
+    "untitledPractice": "(제목 없음)",
+    "changeDestination": "가져올 곳 다시 선택",
+    "importedBanner": "SwimHub Scanner에서 불러왔습니다",
+    "chooseSwimmer": "내 행을 선택해 주세요",
+    "swimmerLabel": "{no}번 {name}",
+    "unnamedSwimmer": "(이름 없음)",
+    "openResult": "분석 결과 열기"
   }
 }

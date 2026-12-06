@@ -21,6 +21,9 @@ import { MainStack } from "./navigation/MainStack";
 import { GuardianStack } from "./navigation/GuardianStack";
 import { OnboardingStack } from "./navigation/OnboardingStack";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { HandoffLinkDispatcher } from "./components/HandoffLinkDispatcher";
+import { useHandoffLinkReceiver } from "./hooks/useHandoffLinkReceiver";
+import { navigationRef } from "./navigation/navigationRef";
 import { MilestoneAchievementPrompter } from "./components/goals/MilestoneAchievementPrompter";
 import { supabase } from "./lib/supabase";
 import { env } from "./lib/env";
@@ -89,6 +92,8 @@ const AppNavigator: React.FC = () => {
   } = useAuth();
   const { isConnected, isInternetReachable } = useNetwork();
   const { t } = useTranslation();
+  // swimhub://scanner-result/... などのリンクを、未ログインでも受け取って保留する
+  useHandoffLinkReceiver();
 
   // デバッグ: レンダリング状態をログ出力
   if (__DEV__) {
@@ -167,8 +172,9 @@ const AppNavigator: React.FC = () => {
       <OfflineBanner visible={isOffline} />
       {/* ダウンロード済みの OTA があれば「再起動して更新」を案内する (開発中・updates 無効時は出ない) */}
       <UpdateAvailableBanner atTop={!isOffline} />
-      <NavigationContainer>
+      <NavigationContainer ref={navigationRef}>
         {renderStack()}
+        <HandoffLinkDispatcher />
         {isAuthenticated && onboardingCompleted && !showGuardian && <MilestoneAchievementPrompter />}
         <StatusBar
           style={isAuthenticated && !onboardingCompleted && !showGuardian ? "light" : "auto"}

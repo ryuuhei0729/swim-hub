@@ -30,14 +30,16 @@ export async function generateMetadata({
 
 interface PracticeLogPageProps {
   params: Promise<{ teamId: string; practiceId: string }>;
+  searchParams: Promise<{ scannerHandoff?: string | string[] }>;
 }
 
 /**
  * チーム練習代理入力ページ（Server Component）
  * adminがチームメンバーのPractice_Log/Practice_timeを代理入力する
  */
-export default async function PracticeLogPage({ params }: PracticeLogPageProps) {
-  const { teamId, practiceId } = await params;
+export default async function PracticeLogPage({ params, searchParams }: PracticeLogPageProps) {
+  const [{ teamId, practiceId }, { scannerHandoff }] = await Promise.all([params, searchParams]);
+  const scannerHandoffId = Array.isArray(scannerHandoff) ? scannerHandoff[0] : scannerHandoff;
 
   return (
     <Suspense
@@ -58,7 +60,11 @@ export default async function PracticeLogPage({ params }: PracticeLogPageProps) 
       {/* 保存した直後に同じ画面を開き直すと、ページ遷移のキャッシュに残った保存前のデータで
           フォームが開き、重複登録や上書きになる。使い回された描画なら最新を取り直す */}
       <FreshServerRender renderId={crypto.randomUUID()} fallback={<PracticeLogLoading />}>
-        <PracticeLogDataLoader teamId={teamId} practiceId={practiceId} />
+        <PracticeLogDataLoader
+          teamId={teamId}
+          practiceId={practiceId}
+          scannerHandoffId={scannerHandoffId}
+        />
       </FreshServerRender>
     </Suspense>
   );

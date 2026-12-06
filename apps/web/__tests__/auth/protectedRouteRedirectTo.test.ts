@@ -78,6 +78,8 @@ const ROUTES_NEEDING_RETURN = [
   "/ja/teams-admin",
   "/ja/teams-admin/team-abc",
   "/ja/teams-admin/team-abc/practices/p-1/logs",
+  // SwimHub Scanner の解析結果の取り込み (docs/specs/scanner-handoff.md W10、成功条件 27)
+  "/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab",
 ];
 
 describe("updateSession: 未認証リダイレクトの redirect_to", () => {
@@ -107,5 +109,19 @@ describe("updateSession: 未認証リダイレクトの redirect_to", () => {
       const res = await updateSession(makeRequest(path));
       expect(res.headers.get("location"), path).toBeNull();
     }
+  });
+});
+
+describe("updateSession: SwimHub Scanner の取り込み画面 (docs/specs/scanner-handoff.md 成功条件 27)", () => {
+  it("未ログインで /ja/scanner-import/{id} を開くと /ja/login?redirect_to=/ja/scanner-import/{id} に送る (パスだけ。クエリは付けない)", async () => {
+    const url = await locationFor("/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab?utm=scanner");
+    expect(url.pathname).toBe("/ja/login");
+    expect(url.searchParams.get("redirect_to")).toBe("/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab");
+  });
+
+  it("/en/scanner-import/{id} は /en/login?redirect_to=/en/scanner-import/{id} に送る (locale を保つ。V-03 と同じ)", async () => {
+    const url = await locationFor("/en/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab");
+    expect(url.pathname).toBe("/en/login");
+    expect(url.searchParams.get("redirect_to")).toBe("/en/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab");
   });
 });

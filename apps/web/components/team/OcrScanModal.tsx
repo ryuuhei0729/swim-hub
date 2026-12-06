@@ -9,7 +9,7 @@ import Button from "@/components/ui/Button";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import { formatTimeShort, formatTimeAverage, parseTime } from "@apps/shared/utils/time";
 import { autoAssignMembers } from "@/utils/memberMatch";
-import { isTimesheetScanResult, resolveScanTime } from "@apps/shared/utils/timesheetScan";
+import { isTimesheetScanResult, resolveScanTime, type TimesheetScanResult } from "@apps/shared/utils/timesheetScan";
 import { transformScanResultToMenus, type GeminiScanResult } from "@/utils/ocrTransform";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { CameraIcon, ArrowPathIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -55,6 +55,12 @@ interface OcrScanModalProps {
   onApply: (menus: PracticeMenu[]) => void;
   members: TeamMember[];
   presentUserIds: string[];
+  /**
+   * SwimHub Scanner から受け取った解析結果。ある間は最初から解析結果の段階で開き、
+   * メンバーを自動で割り当てる。AI の読み取りは呼ばず、「もう一度読み取る」も出さない
+   * (閉じて開き直しても画像の選択には戻らない。やり直したいときは Scanner に戻る)
+   */
+  initialResult?: TimesheetScanResult;
 }
 
 type ModalStep = "upload" | "analyzing" | "results";
@@ -62,7 +68,7 @@ type ModalStep = "upload" | "analyzing" | "results";
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png"];
 
-export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrScanModalProps) {
+export default function OcrScanModal({ isOpen, onClose, onApply, members, initialResult }: OcrScanModalProps) {
   const t = useTranslations("teamsAdmin");
   const { supabase, subscription } = useAuth();
   const isPremium = checkIsPremium(subscription);
@@ -78,14 +84,16 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
     };
   }, []);
 
-  const [step, setStep] = useState<ModalStep>("upload");
+  const [step, setStep] = useState<ModalStep>(initialResult ? "results" : "upload");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [scanResult, setScanResult] = useState<GeminiScanResult | null>(null);
+  const [scanResult, setScanResult] = useState<GeminiScanResult | null>(initialResult ?? null);
 
   // 結果ステップの状態
-  const [memberAssignments, setMemberAssignments] = useState<Record<number, string>>({});
+  const [memberAssignments, setMemberAssignments] = useState<Record<number, string>>(() =>
+    initialResult ? autoAssignMembers(initialResult.swimmers, members) : {},
+  );
   const [editedTimes, setEditedTimes] = useState<Record<string, number | null>>({});
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
@@ -104,17 +112,17 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
   // リセット
   const resetModal = useCallback(() => {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setStep("upload");
+    setStep(initialResult ? "results" : "upload");
     setShowCancelConfirm(false);
     setImageFile(null);
     setImagePreview(null);
     setError(null);
-    setScanResult(null);
-    setMemberAssignments({});
+    setScanResult(initialResult ?? null);
+    setMemberAssignments(initialResult ? autoAssignMembers(initialResult.swimmers, members) : {});
     setEditedTimes({});
     setEditingCell(null);
     setEditingValue("");
-  }, [imagePreview]);
+  }, [imagePreview, initialResult, members]);
 
   const handleClose = useCallback(() => {
     resetModal();
@@ -586,19 +594,21 @@ export default function OcrScanModal({ isOpen, onClose, onApply, members }: OcrS
         {/* アクションボタン */}
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setStep("upload");
-                setScanResult(null);
-                setMemberAssignments({});
-                setEditedTimes({});
-              }}
-            >
-              <ArrowPathIcon className="h-4 w-4 mr-1" />
-              {t("ocr.results.retryButton")}
-            </Button>
+            {!initialResult && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setStep("upload");
+                  setScanResult(null);
+                  setMemberAssignments({});
+                  setEditedTimes({});
+                }}
+              >
+                <ArrowPathIcon className="h-4 w-4 mr-1" />
+                {t("ocr.results.retryButton")}
+              </Button>
+            )}
             {!allAssigned && (
               <span className="text-sm text-yellow-600">{t("ocr.results.unassignedWarning")}</span>
             )}

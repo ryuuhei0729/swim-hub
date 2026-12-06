@@ -14,6 +14,7 @@ import { EntryLogFormScreen } from "@/screens/EntryLogFormScreen";
 import { TeamRecordStyleListScreen } from "@/screens/TeamRecordStyleListScreen";
 import { TeamRecordStyleDetailScreen } from "@/screens/TeamRecordStyleDetailScreen";
 import { TeamPracticeLogBulkFormScreen } from "@/screens/TeamPracticeLogBulkFormScreen";
+import { ScannerHandoffScreen } from "@/screens/ScannerHandoffScreen";
 import { TeamEntryBulkFormScreen } from "@/screens/TeamEntryBulkFormScreen";
 import { TeamBulkRegisterScreen } from "@/screens/TeamBulkRegisterScreen";
 import { TeamSettingsScreen } from "@/screens/TeamSettingsScreen";
@@ -154,6 +155,16 @@ export const MainStack: React.FC = () => {
         options={{
           ...baseHeaderOptions,
           title: t("teamsAdmin.practiceLog.pageTitle"),
+        }}
+      />
+      <Stack.Screen
+        name="ScannerHandoff"
+        component={ScannerHandoffScreen}
+        // 取り込み画面を開いている間に別のリンクが届いても、params の差し替えではなく別の画面にする
+        getId={({ params }) => params.handoffId}
+        options={{
+          ...baseHeaderOptions,
+          title: t("scannerHandoff.pageTitle"),
         }}
       />
       <Stack.Screen

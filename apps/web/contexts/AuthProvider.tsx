@@ -11,6 +11,7 @@ import { getQueryClient } from "@/providers/QueryProvider";
 import { AuthContextType } from "@swim-hub/shared/types/auth";
 import { useSubscription } from "@/hooks/useSubscription";
 import { LOGIN_METHOD_QUERY_PARAM, setLastLoginMethod } from "@/lib/lastLoginMethod";
+import { getSafeRedirectUrl } from "@/utils/redirect";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -170,9 +171,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // これにより、PKCE code verifier Cookieが確実に転送される
         // login_method は /api/auth/callback がセッション確立時に「直近で利用」を記録するために使う。
         // redirectTo を明示する呼び出し (Googleカレンダー連携など) はログインではないため付けない。
+        // ログイン画面の URL に redirect_to (SwimHub Scanner の取り込み画面など) があれば、
+        // 検証を通した同一オリジンの相対パスだけをオンボーディングへ引き継ぐ。
+        // オンボーディング済みでも完了時でも、そこから元の URL へ戻る。
+        let afterLogin = `/${locale}/onboarding`;
+        if (!options?.redirectTo) {
+          const rawReturnTo = new URLSearchParams(window.location.search).get("redirect_to");
+          if (rawReturnTo && getSafeRedirectUrl(rawReturnTo) === rawReturnTo) {
+            afterLogin = encodeURIComponent(`${afterLogin}?redirect_to=${encodeURIComponent(rawReturnTo)}`);
+          }
+        }
         const redirectTo =
           options?.redirectTo ||
-          `${window.location.origin}/?redirect_to=/${locale}/onboarding&${LOGIN_METHOD_QUERY_PARAM}=${provider}`;
+          `${window.location.origin}/?redirect_to=${afterLogin}&${LOGIN_METHOD_QUERY_PARAM}=${provider}`;
 
         const { data, error } = await supabaseClient.auth.signInWithOAuth({
           provider,

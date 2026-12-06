@@ -342,7 +342,8 @@
     },
     "bestBadge": {
       "first": "初"
-    }
+    },
+    "handoffGuardianNotice": "保護者アカウントでは、この計測結果や読み取り結果を開けません"
   },
   "nav": {
     "practice": "練習記録",
@@ -5055,5 +5056,50 @@
       "animationText": "フィードバックが届きました",
       "skipAnimation": "アニメーションをスキップ"
     }
+  },
+  "scannerHandoff": {
+    "pageTitle": "解析結果の取り込み",
+    "summaryTitle": "SwimHub Scanner の解析結果",
+    "summaryMenu": "{distance}m × {repCount}本 × {setCount}セット",
+    "summaryCircle": "サークル {circle}",
+    "summarySwimmers": "選手 {count} 人",
+    "dateLabel": "日付 (JST)",
+    "currentAccount": "現在のアカウント: {email}",
+    "status": {
+      "notFound": "解析結果が見つかりません",
+      "otherAccount": "SwimHub Scanner で別のアカウントにログインして解析された結果です",
+      "expired": "解析結果の期限 (24 時間) が切れています。SwimHub Scanner からもう一度送ってください",
+      "consumed": "この解析結果はすでに練習ログに保存されています"
+    },
+    "invalidFormat": "解析結果の形式が不正です",
+    "loadFailed": "解析結果を読み込めませんでした。通信を確かめてもう一度お試しください",
+    "retry": "もう一度試す",
+    "guardianNotice": "保護者アカウントでは取り込めません",
+    "alreadySaved": "この解析結果はすでに保存されています",
+    "noAdminTeamWeb": "管理者になっているチームがありません。Web ではチームの練習記録に取り込みます。自分の練習記録へは SwimHub アプリから取り込めます",
+    "logoutAndRelogin": "ログアウトして別のアカウントでログイン",
+    "logoutFailed": "ログアウトできませんでした。もう一度お試しください",
+    "practicesLoadFailed": "練習を読み込めませんでした。通信を確かめてもう一度お試しください",
+    "createPracticeFailed": "練習を作成できませんでした。もう一度お試しください",
+    "imported": "取り込みました",
+    "consumeFailed": "練習ログは保存されています。取り込み状態の更新に失敗しました",
+    "importToTeam": "チームに取り込む",
+    "importToTeamHint": "管理者になっているチームから選ぶ",
+    "importToSelf": "自分の練習に取り込む",
+    "importToSelfHint": "表から自分の行を選ぶ",
+    "noAdminTeam": "管理者になっているチームがないため、自分の練習にだけ取り込めます",
+    "nextStepHint": "次に、その日の練習を選ぶか、新しく作ります",
+    "chooseTeam": "取り込むチームを選ぶ",
+    "choosePractice": "取り込む練習を選ぶ",
+    "createNew": "新しく作る",
+    "createNewHint": "場所やタイトルを入れて練習を作ります",
+    "noPracticeOnDate": "この日の練習はまだありません",
+    "untitledPractice": "(タイトルなし)",
+    "changeDestination": "取り込み先を選び直す",
+    "importedBanner": "SwimHub Scanner から読み込みました",
+    "chooseSwimmer": "あなたの行を選んでください",
+    "swimmerLabel": "{no}番 {name}",
+    "unnamedSwimmer": "(名前なし)",
+    "openResult": "解析結果を開く"
   }
 }

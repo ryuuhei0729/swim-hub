@@ -39,6 +39,11 @@ interface TimesheetScanModalProps {
   members: ReadonlyArray<ScanMatchMember>;
   /** 「フォームに反映」で、種目ごとのメニューを渡す */
   onApply: (drafts: ScanMenuDraft[]) => void;
+  /**
+   * SwimHub Scanner から受け取った解析結果。ある間は最初から results 段階で開き (AI は呼ばない)、
+   * 「もう一度読み取る」は出さない。閉じて開き直しても upload に戻らない
+   */
+  initialResult?: TimesheetScanResult;
 }
 
 type Step = "upload" | "analyzing" | "results";
@@ -65,6 +70,7 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   onClose,
   members,
   onApply,
+  initialResult,
 }) => {
   const { t } = useTranslation();
   const { supabase, subscription } = useAuth();
@@ -74,11 +80,18 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   /** 解析の応答を待っている間だけ true (キャンセル確認の Alert 中に解析が終わったかの判定) */
   const analyzingRef = useRef(false);
 
-  const [step, setStep] = useState<Step>("upload");
+  const initialResultRef = useRef(initialResult);
+  initialResultRef.current = initialResult;
+  const membersRef = useRef(members);
+  membersRef.current = members;
+
+  const [step, setStep] = useState<Step>(initialResult ? "results" : "upload");
   const [image, setImage] = useState<{ uri: string; base64: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [scanResult, setScanResult] = useState<TimesheetScanResult | null>(null);
-  const [assignments, setAssignments] = useState<Record<number, string>>({});
+  const [scanResult, setScanResult] = useState<TimesheetScanResult | null>(initialResult ?? null);
+  const [assignments, setAssignments] = useState<Record<number, string>>(() =>
+    initialResult ? autoAssignMembers(initialResult.swimmers, members) : {},
+  );
   const [editedTimes, setEditedTimes] = useState<Record<string, number | null>>({});
   /** 入力途中のタイム (フォーカスが外れたら editedTimes に確定する) */
   const [cellDrafts, setCellDrafts] = useState<Record<string, string>>({});
@@ -87,11 +100,13 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   const reset = useCallback(() => {
     cancelledRef.current = true;
     abortRef.current?.abort();
-    setStep("upload");
+    // Scanner の解析結果があるときは upload に戻さず、割り当てもやり直す (開き直したら最初の状態)
+    const initial = initialResultRef.current;
+    setStep(initial ? "results" : "upload");
     setImage(null);
     setError(null);
-    setScanResult(null);
-    setAssignments({});
+    setScanResult(initial ?? null);
+    setAssignments(initial ? autoAssignMembers(initial.swimmers, membersRef.current) : {});
     setEditedTimes({});
     setCellDrafts({});
     setPickingMemberFor(null);
@@ -101,6 +116,18 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   useEffect(() => {
     if (!visible) reset();
   }, [visible, reset]);
+
+  // 解析結果つきで開いたとき、メンバーへの割り当てを (その時点の members で) 行う
+  useEffect(() => {
+    const initial = initialResultRef.current;
+    if (!visible || !initial) return;
+    cancelledRef.current = false;
+    setStep("results");
+    setScanResult(initial);
+    setAssignments(autoAssignMembers(initial.swimmers, membersRef.current));
+    setEditedTimes({});
+    setCellDrafts({});
+  }, [visible]);
 
   useEffect(
     () => () => {
@@ -490,19 +517,25 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
           )}
           {step === "results" && (
             <>
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => {
-                  setStep("upload");
-                  setScanResult(null);
-                  setAssignments({});
-                  setEditedTimes({});
-                  setCellDrafts({});
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={styles.secondaryButtonText}>{t("teamsAdmin.ocr.results.retryButton")}</Text>
-              </Pressable>
+              {initialResult ? (
+                <Pressable style={styles.secondaryButton} onPress={onClose} accessibilityRole="button">
+                  <Text style={styles.secondaryButtonText}>{t("teamsAdmin.ocr.upload.cancelButton")}</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={styles.secondaryButton}
+                  onPress={() => {
+                    setStep("upload");
+                    setScanResult(null);
+                    setAssignments({});
+                    setEditedTimes({});
+                    setCellDrafts({});
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.secondaryButtonText}>{t("teamsAdmin.ocr.results.retryButton")}</Text>
+                </Pressable>
+              )}
               <Pressable
                 style={[
                   styles.primaryButton,
