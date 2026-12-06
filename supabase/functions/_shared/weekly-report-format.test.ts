@@ -14,7 +14,12 @@
 //     supabase/functions/_shared/weekly-report-format.test.ts
 
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { formatWeeklyReport, type WeeklyReportPayload } from "./weekly-report-format.ts";
+import {
+  formatPeriodLabel,
+  formatWeeklyReport,
+  groupMetrics,
+  type WeeklyReportPayload,
+} from "./weekly-report-format.ts";
 
 // 仕様の表と同じ (キー → 表示名)。値はキーごとに重ならない数にする
 const STATIC_LABELS: ReadonlyArray<readonly [string, string]> = [
@@ -415,4 +420,41 @@ Deno.test("未分類テーブルが 0 件なら「なし」と出す", () => {
   const { text } = formatWeeklyReport(makeReport({ uncategorized_tables: [] }));
   const tail = lines(text).slice(headingIndex(text, "未分類テーブル")).join("\n");
   assert(tail.includes("なし"), tail);
+});
+
+// --- 週次レポートのページへのリンク・Web と共有する関数 ---
+
+Deno.test("リンクを渡すと、冒頭の生成時刻の次の行に「グラフで見る: URL」を書く", () => {
+  const url = "https://swim-hub.app/ja/weekly-report/2026-10-31?sig=abc";
+  const ls = lines(formatWeeklyReport(makeReport(), url).text);
+  const generated = ls.findIndex((l) => l.startsWith("生成"));
+  assertEquals(ls[generated + 1], `グラフで見る: ${url}`);
+});
+
+Deno.test("リンクを渡さなければ「グラフで見る」の行は無く、本文はリンク無しの既定と同じ", () => {
+  const report = makeReport();
+  const { text } = formatWeeklyReport(report, null);
+  assert(!text.includes("グラフで見る"), text);
+  assertEquals(text, formatWeeklyReport(report).text);
+});
+
+Deno.test("groupMetrics: 区分の行は表示名を持ち、動的キーは「表示名 / 接尾辞」、metrics に無いキーの行は作らない", () => {
+  const { sections, others } = groupMetrics({
+    "account.users_new": 1,
+    "billing.premium_total.stripe": 2,
+    "funnel.practice": 3,
+    "mystery.key": 4,
+  });
+  assertEquals(sections.length, 9);
+  assertEquals(sections[0]!.rows, [{ key: "account.users_new", label: "新規アカウント登録", percentOfCohort: false }]);
+  assertEquals(sections[5]!.rows, [
+    { key: "billing.premium_total.stripe", label: "有料会員数 (集計時点) / stripe", percentOfCohort: false },
+  ]);
+  assertEquals(sections[8]!.rows, [{ key: "funnel.practice", label: "7日以内に練習", percentOfCohort: true }]);
+  assertEquals(sections[1]!.rows, []);
+  assertEquals(others, ["mystery.key"]);
+});
+
+Deno.test("formatPeriodLabel: 集計期間を JST の土曜〜金曜で出す", () => {
+  assertEquals(formatPeriodLabel(makeReport()), "2026/10/31 〜 2026/11/06");
 });

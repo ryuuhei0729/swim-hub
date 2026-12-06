@@ -1,6 +1,8 @@
 // 週次利用レポートのメール整形 (純関数)。
 // 仕様: docs/specs/weekly-usage-report.md の「メール」。
 // 指標キーの表示名・区分の順序の唯一の定義元はこのファイル (集計側の SQL はキーだけを持つ)。
+// Web の週次レポートページ (apps/web/lib/weekly-report/) もこのファイルを import するので、
+// Deno 専用の import (URL・npm: 指定子) や Deno のグローバルを使わない。
 
 export type WeeklyMetrics = Record<string, number>;
 
@@ -161,21 +163,86 @@ function formatDiff(current: number, previous: number): string {
   return diff > 0 ? `+${diff}` : String(diff);
 }
 
-function formatPeriod(report: WeeklyReportPayload): { start: JstParts; end: JstParts } {
+function formatPeriod(report: Pick<WeeklyReportPayload, "period_start" | "period_end">): {
+  start: JstParts;
+  end: JstParts;
+} {
   const start = toJst(new Date(report.period_start).getTime());
   // period_end は翌週の土曜 00:00。終了日は金曜の包含表記にするので 1 日戻す
   const end = toJst(new Date(report.period_end).getTime() - DAY_MS);
   return { start, end };
 }
 
-export function formatWeeklyReport(report: WeeklyReportPayload): { subject: string; text: string } {
+/** 集計期間 (JST、終了日は金曜の包含表記)。例: 2026/11/14 〜 2026/11/20 */
+export function formatPeriodLabel(report: Pick<WeeklyReportPayload, "period_start" | "period_end">): string {
+  const { start, end } = formatPeriod(report);
+  return `${ymd(start)} 〜 ${ymd(end)}`;
+}
+
+export interface MetricRow {
+  key: string;
+  /** 動的なキーは「表示名 / 接尾辞」 */
+  label: string;
+  /** 動線の各段階。コホート人数に対する割合を添える */
+  percentOfCohort: boolean;
+}
+
+export interface MetricSection {
+  heading: string;
+  rows: MetricRow[];
+}
+
+/**
+ * metrics のキーを区分 1〜9 に振り分ける。metrics に無いキーの行は作らない。
+ * どの区分にも当たらないキーは others (キー順) に入れ、落とさない。
+ */
+export function groupMetrics(metrics: WeeklyMetrics): { sections: MetricSection[]; others: string[] } {
+  const used = new Set<string>();
+  const sections = SECTIONS.map((section) => {
+    const rows: MetricRow[] = [];
+    for (const item of section.items) {
+      if ("key" in item) {
+        if (metrics[item.key] === undefined) continue;
+        used.add(item.key);
+        rows.push({ key: item.key, label: item.label, percentOfCohort: item.percentOfCohort === true });
+      } else {
+        for (const key of Object.keys(metrics).sort()) {
+          const suffix = item.match(key);
+          if (suffix === null) continue;
+          used.add(key);
+          rows.push({ key, label: `${item.label} / ${suffix}`, percentOfCohort: false });
+        }
+      }
+    }
+    return { heading: section.heading, rows };
+  });
+  const others = Object.keys(metrics)
+    .filter((key) => !used.has(key))
+    .sort();
+  return { sections, others };
+}
+
+/** 前週のスナップショットが無い週は、課金のフローの指標 (新規有料・新規解約予約・有料終了) が metrics に無い */
+export function hasBillingFlow(metrics: WeeklyMetrics): boolean {
+  return metrics["billing.new_cancel_pending"] !== undefined || metrics["billing.churned"] !== undefined;
+}
+
+/** コホート人数に対する割合 (%)。コホートが無い・0 人なら null */
+export function percentOfCohort(metrics: WeeklyMetrics, value: number): number | null {
+  const cohort = metrics["funnel.cohort_size"];
+  return cohort !== undefined && cohort > 0 ? Math.round((value / cohort) * 100) : null;
+}
+
+export function formatWeeklyReport(
+  report: WeeklyReportPayload,
+  viewUrl: string | null = null,
+): { subject: string; text: string } {
   const { start, end } = formatPeriod(report);
   const endShort = start.year === end.year ? `${end.month}/${end.day}` : ymd(end);
   const subject = `【週次レポート】${ymd(start)}〜${endShort} の利用状況`;
 
   const metrics = report.metrics;
   const previous = report.previous_metrics;
-  const cohort = metrics["funnel.cohort_size"];
 
   const comparison = (key: string, value: number): string => {
     if (previous === null) return " (先週データなし)";
@@ -186,52 +253,32 @@ export function formatWeeklyReport(report: WeeklyReportPayload): { subject: stri
 
   const lines: string[] = [];
   lines.push("SwimHub 週次利用レポート");
-  lines.push(`集計期間 (JST): ${ymd(start)} 〜 ${ymd(end)}`);
+  lines.push(`集計期間 (JST): ${formatPeriodLabel(report)}`);
   const generated = toJst(new Date(report.generated_at).getTime());
   lines.push(`生成: ${ymd(generated)} ${generated.hour}:${generated.minute} (JST)`);
+  if (viewUrl !== null) {
+    lines.push(`グラフで見る: ${viewUrl}`);
+  }
   if (previous !== null && report.previous_email_sent_at === null) {
     lines.push("※ 前週のレポートは未送信でした");
   }
 
-  const used = new Set<string>();
-  for (const section of SECTIONS) {
+  const { sections, others } = groupMetrics(metrics);
+  for (const section of sections) {
     lines.push("");
     lines.push(`■ ${section.heading}`);
-    for (const item of section.items) {
-      if ("key" in item) {
-        const value = metrics[item.key];
-        if (value === undefined) continue;
-        used.add(item.key);
-        const percent =
-          item.percentOfCohort && cohort !== undefined && cohort > 0
-            ? ` (${Math.round((value / cohort) * 100)}%)`
-            : "";
-        lines.push(`${item.label}: ${value}${percent}${comparison(item.key, value)}`);
-      } else {
-        for (const key of Object.keys(metrics).sort()) {
-          const suffix = item.match(key);
-          if (suffix === null) continue;
-          const value = metrics[key]!;
-          used.add(key);
-          lines.push(`${item.label} / ${suffix}: ${value}${comparison(key, value)}`);
-        }
-      }
+    for (const row of section.rows) {
+      const value = metrics[row.key]!;
+      const percent = row.percentOfCohort ? percentOfCohort(metrics, value) : null;
+      lines.push(`${row.label}: ${value}${percent !== null ? ` (${percent}%)` : ""}${comparison(row.key, value)}`);
     }
-    // 前週のスナップショットが無い週は、フローの指標 (新規有料・新規解約予約・有料終了) が metrics に無い
-    if (
-      section.heading.startsWith("6.") &&
-      metrics["billing.new_cancel_pending"] === undefined &&
-      metrics["billing.churned"] === undefined
-    ) {
+    if (section.heading.startsWith("6.") && !hasBillingFlow(metrics)) {
       lines.push("新規有料・新規解約予約・有料終了: 比較なし (前週のスナップショットなし)");
     }
   }
 
   lines.push("");
   lines.push("■ その他の指標 (表示名の無いもの)");
-  const others = Object.keys(metrics)
-    .filter((key) => !used.has(key))
-    .sort();
   if (others.length === 0) {
     lines.push("なし");
   } else {

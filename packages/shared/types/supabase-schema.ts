@@ -1337,6 +1337,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      weekly_usage_reports: {
+        Row: {
+          email_sent_at: string | null;
+          generated_at: string;
+          metrics: Json;
+          period_end: string;
+          period_start: string;
+          uncategorized_tables: string[];
+          week_start: string;
+        };
+        Insert: {
+          email_sent_at?: string | null;
+          generated_at?: string;
+          metrics?: Json;
+          period_end: string;
+          period_start: string;
+          uncategorized_tables?: string[];
+          week_start: string;
+        };
+        Update: {
+          email_sent_at?: string | null;
+          generated_at?: string;
+          metrics?: Json;
+          period_end?: string;
+          period_start?: string;
+          uncategorized_tables?: string[];
+          week_start?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       calendar_view: {

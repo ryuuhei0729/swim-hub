@@ -95,3 +95,27 @@ curl -X POST https://<ref>.supabase.co/functions/v1/weekly-report \
 - cron の実行履歴: `select * from cron.job_run_details order by start_time desc limit 5;`
 - pg_net の応答: `select id, status_code, content from net._http_response order by created desc limit 5;`
 - メール末尾の「未分類テーブル」に名前が出たら、`generate_weekly_usage_report` の分類済み / 除外リストに足す。
+
+## 5. グラフのページ (署名付きリンク)
+
+メールの冒頭に「グラフで見る: https://swim-hub.app/ja/weekly-report/<week_start>?sig=<署名>」を載せる。
+ページは swim-hub Web が描き、署名 (`WEEKLY_REPORT_VIEW_SECRET` を鍵にした HMAC-SHA256) が合うときだけ、
+その週までの直近12週を `weekly_usage_reports` から service_role で読んで表示する。
+ログインは要らない。署名なし・不一致・週の形式不正・その週の行が無い場合は、どれも 404 になる。
+
+`WEEKLY_REPORT_VIEW_SECRET` は Edge Function の secret と Web の Worker の secret に同じ値を置く。
+先に Web 側を設定・デプロイする (Edge Function だけ先に設定すると、メールのリンクが 404 になる)。
+
+```bash
+# 値は十分に長いランダム文字列にする (WEEKLY_REPORT_CRON_SECRET とは別の値)
+cd swim-hub/apps/web
+pnpm exec wrangler secret put WEEKLY_REPORT_VIEW_SECRET          # 本番の Worker (swim-hub)
+# Web のデプロイ後
+supabase secrets set WEEKLY_REPORT_VIEW_SECRET=<同じ値> --project-ref <ref>
+supabase functions deploy weekly-report --project-ref <ref>
+```
+
+- Edge Function に `WEEKLY_REPORT_VIEW_SECRET` が無ければ、メールは今まで通りでリンクだけ付かない
+- リンクの有効期限は無い。漏れたときは両方の secret を新しい値に替える (過去のメールのリンクはすべて 404 になる)
+- ローカルで確かめるときは、Edge Function に `WEEKLY_REPORT_VIEW_BASE_URL=http://localhost:3000` を設定すると、
+  リンクの載せ先がローカルの Web になる。Web は `WEEKLY_REPORT_VIEW_SECRET=<値> pnpm dev` で起動する

@@ -13,6 +13,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createWeeklyReportHandler } from "./weekly-report-handler.ts";
 import { formatWeeklyReport, type WeeklyReportPayload } from "./weekly-report-format.ts";
+import { verifyWeekStart } from "./weekly-report-signature.ts";
 
 const CRON_SECRET = "test-weekly-report-cron-secret";
 const SERVICE_ROLE_KEY = "test-service-role-key";
@@ -27,6 +28,9 @@ const BASE_ENV: Record<string, string | undefined> = {
   RESEND_API_KEY: "re_test_key",
   WEEKLY_REPORT_EMAIL: "weekly@example.com",
   BILLING_NOTIFY_EMAIL: "billing@example.com",
+  // 開発機の環境変数に左右されないよう、リンクは既定で無し
+  WEEKLY_REPORT_VIEW_SECRET: undefined,
+  WEEKLY_REPORT_VIEW_BASE_URL: undefined,
 };
 
 function withEnv(vars: Record<string, string | undefined>): () => void {
@@ -499,3 +503,55 @@ Deno.test("送信済みの週でも force: true なら再送し、mark を呼ぶ
   assertEquals(mock.markCalls.length, 1);
   assertEquals(json, { week_start: "2026-10-31", sent: true });
 });
+
+// --- 週次レポートのページへのリンク ---
+
+const VIEW_SECRET = "test-view-secret";
+
+function viewLinkOf(text: string): string | null {
+  return /^グラフで見る: (\S+)$/m.exec(text)?.[1] ?? null;
+}
+
+Deno.test("WEEKLY_REPORT_VIEW_SECRET があれば、本番の Web の週次レポートページへの署名付きリンクを本文に載せる", async () => {
+  const { res, mock } = await run(makeRequest({ body: { week_start: "2026-10-31" } }), {
+    ...BASE_ENV,
+    WEEKLY_REPORT_VIEW_SECRET: VIEW_SECRET,
+    WEEKLY_REPORT_VIEW_BASE_URL: undefined,
+  });
+  assertEquals(res.status, 200);
+  const link = viewLinkOf(mock.resendCalls[0]!.body.text);
+  assert(link !== null, "本文にリンクが無い");
+  const url = new URL(link);
+  assertEquals(url.origin, "https://swim-hub.app");
+  assertEquals(url.pathname, "/ja/weekly-report/2026-10-31");
+  assert(await verifyWeekStart(VIEW_SECRET, "2026-10-31", url.searchParams.get("sig") ?? ""), "署名が検証に通らない");
+});
+
+Deno.test("既定の週で実行したときは、generate が返した週でリンクを作る", async () => {
+  const { mock } = await run(makeRequest(), { ...BASE_ENV, WEEKLY_REPORT_VIEW_SECRET: VIEW_SECRET });
+  const link = viewLinkOf(mock.resendCalls[0]!.body.text);
+  assertEquals(new URL(link ?? "").pathname, "/ja/weekly-report/2026-10-31");
+});
+
+Deno.test("WEEKLY_REPORT_VIEW_BASE_URL があればその URL (末尾の / は除く) に載せる", async () => {
+  const { mock } = await run(makeRequest({ body: { week_start: "2026-10-31" } }), {
+    ...BASE_ENV,
+    WEEKLY_REPORT_VIEW_SECRET: VIEW_SECRET,
+    WEEKLY_REPORT_VIEW_BASE_URL: "http://localhost:3000/",
+  });
+  const link = viewLinkOf(mock.resendCalls[0]!.body.text);
+  assert(link?.startsWith("http://localhost:3000/ja/weekly-report/2026-10-31?sig="), link ?? "");
+});
+
+for (const [label, secret] of [["未設定", undefined], ["空文字", ""]] as const) {
+  Deno.test(`WEEKLY_REPORT_VIEW_SECRET が${label}なら、リンクを載せず本文は今まで通り`, async () => {
+    const report = makeReport();
+    const { res, mock } = await run(makeRequest({ body: { week_start: "2026-10-31" } }), {
+      ...BASE_ENV,
+      WEEKLY_REPORT_VIEW_SECRET: secret,
+    }, { report: () => report });
+    assertEquals(res.status, 200);
+    assertEquals(mock.resendCalls[0]!.body.text, formatWeeklyReport(report).text);
+    assertEquals(viewLinkOf(mock.resendCalls[0]!.body.text), null);
+  });
+}

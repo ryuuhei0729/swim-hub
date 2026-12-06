@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { formatWeeklyReport, type WeeklyReportPayload } from "./weekly-report-format.ts";
+import { signWeekStart } from "./weekly-report-signature.ts";
 
 // 仕様: docs/specs/weekly-usage-report.md の「Edge Function の入出力」。
 // pg_cron (invoke_weekly_usage_report) から POST される。env の読み取りと Supabase クライアントの
@@ -47,6 +48,18 @@ function validateWeekStart(value: unknown): string | null {
   const todayJst = formatDate(Date.now() + JST_OFFSET_MS);
   if (formatDate(ms + 7 * DAY_MS) > todayJst) return "week has not ended yet";
   return null;
+}
+
+/**
+ * 週次レポートのページの署名付き URL。WEEKLY_REPORT_VIEW_SECRET が無ければ null (メールにリンクを載せない)。
+ * 載せ先は WEEKLY_REPORT_VIEW_BASE_URL (ローカルの確認用)、無ければ本番の Web。
+ */
+async function buildViewUrl(weekStart: string): Promise<string | null> {
+  const secret = Deno.env.get("WEEKLY_REPORT_VIEW_SECRET");
+  if (!secret) return null;
+  const baseUrl = (Deno.env.get("WEEKLY_REPORT_VIEW_BASE_URL") || "https://swim-hub.app").replace(/\/+$/, "");
+  const signature = await signWeekStart(secret, weekStart);
+  return `${baseUrl}/ja/weekly-report/${weekStart}?sig=${signature}`;
 }
 
 async function sendEmail(
@@ -146,7 +159,7 @@ export function createWeeklyReportHandler(): (req: Request) => Promise<Response>
         return jsonResponse({ week_start: reportWeek, sent: false, reason: "not_configured" }, 200);
       }
 
-      const { subject, text } = formatWeeklyReport(report);
+      const { subject, text } = formatWeeklyReport(report, await buildViewUrl(reportWeek));
       const sent = await sendEmail(apiKey, to, subject, text);
       if (!sent) {
         return jsonResponse({ week_start: reportWeek, sent: false, reason: "send_failed" }, 502);
