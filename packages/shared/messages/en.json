@@ -1114,7 +1114,10 @@
       "todoCount": "To do {count}",
       "teamTitle": "{teamName} announcements",
       "showAll": "Show all ({count})",
-      "showLess": "Show less"
+      "showLess": "Show less",
+      "empty": "No new updates",
+      "bellAria": "Updates",
+      "bellAriaWithCount": "Updates ({count} to do)"
     },
     "actionItems": {
       "title": "Things to do",
@@ -1156,12 +1159,14 @@
       "relay": "Relay",
       "titleWithDate": "Next competition ({date})",
       "placeWithPool": "{place} ({pool})",
-      "openGoal": "View goal {time}"
+      "openGoal": "View goal {time}",
+      "moreEvents": "+{count} more events"
     },
     "lastPractice": {
       "titleWithDate": "Last practice ({date})",
       "average": "Avg {time}",
-      "openDay": "View last practice ({date})"
+      "openDay": "View last practice ({date})",
+      "moreRows": "+{count} more"
     },
     "cardCarousel": {
       "previous": "Previous card",

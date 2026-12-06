@@ -12,12 +12,15 @@ import {
   entryStatusOn,
   formatNextCompetitionEvent,
   resolveNextCompetitionState,
+  sortNextCompetitionRows,
   type NextCompetitionRow,
 } from "@apps/shared/utils/dashboardNextCompetition";
 import { useNextCompetitionQuery } from "@apps/shared/hooks/queries/dashboard";
 import { useBestTimesQuery } from "@apps/shared/hooks/queries/records";
 import { useAuth } from "@/contexts";
 import { useBrowserToday } from "@/hooks/useBrowserToday";
+import { DASHBOARD_CARD_MAX_ROWS } from "../_utils/dashboardCardLimits";
+import { DashboardCardFooter } from "./DashboardCardCarousel";
 
 interface NextCompetitionCardProps {
   hasTeams: boolean;
@@ -50,7 +53,6 @@ export default function NextCompetitionCard({
 }: NextCompetitionCardProps) {
   const { supabase, user } = useAuth();
   const t = useTranslations("dashboard.nextCompetition");
-  const tCommon = useTranslations("common");
   const locale = useLocale() as SupportedLocale;
   const today = useBrowserToday();
 
@@ -60,7 +62,10 @@ export default function NextCompetitionCard({
   const rows = useMemo<NextCompetitionRow[]>(
     () =>
       data
-        ? buildNextCompetitionRows(data.entries, data.goals, bestTimes, data.competition.pool_type)
+        ? // 目標がある種目 → ベストがある種目の順に並べる (2026-12-06 ユーザー指定)。上限の数件にこの順で入る
+          sortNextCompetitionRows(
+            buildNextCompetitionRows(data.entries, data.goals, bestTimes, data.competition.pool_type),
+          )
         : [],
     [data, bestTimes],
   );
@@ -70,6 +75,7 @@ export default function NextCompetitionCard({
       <section className={CARD_CLASS} aria-busy="true">
         <div className="h-5 w-24 animate-pulse rounded bg-gray-200" />
         <div className="mt-4 h-24 animate-pulse rounded bg-gray-100" />
+        <DashboardCardFooter />
       </section>
     );
   }
@@ -79,6 +85,7 @@ export default function NextCompetitionCard({
       <section className={CARD_CLASS}>
         <h2 className="text-base font-semibold text-gray-900">{t("title")}</h2>
         <p className="mt-3 text-sm text-red-600">{t("loadError")}</p>
+        <DashboardCardFooter />
       </section>
     );
   }
@@ -113,6 +120,7 @@ export default function NextCompetitionCard({
             )}
           </div>
         </div>
+        <DashboardCardFooter />
       </section>
     );
   }
@@ -120,8 +128,6 @@ export default function NextCompetitionCard({
   const { competition } = data;
   const days = daysUntilCompetition(competition.date, today);
   const isOngoing = competition.date < today;
-  const poolLabel =
-    competition.pool_type === 1 ? tCommon("poolTypeLong") : tCommon("poolTypeShort");
 
   return (
     // カードのどこを押しても、その大会日の詳細 (カレンダーの日付を押したときと同じモーダル) を開く。
@@ -143,15 +149,13 @@ export default function NextCompetitionCard({
           data-testid="next-competition-open-day"
         >
           <span className="min-w-0">
-            {/* 「次の大会（YYYY/MM/DD）」「大会名」「場所（水路）」の3行 (2026-11-07 ユーザー指定) */}
+            {/* 「次の大会（YYYY/MM/DD）」「大会名」の2行 (2026-11-07 ユーザー指定。
+                3行目の「場所（水路）」は縦を詰めるため 2026-12-06 に外した。ユーザー指定) */}
             <span className="block text-sm font-semibold text-gray-700">
               {t("titleWithDate", { date: formatDate(competition.date, "numeric", locale) })}
             </span>
             <span className="mt-1 block truncate text-base font-bold text-gray-900">
               {competition.title ?? ""}
-            </span>
-            <span className="mt-0.5 block truncate text-sm text-gray-500">
-              {competition.place ? t("placeWithPool", { place: competition.place, pool: poolLabel }) : poolLabel}
             </span>
           </span>
           <span className="shrink-0 rounded-lg bg-blue-50 px-3 py-1.5 text-center">
@@ -170,11 +174,14 @@ export default function NextCompetitionCard({
       </h2>
 
       {state === "noEntries" ? (
-        <NoEntries
-          isTeamCompetition={!!competition.team_id}
-          entryStatus={entryStatusOn(competition.date, competition.entry_status, today)}
-          onEnter={() => openEntryLogForm(competition.id)}
-        />
+        <>
+          <NoEntries
+            isTeamCompetition={!!competition.team_id}
+            entryStatus={entryStatusOn(competition.date, competition.entry_status, today)}
+            onEnter={() => openEntryLogForm(competition.id)}
+          />
+          <DashboardCardFooter />
+        </>
       ) : (
         <EntriesTable
           rows={rows}
@@ -230,26 +237,30 @@ function EntriesTable({
   onSetGoal: (styleId: number) => void;
 }) {
   const t = useTranslations("dashboard.nextCompetition");
+  // 先頭の DASHBOARD_CARD_MAX_ROWS 種目だけ出し、残りは件数の1行にまとめる。
+  // その行はボタンにせず、カード全体を押したとき (その大会日の詳細) と同じく全種目を見られる
+  const visibleRows = rows.slice(0, DASHBOARD_CARD_MAX_ROWS);
+  const hiddenCount = rows.length - visibleRows.length;
 
   // エントリー列は画面幅ではなくカードの幅で出し分ける (@sm = 384px)。
   // ダッシュボードではベストタイム表と横並びになり、広い画面でもカードが細くなるため
   return (
-    <div className="mt-4 @container">
+    <div className="mt-3 @container">
       <table className="w-full text-sm tabular-nums">
         <thead>
           <tr className="border-b border-gray-100 text-xs text-gray-500">
-            <th className="py-1.5 text-left font-medium">{t("columnEvent")}</th>
-            <th className="hidden py-1.5 text-right font-medium @sm:table-cell">
+            <th className="py-1 text-left font-medium">{t("columnEvent")}</th>
+            <th className="hidden py-1 text-right font-medium @sm:table-cell">
               {t("columnEntryTime")}
             </th>
-            <th className="py-1.5 text-right font-medium">{t("columnBest")}</th>
-            <th className="py-1.5 text-right font-medium">{t("columnTarget")}</th>
+            <th className="py-1 text-right font-medium">{t("columnBest")}</th>
+            <th className="py-1 text-right font-medium">{t("columnTarget")}</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {visibleRows.map((row) => (
             <tr key={row.entryId} className="border-b border-gray-100">
-              <td className="py-2 text-left font-medium text-gray-900">
+              <td className="py-1.5 text-left font-medium text-gray-900">
                 {formatNextCompetitionEvent(row.style)}
                 {row.isRelaying && (
                   <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 text-[11px] font-normal text-indigo-700">
@@ -262,18 +273,18 @@ function EntriesTable({
                   </span>
                 )}
               </td>
-              <td className="hidden py-2 text-right text-gray-700 @sm:table-cell">
+              <td className="hidden py-1.5 text-right text-gray-700 @sm:table-cell">
                 {row.entryTime !== null ? formatTimeBest(row.entryTime) : "—"}
               </td>
-              <td className="py-2 text-right text-gray-700">
+              <td className="py-1.5 text-right text-gray-700">
                 {row.bestTime !== null ? formatTimeBest(row.bestTime) : "—"}
               </td>
               {row.isRelaying ? (
-                <td className="py-2 text-right text-gray-400">
+                <td className="py-1.5 text-right text-gray-400">
                   —
                 </td>
               ) : row.targetTime === null ? (
-                <td className="py-2 text-right">
+                <td className="py-1.5 text-right">
                   <button
                     type="button"
                     onClick={() => onSetGoal(row.styleId)}
@@ -283,7 +294,7 @@ function EntriesTable({
                   </button>
                 </td>
               ) : (
-                <td className="py-2 text-right">
+                <td className="py-1.5 text-right">
                   <TargetLabel goalId={row.goalId} targetTime={row.targetTime} gap={row.gapToTarget} />
                 </td>
               )}
@@ -291,6 +302,14 @@ function EntriesTable({
           ))}
         </tbody>
       </table>
+      {/* 「他 N 種目」は一番下の行の左。カルーセルの中では右に ‹ ● › が重なる (2026-12-06 ユーザー指定) */}
+      <DashboardCardFooter>
+        {hiddenCount > 0 && (
+          <p className="text-xs text-gray-500" data-testid="next-competition-more">
+            {t("moreEvents", { count: hiddenCount })}
+          </p>
+        )}
+      </DashboardCardFooter>
     </div>
   );
 }

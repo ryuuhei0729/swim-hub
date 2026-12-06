@@ -72,6 +72,12 @@ interface BestTimesTableProps {
    * 「引き継ぎ」のチェックで引き継ぎタイムの入力に切り替える。見出しと切り替えの行はそのまま使う。
    */
   edit?: BestTimesTableEdit;
+  /**
+   * 親の高さいっぱいに表を伸ばし、行の高さと文字の大きさをその高さに合わせる (ダッシュボードの xl 以上。
+   * 2026-12-06 ユーザー指定)。親は高さの決まった縦並びの flex にすること。
+   * 実際に伸び縮みするのは xl 以上だけで、仕組みは globals.css の .best-times-fill。入力モードでは効かない
+   */
+  fillHeight?: boolean;
 }
 
 export interface BestTimesTableEdit {
@@ -90,6 +96,7 @@ export default function BestTimesTable({
   title,
   footerAction,
   edit,
+  fillHeight = false,
 }: BestTimesTableProps) {
   const t = useTranslations("mypage.bestTimesTable");
   const tStyles = useTranslations("practice.styles");
@@ -400,10 +407,11 @@ export default function BestTimesTable({
   }
 
   if (bestTimes.length === 0) {
+    // fillHeight のときは、伸びたカードの縦の真ん中に「記録がありません」を出す
     return (
-      <div>
+      <div className={fillHeight ? "flex min-h-0 flex-1 flex-col" : undefined}>
         {title && <div className="mb-2">{title}</div>}
-        <div className="text-center py-8">
+        <div className={`text-center py-8 ${fillHeight ? "flex flex-1 flex-col justify-center" : ""}`}>
         <div className="text-gray-400 mb-4">
           <svg className="h-12 w-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -417,7 +425,8 @@ export default function BestTimesTable({
         <p className="text-gray-600">{t("noRecords")}</p>
         <p className="text-sm text-gray-500 mt-1">{t("noRecordsDetail")}</p>
         </div>
-        {footerAction}
+        {/* fillHeight の縦並び (flex) でボタンが横いっぱいに伸びないよう、ブロックで包む */}
+        <div>{footerAction}</div>
       </div>
     );
   }
@@ -425,7 +434,7 @@ export default function BestTimesTable({
   // 表の文字サイズ・余白は画面幅ではなくこの枠の幅で切り替える (@lg = 512px, @xl = 576px)。
   // ダッシュボードでは「次の大会」と横並びになり、画面が広くても表の幅は半分程度になるため
   return (
-    <div className="@container">
+    <div className={fillHeight ? "@container flex min-h-0 flex-1 flex-col" : "@container"}>
       {/* 上の段: 見出し・水路の切り替え・引き継ぎ (2026-11-09 ユーザー指定) */}
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         {title}
@@ -462,17 +471,19 @@ export default function BestTimesTable({
         </div>
       </div>
 
-      <div className="bg-white rounded-none sm:rounded-xl shadow border-y sm:border border-gray-300 -mx-4 sm:mx-0">
+      <div
+        className={`bg-white rounded-none sm:rounded-xl shadow border-y sm:border border-gray-300 -mx-4 sm:mx-0 ${fillHeight ? "best-times-fill min-h-0 flex-1" : ""}`}
+      >
         <table className="w-full table-fixed border-separate border-spacing-0">
           <thead className="sticky top-0 z-10">
             <tr>
-              <th className="px-0.5 @lg:px-2 py-0.5 @lg:py-1 text-left text-[9px] @lg:text-xs font-semibold text-gray-700 border-r border-gray-300 w-[32px] @lg:w-[52px] h-[24px] @lg:h-[32px]">
+              <th className="bt-label px-0.5 @lg:px-2 py-0.5 @lg:py-1 text-left text-[9px] @lg:text-xs font-semibold text-gray-700 border-r border-gray-300 w-[32px] @lg:w-[52px] h-[24px] @lg:h-[32px]">
                 {t("distanceHeader")}
               </th>
               {STYLES.map((style) => (
                 <th
                   key={style}
-                  className={`px-0.5 @lg:px-1 @xl:px-2 py-0.5 @lg:py-1 text-center text-[9px] @lg:text-xs font-semibold text-gray-800 border-r border-gray-300 last:border-r-0 h-[24px] @lg:h-[32px] ${styleHeaderBgClass[style]}`}
+                  className={`bt-label px-0.5 @lg:px-1 @xl:px-2 py-0.5 @lg:py-1 text-center text-[9px] @lg:text-xs font-semibold text-gray-800 border-r border-gray-300 last:border-r-0 h-[24px] @lg:h-[32px] ${styleHeaderBgClass[style]}`}
                 >
                   <span className="@lg:hidden">{tStyleAbbrev(STYLE_KEY_MAP[style])}</span>
                   <span className="hidden @lg:inline">{tStyles(STYLE_KEY_MAP[style])}</span>
@@ -484,7 +495,7 @@ export default function BestTimesTable({
             {DISTANCES.map((distance, rowIdx) => (
               <tr key={distance}>
                 <td
-                  className={`px-0.5 @lg:px-2 py-0.5 @lg:py-1 text-[9px] @lg:text-xs font-semibold text-gray-600 border-r border-gray-300 bg-gray-50 w-[32px] @lg:w-[52px] h-[30px] @lg:h-[36px] ${rowIdx > 0 ? "border-t border-gray-300" : ""}`}
+                  className={`bt-label px-0.5 @lg:px-2 py-0.5 @lg:py-1 text-[9px] @lg:text-xs font-semibold text-gray-600 border-r border-gray-300 bg-gray-50 w-[32px] @lg:w-[52px] h-[30px] @lg:h-[36px] ${rowIdx > 0 ? "border-t border-gray-300" : ""}`}
                 >
                   {distance}m
                 </td>
@@ -501,10 +512,10 @@ export default function BestTimesTable({
                     >
                       {isWaPointsMode ? (
                         pointsCell ? (
-                          <span className="font-semibold text-xs @lg:text-sm @xl:text-base text-gray-900">
+                          <span className="bt-time font-semibold text-xs @lg:text-sm @xl:text-base text-gray-900">
                             {pointsCell.points}
                             {activeTab === "all" && pointsCell.poolType === 1 && (
-                              <span className="text-[8px] @lg:text-xs ml-0.5 @lg:ml-1">L</span>
+                              <span className="bt-suffix text-[8px] @lg:text-xs ml-0.5 @lg:ml-1">L</span>
                             )}
                           </span>
                         ) : (
@@ -538,7 +549,7 @@ export default function BestTimesTable({
                           )}
                           {/* 通常表示：ベストタイム */}
                           <span
-                            className={`font-semibold text-xs @lg:text-sm @xl:text-base ${isNew ? "text-red-600" : "text-gray-900"}`}
+                            className={`bt-time font-semibold text-xs @lg:text-sm @xl:text-base ${isNew ? "text-red-600" : "text-gray-900"}`}
                           >
                             {(() => {
                               const display = getTimeDisplay(bestTime);
@@ -546,7 +557,7 @@ export default function BestTimesTable({
                                 <>
                                   {display.main}
                                   {display.suffix && (
-                                    <span className="text-[8px] @lg:text-xs ml-0.5 @lg:ml-1">
+                                    <span className="bt-suffix text-[8px] @lg:text-xs ml-0.5 @lg:ml-1">
                                       {display.suffix}
                                     </span>
                                   )}

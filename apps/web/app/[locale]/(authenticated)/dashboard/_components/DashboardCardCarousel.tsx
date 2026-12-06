@@ -1,12 +1,36 @@
 "use client";
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { cn } from "@/utils/cn";
 
 /** スライド同士の間隔 (gap-2)。カードの影が隣のスライドに見えないよう空ける */
 const SLIDE_GAP_PX = 8;
+
+/** カードがカルーセルの中にあり、右下に ‹ ● › が重なるか */
+const CarouselNavContext = createContext(false);
+
+/**
+ * カードの一番下の行。左に children (「他 N 種目」など) を出し、カルーセルの中では右下に重なる ‹ ● › の分の
+ * 高さを空けておく (2026-12-06 ユーザー指定。‹ ● › をカードの外の段からカードの中へ移して縦を詰めた)。
+ * カルーセルの外で children も無ければ何も出さない
+ */
+export function DashboardCardFooter({
+  children,
+  className,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  const hasNav = useContext(CarouselNavContext);
+  if (!hasNav && !children) return null;
+  return (
+    <div className={cn("flex min-h-6 items-center pt-2", className)}>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
 
 interface DashboardCardCarouselProps {
   /** 1枚ずつ横に並べるカード。幅と高さはスライドに合わせて広がる */
@@ -25,7 +49,8 @@ interface DashboardCardCarouselProps {
 
 /**
  * ダッシュボードのカードを横に並べ、1枚ずつ切り替える。
- * スワイプ・横スクロールに加えて、下の ‹ › とドットでも切り替えられる。
+ * スワイプ・横スクロールに加えて、カードの右下に重ねた ‹ › とドットでも切り替えられる
+ * (カードは DashboardCardFooter でその分の行を空けておく)。
  * カードが1枚だけならカルーセルにせず、そのまま出す。
  * 各スライドの高さは一番高いカードに揃う (flex の stretch)。
  */
@@ -89,7 +114,7 @@ function CarouselTrack({
   };
 
   return (
-    <div data-testid="dashboard-card-carousel">
+    <div className="relative" data-testid="dashboard-card-carousel">
       {/* 影が切れないよう上下左右に少し余白を取り、負のマージンで外形を元に戻す */}
       <div
         ref={trackRef}
@@ -104,11 +129,12 @@ function CarouselTrack({
             // 見えていないカードの中のボタンに Tab で入らないようにする
             inert={i !== index}
           >
-            {card}
+            <CarouselNavContext.Provider value>{card}</CarouselNavContext.Provider>
           </div>
         ))}
       </div>
-      <div className="mt-1.5 flex items-center justify-center gap-1">
+      {/* カードの右下 (カードの余白 p-4 sm:p-5 の内側) に重ねる。カードの一番下の行 (DashboardCardFooter) と同じ高さ */}
+      <div className="absolute bottom-4 right-4 flex items-center gap-1 sm:bottom-5 sm:right-5">
         <button
           type="button"
           onClick={() => goTo(index - 1)}

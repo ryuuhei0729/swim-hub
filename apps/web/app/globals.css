@@ -545,3 +545,43 @@
   font-style: italic;
   font-display: block;
 }
+
+/* ============================================================
+   ダッシュボードのベストタイム表 (BestTimesTable の fillHeight)。
+   xl 以上ではカードが左の列 (次の大会 + フォーカスポイント) の高さまで伸びるので、
+   表の行の高さと文字の大きさをその高さに合わせて変える (2026-12-06 ユーザー指定)。
+   container-type: size を付けた枠は中身から高さが決まらなくなるので、
+   カードの高さが外 (グリッドの行 = 左の列) から決まる xl 以上だけで付ける (xl 未満は今までどおり中身の高さ)。
+   Tailwind の h-[..] / text-.. より優先させるため、レイヤーの外に置いている。
+   ============================================================ */
+@media (min-width: 80rem) {
+  .best-times-fill {
+    container-type: size;
+    overflow: hidden;
+    --bt-head-h: 2.25rem;
+    /* 見出しの行を除いた高さを 5 行 (50〜800m) で分ける (行の間の線はマスの高さに含まれる) */
+    --bt-row-h: max(1.875rem, calc((100cqh - var(--bt-head-h)) / 5));
+    /* 中身から高さが決まらないので、伸び縮みは flex に任せる。下限は 1 行 30px ぶん
+       (左の列がこれより低いときだけ、カードの方が左の列を押し広げる) */
+    flex: 1 1 0;
+    min-height: calc(var(--bt-head-h) + 5 * 1.875rem);
+  }
+  .best-times-fill th {
+    height: var(--bt-head-h);
+  }
+  .best-times-fill td {
+    height: var(--bt-row-h);
+  }
+  /* タイム・点数。行の高さに合わせて大きくし、マスの幅 (表の幅の約 1/6) からははみ出さない */
+  .best-times-fill .bt-time {
+    font-size: clamp(0.875rem, min(calc(var(--bt-row-h) * 0.38), 3.2cqw), 1.5rem);
+  }
+  /* 距離・種目名 */
+  .best-times-fill .bt-label {
+    font-size: clamp(0.75rem, min(calc(var(--bt-row-h) * 0.22), 2.2cqw), 0.9375rem);
+  }
+  /* L・R の印 */
+  .best-times-fill .bt-suffix {
+    font-size: 0.6em;
+  }
+}

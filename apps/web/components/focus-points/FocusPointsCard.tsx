@@ -13,6 +13,12 @@ import FocusPointFormModal from "./FocusPointFormModal";
 interface FocusPointsCardProps {
   /** 身についたものの一覧も出す (目標ページ用。ダッシュボードでは出さない) */
   showMastered?: boolean;
+  /**
+   * 0件のときの案内を、1件あるときと同じ高さの1行にする (見出しの「＋ 追加」から追加する)。
+   * ダッシュボード用 (2026-12-06 ユーザー指定)。横のベストタイム表がこのカードの列の高さに合わせて
+   * 伸びるので、点線の枠・例文・大きなボタンの案内だと表まで縦に伸びて見づらいため
+   */
+  compactEmpty?: boolean;
 }
 
 const CARD_CLASS = "bg-white rounded-lg shadow p-4 sm:p-5";
@@ -27,7 +33,10 @@ type FormTarget = "create" | FocusPoint | null;
  * (別の端末で増えていた場合は、保存時に DB の上限エラーをフォームに出す)。
  * 縦に場所を取らないよう、件数は出さず、取り組み中は詰めた箇条書きで並べる (メモは出さない)
  */
-export default function FocusPointsCard({ showMastered = false }: FocusPointsCardProps) {
+export default function FocusPointsCard({
+  showMastered = false,
+  compactEmpty = false,
+}: FocusPointsCardProps) {
   const t = useTranslations("focusPoints");
   const locale = useLocale() as SupportedLocale;
   const { supabase, user } = useAuth();
@@ -61,7 +70,7 @@ export default function FocusPointsCard({ showMastered = false }: FocusPointsCar
         <h2 id="focus-points-heading" className="text-base font-semibold text-gray-900">
           {t("title")}
         </h2>
-        {!isError && active.length > 0 && !isFull && (
+        {!isError && (active.length > 0 || compactEmpty) && !isFull && (
           <button
             type="button"
             onClick={handleAdd}
@@ -75,6 +84,17 @@ export default function FocusPointsCard({ showMastered = false }: FocusPointsCar
 
       {isError ? (
         <p className="mt-3 text-sm text-red-600">{t("loadError")}</p>
+      ) : active.length === 0 && compactEmpty ? (
+        // 取り組み中の箇条書き1行と同じ高さ・位置に、案内を灰色で出す
+        <p className="mt-1 flex items-start gap-2 px-1 py-0.5" data-testid="focus-points-empty-compact">
+          <span
+            className="mt-[0.5rem] h-1.5 w-1.5 shrink-0 rounded-full border border-gray-300"
+            aria-hidden="true"
+          />
+          <span className="min-w-0 text-sm leading-[1.375rem] text-gray-500 break-words">
+            {t("emptyTitle")}
+          </span>
+        </p>
       ) : active.length === 0 ? (
         <div className="mt-3 rounded-lg border-2 border-dashed border-gray-200 p-4 text-center">
           <p className="text-sm font-semibold text-gray-900">{t("emptyTitle")}</p>
@@ -89,14 +109,15 @@ export default function FocusPointsCard({ showMastered = false }: FocusPointsCar
           </button>
         </div>
       ) : (
-        <ul className="mt-1.5">
+        // 行の間は詰めておく (2026-12-06 ユーザー指定。横のベストタイム表がこの列の高さに合わせて伸びるため)
+        <ul className="mt-1">
           {active.map((point) => (
             <li key={point.id}>
               <button
                 type="button"
                 onClick={() => handleEdit(point)}
                 aria-label={t("editAria", { title: point.title })}
-                className="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-gray-50"
+                className="flex w-full items-start gap-2 rounded-md px-1 py-0.5 text-left hover:bg-gray-50"
               >
                 <span
                   className="mt-[0.5rem] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600"

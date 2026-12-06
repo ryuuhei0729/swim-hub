@@ -1117,7 +1117,10 @@
       "todoCount": "やること {count}",
       "teamTitle": "{teamName}のお知らせ",
       "showAll": "すべて表示（{count}）",
-      "showLess": "閉じる"
+      "showLess": "閉じる",
+      "empty": "新しいお知らせはありません",
+      "bellAria": "お知らせ",
+      "bellAriaWithCount": "お知らせ（やること {count}件）"
     },
     "actionItems": {
       "title": "対応が必要なこと",
@@ -1159,12 +1162,14 @@
       "relay": "リレー",
       "titleWithDate": "次の大会（{date}）",
       "placeWithPool": "{place}（{pool}）",
-      "openGoal": "目標 {time} の詳細を見る"
+      "openGoal": "目標 {time} の詳細を見る",
+      "moreEvents": "他 {count} 種目"
     },
     "lastPractice": {
       "titleWithDate": "前回の練習（{date}）",
       "average": "平均 {time}",
-      "openDay": "前回の練習（{date}）の詳細を見る"
+      "openDay": "前回の練習（{date}）の詳細を見る",
+      "moreRows": "他 {count} 件"
     },
     "cardCarousel": {
       "previous": "前のカード",

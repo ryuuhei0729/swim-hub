@@ -78,6 +78,15 @@ export function buildLastPracticeRows(logs: LastPracticeLog[]): LastPracticeRow[
 }
 
 /**
+ * 前回の練習カードに並べる順 (2026-12-06 ユーザー指定。web のカードが使う)。
+ * タイムが入っている本数の多いメニューから並べ、同じ本数なら元の並び (入力順) のまま。
+ * カードは先頭の数件しか出さないので、タイムの多いメニューを先に見せる。元の配列は変えない
+ */
+export function sortLastPracticeRows(rows: readonly LastPracticeRow[]): LastPracticeRow[] {
+  return [...rows].sort((a, b) => b.times.length - a.times.length);
+}
+
+/**
  * メニューの「距離×本数」(セットが2以上なら「×セット」も付ける)。例: 100×5, 50×4×2
  */
 export function formatLastPracticeMenu(
