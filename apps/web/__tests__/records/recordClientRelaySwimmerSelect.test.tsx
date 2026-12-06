@@ -25,7 +25,7 @@
  *             (withCurrentSelection() の union パターンで解消)
  */
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { renderWithQueryClient as render, screen } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Style } from "@apps/shared/types";
 import {
@@ -33,9 +33,10 @@ import {
   type RecordSaveSupabaseMock,
 } from "../utils/supabaseRecordSaveMock";
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
+import { selectionOfFirstEvent } from "../utils/recordEventSelection";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("next-intl", async (importOriginal) => {
   const original = await importOriginal<typeof import("next-intl")>();
   return {
@@ -47,7 +48,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 let fake: RecordSaveSupabaseMock;
 vi.mock("@/contexts/AuthProvider", () => ({
   useAuth: () => ({ supabase: fake.supabase, subscription: null }),
@@ -106,12 +107,12 @@ function renderRecordClient() {
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={members}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
       entries={[]}
       bestTimesByUser={{}}
+      selection={selectionOfFirstEvent(existingRecords, [STYLE_FREE_50])}
     />,
   );
 }
@@ -120,6 +121,7 @@ describe("RecordClient — リレー泳者選択の非泳者除外 (Phase B 追�
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   it("[V-11-03] 非泳者は、自分が現在割り当てられているレグの select にのみ出る (割り当て済み/未割り当てを対で検証)", () => {

@@ -25,11 +25,31 @@ export type AuthStackParamList = {
 /** 記録タブの中の切り替え (練習記録一覧 / 大会記録一覧) */
 export type RecordsSegment = "practices" | "competitions";
 
+/**
+ * 記録タブ (大会記録一覧) で、記録カードをタップしたときと同じ詳細を開く要求。
+ * ダッシュボードの FB 受信ポップアップの「記録画面へ」から渡す。
+ * requestKey は同じ記録を続けて開く要求を区別するための一意な値。
+ */
+export interface RecordsOpenRecordRequest {
+  recordId: string;
+  competitionId: string | null;
+  competitionTitle: string | null;
+  /** 大会日 (yyyy-MM-dd)。大会に紐づかない記録は null */
+  competitionDate: string | null;
+  requestKey: string;
+}
+
+/** チームタブの予定タブで開く詳細 (練習のタイム一覧 / 大会の記録一覧) */
+export interface TeamOpenEventRequest {
+  kind: "practice" | "competition";
+  id: string;
+}
+
 // タブナビゲーターのパラメータ型
 // iOS 標準のタブバーは 5 つまでしか並ばないため、練習と大会は Records (記録) タブの中で切り替える
 export type TabParamList = {
   Dashboard: undefined;
-  Records: { segment?: RecordsSegment } | undefined;
+  Records: { segment?: RecordsSegment; openRecord?: RecordsOpenRecordRequest } | undefined;
   /**
    * チームタブは最後に開いたチームを表示する。teamId / initialTab を渡すとそのチーム・タブを開く
    * (ホームの出欠未回答・カレンダーの出欠変更・プロフィールの所属チーム・大会保存後の戻り先)
@@ -44,6 +64,11 @@ export type TabParamList = {
          */
         asMember?: boolean;
         /**
+         * 予定タブで開く練習・大会の詳細 (メンバー全員の記録)。ダッシュボードの日付詳細の
+         * 「チームの記録を見る」から開くときに渡す。initialTab は "schedule" にすること
+         */
+        openEvent?: TeamOpenEventRequest;
+        /**
          * チーム設定画面 (TeamSettings) で脱退したチーム ID。
          * チームタブはこのチームを一覧から外し、残りのチームへ切り替える
          */
@@ -53,6 +78,18 @@ export type TabParamList = {
   Goals: undefined;
   /** アカウントタブ (ルート名は旧称のまま。プロフィール + 設定の入口) */
   MyPage: undefined;
+};
+
+/**
+ * 保護者アカウント (閲覧専用) のスタック。ボトムタブは持たず、チーム画面と
+ * そこから開く閲覧専用の画面だけを登録する (それ以外の画面へは辿れない)。
+ * チーム画面の部品は MainStackParamList の型で navigate するため、
+ * 共有する画面は同じルート名・同じ params にすること。
+ */
+export type GuardianStackParamList = {
+  GuardianTeam: undefined;
+  TeamAnnouncements: MainStackParamList["TeamAnnouncements"];
+  TeamRankings: MainStackParamList["TeamRankings"];
 };
 
 // メインスタックのパラメータ型
@@ -179,6 +216,13 @@ export type MainStackParamList = {
   TeamMemberGoals: {
     teamId: string;
   };
+  /** メンバーの目標の詳細 (管理者ビュー専用)。メンバーの目標の一覧から開く */
+  TeamMemberGoalDetail: {
+    teamId: string;
+    memberId: string;
+    /** ヘッダーの見出しに出すメンバー名 */
+    memberName: string;
+  };
   /** アカウント > プラン */
   AccountPlan: undefined;
   /** アカウント > カレンダー (Google / iOS 連携・記録色) */
@@ -195,6 +239,8 @@ export type MainStackParamList = {
   GoalForm: { goalId?: string; competitionId?: string; styleId?: number };
   /** milestoneId あり = 編集、なし = 新規作成 */
   MilestoneForm: { goalId: string; milestoneId?: string };
+  /** focusPointId あり = 編集、なし = 新規作成 (ホームのカードと目標タブの両方から開く) */
+  FocusPointForm: { focusPointId?: string } | undefined;
   Paywall: undefined;
 };
 

@@ -39,6 +39,20 @@ interface TeamTimeInputModalProps {
   teamMembers: TeamMember[];
   menuNumber?: number;
   initialTimes?: TeamTimeEntry[]; // 編集モード用の初期タイムデータ
+  /**
+   * メンバー1人あたりに入れられるタイムの件数 (Free の入力者は PRACTICE_TIMES_PER_LOG、Premium は無制限)。
+   * 上限は入力者 (管理者) のプランで決まる (DB の enforce_free_practice_times_limit と同じ)。
+   * 上限に達したメンバーの空のマスに入れようとした時点でエラーを出し、入力を受け付けない
+   * (保存してから DB に止められるより前に知らせる)。既に入っているマスの書き換えは止めない
+   */
+  maxTimesPerMember?: number;
+}
+
+/** 入力済み (タイムがある、または何か打ってある) のマスの数。excludeIndex のマスは数えない */
+function countFilledTimes(times: TeamTimeEntry["times"], excludeIndex: number): number {
+  return times.filter(
+    (entry, index) => index !== excludeIndex && (entry.time > 0 || entry.displayValue.trim() !== ""),
+  ).length;
 }
 
 export default function TeamTimeInputModal({
@@ -50,62 +64,114 @@ export default function TeamTimeInputModal({
   teamMembers,
   menuNumber,
   initialTimes,
+  maxTimesPerMember = Infinity,
 }: TeamTimeInputModalProps) {
   const t = useTranslations("teams.timeInputModal");
+  const tTeams = useTranslations("teams");
+  const tPractice = useTranslations("practice");
+  const tCommon = useTranslations("common");
+  const tPremium = useTranslations("forms.premium");
   const [teamTimes, setTeamTimes] = useState<TeamTimeEntry[]>([]);
+  // 上限に達したメンバーの空のマスに入れようとしたときのエラー
+  const [limitError, setLimitError] = useState<string | null>(null);
   // メンバーごとのクイック入力コンテキスト
   const [memberContexts, setMemberContexts] = useState<Record<string, QuickTimeContext>>({});
 
-  // チームメンバーとタイム入力の初期化
+  // チームメンバーとタイム入力の初期化。
+  // マスは「セット数×本数」の固定長で、既存のタイムは (セット, 本) の位置に当てはめる。
+  // 保存では入力のあるマスだけを送るので、既存のタイムは歯抜けで届く (並び順では位置が決まらない)。
+  // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) と、
+  // 読み込み時に1つのメニューにまとめられて同じ位置のタイムが重なる。重なった分は捨てずに
+  // 空いているマスへ順に寄せる (捨てると、モーダルを開いて保存しただけでタイムが消える)
   useEffect(() => {
     if (isOpen && teamMembers.length > 0) {
-      if (initialTimes && initialTimes.length > 0) {
-        // 編集モード: 既存のタイムデータを使用
-        setTeamTimes(initialTimes);
-      } else {
-        // 新規作成モード: デフォルト値で初期化
-        const initialTeamTimes: TeamTimeEntry[] = teamMembers.map((member) => {
-          const times = [];
-          for (let set = 1; set <= setCount; set++) {
-            for (let rep = 1; rep <= repCount; rep++) {
-              times.push({
-                setNumber: set,
-                repNumber: rep,
-                time: 0,
-                displayValue: "",
-              });
-            }
+      const initialTeamTimes: TeamTimeEntry[] = teamMembers.map((member) => {
+        const existing = (
+          initialTimes?.find((entry) => entry.memberId === member.id)?.times ?? []
+        ).filter((te) => te.time > 0);
+        const times: TeamTimeEntry["times"] = [];
+        for (let set = 1; set <= setCount; set++) {
+          for (let rep = 1; rep <= repCount; rep++) {
+            times.push({ setNumber: set, repNumber: rep, time: 0, displayValue: "" });
           }
-          return {
-            memberId: member.id,
-            times,
-          };
-        });
-        setTeamTimes(initialTeamTimes);
-      }
+        }
+        const overflow: TeamTimeEntry["times"] = [];
+        for (const te of existing) {
+          const index = times.findIndex(
+            (cell) => cell.setNumber === te.setNumber && cell.repNumber === te.repNumber,
+          );
+          const target = index >= 0 ? times[index] : undefined;
+          if (target && target.time <= 0) {
+            times[index] = te;
+          } else {
+            overflow.push(te);
+          }
+        }
+        for (const te of overflow) {
+          const index = times.findIndex((cell) => cell.time <= 0);
+          const target = index >= 0 ? times[index] : undefined;
+          if (!target) break;
+          times[index] = { ...te, setNumber: target.setNumber, repNumber: target.repNumber };
+        }
+        return {
+          memberId: member.id,
+          times,
+        };
+      });
+      setTeamTimes(initialTeamTimes);
     }
   }, [isOpen, teamMembers, setCount, repCount, initialTimes]);
 
+  // 上限に達したメンバーの空のマスに、新しくタイムを入れようとしているか
+  const exceedsLimit = useCallback(
+    (memberId: string, timeIndex: number, value: string): boolean => {
+      if (!Number.isFinite(maxTimesPerMember) || !value.trim()) return false;
+      const entry = teamTimes.find((e) => e.memberId === memberId);
+      const existing = entry?.times[timeIndex];
+      if (!entry || !existing) return false;
+      const alreadyFilled = existing.time > 0 || existing.displayValue.trim() !== "";
+      if (alreadyFilled) return false;
+      return countFilledTimes(entry.times, timeIndex) >= maxTimesPerMember;
+    },
+    [maxTimesPerMember, teamTimes],
+  );
+
+  const showLimitError = useCallback(
+    (memberId: string) => {
+      const name = teamMembers.find((m) => m.id === memberId)?.users?.name ?? "";
+      const message = tPremium("practiceTimeLimit", { limit: maxTimesPerMember });
+      setLimitError(name ? `${name}: ${message}` : message);
+    },
+    [teamMembers, tPremium, maxTimesPerMember],
+  );
+
   // 入力中は displayValue のみ更新（パースしない）
-  const handleTimeInput = useCallback((memberId: string, timeIndex: number, value: string) => {
-    setTeamTimes((prev) =>
-      prev.map((entry) => {
-        if (entry.memberId === memberId) {
-          const newTimes = [...entry.times];
-          const existing = newTimes[timeIndex];
-          if (!existing) return entry; // timeIndex は呼び出し元 (対象セル) の index から
-            // 渡され、times は固定長で生成されるため通常常に存在するが、型上は
-            // 保証されないため防御的に更新をスキップする
-          newTimes[timeIndex] = {
-            ...existing,
-            displayValue: value,
-          };
-          return { ...entry, times: newTimes };
-        }
-        return entry;
-      }),
-    );
-  }, []);
+  const handleTimeInput = useCallback(
+    (memberId: string, timeIndex: number, value: string) => {
+      if (exceedsLimit(memberId, timeIndex, value)) {
+        showLimitError(memberId);
+        return;
+      }
+      setTeamTimes((prev) =>
+        prev.map((entry) => {
+          if (entry.memberId === memberId) {
+            const newTimes = [...entry.times];
+            const existing = newTimes[timeIndex];
+            if (!existing) return entry; // timeIndex は呼び出し元 (対象セル) の index から
+              // 渡され、times は固定長で生成されるため通常常に存在するが、型上は
+              // 保証されないため防御的に更新をスキップする
+            newTimes[timeIndex] = {
+              ...existing,
+              displayValue: value,
+            };
+            return { ...entry, times: newTimes };
+          }
+          return entry;
+        }),
+      );
+    },
+    [exceedsLimit, showLimitError],
+  );
 
   // 入力確定時にパース（Enter または フォーカスアウト）
   const handleTimeConfirm = useCallback(
@@ -195,6 +261,7 @@ export default function TeamTimeInputModal({
   useEffect(() => {
     if (isOpen) {
       setMemberContexts({});
+      setLimitError(null);
     }
   }, [isOpen]);
 
@@ -242,9 +309,19 @@ export default function TeamTimeInputModal({
               </button>
             </div>
             <p className="text-sm text-gray-600 mt-1">
-              {setCount}セット × {repCount}本 = {setCount * repCount}本のタイムを入力してください
+              {t("description", { sets: setCount, reps: repCount, total: setCount * repCount })}
             </p>
           </div>
+
+          {limitError && (
+            <div
+              role="alert"
+              className="mx-6 mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700"
+              data-testid="team-time-input-limit-error"
+            >
+              {limitError}
+            </div>
+          )}
 
           {/* タイム入力テーブル */}
           <div
@@ -256,18 +333,18 @@ export default function TeamTimeInputModal({
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      メンバー
+                      {tTeams("membersTimeTable.col.name")}
                     </th>
                     {Array.from({ length: setCount * repCount }, (_, i) => (
                       <th
                         key={i}
                         className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
                       >
-                        {i + 1}本目
+                        {tPractice("modal.repLabel", { n: i + 1 })}
                       </th>
                     ))}
                     <th className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      平均
+                      {tTeams("timeInputModal.average")}
                     </th>
                   </tr>
                 </thead>
@@ -333,7 +410,7 @@ export default function TeamTimeInputModal({
               className="w-full sm:w-auto sm:ml-3"
               data-testid="team-time-input-save-button"
             >
-              保存
+              {tCommon("save")}
             </Button>
             <Button
               type="button"
@@ -342,7 +419,7 @@ export default function TeamTimeInputModal({
               className="mt-3 w-full sm:mt-0 sm:w-auto"
               data-testid="team-time-input-cancel-button"
             >
-              キャンセル
+              {tCommon("cancel")}
             </Button>
           </div>
         </div>

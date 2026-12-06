@@ -1,11 +1,13 @@
 {
   "cli": {
     "version": ">= 5.0.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "remote",
+    "requireCommit": true
   },
   "build": {
     "production": {
       "autoIncrement": true,
+      "channel": "production",
       "ios": {
         "simulator": false,
         "buildConfiguration": "Release",
@@ -23,6 +25,7 @@
     "screenshot": {
       "extends": "production",
       "autoIncrement": false,
+      "channel": "screenshot",
       "environment": "production",
       "ios": {
         "simulator": true,

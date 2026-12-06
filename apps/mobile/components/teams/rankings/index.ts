@@ -4,8 +4,10 @@
 // にあるため、ここでは再 export しない (mobile 経由の第2の import 経路を作らない)。
 export { TeamRankings } from "./TeamRankings";
 export type { TeamRankingsProps } from "./TeamRankings";
-export { RankingFilterSheet } from "./RankingFilterSheet";
-export type { RankingFilterSheetProps } from "./RankingFilterSheet";
+export { RankingFilterBar } from "./RankingFilterBar";
+export type { RankingFilterBarProps } from "./RankingFilterBar";
+export { SegmentedSwitch } from "@/components/ui/SegmentedSwitch";
+export type { SegmentedSwitchProps, SwitchOption } from "@/components/ui/SegmentedSwitch";
 export { RankingList } from "./RankingList";
 export type { RankingListProps } from "./RankingList";
 export { RankingErrorView } from "./RankingErrorView";
@@ -14,5 +16,3 @@ export { TeamRelayRankings } from "./TeamRelayRankings";
 export type { TeamRelayRankingsProps } from "./TeamRelayRankings";
 export { RelayRankingList } from "./RelayRankingList";
 export type { RelayRankingListProps } from "./RelayRankingList";
-export { ChipGroup } from "./ChipGroup";
-export type { ChipGroupProps, ChipOption } from "./ChipGroup";

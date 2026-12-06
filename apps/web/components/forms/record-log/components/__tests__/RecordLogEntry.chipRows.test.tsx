@@ -27,6 +27,10 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import messages from "@apps/shared/messages/ja.json";
 import type { RecordLogFormState, StyleOption } from "@/components/forms/record-log/types";
 import RecordLogEntry from "../RecordLogEntry";
+import {
+  SEGMENTED_SWITCH_TRACK,
+  SEGMENTED_SWITCH_ITEM_SELECTED,
+} from "@/components/ui/segmentedSwitchStyles";
 
 vi.mock("@/components/video/VideoUploader", () => ({
   __esModule: true,
@@ -187,12 +191,12 @@ describe("RecordLogEntry — チップ行のカルーセル化", () => {
       );
     });
 
-    it("チップに focus:ring-2 が残っている (クリップ回避の前提)", () => {
+    it("チップに focus-visible:ring-2 が残っている (クリップ回避の前提)", () => {
       // ChipScrollRow 側の py-1 -my-1 は「リングがあること」が前提の対策。
       // リング自体を消して解決されると Playwright の可視性検証が無意味になる。
       renderEntry({});
       expect(screen.getByTestId(`record-style-distance-${SECTION}-50`).className).toContain(
-        "focus:ring-2",
+        "focus-visible:ring-2",
       );
     });
   });
@@ -337,5 +341,45 @@ describe("RecordLogEntry — チップ行のカルーセル化", () => {
         "通常行にゴミ箱が無い = fixture がガードを通っていない",
       ).not.toBeNull();
     });
+  });
+});
+
+describe("RecordLogEntry — 距離・泳法のセグメントスイッチ (グレーの枠 + 選択中だけ青地に白)", () => {
+  const DISTANCE_ROW = `chiprow-record-style-distance-${SECTION}`;
+  const STROKE_ROW = `chiprow-record-style-stroke-${SECTION}`;
+  const hasAll = (el: HTMLElement, constant: string) =>
+    constant.split(/\s+/).filter(Boolean).every((t) => classTokens(el).includes(t));
+  const isBlue = (el: HTMLElement) => hasAll(el, SEGMENTED_SWITCH_ITEM_SELECTED);
+  const blueTestIds = (rowId: string) =>
+    within(screen.getByTestId(rowId))
+      .getAllByRole("button")
+      .filter(isBlue)
+      .map((b) => b.getAttribute("data-testid"));
+
+  it("[R-SW-01] 距離・泳法の項目はグレーの枠 (SEGMENTED_SWITCH_TRACK) の直接の子", () => {
+    renderEntry({});
+    for (const id of [DISTANCE_ROW, STROKE_ROW]) {
+      const row = screen.getByTestId(id);
+      const track = scrollerOf(row);
+      expect(track, `${id}: 枠が無い`).not.toBe(row);
+      expect(hasAll(track, SEGMENTED_SWITCH_TRACK), `${id}: 枠のクラスが無い`).toBe(true);
+    }
+  });
+
+  it("[R-SW-02] 青いのは選択中の距離・泳法だけ (100m平泳ぎ)", () => {
+    renderEntry({ formData: makeFormData({ styleId: "10" }) });
+    expect(blueTestIds(DISTANCE_ROW)).toEqual([`record-style-distance-${SECTION}-100`]);
+    expect(blueTestIds(STROKE_ROW)).toEqual([`record-style-stroke-${SECTION}-Br`]);
+  });
+
+  it("[R-SW-03] 未選択の項目は青を含まない (bg-blue-600 / text-white が無い)", () => {
+    renderEntry({ formData: makeFormData({ styleId: "2" }) });
+    for (const id of [DISTANCE_ROW, STROKE_ROW]) {
+      for (const b of within(screen.getByTestId(id)).getAllByRole("button")) {
+        if (b.getAttribute("aria-pressed") === "true") continue;
+        expect(classTokens(b), `${b.getAttribute("data-testid")}`).not.toContain("bg-blue-600");
+        expect(classTokens(b), `${b.getAttribute("data-testid")}`).not.toContain("text-white");
+      }
+    }
   });
 });

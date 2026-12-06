@@ -16,9 +16,11 @@ import { useRoute, useNavigation, usePreventRemove, RouteProp } from "@react-nav
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { format, parseISO, isValid, isBefore } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
+import { invalidateCalendarAfterSave } from "@/hooks/dayDetailQueries";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/providers/ToastProvider";
+import { hasPendingAchievementPrompt, requestStoreReviewOnce } from "@/lib/storeReview";
 import { useAuth } from "@/contexts/AuthProvider";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 import {
@@ -36,6 +38,7 @@ import { useTeamMembersQuery } from "@apps/shared/hooks/queries/teams";
 import { EntryAPI } from "@apps/shared/api/entries";
 import { RecordAPI } from "@apps/shared/api/records";
 import { StyleAPI } from "@apps/shared/api/styles";
+import { CompetitionAPI } from "@apps/shared/api/competitions";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { createOrUpdateById } from "@apps/shared/utils/idempotentWrite";
 import { useIOSCalendarSync } from "@/hooks/useIOSCalendarSync";
@@ -216,6 +219,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
   const [poolType, setPoolType] = useState<number>(0);
   const [competitionNote, setCompetitionNote] = useState("");
   const [competitionErrors, setCompetitionErrors] = useState<Record<string, string>>({});
+
+  // ---- 場所サジェスト (過去に使った大会の場所。web CompetitionTabModal と同じ取得元) ----
+  const [placeSuggestions, setPlaceSuggestions] = useState<string[]>([]);
+  useEffect(() => {
+    const api = new CompetitionAPI(supabase);
+    api.getUniqueCompetitionPlaces().then(setPlaceSuggestions).catch(() => {});
+  }, [supabase]);
 
   // ---- 画像 state ----
   const [newImageFiles, setNewImageFiles] = useState<ImageFile[]>([]);
@@ -823,11 +833,26 @@ export const CompetitionTabFormScreen: React.FC = () => {
   // isDefaultUntouchedEntry は全フィールドが未入力のときだけ true を返すため、
   // 種目だけ選んだ・タイムだけ入れた等「部分的に触られた行」はここでは false になり
   // 従来通り下のチェック対象になる (スキップされるのは完全な未編集行のみ)。
+  // 「エントリーする」から既存の大会を開いたか (competitionId + initialTab="entry")。
+  // このときはエントリーの登録そのものが目的。
+  const opensExistingCompetitionForEntry = !!initialCompetitionId && initialTab === "entry";
+  // 検証と保存で「未編集の行」として捨てる行かどうか。validate 側と save 側が別の述語を
+  // 使うと一方だけ通る不整合が起きるため、両方とも必ずこれを使う。
+  // エントリー目的で開いたときは、種目が入っている行は自動セットのデフォルト種目のまま
+  // でも画面上は選択済みに見えるため、捨てずに保存する (種目一覧の取得と既存データの
+  // 読み込みの順序次第でデフォルト種目が残ることがある)。
+  const isSkippableEntryRow = useCallback(
+    (entry: EntryDraftRow): boolean =>
+      isDefaultUntouchedEntry(entry, defaultEntryStyleIdRef.current) &&
+      !(opensExistingCompetitionForEntry && entry.styleId !== ""),
+    [opensExistingCompetitionForEntry],
+  );
+
   const validateEntryTab = useCallback((): boolean => {
     if (!showEntryTab) return true;
     const newErrors: Record<string, string> = {};
     entries.forEach((entry, index) => {
-      if (isDefaultUntouchedEntry(entry, defaultEntryStyleIdRef.current)) return;
+      if (isSkippableEntryRow(entry)) return;
       if (!entry.styleId) {
         newErrors[`style-${index}`] = t("competition.entry.selectStyleRequired");
       }
@@ -842,14 +867,27 @@ export const CompetitionTabFormScreen: React.FC = () => {
     // ここでも同じ述語で除外し、未編集行同士 (または未編集行と実際の入力行) の
     // styleId 一致を「重複」として誤検知しないようにする。
     const styleIds = entries
-      .filter((e) => e.styleId && !isDefaultUntouchedEntry(e, defaultEntryStyleIdRef.current))
+      .filter((e) => e.styleId && !isSkippableEntryRow(e))
       .map((e) => e.styleId);
     if (styleIds.length !== new Set(styleIds).size) {
       newErrors.duplicate = t("forms.tabModal.duplicateEntryStyle");
     }
+    // エントリー目的で開いたのに、既存エントリーが無く保存する行も無い (種目未選択の
+    // 空行だけ) まま保存すると、何も保存されずエラーも出ずに戻ってしまう (AI テスターの指摘)。
+    // この場合だけ種目未選択として止める。大会の新規作成 (エントリー 0 件で大会だけ登録して
+    // よい) と、通常の編集 (initialTab 指定なし) は従来どおり空行をスキップする。
+    const hasExistingEntries =
+      entries.some((e) => e.existingEntryId) ||
+      (snapshotRef.current?.entries ?? []).some((e) => e.existingEntryId);
+    const hasEntryToSave = entries.some((e) => !isSkippableEntryRow(e));
+    if (opensExistingCompetitionForEntry && !hasExistingEntries && !hasEntryToSave) {
+      newErrors["style-0"] = t("competition.entry.selectStyleRequired");
+      // エラーは表示中の項目タブにしか出ないため、エラーを出した 1 つ目の項目を開く
+      setActiveEntryIndex(0);
+    }
     setEntryErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [entries, showEntryTab, t]);
+  }, [entries, showEntryTab, t, opensExistingCompetitionForEntry, isSkippableEntryRow]);
 
   // ---- レコードタブ バリデーション (空→valid) ----
   const validateRecordTab = useCallback((): boolean => {
@@ -947,6 +985,8 @@ export const CompetitionTabFormScreen: React.FC = () => {
       }
 
       let savedCompetitionId = resolvedCompetitionId;
+      // 大会か記録を新しく登録した保存のときだけ、ストアの評価を依頼する
+      let registeredNew = false;
 
       // --- 編集不可なのに基本情報が変わっている場合は「何も書かずに成功」を防ぐ ---
       // チーム管理者ビューではエントリー/レースレコードのタブが無く、書き込み対象は
@@ -1074,6 +1114,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
             updateCompetitionMutation.mutateAsync({ id: newCompetitionId, updates: formData }),
         });
         savedCompetitionId = newCompetition.id;
+        registeredNew = true;
         // 親INSERT成功 → 編集モードへ遷移
         setResolvedCompetitionId(newCompetition.id);
 
@@ -1136,9 +1177,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
       // 消える。ブロックごとスキップすれば既存データは DB にそのまま残る。
       // 未編集のデフォルト行 (種目取得後に自動セットされた1行目が未操作のまま) は
       // 保存対象から除外する。編集モードの既存行 (existingEntryId あり) は対象外。
-      const effectiveEntries = entries.filter(
-        (e) => !isDefaultUntouchedEntry(e, defaultEntryStyleIdRef.current),
-      );
+      const effectiveEntries = entries.filter((e) => !isSkippableEntryRow(e));
 
       // effectiveEntries が空 (全行が未編集デフォルト or 全削除) でも、既存エントリーの
       // 全件削除を resolveEntryMutations に委ねる必要があるためブロック自体はスキップしない。
@@ -1315,6 +1354,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                   updateRecordMutation.mutateAsync({ id: recordIdForSave, updates: recordData }),
               });
           createdRecordIdsRef.current.set(record.draftId, savedRecord.id);
+          registeredNew = true;
           const validSplitTimes = buildValidSplitTimes(record.splitTimes, record.styleId, swimStyles);
           // 作成済みの記録を再保存するときは、スプリットを全部消した場合も空配列で置き換える
           if (savedRecord && (validSplitTimes.length > 0 || alreadyCreatedId)) {
@@ -1357,9 +1397,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
       }
 
       // クエリ無効化
-      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      void invalidateCalendarAfterSave(queryClient, { competitionId: savedCompetitionId });
       if (competitionTeamId) {
         queryClient.invalidateQueries({ queryKey: teamKeys.competitions(competitionTeamId) });
+      }
+
+      if (registeredNew) {
+        void requestStoreReviewOnce(() => hasPendingAchievementPrompt(queryClient, supabase));
       }
 
       // navigation.goBack() はここで直接呼ばず、isSaved を state 化してレンダーを
@@ -1393,6 +1437,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
     showEntryTab,
     showRecordTab,
     entries,
+    isSkippableEntryRow,
     records,
     swimStyles,
     competitionTeamId,
@@ -1606,6 +1651,16 @@ export const CompetitionTabFormScreen: React.FC = () => {
       updateEntry(draftId, { styleId, entryTime: 0, entryTimeDisplayValue: "" });
       if (linkedRecordDraftId) {
         updateRecord(linkedRecordDraftId, { styleId });
+      }
+      // 種目を選んだら、その行の「種目を選択してください」を消す (次の保存まで残っていた)
+      if (styleId) {
+        const index = entries.findIndex((e) => e.draftId === draftId);
+        setEntryErrors((prev) => {
+          if (!prev[`style-${index}`]) return prev;
+          const next = { ...prev };
+          delete next[`style-${index}`];
+          return next;
+        });
       }
     },
     [updateEntry, updateRecord, entries, records],
@@ -2136,6 +2191,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
               errors={competitionErrors}
               disabled={isSaving || !canEditCompetitionDetails}
               locked={!canEditCompetitionDetails}
+              placeSuggestions={placeSuggestions}
             />
 
             {/* メモ */}
@@ -2223,6 +2279,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                   activeIndex={activeEntryIndex}
                   onSelect={setActiveEntryIndex}
                   onAdd={addEntry}
+                  addLabel={t("forms.entry.addEvent")}
                   onRemove={(i) => {
                     const target = entries[i];
                     if (target) removeEntry(target.draftId);
@@ -2470,6 +2527,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                   activeIndex={activeRecordIndex}
                   onSelect={setActiveRecordIndex}
                   onAdd={addRecord}
+                  addLabel={t("forms.recordLog.addRecord")}
                   onRemove={(i) => {
                     const target = records[i];
                     if (target) removeRecord(target.draftId);

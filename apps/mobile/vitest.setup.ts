@@ -34,6 +34,24 @@ vi.mock("expo-constants", () => ({
   },
 }));
 
+// expo-updates (OTA): テスト環境ではネイティブモジュールが無いので、updates が無効な
+// (開発中・Expo Go と同じ) 状態にする。個別のテストで vi.mock し直して上書きできる
+vi.mock("expo-updates", () => ({
+  isEnabled: false,
+  updateId: null,
+  channel: null,
+  runtimeVersion: null,
+  checkForUpdateAsync: vi.fn(async () => ({ isAvailable: false, manifest: undefined })),
+  fetchUpdateAsync: vi.fn(async () => ({ isNew: false, manifest: undefined })),
+  reloadAsync: vi.fn(async () => {}),
+  useUpdates: vi.fn(() => ({
+    isUpdateAvailable: false,
+    isUpdatePending: false,
+    isChecking: false,
+    isDownloading: false,
+  })),
+}));
+
 vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
 }));
@@ -64,6 +82,22 @@ vi.mock("react-native-screens", () => ({
   FullWindowOverlay: ({ children }: { children?: React.ReactNode }) =>
     React.createElement(React.Fragment, null, children),
 }));
+
+// react-native-keyboard-controller: ネイティブモジュールのため vitest では読み込めない。
+// KeyboardAvoidingView は react-native (の __mocks__) のものをそのまま使い、behavior などを
+// data 属性で検証できるようにする。キーボードは常に閉じている扱い
+vi.mock("react-native-keyboard-controller", async () => {
+  const RN = await import("react-native");
+  type KeyboardState = { isVisible: boolean; height: number };
+  const closed: KeyboardState = { isVisible: false, height: 0 };
+  return {
+    KeyboardProvider: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement(React.Fragment, null, children),
+    KeyboardAvoidingView: RN.KeyboardAvoidingView,
+    useKeyboardState: <T,>(selector?: (state: KeyboardState) => T) =>
+      selector ? selector(closed) : closed,
+  };
+});
 
 // expo-crypto: useAppleAuth 等で digestStringAsync / getRandomValues を使用
 vi.mock("expo-crypto", () => ({
@@ -128,7 +162,8 @@ vi.mock("expo-clipboard", () => ({
 // expo-linear-gradient のモック
 // build/LinearGradient.js が JSX を変換せずに配布されており、vite (rollup) の SSR transform が
 // `Parse failure: Expression expected` で落ちる (react-native-purchases の Flow 構文と同型の問題)。
-// 本番では ChipScrollRow の右端フェード装飾にしか使っておらず、jsdom で検証したい挙動は無いので
+// 本番では右端フェードの装飾にしか使っていない (ChipScrollRow と、components/ui/SegmentedSwitch の
+// 横スクロール枠 = ランキングの絞り込みと、距離・種目・泳法のスイッチ)。jsdom で検証したい挙動は無いので
 // 単なる div に差し替える。colors/start/end/locations は DOM に流すと React が unknown prop 警告を
 // 出すので落とす。
 vi.mock("expo-linear-gradient", () => ({
@@ -159,6 +194,12 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     removeItem: vi.fn(() => Promise.resolve()),
     clear: vi.fn(() => Promise.resolve()),
   },
+}));
+
+// expo-store-review のモック (ネイティブモジュールを読み込まない。既定は「使えない端末」)
+vi.mock("expo-store-review", () => ({
+  isAvailableAsync: vi.fn(async () => false),
+  requestReview: vi.fn(async () => {}),
 }));
 
 // expo-localization のモック (i18n/index.ts が getDeviceLocale, I18nProvider が useLocales で参照)

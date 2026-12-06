@@ -6,6 +6,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
+import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import Button from "@/components/ui/Button";
 import {
   ArrowLeftIcon,
@@ -19,11 +20,14 @@ import {
   ChevronDownIcon,
   SparklesIcon,
   PrinterIcon,
+  ClipboardDocumentListIcon,
 } from "@heroicons/react/24/outline";
 import TagInput from "@/components/forms/TagInput";
 import TeamTimeInputModal from "@/components/team/TeamTimeInputModal";
 import type { TeamTimeEntry } from "@/components/team/TeamTimeInputModal";
 import OcrScanModal from "@/components/team/OcrScanModal";
+import { PracticeLogTemplateSelectModal } from "@/components/practice-log-templates/PracticeLogTemplateSelectModal";
+import type { PracticeLogTemplate } from "@apps/shared/types/practiceLogTemplate";
 import { PracticeTag, Practice } from "@apps/shared/types";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
@@ -42,8 +46,13 @@ const TeamVideoUploader = dynamic(
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
 import { openTimesheetPrintWindow } from "@/utils/generateTimesheetHtml";
-import { format, parseISO, isValid } from "date-fns";
-import { ja, enUS } from "date-fns/locale";
+import { parseISO, isValid } from "date-fns";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
+import { useOptionalQueryClient } from "@/hooks/queries/useOptionalQueryClient";
+import {
+  resetTeamQueriesAfterExternalSave,
+  teamDetailKeys,
+} from "@/hooks/queries/teamDetailKeys";
 
 type Tag = PracticeTag;
 
@@ -141,10 +150,17 @@ export default function PracticeLogClient({
   const tUnsaved = useTranslations("forms.unsavedChanges");
   const tItemTabs = useTranslations("forms.itemTabs");
   const tCommon = useTranslations("common");
+  const tPracticeLog = useTranslations("forms.practiceLog");
   const locale = useLocale();
   const router = useRouter();
   const { supabase, subscription } = useAuth();
+  // チーム画面のキャッシュ (練習一覧・練習詳細モーダル) を落とすため。Provider が無い環境では null
+  const queryClient = useOptionalQueryClient();
   const isPremium = checkIsPremium(subscription);
+  const tPremium = useTranslations("forms.premium");
+  // メンバー1人・1メニューあたりのタイムの上限。上限は入力者 (管理者) のプランで決まり、
+  // 代理入力でも Free なら PRACTICE_TIMES_PER_LOG まで (DB の enforce_free_practice_times_limit と同じ)
+  const maxTimesPerMember = isPremium ? Infinity : FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
 
   const SWIM_STYLES = useMemo(
     () => [
@@ -161,6 +177,8 @@ export default function PracticeLogClient({
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showOcrModal, setShowOcrModal] = useState(false);
+  // テンプレートを読み込む先のメニュー (null ならテンプレート選択を閉じている)
+  const [templateMenuId, setTemplateMenuId] = useState<string | null>(null);
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
   const [pendingOcrMenus, setPendingOcrMenus] = useState<PracticeMenu[] | null>(
     null,
@@ -263,7 +281,18 @@ export default function PracticeLogClient({
       // 小文字行が混在し得る。正規化せずグルーピングキーに使うと、本来同一メニューの
       // ログが "Fr"/"fr" で別グループに分裂し、対象メンバーが正しく1つにまとまらない。
       const normalizedStyle = toStyleCode(log.style) ?? log.style;
-      const key = `${normalizedStyle}-${log.swim_category || "Swim"}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      const baseKey = `${normalizedStyle}-${log.swim_category || "Swim"}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
+      // 2件目を別のメニューにする。1つにまとめると同じ (セット, 本) のタイムが重なり、
+      // タイム入力の表 (セット数×本数) に入り切らず、保存し直したときに消える
+      let key = baseKey;
+      for (
+        let occurrence = 1;
+        menuGroups.get(key)?.targetUserIds.includes(log.user_id);
+        occurrence++
+      ) {
+        key = `${baseKey}#${occurrence}`;
+      }
 
       if (!menuGroups.has(key)) {
         const tags =
@@ -402,6 +431,40 @@ export default function PracticeLogClient({
     );
   };
 
+  // ---- テンプレートから作成 (mobile TeamPracticeLogBulkFormScreen の handleTemplateSelect と同じ) ----
+  // 対象メニュー1件の種目・距離・本数・サークル・メモ・タグだけを上書きし、
+  // 対象メンバー・タイム・動画と他のメニューには触れない
+  const handleTemplateSelect = (template: PracticeLogTemplate) => {
+    if (!templateMenuId) return;
+    const circleTime = template.circle || 0;
+    const templateTags = template.tag_ids
+      ? availableTags.filter((tag) => template.tag_ids.includes(tag.id))
+      : [];
+    setMenus((prev) =>
+      prev.map((menu) =>
+        menu.id === templateMenuId
+          ? {
+              ...menu,
+              style: template.style,
+              swimCategory: template.swim_category,
+              distance: template.distance,
+              reps: template.rep_count,
+              sets: template.set_count,
+              circleMin: Math.floor(circleTime / 60),
+              circleSec: circleTime % 60,
+              note: template.note || "",
+              tags: templateTags,
+            }
+          : menu,
+      ),
+    );
+  };
+
+  // テンプレート管理は別タブで開く (この画面を離れると全員分の代理入力が消えるため)
+  const openTemplateManager = () => {
+    window.open(`/${locale}/account?tab=templates`, "_blank", "noopener,noreferrer");
+  };
+
   const handleTimeSave = (menuId: string, times: TeamTimeEntry[]) => {
     updateMenu(menuId, "times", times);
   };
@@ -484,11 +547,15 @@ export default function PracticeLogClient({
             distance: Number(menu.distance) || 100,
             circle: circleSeconds > 0 ? circleSeconds : null,
             note: menu.note || "",
-            practice_times: memberTimes.map((timeEntry) => ({
-              set_number: timeEntry.setNumber,
-              rep_number: timeEntry.repNumber,
-              time: timeEntry.time,
-            })),
+            // 入力のあるマスだけを送る (空のマスは time=0。送るとタイムの行として数えられ、
+            // Free の件数上限 (DB の enforce_free_practice_times_limit) に入力していないマスまで数えられる。mobile と同じ)
+            practice_times: memberTimes
+              .filter((timeEntry) => timeEntry.time > 0)
+              .map((timeEntry) => ({
+                set_number: timeEntry.setNumber,
+                rep_number: timeEntry.repNumber,
+                time: timeEntry.time,
+              })),
             tag_ids: menu.tags.map((tag) => tag.id),
           });
         }
@@ -523,7 +590,14 @@ export default function PracticeLogClient({
           // result.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
           // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
           console.error("練習ログ保存エラー:", result.error);
-          setSubmitError(t("practiceLog.errorSave"));
+          // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
+          const isLimitError =
+            typeof result.error === "string" && result.error.includes("PREMIUM_REQUIRED");
+          setSubmitError(
+            isLimitError
+              ? tPremium("practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+              : t("practiceLog.errorSave"),
+          );
           setSaving(false);
           return;
         }
@@ -740,11 +814,19 @@ export default function PracticeLogClient({
 
       // 成功時はリダイレクト (保存済みなので離脱確認は出さない)
       setIsSaved(true);
-      router.push(`/teams-admin/${teamId}?tab=practices`);
+      navigateAfterSave(router, `/teams-admin/${teamId}?tab=practices`);
     } catch (err) {
       console.error("チーム練習ログ作成エラー:", err);
       setSubmitError(t("practiceLog.errorSave"));
     } finally {
+      // 保存後はチーム画面の練習タブへ戻る。キャッシュに残る保存前の内容 (カードのログ件数・
+      // 練習詳細モーダル) が戻った直後に一瞬表示されないよう捨てる (途中まで書き込めた失敗時も古い)
+      if (queryClient) {
+        void resetTeamQueriesAfterExternalSave(queryClient, [
+          teamDetailKeys.practicePages(teamId),
+          teamDetailKeys.practiceDetail(practiceId),
+        ]);
+      }
       setSaving(false);
     }
   };
@@ -759,6 +841,7 @@ export default function PracticeLogClient({
     handleClose: requestLeave,
     handleConfirmClose: confirmLeave,
     handleCancelClose: cancelLeave,
+    navigateAfterSave,
   } = useUnsavedChangesWarning({
     isOpen: true,
     hasUnsavedChanges: JSON.stringify(menus) !== initialMenusJson,
@@ -771,7 +854,24 @@ export default function PracticeLogClient({
   };
 
   // OCR結果をフォームに反映
-  const handleOcrApply = (ocrMenus: PracticeMenu[]) => {
+  const handleOcrApply = (scannedMenus: PracticeMenu[]) => {
+    // Free の入力者は、メンバー1人・1メニューあたり上限までにする (超えた分は入れず、その場で知らせる)
+    let truncated = false;
+    const ocrMenus = Number.isFinite(maxTimesPerMember)
+      ? scannedMenus.map((menu) => ({
+          ...menu,
+          times: menu.times.map((entry) => {
+            const filled = entry.times.filter((te) => te.time > 0);
+            if (filled.length <= maxTimesPerMember) return entry;
+            truncated = true;
+            const keep = new Set(filled.slice(0, maxTimesPerMember));
+            return { ...entry, times: entry.times.filter((te) => te.time <= 0 || keep.has(te)) };
+          }),
+        }))
+      : scannedMenus;
+    if (truncated) {
+      window.alert(tPremium("practiceTimeLimit", { limit: maxTimesPerMember }));
+    }
     // 既存メニューが1件でデフォルト値のままの場合は上書き
     let isDefault = false;
     if (menus.length === 1) {
@@ -853,14 +953,9 @@ export default function PracticeLogClient({
                 <CalendarDaysIcon className="h-4 w-4" />
                 <span>
                   {(() => {
-                    const dateLocale = locale === "ja" ? ja : enUS;
-                    const datePattern =
-                      locale === "ja"
-                        ? "yyyy年M月d日(EEE)"
-                        : "MMM d, yyyy (EEE)";
                     const parsedDate = parseISO(practice.date + "T00:00:00");
                     return isValid(parsedDate)
-                      ? format(parsedDate, datePattern, { locale: dateLocale })
+                      ? formatDate(parsedDate, "longWithWeekday", locale as SupportedLocale)
                       : "-";
                   })()}
                 </span>
@@ -1189,11 +1284,26 @@ export default function PracticeLogClient({
                 </div>
               )}
 
-              {/* タグ */}
+              {/* タグ + テンプレートから作成 (個人側 PracticeTabModal と同じ配置) */}
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  {t("practiceLog.tagLabel")}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <label className="block text-sm font-medium text-gray-700">
+                    {t("practiceLog.tagLabel")}
+                  </label>
+                  <Button
+                    type="button"
+                    onClick={() => setTemplateMenuId(menu.id)}
+                    variant="outline"
+                    size="sm"
+                    className="flex items-center gap-2 whitespace-nowrap"
+                    disabled={saving}
+                    data-testid={`team-practice-log-template-${index + 1}`}
+                  >
+                    <ClipboardDocumentListIcon className="h-4 w-4" />
+                    <span className="sm:hidden">{tPracticeLog("templateFrom")}</span>
+                    <span className="hidden sm:inline">{tPracticeLog("templateFromLong")}</span>
+                  </Button>
+                </div>
                 <TagInput
                   selectedTags={menu.tags}
                   availableTags={availableTags}
@@ -1360,6 +1470,7 @@ export default function PracticeLogClient({
           teamMembers={modalTeamMembers}
           menuNumber={menus.findIndex((m) => m.id === currentMenuId) + 1}
           initialTimes={modalInitialTimes}
+          maxTimesPerMember={maxTimesPerMember}
         />
       )}
 
@@ -1426,6 +1537,16 @@ export default function PracticeLogClient({
             )
           }
           onCancel={() => setVideoUploadModal(null)}
+        />
+      )}
+
+      {/* テンプレート選択 (開いたときだけ描画する。テンプレート一覧の取得もそのときに行う) */}
+      {templateMenuId !== null && (
+        <PracticeLogTemplateSelectModal
+          isOpen
+          onClose={() => setTemplateMenuId(null)}
+          onSelect={handleTemplateSelect}
+          onManage={openTemplateManager}
         />
       )}
 

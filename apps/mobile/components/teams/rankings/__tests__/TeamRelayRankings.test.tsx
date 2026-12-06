@@ -33,7 +33,7 @@
  *
  * 第3弾 (ランキング UI 改修) での更新:
  *   ユーザー依頼で「すべて」を廃止し **男子を既定**にし、距離チップを
- *   「25m × 4」形式にした。mobile は既に ChipGroup (実質ラジオ) なので
+ *   「25m × 4」形式にした。mobile は既にラジオ (当時は ChipGroup、今は SegmentedSwitch) なので
  *   選択肢の値とラベルだけが変わる。
  *
  * ⚠️ `apps/mobile/__mocks__/react-native.ts` の Pressable モックは

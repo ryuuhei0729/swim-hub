@@ -193,6 +193,10 @@ export const dashboardKeys = {
     [...dashboardKeys.all, "nextCompetition", userId, today] as const,
   unrecordedCompetitions: (userId: string, today: string) =>
     [...dashboardKeys.all, "unrecordedCompetitions", userId, today] as const,
+  lastPractice: (userId: string, today: string) =>
+    [...dashboardKeys.all, "lastPractice", userId, today] as const,
+  practiceSoon: (userId: string, today: string) =>
+    [...dashboardKeys.all, "practiceSoon", userId, today] as const,
 } as const;
 
 /**
@@ -223,6 +227,15 @@ export const practiceLogTemplateKeys = {
   list: () => [...practiceLogTemplateKeys.lists()] as const,
   detail: (id: string) => [...practiceLogTemplateKeys.all, "detail", id] as const,
   count: () => [...practiceLogTemplateKeys.all, "count"] as const,
+} as const;
+
+/**
+ * フォーカスポイントのクエリキー
+ * 本人の行だけを RLS で返すので userId は含めない (ログアウト時はキャッシュごと消える)
+ */
+export const focusPointKeys = {
+  all: ["focusPoints"] as const,
+  list: () => [...focusPointKeys.all, "list"] as const,
 } as const;
 
 /**

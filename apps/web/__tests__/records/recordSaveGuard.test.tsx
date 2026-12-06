@@ -22,7 +22,7 @@
  */
 
 import React from "react";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { renderWithQueryClient as render, screen, waitFor, fireEvent } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Style } from "@apps/shared/types";
 import {
@@ -30,13 +30,14 @@ import {
   type RecordSaveSupabaseMock,
 } from "../utils/supabaseRecordSaveMock";
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
+import { selectionOfFirstEvent } from "../utils/recordEventSelection";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({
   default: () => null,
 }));
 
 vi.mock("@/i18n/navigation", () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 
 vi.mock("next-intl", async (importOriginal) => {
@@ -66,7 +67,7 @@ vi.mock("next-intl", async (importOriginal) => {
 //    `__tests__/utils/supabaseRecordSaveMock.ts` に差し替え、`.eq()` を任意段
 //    チェーンできるようにしたうえで **引数を捨てず** `eqCalls` に記録する。
 // ---------------------------------------------------------------------------
-const mocks = vi.hoisted(() => ({ push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 /** 各テストの beforeEach で作り直す (呼び出し記録がテスト間で漏れないように) */
 let fake: RecordSaveSupabaseMock;
@@ -103,18 +104,24 @@ const activeMembers = [
   { id: "user-2", user_id: "user-2", role: "user", users: { id: "user-2", name: "次郎", gender: 0 } },
 ];
 
-function renderRecordClient(existingRecords: Parameters<typeof RecordClient>[0]["existingRecords"]) {
+type RecordClientProps = Parameters<typeof RecordClient>[0];
+
+/** selection を省略すると既存記録の最初の種目を開く。null なら種目一覧 */
+function renderRecordClient(
+  existingRecords: RecordClientProps["existingRecords"],
+  selection: RecordClientProps["selection"] = selectionOfFirstEvent(existingRecords, [STYLE_FREE_50]),
+) {
   return render(
     <RecordClient
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={activeMembers}
       existingRecords={existingRecords}
       styles={[STYLE_FREE_50]}
       entries={[]}
       bestTimesByUser={{}}
+      selection={selection}
     />,
   );
 }
@@ -123,6 +130,7 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   it(
@@ -176,7 +184,7 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
       await waitFor(() => {
         // 方式E (2026-08-25確定): RecordClient は teams-admin/ からしか到達できないため、
         // 戻り先は無条件に /teams-admin/ に固定する (/teams/ の一般メンバー画面ではない)。
-        expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+        expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
       });
 
       // record-1 は保存前から存在する既存行なので INSERT ではなく UPDATE される
@@ -202,9 +210,10 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
   );
 
   it(
-    "全行が未入力(time=0)の状態で保存しようとすると、insert は一切発生せず" +
-      "バリデーションエラーで処理が中断される（人間の意図: 仕様#3の境界値。" +
-      "『少なくとも1件』ルールが空のエントリー行だけの大会でも正しく働くこと)",
+    "既存の行を全部未入力(time=0)にして保存しようとすると、すぐには書き込まず" +
+      "「この種目の記録を削除」の確認を出す。キャンセルすれば何も書き込まない" +
+      "（人間の意図: 種目単位の保存で最後の1件を消せるようにしつつ、" +
+      "入力漏れで記録が消えないよう確認を挟む）",
     async () => {
       const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => undefined);
       const existingRecords = [
@@ -230,10 +239,60 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
       fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
       await waitFor(() => {
+        expect(screen.getByText("record.deleteAllConfirmTitle")).toBeTruthy();
+      });
+      expect(alertSpy).not.toHaveBeenCalled();
+      expect(fake.insertCalls).toHaveLength(0);
+      expect(fake.deleteCalls).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+      expect(fake.deleteCalls).toHaveLength(0);
+      // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+
+      alertSpy.mockRestore();
+    },
+  );
+
+  it(
+    "既存の記録が無い種目で、全行が未入力(time=0)のまま保存しようとすると、" +
+      "insert は一切発生せずバリデーションエラーで処理が中断される（人間の意図: 仕様#3の境界値。" +
+      "『少なくとも1件』ルールが空のエントリー行だけの大会でも正しく働くこと)",
+    async () => {
+      const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => undefined);
+      render(
+        <RecordClient
+          teamId="team-1"
+          competitionId="comp-1"
+          competition={baseCompetition}
+          members={activeMembers}
+          existingRecords={[]}
+          styles={[STYLE_FREE_50]}
+          entries={[
+            {
+              id: "entry-1",
+              user_id: "user-1",
+              style_id: 2,
+              entry_time: 28.0,
+              note: null,
+              users: { id: "user-1", name: "太郎" },
+            },
+          ]}
+          bestTimesByUser={{}}
+          selection={{ kind: "individual", styleId: 2 }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
+
+      await waitFor(() => {
         expect(alertSpy).toHaveBeenCalledWith("validation.atLeastOneRecord");
       });
       expect(fake.insertCalls).toHaveLength(0);
+      // 一覧へ戻る遷移は replace、それ以外の遷移は push。どちらも起きていないこと
       expect(mocks.push).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
 
       alertSpy.mockRestore();
     },
@@ -244,6 +303,7 @@ describe("RecordClient — リレー検出された StyleEntry の構造保持 (
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   const STYLES_FOR_RELAY: Style[] = [
@@ -278,24 +338,35 @@ describe("RecordClient — リレー検出された StyleEntry の構造保持 (
         teamId="team-1"
         competitionId="comp-1"
         competition={baseCompetition}
-        teamName="テストチーム"
-        members={activeMembers}
+        // リレーの4泳者は全員在籍メンバー (メンバー一覧に居ない泳者を含む組は読み取り専用になる)
+        members={[
+          ...activeMembers,
+          ...["user-0", "user-3"].map((id) => ({
+            id,
+            user_id: id,
+            role: "user",
+            users: { id, name: id, gender: 0 },
+          })),
+        ]}
         existingRecords={relayRecords}
         styles={STYLES_FOR_RELAY}
         entries={[]}
         bestTimesByUser={{}}
+        selection={{ kind: "relay", relayEventId: "relay_4x50_free" }}
       />,
     );
   }
 
   it(
-    "4件のリレーレコードは1つの種目カード (entryHeader) にまとまり、4件に分裂しない" +
+    "4件のリレーレコードは1つの組 (4レグ) にまとまり、4件に分裂しない" +
       "（人間の意図: リレー検出された StyleEntry に将来のエントリーマージ機能が触れて" +
       "はならない、という仕様の前提となる現状の構造を固定する）",
     () => {
       renderWithRelay();
-      // 識別用の見出しキー (next-intl をモックしているためキー文字列がそのまま描画される)
-      expect(screen.getAllByText("entryHeader")).toHaveLength(1);
+      // 組が複数あるときだけ出る組の見出し (next-intl をモックしているためキー文字列が
+      // そのまま描画される) が出ない = 1組。その1組に泳者の選択欄が4つある
+      expect(screen.queryByText("record.groupNumber")).toBeNull();
+      expect(screen.getAllByRole("combobox")).toHaveLength(4);
     },
   );
 
@@ -309,7 +380,7 @@ describe("RecordClient — リレー検出された StyleEntry の構造保持 (
       fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
       await waitFor(() => {
-        expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+        expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
       });
 
       // relay-record-0〜3 は保存前から存在する既存行なので INSERT は発生しない
@@ -345,7 +416,7 @@ describe("RecordClient — リレー検出された StyleEntry の構造保持 (
       fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
       await waitFor(() => {
-        expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+        expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
       });
 
       const legScopeSelect = fake.inCalls.filter(
@@ -372,20 +443,34 @@ describe("RecordClient — 戻るボタンの遷移先 (V-01 方式E: 2026-08-25
   beforeEach(() => {
     fake = buildRecordSaveSupabaseMock();
     mocks.push.mockClear();
+    mocks.replace.mockClear();
   });
 
   it(
-    "ヘッダーの戻るボタンを押すと /teams-admin/team-1?tab=competitions へ遷移する " +
-      "（完全一致。/teams/team-1?tab=competitions ではないことを区別できる assert。" +
-      "RecordDataLoader は role !== 'admin' を server 側で redirect 済みのため、この画面に" +
-      "到達できるのは常に admin だけであり、戻り先は teams-admin に固定してよい）",
+    "ヘッダーの戻るボタンを押すと /teams/team-1?tab=competitions (チーム画面の大会タブ) へ遷移する " +
+      "（完全一致。廃止した /teams-admin/... へ送ると2回リダイレクトされるため、直接チーム画面へ戻す。" +
+      "RecordDataLoader は role !== 'admin' を server 側で redirect 済みで、管理者もチーム画面の" +
+      "大会タブから代理入力を開く）",
     () => {
-      renderRecordClient([]);
+      // 種目一覧 (selection なし) の戻るボタン
+      renderRecordClient([], null);
 
       fireEvent.click(screen.getByRole("button", { name: "record.backButton" }));
 
       expect(mocks.push).toHaveBeenCalledTimes(1);
-      expect(mocks.push).toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
+      expect(mocks.push).toHaveBeenCalledWith("/teams/team-1?tab=competitions");
+      expect(mocks.push).not.toHaveBeenCalledWith("/teams-admin/team-1?tab=competitions");
     },
   );
+
+  it("種目の入力画面の戻るボタンは、未入力なら確認なしで種目一覧へ戻る (mobile の種目詳細画面と同じ)", () => {
+    renderRecordClient([], { kind: "individual", styleId: 2 });
+
+    fireEvent.click(screen.getByRole("button", { name: "recordList.backToList" }));
+
+    // 一覧へ戻る遷移は replace (履歴に「一覧→種目→一覧…」を積まない)
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).toHaveBeenCalledWith("/teams/team-1/competitions/comp-1/records");
+  });
 });

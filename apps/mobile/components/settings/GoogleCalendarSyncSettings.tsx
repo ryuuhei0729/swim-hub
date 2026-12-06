@@ -8,7 +8,7 @@ import Svg, { Path } from "react-native-svg";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
-import { syncAllToGoogleCalendar } from "@/lib/google-calendar-api";
+import { revokeGoogleCalendarToken, syncAllToGoogleCalendar } from "@/lib/google-calendar-api";
 import type { UserProfile } from "@swim-hub/shared/types";
 import { cardSurface } from "@/constants/theme";
 
@@ -86,22 +86,53 @@ export const GoogleCalendarSyncSettings: React.FC<GoogleCalendarSyncSettingsProp
           onPress: async () => {
             if (!user || !supabase) return;
 
+            // DB からトークンを消す前に、Google 側でも失効させる (web と同じ。#97)。
+            // 後片付けなので、失敗しても (圏外・失効済みなど) 解除は続ける
+            if (session?.access_token) {
+              await revokeGoogleCalendarToken(session.access_token);
+            }
+
             try {
               // RPC関数でトークンを削除（NULLを設定）
-              await supabase.rpc("set_google_refresh_token", {
+              const { error: tokenError } = await supabase.rpc("set_google_refresh_token", {
                 p_user_id: user.id,
                 p_token: null,
               });
 
               // フラグを更新
-              await supabase
+              const { error: updateError } = await supabase
                 .from("users")
                 .update({ google_calendar_enabled: false })
                 .eq("id", user.id);
 
-              onUpdate();
-            } catch {
+              if (tokenError || updateError) {
+                throw tokenError || updateError;
+              }
+            } catch (err) {
+              console.error("連携解除エラー:", err);
               Alert.alert(t("common.alertErrorTitle"), t("settings.googleCalendar.errors.disconnectFailed"));
+              return;
+            }
+
+            // ここまでで連携は解除できている。後片付けに失敗しても画面は「未連携」に更新し、
+            // その旨だけを知らせる (以前は「連携中」の表示のまま残っていた)
+            onUpdate();
+
+            // practices / competitions の google_event_id を null にリセット（再連携時に再同期できるように）
+            const [{ error: practicesResetError }, { error: competitionsResetError }] =
+              await Promise.all([
+                supabase.from("practices").update({ google_event_id: null }).eq("user_id", user.id),
+                supabase
+                  .from("competitions")
+                  .update({ google_event_id: null })
+                  .eq("user_id", user.id),
+              ]);
+            if (practicesResetError || competitionsResetError) {
+              console.error("連携解除の後片付けエラー:", practicesResetError || competitionsResetError);
+              Alert.alert(
+                t("common.alertErrorTitle"),
+                t("settings.googleCalendar.errors.disconnectCleanupFailed"),
+              );
             }
           },
         },

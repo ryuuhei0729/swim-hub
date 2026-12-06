@@ -3,7 +3,8 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
-import { TeamMemberGoalsTab } from "@/components/teams/member-goals/TeamMemberGoalsTab";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { TeamMemberGoalsList } from "@/components/teams/member-goals/TeamMemberGoalsList";
 import {
   TeamAdminOnlyNotice,
   renderTeamSubScreenState,
@@ -14,10 +15,13 @@ import type { MainStackParamList } from "@/navigation/types";
 
 type RouteProps = RouteProp<MainStackParamList, "TeamMemberGoals">;
 
-/** メンバーの目標 (管理者ビュー専用)。チームタブ「その他」のカードから開く */
+/**
+ * メンバーの目標 (管理者ビュー専用)。チームタブ「その他」のカードから開く。
+ * メンバー一覧 (検索・進み具合) を出し、押したメンバーの詳細 (TeamMemberGoalDetail) へ進む
+ */
 export const TeamMemberGoalsScreen: React.FC = () => {
   const { teamId } = useRoute<RouteProps>().params;
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const { members, isLoading, error, refetch, effectiveIsAdminView } = useTeamAdminView(teamId);
 
   const state = renderTeamSubScreenState({
@@ -34,7 +38,13 @@ export const TeamMemberGoalsScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <TeamMemberGoalsTab teamId={teamId} members={members} />
+      <TeamMemberGoalsList
+        teamId={teamId}
+        members={members}
+        onSelect={({ userId, name }) =>
+          navigation.navigate("TeamMemberGoalDetail", { teamId, memberId: userId, memberName: name })
+        }
+      />
     </View>
   );
 };

@@ -5,6 +5,13 @@ import { useTranslations } from "next-intl";
 import type { StyleOption } from "@/components/forms/record-log/types";
 import { styleIdToCodeKey, canStyleRelay, type StyleCodeKey } from "@/utils/swimStyle";
 import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
+import { cn } from "@/utils/cn";
+import {
+  SEGMENTED_SWITCH_TRACK,
+  SEGMENTED_SWITCH_ITEM_BASE,
+  SEGMENTED_SWITCH_ITEM_SELECTED,
+  SEGMENTED_SWITCH_ITEM_UNSELECTED,
+} from "@/components/ui/segmentedSwitchStyles";
 
 interface StyleChipSelectorProps {
   /** 選択肢となる種目一覧(距離・泳法を内部で導出) */
@@ -24,11 +31,11 @@ interface StyleChipSelectorProps {
 }
 
 const chipClass = (active: boolean) =>
-  `px-2.5 py-1 rounded-md border text-xs sm:text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed ${
-    active
-      ? "bg-blue-600 border-blue-600 text-white"
-      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
-  }`;
+  cn(
+    SEGMENTED_SWITCH_ITEM_BASE,
+    "px-2.5 py-1 text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed",
+    active ? SEGMENTED_SWITCH_ITEM_SELECTED : SEGMENTED_SWITCH_ITEM_UNSELECTED,
+  );
 
 /**
  * 距離チップ × 泳法チップで種目を選択するセレクタ。
@@ -93,54 +100,58 @@ export default function StyleChipSelector({
   return (
     <div className="space-y-1.5" data-testid={testIdPrefix}>
       {/* 距離 */}
-      <ChipScrollRow className="gap-1" data-testid={testId("distance", "chiprow")}>
-        {distanceOptions.map((d) => {
-          const isActive = raceDistance === d;
-          return (
-            <button
-              key={d}
-              type="button"
-              disabled={disabled}
-              onClick={() => {
-                // 現在の CodeKey で同距離があればそれを、無ければその距離で選べる先頭 CodeKey を選ぶ
-                const id =
-                  findStyleIdBy(d, currentCodeKey ?? undefined) ??
-                  findStyleIdBy(d, codeKeyOrder.find((ck) => findStyleIdBy(d, ck)));
-                if (id) onChange(id);
-              }}
-              aria-pressed={isActive}
-              className={chipClass(isActive)}
-              data-testid={testId(`distance-${d}`)}
-            >
-              {d}m
-            </button>
-          );
-        })}
+      <ChipScrollRow data-testid={testId("distance", "chiprow")}>
+        <div className={SEGMENTED_SWITCH_TRACK}>
+          {distanceOptions.map((d) => {
+            const isActive = raceDistance === d;
+            return (
+              <button
+                key={d}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  // 現在の CodeKey で同距離があればそれを、無ければその距離で選べる先頭 CodeKey を選ぶ
+                  const id =
+                    findStyleIdBy(d, currentCodeKey ?? undefined) ??
+                    findStyleIdBy(d, codeKeyOrder.find((ck) => findStyleIdBy(d, ck)));
+                  if (id) onChange(id);
+                }}
+                aria-pressed={isActive}
+                className={chipClass(isActive)}
+                data-testid={testId(`distance-${d}`)}
+              >
+                {d}m
+              </button>
+            );
+          })}
+        </div>
       </ChipScrollRow>
       {/* 泳法 — ラベルは practice.styles 翻訳 */}
-      <ChipScrollRow className="gap-1" data-testid={testId("stroke", "chiprow")}>
-        {codeKeysToShow.map((ck) => {
-          const isActive = currentCodeKey === ck;
-          return (
-            <button
-              key={ck}
-              type="button"
-              disabled={disabled}
-              onClick={() => {
-                // 距離未選択ならその泳法が選べる先頭の距離を補う
-                const targetDistance =
-                  raceDistance ?? distanceOptions.find((d) => findStyleIdBy(d, ck) !== undefined);
-                const id = findStyleIdBy(targetDistance, ck);
-                if (id) onChange(id);
-              }}
-              aria-pressed={isActive}
-              className={chipClass(isActive)}
-              data-testid={testId(`stroke-${ck}`)}
-            >
-              {tStyles(ck)}
-            </button>
-          );
-        })}
+      <ChipScrollRow data-testid={testId("stroke", "chiprow")}>
+        <div className={SEGMENTED_SWITCH_TRACK}>
+          {codeKeysToShow.map((ck) => {
+            const isActive = currentCodeKey === ck;
+            return (
+              <button
+                key={ck}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  // 距離未選択ならその泳法が選べる先頭の距離を補う
+                  const targetDistance =
+                    raceDistance ?? distanceOptions.find((d) => findStyleIdBy(d, ck) !== undefined);
+                  const id = findStyleIdBy(targetDistance, ck);
+                  if (id) onChange(id);
+                }}
+                aria-pressed={isActive}
+                className={chipClass(isActive)}
+                data-testid={testId(`stroke-${ck}`)}
+              >
+                {tStyles(ck)}
+              </button>
+            );
+          })}
+        </div>
       </ChipScrollRow>
       {/* リレー (オンオフトグル) */}
       {showRelayToggle && (

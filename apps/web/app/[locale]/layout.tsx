@@ -21,6 +21,7 @@ import { routing } from "@/i18n/routing";
 import { SITE_URL } from "@/lib/constants";
 import { safeJsonLd } from "@/lib/seo";
 import QueryProvider from "@/providers/QueryProvider";
+import PlanLimitErrorMessageConfig from "@/components/PlanLimitErrorMessageConfig";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -203,13 +204,16 @@ export default async function LocaleLayout({
       "@context": "https://schema.org",
       "@type": "Organization",
       name: "SwimHub",
+      alternateName: "スイムハブ",
       url: SITE_URL,
       logo: `${SITE_URL}/favicon.png`,
+      sameAs: ["https://apps.apple.com/jp/app/swimhub/id6756808731"],
     },
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
       name: "SwimHub",
+      alternateName: "スイムハブ",
       url: SITE_URL,
     },
   ];
@@ -229,6 +233,7 @@ export default async function LocaleLayout({
           />
         ))}
         <NextIntlClientProvider key={locale} locale={locale} messages={messages}>
+          <PlanLimitErrorMessageConfig />
           <QueryProvider>
             <AuthProvider>
               <KeyboardScrollProvider>{children}</KeyboardScrollProvider>

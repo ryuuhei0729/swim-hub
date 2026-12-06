@@ -5,7 +5,7 @@
 "use client";
 
 import { SupabaseClient } from "@supabase/supabase-js";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { TeamMemberGoalsAPI } from "../../api/teams/memberGoals";
 import type { TeamMemberGoal } from "../../types/teamMemberGoals";
@@ -83,5 +83,44 @@ export function useTeamMemberGoalsQuery(
       resolveMemberGoalsRetry(queryClient.getDefaultOptions().queries?.retry, failureCount, error),
     // 「メンバーが最後にアプリで更新した時点の状態」を見る画面。タブを開き直したら新しく取る
     staleTime: 60 * 1000,
+  });
+}
+
+export interface UseTeamMembersGoalsQueriesOptions {
+  /** false の間はフェッチしない。既定は true */
+  enabled?: boolean;
+  /** テスト・DI 用。省略時は supabase から生成する */
+  api?: TeamMemberGoalsAPI;
+}
+
+/**
+ * 複数メンバーの目標をまとめて取る (管理者「メンバーの目標」の左のメンバー一覧で、
+ * 各メンバーの進み具合を出すため)。
+ *
+ * RPC はメンバー1人ずつ (`get_team_member_goals`) なので、メンバーごとに1本ずつ並べて取る。
+ * キー・retry・staleTime は `useTeamMemberGoalsQuery` と同じにしてあるので、
+ * 右側の詳細で同じメンバーを開いたときはキャッシュをそのまま使う (取り直さない)。
+ *
+ * 戻り値は memberIds と同じ順の結果の配列。
+ */
+export function useTeamMembersGoalsQueries(
+  supabase: SupabaseClient,
+  teamId: string,
+  memberIds: readonly string[],
+  options: UseTeamMembersGoalsQueriesOptions = {},
+) {
+  const { enabled = true, api } = options;
+  const queryClient = useQueryClient();
+  const memberGoalsApi = useMemo(() => api ?? new TeamMemberGoalsAPI(supabase), [supabase, api]);
+
+  return useQueries({
+    queries: memberIds.map((memberId) => ({
+      queryKey: teamMemberGoalKeys.list(teamId, memberId),
+      queryFn: async (): Promise<TeamMemberGoal[]> => await memberGoalsApi.list(teamId, memberId),
+      enabled,
+      retry: (failureCount: number, error: Error) =>
+        resolveMemberGoalsRetry(queryClient.getDefaultOptions().queries?.retry, failureCount, error),
+      staleTime: 60 * 1000,
+    })),
   });
 }

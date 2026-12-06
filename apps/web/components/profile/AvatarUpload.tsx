@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts";
 import { validateImageFile } from "@/utils/imageUtils";
 import { getSignedImageUrl } from "@/lib/image-url";
 import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 // react-easy-cropを含むImageCropModalを動的インポート（バンドルサイズ削減）
 const ImageCropModal = dynamic(() => import("./ImageCropModal"), { ssr: false });
@@ -21,6 +22,19 @@ interface AvatarUploadProps {
   disabled?: boolean;
   /** アバターサイズの Tailwind クラス (デフォルト: "h-40 w-40") */
   sizeClassName?: string;
+  /**
+   * 指定すると、トリミングを確定してもアップロードせず、プレビューだけ出してこのコールバックに
+   * トリミング後のファイルを渡す (null は選択の取り消し)。アップロード・反映は呼び出し元が
+   * 「保存」を押したときに行う (プロフィール編集。mobile の ProfileEditModal と同じ)。
+   * 指定しないときは従来どおりトリミング確定時にアップロードし onAvatarChange を呼ぶ。
+   */
+  onPendingFileChange?: (file: File | null) => void;
+  /**
+   * 指定すると、保存済みの画像を削除しても (確認のあと) すぐにはサーバーから消さず、表示だけ
+   * 消してこのコールバックに true を渡す。新しい画像を選び直したら false を渡す。
+   * 削除の反映は呼び出し元が「保存」を押したときに行う (キャンセルすれば画像は元のまま)。
+   */
+  onPendingRemoveChange?: (removed: boolean) => void;
 }
 
 export default function AvatarUpload({
@@ -29,9 +43,20 @@ export default function AvatarUpload({
   onAvatarChange,
   disabled = false,
   sizeClassName = "h-40 w-40",
+  onPendingFileChange,
+  onPendingRemoveChange,
 }: AvatarUploadProps) {
   const t = useTranslations("mypage.avatarUpload");
+  const tUpload = useTranslations("common.upload");
+  const tCommon = useTranslations("common");
   const { user } = useAuth();
+  const deferUpload = onPendingFileChange !== undefined;
+  const deferRemove = onPendingRemoveChange !== undefined;
+  // 保存前に「削除」を選んだ (deferRemove のときだけ使う)。表示だけ消しておく
+  const [pendingRemoval, setPendingRemoval] = useState(false);
+  // 保存前のトリミング済み画像のプレビュー (deferUpload のときだけ使う)
+  const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isCropModalOpen, setIsCropModalOpen] = useState(false);
@@ -55,6 +80,14 @@ export default function AvatarUpload({
       cancelled = true;
     };
   }, [currentAvatarUrl]);
+
+  // プレビューの object URL はアンマウント・差し替え時に解放する
+  useEffect(() => {
+    if (!pendingPreviewUrl) return;
+    return () => {
+      URL.revokeObjectURL(pendingPreviewUrl);
+    };
+  }, [pendingPreviewUrl]);
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -115,8 +148,42 @@ export default function AvatarUpload({
     }
   };
 
+  /** 保存前のトリミング済み画像を取り消す (サーバーには何も送っていないので確認しない) */
+  const clearPendingImage = () => {
+    setPendingPreviewUrl(null);
+    onPendingFileChange?.(null);
+  };
+
+  const releaseSelectedImage = () => {
+    // メモリリークを防ぐため、生成したオブジェクトURLを解放
+    try {
+      const imageSrc = selectedImage?.src;
+      if (typeof imageSrc === "string" && imageSrc.length > 0) {
+        URL.revokeObjectURL(imageSrc);
+      }
+    } catch {
+      // エラーは無視
+    }
+    setIsCropModalOpen(false);
+    setSelectedImage(null);
+  };
+
   const handleCropComplete = async (croppedFile: File) => {
     if (!user) return;
+
+    if (deferUpload) {
+      // 「保存」を押すまではアップロードしない。プレビューだけ差し替える
+      setError(null);
+      setPendingPreviewUrl(URL.createObjectURL(croppedFile));
+      onPendingFileChange?.(croppedFile);
+      // 新しい画像を選び直したら、保存前の削除は取り消す (アップロード時に古い画像は消える)
+      if (pendingRemoval) {
+        setPendingRemoval(false);
+        onPendingRemoveChange?.(false);
+      }
+      releaseSelectedImage();
+      return;
+    }
 
     setIsUploading(true);
     setError(null);
@@ -143,18 +210,8 @@ export default function AvatarUpload({
       console.error("アップロードエラー:", err);
       setError(toUserFacingMessage(err, t("uploadImageFailed")));
     } finally {
-      // メモリリークを防ぐため、生成したオブジェクトURLを解放
-      try {
-        const imageSrc = selectedImage?.src;
-        if (typeof imageSrc === "string" && imageSrc.length > 0) {
-          URL.revokeObjectURL(imageSrc);
-        }
-      } catch {
-        // エラーは無視
-      }
+      releaseSelectedImage();
       setIsUploading(false);
-      setIsCropModalOpen(false);
-      setSelectedImage(null);
     }
   };
 
@@ -173,6 +230,27 @@ export default function AvatarUpload({
     }
   };
 
+  const handleAvatarKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handleClick();
+    }
+  };
+
+  const confirmRemove = () => {
+    setShowRemoveConfirm(false);
+    if (deferRemove) {
+      // 「保存」を押すまではサーバーから消さない
+      setPendingRemoval(true);
+      onPendingRemoveChange?.(true);
+      return;
+    }
+    void handleRemoveAvatar();
+  };
+
+  const displayedAvatarUrl = pendingPreviewUrl ?? (pendingRemoval ? null : resolvedAvatarUrl);
+  const hasSavedAvatar = !!currentAvatarUrl && !pendingRemoval;
+
   return (
     <div className="relative flex flex-col items-center">
       {/* アバター表示 */}
@@ -180,14 +258,20 @@ export default function AvatarUpload({
         className={`
           relative ${sizeClassName} rounded-full flex items-center justify-center cursor-pointer
           ${disabled || isUploading ? "opacity-50 cursor-not-allowed" : "hover:opacity-80"}
-          ${resolvedAvatarUrl ? "bg-gray-100" : "bg-blue-500"}
+          ${displayedAvatarUrl ? "bg-gray-100" : "bg-blue-500"}
           transition-opacity duration-200
         `}
         onClick={handleClick}
+        onKeyDown={handleAvatarKeyDown}
+        role="button"
+        tabIndex={disabled || isUploading ? -1 : 0}
+        aria-disabled={disabled || isUploading}
+        aria-label={t("changeAvatarAriaLabel")}
+        data-testid="avatar-upload-trigger"
       >
-        {resolvedAvatarUrl ? (
+        {displayedAvatarUrl ? (
           <img
-            src={resolvedAvatarUrl}
+            src={displayedAvatarUrl}
             alt={t("profileImageAlt")}
             className="w-full h-full rounded-full object-cover"
           />
@@ -211,13 +295,17 @@ export default function AvatarUpload({
           </div>
         )}
 
-        {/* 削除ボタン */}
-        {currentAvatarUrl && !isUploading && !disabled && (
+        {/* 削除ボタン (保存前の選択があればその取り消し。保存済みの画像は確認してから削除する) */}
+        {(pendingPreviewUrl || hasSavedAvatar) && !isUploading && !disabled && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              handleRemoveAvatar();
+              if (pendingPreviewUrl) {
+                clearPendingImage();
+              } else {
+                setShowRemoveConfirm(true);
+              }
             }}
             className="absolute top-1 right-1 z-10 bg-red-500 text-white rounded-full p-1 shadow-lg hover:bg-red-600"
             aria-label={t("deleteAvatarAriaLabel")}
@@ -226,6 +314,12 @@ export default function AvatarUpload({
           </button>
         )}
       </div>
+
+      {pendingRemoval && !pendingPreviewUrl && (
+        <div className="mt-2 text-xs text-gray-500 text-center" data-testid="avatar-pending-removal">
+          {t("pendingRemovalNote")}
+        </div>
+      )}
 
       {/* エラー表示 */}
       {error && <div className="mt-2 text-sm text-red-600 text-center">{error}</div>}
@@ -250,6 +344,19 @@ export default function AvatarUpload({
           onCropComplete={handleCropComplete}
         />
       )}
+
+      {/* 削除確認 (mobile の AvatarUpload と同じ) */}
+      <ConfirmDialog
+        isOpen={showRemoveConfirm}
+        onConfirm={confirmRemove}
+        onCancel={() => setShowRemoveConfirm(false)}
+        title={tUpload("removeConfirmTitle")}
+        message={tUpload("avatarRemoveConfirm")}
+        confirmLabel={tUpload("removeChoice")}
+        cancelLabel={tCommon("cancel")}
+        variant="danger"
+        initialFocus="cancel"
+      />
     </div>
   );
 }

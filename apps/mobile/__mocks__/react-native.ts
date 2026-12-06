@@ -15,8 +15,12 @@ export const View = ({
   string,
   unknown
 >) => {
-  // styleプロップを処理（配列の場合はマージ）
-  const processedStyle = Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style;
+  // styleプロップを処理（配列の場合はマージ）。
+  // 実機 RN は `style={cond && styles.x}` の false / null / "" を「スタイル無し」として受け付けるが、
+  // DOM の style に false を渡すと React が例外を投げる (モックの嘘)。falsy は undefined に倒す
+  const processedStyle = Array.isArray(style)
+    ? Object.assign({}, ...style.filter(Boolean))
+    : style || undefined;
   // 実機 RN の pointerEvents="none" は、この View 自身と配下をタッチ判定から除外する
   // (タッチはこの要素の背後にあるものへ素通りする)。jsdom の DOM には「タッチ判定」の
   // 概念自体が無く、pointerEvents を素通しの DOM 属性として描画するだけでは
@@ -44,8 +48,10 @@ export const Text = ({
   string,
   unknown
 >) => {
-  // styleプロップを処理（配列の場合はマージ）
-  const processedStyle = Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style;
+  // styleプロップを処理（配列の場合はマージ。falsy は View と同じく undefined に倒す）
+  const processedStyle = Array.isArray(style)
+    ? Object.assign({}, ...style.filter(Boolean))
+    : style || undefined;
   // numberOfLinesはDOM要素では無視（React Native専用プロップ）
   // DOM要素ではCSSのline-clampを使用するが、テストでは無視してOK
   return React.createElement("span", { ...props, style: processedStyle }, children);
@@ -103,6 +109,9 @@ export const ScrollView = ({
   ...props
 }: { children?: React.ReactNode } & Record<string, unknown>) =>
   React.createElement("div", { ...props, style: { overflow: "auto" } }, children);
+
+// 画面サイズ。jsdom にはレイアウトが無いので、代表的な端末の値を固定で返す。
+export const useWindowDimensions = () => ({ width: 390, height: 844, scale: 3, fontScale: 1 });
 
 // KeyboardAvoidingView API
 // behavior/keyboardVerticalOffset は DOM に反映しても意味を持たないため、
@@ -448,6 +457,7 @@ export const Alert = {
 export const Keyboard = {
   dismiss: vi.fn(),
   addListener: vi.fn(() => ({ remove: vi.fn() })),
+  isVisible: vi.fn(() => false),
 };
 
 // BackHandler API (Android の戻るボタン。入力モード中のキャンセルに使う)

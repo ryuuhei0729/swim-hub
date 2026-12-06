@@ -88,6 +88,7 @@ function buildQueueSupabaseMock(queues: Record<string, QueuedResponse[]>) {
       return builder;
     });
     builder.eq = vi.fn(() => builder);
+    builder.neq = vi.fn(() => builder);
     builder.in = vi.fn(() => builder);
     builder.order = vi.fn(() => builder);
     builder.single = vi.fn(() => Promise.resolve(response));
@@ -175,5 +176,43 @@ describe("RecordDataLoader — メンバー一覧の年上順ソート [並び�
     };
 
     expect(result.props.members.map((m) => m.user_id)).toEqual(["u-older", "u-younger", "u-none"]);
+  });
+
+  it("relay_records と relay_record_legs (record_id, leg_index) を読み、レグ順の records.id として RecordClient に渡す (リレーを created_at の並びだけで見分けない)", async () => {
+    const { from, selectCallsByTable } = buildQueueSupabaseMock({
+      team_memberships: [
+        { data: { id: "m-1", role: "admin" }, error: null },
+        { data: [], error: null },
+      ],
+      competitions: [{ data: validCompetitionRow, error: null }],
+      records: [{ data: [], error: null }],
+      styles: [{ data: [], error: null }],
+      entries: [{ data: [], error: null }],
+      relay_records: [
+        {
+          data: [
+            {
+              id: "relay-1",
+              relay_record_legs: [
+                { record_id: "r-2", leg_index: 1 },
+                { record_id: "r-1", leg_index: 0 },
+                { record_id: "r-4", leg_index: 3 },
+                { record_id: "r-3", leg_index: 2 },
+              ],
+            },
+          ],
+          error: null,
+        },
+      ],
+    });
+    mockCreateAuthenticatedServerClient.mockResolvedValue({ from });
+
+    const RecordDataLoader = await loadRecordDataLoader();
+    const result = (await RecordDataLoader({ teamId: "team-1", competitionId: "comp-1" })) as {
+      props: { relayLegRecordIds: string[][] };
+    };
+
+    expect(selectCallsByTable.relay_records?.[0]).toContain("relay_record_legs");
+    expect(result.props.relayLegRecordIds).toEqual([["r-1", "r-2", "r-3", "r-4"]]);
   });
 });

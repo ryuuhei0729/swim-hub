@@ -41,17 +41,14 @@ import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { WaPointsCompareModal } from "@/components/teams/wa-points-compare";
 import { WaPointsInfoTooltip } from "@/components/ui/WaPointsInfoTooltip";
 import { RankingErrorView } from "./RankingErrorView";
-import { RankingFilterSheet } from "./RankingFilterSheet";
+import { RankingFilterBar } from "./RankingFilterBar";
 import { RankingList } from "./RankingList";
 import { TeamRelayRankings } from "./TeamRelayRankings";
-import { rankingDistanceLabel, rankingPeriodLabel } from "./rankingLabels";
+import { rankingConditionLabel } from "./rankingLabels";
 import {
   buildDefaultRankingFilterState,
   buildRankingPeriodChoices,
-  countActiveRankingFilterState,
-  getRankingDistanceChoices,
   shouldShowFiscalYearNote,
-  toIndividualGender,
   toRankingQueryTarget,
   type RankingFilterState,
   type RankingQueryTarget,
@@ -68,7 +65,7 @@ interface RankingsContentProps {
 }
 
 /**
- * 個人種目ランキングの本体 (ツールバーの下)。取得 → 順位付与 → 一覧までを担当し、
+ * 個人種目ランキングの本体 (絞り込みと見出しの下)。取得 → 順位付与 → 一覧までを担当し、
  * 絞り込み state は持たない (親が `RankingFilterState` 1本で持つ)。
  */
 const RankingsContent: React.FC<RankingsContentProps> = ({ teamId, supabase, filters }) => {
@@ -203,7 +200,6 @@ type IndividualUnavailability = "fetchFailed" | "empty";
 export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) => {
   const { supabase } = useAuth();
   const { t } = useTranslation();
-  const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [waPointsModalVisible, setWaPointsModalVisible] = useState(false);
 
   // styles は固定マスタ (アプリの稼働中に増減しない) なので長めにキャッシュする
@@ -223,10 +219,10 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
     [styleGroups],
   );
 
-  // 期間の選択肢 (通算 + 直近5年度)。**この1本を要約と絞り込みシートの両方が読む。**
+  // 期間の選択肢 (通算 + 直近5年度)。**この1本を絞り込み (RankingFilterBar) に渡す。**
   // `buildRankingPeriodChoices()` は呼ぶたびに新しい配列を作り、しかも「現在の年度」を
-  // 含むので、シート側で別に呼ぶと 3/31 23:59 → 4/1 00:00 を跨いだセッションで
-  // 「要約が読む年度」と「チップに出ている年度」が食い違いうる (shared の
+  // 含むので、絞り込みの部品側で別に呼ぶと 3/31 23:59 → 4/1 00:00 を跨いだセッションで
+  // 「state が指す年度」と「スイッチに出ている年度」が食い違いうる (shared の
   // docstring が useMemo で包むよう指示しているのも同じ理由)
   const periodChoices = useMemo(() => buildRankingPeriodChoices(), []);
 
@@ -252,87 +248,11 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
     return fallback ? { state: defaultState, target: fallback } : null;
   }, [styleGroups, filterState, defaultState]);
 
-  const handleApply = useCallback((next: RankingFilterState) => {
-    setSelectedState(next);
-    setFilterSheetVisible(false);
-  }, []);
-
   const refetchStyles = stylesQuery.refetch;
   const handleStylesRetry = useCallback(() => {
     void refetchStyles();
   }, [refetchStyles]);
 
-  // 絞り込みの要約。距離の表記は絞り込みシートのチップと同じ書式を使う
-  // (`./rankingDistanceLabel.ts` が唯一の定義元)。要約とチップで表記が違うと、
-  // ユーザーは要約を見て自分がどのチップを選んだのか照合できない。
-  //
-  // 種目は**1項目としてしか出さない**: 個人種目は距離と連結して `100m自由形`、
-  // リレーは距離チップ (`100m × 4`) と種目 (`フリーリレー`) の2項目。
-  // リレーの種類は種目そのものなので、これ以外の場所で `relay.kind.*` を
-  // 足すと `フリーリレー` が二重に並ぶ。
-  //
-  // 出すのは**両モードに存在する軸だけ** (種目/距離・水路・性別・期間)。
-  // 個人種目にしか無い軸 (対象・集計) は出さない — 第1弾から `scope` を要約に
-  // 入れていないのと同じ扱いで、モードによって項目数が変わる1行にしないため。
-  // それらの変更は絞り込みボタンのバッジ (shared の
-  // `countActiveRankingFilterState` が唯一の定義元) が示す。
-  const buildSummary = (state: RankingFilterState): string => {
-    const choice = getRankingDistanceChoices(styleGroups, state.event, state.poolType).find(
-      (candidate) => candidate.distance === state.distance,
-    );
-    // 選択肢から選ばれた値なので通常は必ず見つかる。見つからない場合
-    // (マスターから距離が消えた等) はレグ数を捏造せず距離だけ出す
-    const distanceLabel = rankingDistanceLabel(t, choice ?? {
-      distance: state.distance,
-      legCount: null,
-    });
-    const poolTypeLabel =
-      state.poolType === 1 ? t("common.poolTypeLong") : t("common.poolTypeShort");
-
-    const periodLabel = rankingPeriodLabel(t, state.period);
-
-    if (state.event.mode === "relay") {
-      return [
-        distanceLabel,
-        t(`teams.ranking.relay.kind.${state.event.relayKind}`),
-        poolTypeLabel,
-        t(`teams.ranking.relay.genderCategory.${state.genderCategory}`),
-        periodLabel,
-      ].join(" / ");
-    }
-
-    return [
-      `${distanceLabel}${t(`practice.styles.${state.event.style}`)}`,
-      poolTypeLabel,
-      // 個人種目に mixed は無いので、表示も問い合わせと同じ正規化を通す
-      t(`teams.ranking.gender.${toIndividualGender(state.genderCategory)}`),
-      periodLabel,
-      // 集計は **allRaces のときだけ**出す (個人種目にしか無い軸なので
-      // リレー側の分岐には出さない)。理由:
-      //   1. 既定の `各自のベスト` は「畳み込んでいない普通の順位表」という
-      //      意味しかなく、伝える情報が無い。他4軸は既定でも「何を見ているか」
-      //      の情報がある (100m なのか 50m なのか等)
-      //   2. バッジと同じ原理 — 既定との差分だけを surface する。
-      //      `countActiveRankingFilterState` が既定を数えないのと一貫する
-      //   3. 幅の問題が自動的に回避される。長いのは既定側 (de の
-      //      `Persönliche Bestzeit` 20字) で、出す側の `Alle Rennen` は 11字。
-      //      条件付きにすると**表示されるのは短いラベルのときだけ**になる
-      //
-      // ⚠️ **`期間` は既定 (`通算`) でも常時表示のままにする。** 非対称に見えるが
-      // 「いつの記録か」は既定でも情報がある (通算 = 全期間を見ている、と読める)
-      // のに対し、`各自のベスト` は畳み込みが無いという不在の情報でしかない。
-      // 揃えて常時表示にすると要約が5項目になり、2行でも溢れる
-      // (実測: 4項目で 238dp / 利用可能幅 218dp)
-      ...(state.aggregation === "allRaces"
-        ? [t(`teams.ranking.aggregation.${state.aggregation}`)]
-        : []),
-    ].join(" / ");
-  };
-
-  // 本体 (絞り込みツールバー〜一覧) は styles マスターの取得状況で分岐する。
-  // **「WAポイントで比較」はこの分岐の外側**に置く — WA ポイントは styles マスターを
-  // 引かないので、読み込み中もエラー時も使えなければならない (早期 return の後ろに
-  // 置くとその2状態でボタンが消える)
   const renderContent = () => {
     // 1. isPending を最初に見るので「取得中」がエラーやリレーへの縮退に落ちる経路が
     //    生まれない (偽エラー1フレームの Critical は構造的に再発しない)。
@@ -364,7 +284,6 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
       );
     }
 
-    const activeFilterCount = countActiveRankingFilterState(active.state, defaultState);
     // 対象大会スコープは個人種目にしか無い軸なので、リレー表示中は注意書きも出さない
     // (state には残っているが、その条件では問い合わせていない)
     const showScopeNote =
@@ -373,8 +292,8 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
     // 説明。**出し分けの規則は shared の `shouldShowFiscalYearNote` が唯一の定義元**
     // (4状態の真理値表・teamCompetitions とリレーで出さない根拠・将来復活させる
     // 条件はすべてあちらの docstring にある。web も同じ関数を通る)。
-    // 絞り込みシート側の note も同じ関数を通すので、シートを開いたときと閉じた
-    // ときで言うことが変わらない。ここは**適用済み state**、シート側は draft を渡す
+    // 詳細シート側の note も同じ関数・同じ適用済み state を通すので、シートを開いたときと
+    // 閉じたときで言うことが変わらない
     const showFiscalYearNote = shouldShowFiscalYearNote(active.state);
 
     return (
@@ -410,41 +329,20 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
           </View>
         )}
 
-        <View style={styles.toolbar}>
-          {/* 画面上はタブ名 (ランキング) と重複するため見出しを別行に置かず、
-              スクリーンリーダー向けのラベルとしてセクション名を付ける */}
-          {/* 第2弾で期間が、追加要望で (allRaces のときだけ) 集計が加わり最大5項目に
-              なった。1行だと 360dp では末尾が必ず省略されて読めない。
-              **上限を3行にしてある**根拠 (幅 360dp / 要約に使える幅 218dp を
-              5ロケールで実測):
-                ja/ko/zh は最悪ケースでも 370〜400dp = 2行に収まる
-                en/de は「2023年度以前 + 全レース」で 500dp / 539dp となり
-                2行 (=436dp) では**末尾の集計が切れる** — QA が「気付けない」と
-                指摘した情報がまさに落ちる
-              `numberOfLines` は上限なので、収まるケースの高さは2行のままで
-              変わらない (通常ケースは 232〜423dp = 2行) */}
-          <Text
-            style={styles.summary}
-            numberOfLines={3}
-            accessibilityLabel={`${t("teams.ranking.title")}: ${buildSummary(active.state)}`}
-          >
-            {buildSummary(active.state)}
-          </Text>
-          <Pressable
-            style={styles.filterButton}
-            onPress={() => setFilterSheetVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.listToolbar.filterButton")}
-          >
-            <Feather name="filter" size={14} color="#374151" />
-            <Text style={styles.filterButtonText}>{t("common.listToolbar.filterButton")}</Text>
-            {activeFilterCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-              </View>
-            )}
-          </Pressable>
-        </View>
+        {/* 絞り込み (性別・水路・種目・距離はスイッチ、期間・対象・集計は「詳細」のシート)。
+            押したらすぐ結果が変わる。以前のツールバー (条件の1行要約 + 「絞り込み」シート → 適用) は
+            web の案A + スイッチに合わせてやめた */}
+        <RankingFilterBar
+          filterState={active.state}
+          styleGroups={styleGroups}
+          periodChoices={periodChoices}
+          onChange={setSelectedState}
+        />
+
+        {/* 結果の見出し。何で絞った結果かを結果の直上に書く (web と同じ文言) */}
+        <Text style={styles.conditionHeading} accessibilityRole="header" testID="team-rankings-condition-heading">
+          {rankingConditionLabel(t, styleGroups, active.state)}
+        </Text>
 
         {/* 「今どういう条件で問い合わせているか」の説明。**state だけで決まる**ので
             本体 (取得結果に依存する件数・切り詰め注記) とは別にここへ置く。
@@ -477,14 +375,6 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
           )}
         </View>
 
-        <RankingFilterSheet
-          visible={filterSheetVisible}
-          onClose={() => setFilterSheetVisible(false)}
-          filterState={active.state}
-          styleGroups={styleGroups}
-          periodChoices={periodChoices}
-          onApply={handleApply}
-        />
       </>
     );
   };
@@ -493,7 +383,10 @@ export const TeamRankings: React.FC<TeamRankingsProps> = ({ teamId, members }) =
     <View style={styles.container}>
       {/* メンバータブから移設。個人種目/リレーのどちらを表示していても常に見える
           よう本体の外・最上段に置く (ランキングにサブタブは作らない)。
-          ツールバー行には入れない — あの行は「絞り込み」だけを持つ */}
+          絞り込みのスイッチの行には入れない — 絞り込みとは別の機能。
+          ⚠️ renderContent() (styles マスターの分岐・早期 return) の外側に置くこと。
+          WA ポイントは styles マスターを引かないので、読み込み中もエラー時も使えなければ
+          ならない (分岐の中に入れると、読み込み中・エラー時にボタンが消える) */}
       <View style={styles.waPointsRow}>
         <Pressable
           style={styles.waPointsButton}
@@ -528,6 +421,14 @@ const styles = StyleSheet.create({
   },
   viewBody: {
     flex: 1,
+  },
+  conditionHeading: {
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 2,
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#111827",
   },
   // メンバータブ (TeamMemberList の waPointsButtonWrapper) と同じ「行ラッパーで横並び」。
   // 見た目を移設前から変えない
@@ -594,53 +495,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#92400E",
-  },
-  toolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  summary: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#111827",
-  },
-  filterButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  filterButtonText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#374151",
-  },
-  filterBadge: {
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 4,
-    borderRadius: 8,
-    backgroundColor: "#2563EB",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  filterBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#FFFFFF",
   },
   metaRow: {
     paddingHorizontal: 12,

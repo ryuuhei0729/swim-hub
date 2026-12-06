@@ -277,6 +277,7 @@ describe("[V-CD-02] forms 必須キー存在チェック", () => {
     "forms.timeInput.cancel",
     "forms.timeInput.helpTitle",
     "forms.timeInput.helpBody",
+    "forms.timeInput.helpBodyMask",
 
     // --------------------------------------------------------
     // forms.record (record/RecordForm + RecordBasicInfo + RecordSetItem)
@@ -508,10 +509,10 @@ describe("[V-CD-05] Phase 1-C-1 〜 1-C-2-C-2 必須キーのリグレッショ�
     "goals.page.title",
     // Phase 1-C-2-C-1: teams
     "teams.page.title",
-    "teams.tabs.attendance",
+    "teams.mobile.tabAttendance",
     // Phase 1-C-2-C-2: teamsAdmin
     "teamsAdmin.page.title",
-    "teamsAdmin.tabs.attendance",
+    "teamsAdmin.tabs.bulkRegister",
     "teamsAdmin.practiceLog.saveButton",
   ] as const;
 

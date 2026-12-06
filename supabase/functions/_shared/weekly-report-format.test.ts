@@ -49,9 +49,11 @@ const STATIC_LABELS: ReadonlyArray<readonly [string, string]> = [
   ["team.attendance", "出欠回答"],
   ["team.announcements", "お知らせ投稿"],
   ["team.groups", "グループ作成"],
+  ["team.record_feedbacks", "記録へのフィードバック"],
   ["goal.created", "目標設定"],
   ["goal.achieved", "目標達成"],
   ["goal.milestones_achieved", "マイルストーン達成"],
+  ["goal.focus_points_created", "フォーカスポイント登録"],
   ["billing.trialing", "うちトライアル中"],
   ["billing.cancel_pending", "うち解約予約中"],
   ["billing.past_due", "支払い遅延 (参考、有料会員数には含めない)"],
@@ -72,7 +74,7 @@ const STATIC_LABELS: ReadonlyArray<readonly [string, string]> = [
 const DYNAMIC_LABELS: ReadonlyArray<readonly [string, string, string]> = [
   ["goal.milestones_created.reps_time", "マイルストーン設定 (種類別)", "reps_time"],
   ["billing.premium_total.stripe", "有料会員数 (集計時点)", "stripe"],
-  ["billing.new_premium.revenucat", "新規有料 (トライアル開始を含む)", "revenucat"],
+  ["billing.new_premium.revenuecat", "新規有料 (トライアル開始を含む)", "revenuecat"],
   ["token.swimhub_scanner.scanner_scan", "AI 読み取り回数", "scanner_scan"],
   // Timer の利用はサーバーに記録されないので、app は scanner と swimhub だけ
   ["usage.swimhub_scanner.active_users", "AI 読み取りを使った人数", "swimhub_scanner"],
@@ -354,7 +356,7 @@ Deno.test("課金のフローの指標が無い週 (前週のスナップショ�
   const metrics = allLabeledMetrics();
   delete metrics["billing.new_cancel_pending"];
   delete metrics["billing.churned"];
-  delete metrics["billing.new_premium.revenucat"];
+  delete metrics["billing.new_premium.revenuecat"];
   const { text } = formatWeeklyReport(makeReport({ metrics }));
   assert(text.includes("比較なし"), text);
   assert(!lines(text).some((l) => /^(新規有料|新規解約予約|有料終了).*: \d/.test(norm(l))), text);

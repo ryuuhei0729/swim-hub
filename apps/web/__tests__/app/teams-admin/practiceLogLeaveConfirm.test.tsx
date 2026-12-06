@@ -12,7 +12,7 @@
  */
 
 import React from "react";
-import { render, screen, waitFor, fireEvent, within, act } from "@testing-library/react";
+import { renderWithQueryClient as render, screen, waitFor, fireEvent, within, act } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { PracticeTag } from "@apps/shared/types";
 import PracticeLogClient from "../../../app/[locale]/(authenticated)/teams-admin/[teamId]/practices/[practiceId]/logs/_client/PracticeLogClient";
@@ -124,14 +124,15 @@ describe("PracticeLogClient 離脱確認 (web)", () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it("[W-DG-3] 確認で「戻る」を選んだときだけ遷移する", () => {
+  it("[W-DG-3] 確認で「戻る」を選んだときだけ遷移する", async () => {
     renderPracticeLogClient();
     fireEvent.change(screen.getByTestId("team-practice-log-note-1"), { target: { value: "変更" } });
 
     fireEvent.click(screen.getByTestId("team-practice-log-cancel-button"));
     fireEvent.click(within(dialog()!).getByRole("button", { name: "confirmBack" }));
 
-    expect(mocks.push).toHaveBeenCalledTimes(1);
+    // 破棄して閉じる移動は、目印の履歴を取り除いた後 (popstate を待つ) なので待つ
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1), { timeout: 3000 });
     expect(mocks.push).toHaveBeenCalledWith(PRACTICES_PATH);
   });
 

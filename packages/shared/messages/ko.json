@@ -44,7 +44,7 @@
       "스위밍",
       "연습 기록",
       "대회 기록",
-      "수영 기록",
+      "타임 관리",
       "SwimHub",
       "수영 선수",
       "마스터즈 스위머"
@@ -105,7 +105,9 @@
       "iosEventUpdateFailed": "이벤트 업데이트에 실패했습니다",
       "iosEventDeleteFailed": "이벤트 삭제에 실패했습니다",
       "defaultPracticeTitle": "연습",
-      "defaultCompetitionTitle": "대회"
+      "defaultCompetitionTitle": "대회",
+      "accountCheckOfflineTitle": "계정을 확인할 수 없습니다",
+      "accountCheckOfflineMessage": "통신이 가능한 곳에서 다시 시도해 주세요. 연결되면 자동으로 계속됩니다."
     },
     "premiumBadge": {
       "upgradeAction": "업그레이드하기"
@@ -119,6 +121,12 @@
       "maxReached": "최대 개수에 도달했습니다"
     },
     "offlineBanner": "오프라인 상태입니다. 일부 기능이 제한됩니다.",
+    "updateBanner": {
+      "message": "새 버전을 사용할 수 있습니다",
+      "action": "업데이트",
+      "actionLabel": "앱을 다시 시작하여 최신 버전으로 업데이트",
+      "dismissLabel": "업데이트 안내 닫기"
+    },
     "network": {
       "offline": "오프라인 상태라 처리하지 못했습니다. 신호가 잡히는 곳에서 다시 시도해 주세요.",
       "timeout": "통신 시간이 너무 오래 걸려 중단했습니다. 신호가 좋은 곳에서 다시 시도해 주세요.",
@@ -136,18 +144,26 @@
       "nextPage": "다음 페이지",
       "pageN": "{page} 페이지",
       "switchLanguage": "언어 변경",
-      "modalOverlay": "모달 배경"
+      "modalOverlay": "모달 배경",
+      "closeByOverlay": "배경을 눌러 닫기"
     },
     "pagination": {
       "prev": "이전",
-      "next": "다음"
+      "next": "다음",
+      "summary": "{total}건 중 {start}~{end}건"
     },
     "errorBoundary": {
       "title": "오류가 발생했습니다",
       "unknownError": "알 수 없는 오류",
       "retry": "다시 시도",
       "reload": "페이지 새로고침",
-      "helpText": "문제가 해결되지 않으면 페이지를 새로고침하거나 고객 지원에 문의해 주세요."
+      "helpText": "문제가 해결되지 않으면 페이지를 새로고침하거나 고객지원에 문의해 주세요.",
+      "appDescriptionLine1": "죄송합니다. 예기치 않은 오류가 발생했습니다.",
+      "appDescriptionLine2": "페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.",
+      "devDetails": "오류 상세 (개발 모드)",
+      "backToDashboard": "대시보드로 돌아가기",
+      "supportHint": "문제가 계속되면 <link>고객 지원</link>에 문의해 주세요.",
+      "supportHintWithCode": "문제가 계속되면 오류 코드 <chip>{code}</chip>와 함께 <link>고객 지원</link>에 문의해 주세요."
     },
     "video": {
       "loading": "동영상을 불러오는 중...",
@@ -156,8 +172,9 @@
     },
     "upload": {
       "imageLabel": "이미지",
+      "imageCount": "{current} / {max}장",
       "imageOnlyError": "이미지 파일을 선택해 주세요",
-      "imageSizeError": "이미지 크기는 {maxMb}MB 이하로 해주세요",
+      "imageSizeError": "이미지 크기는 {maxMb}MB 이하로 해 주세요",
       "imageLoadFailed": "이미지를 불러오지 못했습니다",
       "imageDataFetchFailed": "이미지 데이터를 가져오지 못했습니다",
       "imageSelectFailed": "이미지 선택에 실패했습니다",
@@ -168,6 +185,9 @@
       "imageRemoveConfirm": "이 이미지를 삭제하시겠습니까?",
       "avatarRemoveConfirm": "프로필 이미지를 삭제하시겠습니까?",
       "removeChoice": "삭제",
+      "adjustPositionTitle": "위치 조정",
+      "adjustPositionHint": "이미지를 드래그하여 사용할 부분을 틀에 맞춰 주세요",
+      "adjustPositionConfirm": "완료",
       "uploadFailed": "업로드에 실패했습니다",
       "imageUploadFailedDetail": "이미지 업로드에 실패했습니다: {detail}",
       "imageUploadFailedSimple": "이미지 업로드에 실패했습니다",
@@ -261,7 +281,9 @@
       "cancelPending": "취소",
       "deleteVideo": "동영상 삭제",
       "addVideo": "동영상 추가",
-      "deleteVideoAriaLabel": "동영상 삭제"
+      "deleteVideoAriaLabel": "동영상 삭제",
+      "selectForUser": "{name}의 동영상 선택",
+      "selectDescription": "동영상 파일을 선택하여 편집·미리보기를 할 수 있습니다"
     },
     "videoPlayer": {
       "loading": "동영상을 불러오는 중...",
@@ -292,14 +314,17 @@
       "share": "공유",
       "competitionTitle": "기록 공유",
       "practiceTitle": "연습 메뉴 공유",
-      "competitionShareText": "【Swimhub】\n대회 기록을 공유했습니다!\n\n수영 기록 관리 앱 「SwimHub」로 기록을 관리하세요!\nhttps://swim-hub.app",
-      "practiceShareText": "【Swimhub】\n연습 기록을 공유했습니다!\n\n수영 기록 관리 앱 「SwimHub」로 연습을 기록하세요!\nhttps://swim-hub.app"
+      "competitionShareText": "【SwimHub】\n대회 기록을 공유했습니다!\n\n수영 기록 관리 앱 ‘SwimHub’로 기록을 관리하세요!\nhttps://swim-hub.app",
+      "practiceShareText": "【SwimHub】\n연습 기록을 공유했습니다!\n\n수영 기록 관리 앱 ‘SwimHub’로 연습을 기록하세요!\nhttps://swim-hub.app",
+      "splitHeader": "스플릿"
     },
     "discardTitle": "입력 내용이 저장되지 않았습니다",
     "discardMessage": "입력 내용이 저장되지 않았습니다. 이대로 닫으시겠습니까?",
     "discard": "나가기",
     "listToolbar": {
       "itemCount": "{count}건",
+      "itemCount_one": "{count}건",
+      "itemCount_other": "{count}건",
       "sortButton": "정렬",
       "filterButton": "필터"
     },
@@ -311,7 +336,7 @@
     },
     "loadMore": {
       "button": "더 보기",
-      "remaining": "{n}건 더 보기"
+      "remaining": "{n}건 남음"
     },
     "bestBadge": {
       "first": "첫 기록"
@@ -347,15 +372,15 @@
       "comingSoon": "Coming Soon"
     },
     "features": {
-      "feature1Title": "연습 기록·기록 관리",
+      "feature1Title": "연습 기록·타임 관리",
       "feature1Badge": "기능 1",
-      "feature1Desc": "서클·횟수·세트 수, 기록을 누적해 보세요. 다음엔 한 번 더 돌기, 서클을 5초 단축하기, 평균 기록 올리기 등 다음 연습 목표를 세우기 쉽게 해줍니다.",
-      "feature1Item1": "서클·횟수·세트 수 기록",
+      "feature1Desc": "사이클·횟수·세트 수, 기록을 누적해 보세요. 다음엔 한 번 더 돌기, 사이클을 5초 단축하기, 평균 기록 올리기 등 다음 연습 목표를 세우기 쉽게 해 줍니다.",
+      "feature1Item1": "사이클·횟수·세트 수 기록",
       "feature1Item2": "평균 기록도 자동 계산",
       "feature1Item3": "태그로 필터링 가능",
       "feature2Title": "레이스 결과 기록",
       "feature2Badge": "기능 2",
-      "feature2Desc": "종목, 기록, 장수로/단수로, 구간 기록 등을 기록. 기록에 맞춰 베스트 타임 표도 자동 업데이트. 단수로/장수로, 인계 있음/없음까지 데이터에 반영됩니다.",
+      "feature2Desc": "종목, 기록, 장수로/단수로, 구간 기록 등을 기록. 기록에 맞춰 베스트 타임 표도 자동 업데이트. 단수로/장수로, 이어받기 있음/없음까지 데이터에 반영됩니다.",
       "feature2Item1": "구간 기록으로 랩을 자동 계산",
       "feature2Item2": "베스트 타임 표 자동 업데이트",
       "feature2Item3": "대회 엔트리도 관리 가능",
@@ -369,7 +394,7 @@
       "scannerDesc": "손으로 쓴 연습 기록을 AI로 분석. 입력 수고를 크게 덜어줍니다.",
       "scannerLongDesc1": "연습이 끝난 후의 기록 입력, 번거롭죠. SwimHub Scanner라면 손으로 쓴 연습표를 스마트폰으로 촬영하기만 하면 AI가 내용을 읽어 자동으로 데이터화합니다.",
       "scannerLongDesc2": "코치가 배포하는 연습표나 직접 메모한 기록도 그대로 가져올 수 있어 입력 수고를 크게 줄일 수 있습니다.",
-      "scannerCta": "SwimHub Scanner 사용해보기",
+      "scannerCta": "SwimHub Scanner 사용해 보기",
       "altPractice": "연습 기록 화면 스크린샷",
       "altCompetition": "대회 기록 화면 스크린샷",
       "altProxy": "팀 관리·대리 입력 화면 스크린샷",
@@ -388,7 +413,7 @@
     "family": {
       "title": "SwimHub 서비스 목록",
       "subtitle": "수영을 더 편리하게 만드는 도구 모음",
-      "tryIt": "사용해보기",
+      "tryIt": "사용해 보기",
       "timerTagline": "동영상에 기록을 오버레이",
       "timerDesc": "수영 동영상에 스톱워치를 겹쳐 재생할 수 있는 서비스입니다. 폼 분석이나 랩 확인에 최적.",
       "scannerTagline": "손으로 쓴 기록표를 AI로 분석",
@@ -397,7 +422,7 @@
     "footer": {
       "tagline": "경영 선수를 위한 기록 관리 플랫폼",
       "terms": "이용약관",
-      "privacy": "개인정보처리방침",
+      "privacy": "개인정보 처리방침",
       "about": "운영자 정보"
     },
     "deviceMockup": {
@@ -408,17 +433,20 @@
     },
     "v42": {
       "nav": {
-        "practice": "훈련 기록",
+        "practice": "연습 기록",
         "competition": "대회 기록",
         "proxy": "대리 입력",
-        "pricing": "요금제"
+        "pricing": "요금제",
+        "mainNavAria": "메인 내비게이션",
+        "mobileNavAria": "모바일 내비게이션",
+        "openMenuAria": "메뉴 열기"
       },
       "hero": {
         "ghostText": "SWIMHUB",
         "h1Line1": "개인도 팀도,",
         "h1Line2": "수영 기록 관리를",
         "h1Line3": "이것 하나로.",
-        "lead": "훈련 기록, 대회 성적, 대리 입력, 엔트리 수집까지 한 번에 관리. 스마트폰이나 브라우저에서 바로 시작할 수 있습니다.",
+        "lead": "연습 기록, 대회 기록, 대리 입력, 엔트리 수집까지 한 번에 관리. 스마트폰이나 브라우저에서 바로 시작할 수 있습니다.",
         "badge": "스마트폰으로 간편한 팀 관리",
         "cta": {
           "signup": "무료 가입",
@@ -432,7 +460,9 @@
         "deviceCaption": "SwimHub App ◆ PC & Mobile",
         "h1Line3Blue": "이것 하나로",
         "h1Line3Suffix": ".",
-        "downloadOn": "다운로드"
+        "downloadOn": "다운로드",
+        "altPc": "SwimHub 대시보드 화면 (PC)",
+        "altMobile": "SwimHub 대시보드 화면 (스마트폰)"
       },
       "marquee": {
         "text": "Practice Log ◆ Race Result ◆ Proxy Entry ◆ AI Scanner ◆ Best Times"
@@ -440,43 +470,47 @@
       "features": {
         "f1": {
           "label": "Practice Log",
-          "title": "훈련 기록 & 타임 관리",
-          "desc": "사이클, 횟수, 세트, 타임을 기록해 훈련 이력을 쌓으세요. 다음 훈련 목표를 세우기 쉬워집니다.",
+          "title": "연습 기록·타임 관리",
+          "desc": "사이클, 횟수, 세트, 타임을 기록해 연습 이력을 쌓으세요. 다음 연습 목표를 세우기 쉬워집니다.",
           "items": [
             "사이클·횟수·세트 기록",
             "평균 타임 자동 계산",
             "태그로 필터링 가능"
-          ]
+          ],
+          "caption": "Practice — 연습 기록"
         },
         "f2": {
           "label": "Race Result",
           "title": "레이스 결과 기록",
-          "desc": "종목, 타임, 수영장 길이, 분할 타임 등을 기록. 베스트 타임표가 자동 업데이트됩니다.",
+          "desc": "종목, 타임, 수영장 길이, 구간 기록 등을 기록. 베스트 타임표가 자동 업데이트됩니다.",
           "items": [
             "중간 타임으로 랩 자동 계산",
             "베스트 타임표 자동 업데이트",
             "대회 엔트리 관리 가능"
-          ]
+          ],
+          "caption": "Competition — 대회 기록"
         },
         "f3": {
           "label": "Team / Coach",
           "title": "코치·매니저가 대리로 기록 입력",
-          "desc": "훈련·대회 기록을 선수 본인뿐만 아니라 코치나 매니저가 일괄 등록할 수 있습니다. 기록은 개인에게 귀속되어 팀을 떠난 후에도 계속 축적됩니다.",
+          "desc": "연습·대회 기록을 선수 본인뿐만 아니라 코치나 매니저가 일괄 등록할 수 있습니다. 기록은 개인에게 귀속되어 팀을 떠난 후에도 계속 축적됩니다.",
           "items": [
             "코치·매니저가 일괄 등록",
             "기록은 개인에게 귀속",
             "평생 사용하는 앱"
-          ]
+          ],
+          "caption": "Team — 대리 입력"
         },
         "introLabel": "Features",
         "introH2": "기록을 자산으로 바꾸는 세 가지 기능"
       },
       "scanner": {
         "label": "추천 기능 — Scanner",
-        "h2": "손으로 쓴 훈련 기록을 AI로 분석.",
-        "desc1": "훈련 후 기록 입력이 번거롭지 않으신가요? SwimHub Scanner는 손으로 쓴 연습표를 스마트폰으로 촬영하기만 하면 AI가 내용을 읽어 자동으로 디지털 데이터로 변환합니다.",
+        "h2": "손으로 쓴 연습 기록을 AI로 분석.",
+        "desc1": "연습 후 기록 입력이 번거롭지 않으신가요? SwimHub Scanner는 손으로 쓴 연습표를 스마트폰으로 촬영하기만 하면 AI가 내용을 읽어 자동으로 디지털 데이터로 변환합니다.",
         "desc2": "코치가 배포하는 연습표나 본인이 메모한 기록도 그대로 가져올 수 있어 입력 수고를 크게 줄일 수 있습니다.",
-        "cta": "SwimHub Scanner 시도하기"
+        "cta": "SwimHub Scanner 사용해 보기",
+        "caption": "Scanner — 손글씨 분석"
       },
       "pricing": {
         "label": "Pricing",
@@ -490,7 +524,7 @@
           "items": [
             "연습 기록·대회 기록",
             "Split-time: 기록당 최대 3개",
-            "PracticeTime: 훈련 로그당 최대 18개",
+            "PracticeTime: 연습 로그당 최대 18개",
             "이미지 업로드 (동영상 불가)"
           ],
           "cta": "무료로 시작하기"
@@ -512,7 +546,7 @@
       },
       "services": {
         "label": "SwimHub Services",
-        "h2": "SwimHub 서비스 일람",
+        "h2": "SwimHub 서비스 목록",
         "lead": "수영을 더 편리하게 하는 도구 모음",
         "timer": {
           "name": "SwimHub Timer",
@@ -523,7 +557,7 @@
         "scanner": {
           "name": "SwimHub Scanner",
           "tagline": "AI로 손글씨 기록 분석",
-          "desc": "손으로 쓴 훈련 기록을 AI가 읽어 디지털 데이터로 변환합니다. 입력 수고를 크게 줄여줍니다.",
+          "desc": "손으로 쓴 연습 기록을 AI가 읽어 디지털 데이터로 변환합니다. 입력 수고를 크게 줄여줍니다.",
           "cta": "사용해 보기 →"
         }
       },
@@ -535,7 +569,8 @@
       "footer": {
         "tagline": "경영 선수를 위한 기록 관리 플랫폼",
         "copyright": "© 2025 SwimHub. All rights reserved.",
-        "slogan": "Records for Life"
+        "slogan": "Records for Life",
+        "navAria": "푸터 내비게이션"
       },
       "stopwatch": {
         "ariaLabel": "페이지 체류 타이머"
@@ -555,7 +590,7 @@
       "loadingMessage": "인증 정보를 확인하는 중...",
       "errorTitle": "인증 오류가 발생했습니다",
       "emailMethodTitle": "이메일로 로그인",
-      "emailMethodButton": "Email로 로그인",
+      "emailMethodButton": "이메일로 로그인",
       "emailPageTitle": "이메일로 로그인",
       "emailPageSubtitle": "이메일 주소와 비밀번호를 입력해 주세요",
       "otherMethods": "다른 로그인 방법",
@@ -566,7 +601,7 @@
       "subtitle": "새 계정 만들기",
       "submitButton": "계정 만들기",
       "emailMethodTitle": "이메일로 가입",
-      "emailMethodButton": "Email로 만들기",
+      "emailMethodButton": "이메일로 가입",
       "welcomeTagline": "SwimHub를 시작해 보세요",
       "startButton": "바로 시작하기",
       "continueWithEmail": "이메일로 회원가입",
@@ -622,7 +657,8 @@
       "passwordUppercase": "비밀번호에 대문자를 포함해 주세요.",
       "passwordDigit": "비밀번호에 숫자를 포함해 주세요.",
       "passwordSymbol": "비밀번호에 기호를 포함해 주세요.",
-      "passwordMismatch": "비밀번호가 일치하지 않습니다."
+      "passwordMismatch": "비밀번호가 일치하지 않습니다.",
+      "birthdayInvalid": "생년월일을 올바르게 입력해 주세요 (비워 두어도 가입할 수 있습니다)."
     },
     "passwordRequirements": {
       "title": "비밀번호 요건",
@@ -689,7 +725,8 @@
       "googleSignInFailed": "Google 로그인에 실패했습니다",
       "internalServerError": "서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요",
       "serviceUnavailable": "서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요",
-      "badGateway": "서버와의 통신에 문제가 발생했습니다"
+      "badGateway": "서버와의 통신에 문제가 발생했습니다",
+      "userAlreadyRegisteredWithHint": "이미 등록된 이메일 주소입니다. 로그인 화면에서 로그인해 주세요. Google 또는 Apple로 가입한 경우 해당 버튼으로 로그인할 수 있습니다"
     },
     "mobile": {
       "oauthUrlGenerationFailed": "OAuth URL 생성에 실패했습니다",
@@ -708,7 +745,8 @@
     },
     "success": {
       "emailConfirmTitle": "확인 메일 전송",
-      "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요."
+      "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요.",
+      "emailConfirmationApp": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일의 링크를 열어 확인을 마친 후 앱으로 돌아와 로그인해 주세요."
     },
     "backToLogin": "로그인 화면으로 돌아가기",
     "crossLink": {
@@ -741,12 +779,20 @@
       "defaultError": "오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
       "loginFailed": "로그인에 실패했습니다. 입력 내용을 확인한 후 다시 시도해 주세요.",
       "genericError": "오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
+    },
+    "guardianAppOnly": {
+      "title": "앱에서 이용해 주세요",
+      "description": "보호자 계정은 SwimHub 앱 전용입니다. 스마트폰의 SwimHub 앱에서 로그인해 주세요.",
+      "openAppStore": "App Store에서 앱 받기",
+      "logout": "로그아웃",
+      "logoutFailed": "로그아웃에 실패했습니다. 다시 시도해 주세요.",
+      "googlePlayComingSoon": "Android(Google Play) 버전은 준비 중입니다. 공개 전까지는 iPhone 앱을 이용해 주세요."
     }
   },
   "pricing": {
     "metaTitle": "요금제 | SwimHub",
     "metaDesc": "SwimHub의 요금제를 확인해 보세요. 무료 플랜으로도 기본 기능을 사용할 수 있습니다. Premium 플랜은 월 ¥500, 연 ¥5,000으로 모든 기능을 무제한으로. 7일 무료 체험 포함.",
-    "ogDescription": "SwimHub의 요금제. 무료로 시작하고 Premium으로 모든 기능을 해제하세요. 월 ¥500 / 연 ¥5,000.",
+    "ogDescription": "SwimHub의 요금제. 무료로 시작하고 Premium으로 모든 기능을 잠금 해제하세요. 월 ¥500 / 연 ¥5,000.",
     "title": "요금제",
     "subtitle": "먼저 무료로 시작하고 필요에 따라 Premium으로 업그레이드하세요. 7일 무료 체험으로 모든 기능을 사용해 보실 수 있습니다.",
     "monthSuffix": "/월",
@@ -783,10 +829,10 @@
       "rowVideoUpload": "동영상 업로드",
       "rowAiAnalysis": "AI 메뉴 분석",
       "rowAds": "광고",
-      "valueSplit3PerRecord": "3개/레코드",
-      "value18PerLog": "18개/로그",
+      "valueSplit3PerRecord": "기록당 3개",
+      "value18PerLog": "로그당 18개",
       "valueUnlimited": "무제한",
-      "valueOncePerDay": "1회/일"
+      "valueOncePerDay": "하루 1회"
     },
     "comparison": {
       "title": "기능 비교",
@@ -843,7 +889,7 @@
     "submitting": "전송 중...",
     "successMessage": "문의가 접수되었습니다. 감사합니다.",
     "errorMessage": "전송에 실패했습니다. 잠시 후 다시 시도해 주세요.",
-    "appLabel": "이용 앱",
+    "appLabel": "사용 중인 앱",
     "appOptions": {
       "swimhub": "SwimHub",
       "timer": "SwimHub Timer",
@@ -877,9 +923,12 @@
       "competitionNotFound": "대회 정보를 찾을 수 없습니다",
       "deleteFailed": "삭제에 실패했습니다",
       "deletePracticeConfirmTitle": "삭제 확인",
+      "deleteRecordConfirmTitle": "삭제 확인",
       "deletePracticeConfirmMessage": "이 연습 기록을 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
       "deleteMenuConfirmMessage": "이 연습 메뉴를 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
       "deleteRecordConfirmMessage": "이 대회 기록을 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
+      "deleteEntryConfirmMessage": "이 엔트리를 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.",
+      "entryNotOpenMessage": "엔트리가 {status}이므로 엔트리 등록을 할 수 없습니다.",
       "deleteCompetitionConfirmMessage": "이 대회를 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
       "deleteButton": "삭제"
     },
@@ -906,7 +955,7 @@
     "announcements": {
       "title": "님의 알림",
       "adminRole": "관리자",
-      "unansweredAttendance": "출결이 미응답인 이벤트가 있습니다. ({count}건)",
+      "unansweredAttendance": "출결에 응답하지 않은 이벤트가 있습니다 ({count}건)",
       "unsubmittedEntry": "{name} ({date}) 엔트리가 미제출입니다."
     },
     "dayDetail": {
@@ -944,7 +993,8 @@
       "recordMemoLabel": "메모",
       "recordsLoading": "기록을 불러오는 중...",
       "recordsEmpty": "기록이 없습니다",
-      "entryTypeCompetition": "대회"
+      "entryTypeCompetition": "대회",
+      "viewTeamRecords": "팀 기록 보기"
     },
     "deleteConfirm": {
       "title": "기록 삭제",
@@ -968,7 +1018,12 @@
       "addRecord": "기록 추가",
       "moreItems": "+{count}건",
       "teamDefault": "팀",
-      "competitionDefault": "대회"
+      "competitionDefault": "대회",
+      "practiceDefault": "연습",
+      "teamPracticeDefault": "팀 연습",
+      "practiceLogTitle": "{distance}m × {reps}",
+      "practiceLogTitleWithSets": "{distance}m × {reps} × {sets}세트",
+      "moreItemsShort": "+{count}건"
     },
     "attendance": {
       "title": "출결 현황",
@@ -1043,7 +1098,7 @@
       "entrySubmitFailed": "엔트리 등록에 실패했습니다",
       "competitionCreatedButImageFailed": "대회는 생성되었지만 이미지 업로드에 실패했습니다",
       "unknownStyle": "알 수 없음",
-      "styleAlreadyEntered": "종목 '{name}'은(는) 이미 엔트리되었습니다",
+      "styleAlreadyEntered": "종목 ‘{name}’은(는) 이미 엔트리되었습니다",
       "fetchCompetitionInfoFailed": "대회 정보를 불러오지 못했습니다",
       "competitionSaveBlockedUnresolved": "대회 정보를 확인할 수 없어 저장을 중단했습니다. 잠시 후 다시 시도해 주세요.",
       "competitionSaveBlockedDateInvalid": "날짜 정합성을 확인할 수 없어 저장을 중단했습니다. 시작일과 종료일을 확인한 후 다시 시도해 주세요.",
@@ -1051,18 +1106,19 @@
       "statusBefore": "접수 전",
       "statusClosed": "접수 종료",
       "statusAlert": "엔트리가 {status}이므로 엔트리 등록을 할 수 없습니다. 기록 입력으로 진행합니다.",
-      "dataLoadError": "데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+      "dataLoadError": "데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      "imageLimitExceeded": "이미지는 {max}장까지 첨부할 수 있습니다. 이미지 수를 줄인 후 저장해 주세요"
     },
     "notices": {
       "title": "알림",
-      "unansweredAttendance": "미응답 출석 있음  {count}건",
+      "unansweredAttendance": "미응답 출결 있음  {count}건",
       "todoCount": "할 일 {count}",
       "teamTitle": "{teamName} 공지",
       "showAll": "모두 보기 ({count})",
       "showLess": "접기"
     },
     "actionItems": {
-      "title": "확인이 필요한 일",
+      "title": "처리가 필요한 항목",
       "count": "{count}건",
       "open": "펼치기",
       "close": "접기",
@@ -1081,17 +1137,18 @@
       "columnTarget": "목표",
       "columnGap": "목표까지",
       "best": "베스트 {time}",
+      "entryTime": "엔트리 {time}",
       "target": "목표",
       "setGoal": "+ 목표 설정",
       "setGoalShort": "+ 목표",
       "achieved": "달성",
-      "firstTime": "첫",
+      "firstTime": "첫 출전",
       "noEntriesTitle": "아직 엔트리하지 않았습니다",
       "entryOpen": "엔트리 접수 중",
       "entryBefore": "엔트리 접수가 아직 시작되지 않았습니다",
       "personalNoEntries": "출전할 종목을 등록해 두세요",
       "enter": "엔트리하기",
-      "registerEvents": "종목 등록",
+      "registerEvents": "엔트리",
       "noneTitle": "예정된 대회가 없습니다",
       "noneDescription": "대회를 등록하면 대회까지 남은 일수, 엔트리 종목, 목표와의 차이가 여기에 표시됩니다",
       "addCompetition": "+ 대회 등록",
@@ -1102,16 +1159,28 @@
       "placeWithPool": "{place} ({pool})",
       "openGoal": "목표 {time} 상세 보기"
     },
+    "lastPractice": {
+      "titleWithDate": "지난 연습 ({date})",
+      "average": "평균 {time}",
+      "openDay": "지난 연습 ({date}) 상세 보기"
+    },
+    "cardCarousel": {
+      "previous": "이전 카드",
+      "next": "다음 카드",
+      "goTo": "{index}번째 카드 보기"
+    },
     "bestTimes": {
       "loadError": "베스트 타임을 불러오지 못했습니다"
     }
   },
   "practice": {
+    "teamPracticeDeleteIncludesMembersLogs": "이 연습에 등록된 모든 멤버의 기록도 함께 삭제됩니다.",
+    "deleteWithOtherMembersLogsConfirm": "이 연습에는 다른 멤버의 기록이 {count}건 남아 있습니다. 연습을 삭제하면 그 기록도 함께 삭제됩니다. 삭제하시겠습니까?",
     "errorPage": {
       "title": "오류가 발생했습니다",
       "description": "연습 기록 페이지를 불러오는 중 문제가 발생했습니다.",
       "unknownError": "알 수 없는 오류",
-      "retry": "재시도",
+      "retry": "다시 시도",
       "reload": "페이지 새로고침",
       "helpText": "문제가 해결되지 않으면 페이지를 새로고침하거나 고객지원에 문의해 주세요."
     },
@@ -1133,12 +1202,12 @@
       "content": "연습 내용",
       "memo": "메모",
       "time": "기록",
-      "setLabel": "{n}세트째",
+      "setLabel": "{n}번째 세트",
       "repLabel": "{n}번째",
       "setAverage": "세트 평균",
       "overallAverage": "전체 평균",
       "overallFastest": "전체 최고",
-      "reaction": "리액션",
+      "reaction": "반응 시간",
       "recordNotFound": "기록 상세를 찾을 수 없습니다",
       "addPracticeMenu": "연습 메뉴 추가",
       "noPracticeMenus": "연습 메뉴가 없습니다"
@@ -1163,7 +1232,8 @@
       "noMatchTitle": "해당하는 기록이 없습니다",
       "noMatchDesc": "선택한 조건에 일치하는 연습 기록이 없습니다.",
       "sortOptionDateDesc": "날짜(최신순)",
-      "sortOptionDateAsc": "날짜(오래된순)"
+      "sortOptionDateAsc": "날짜(오래된 순)",
+      "distanceFormatNoSets": "{distance}m × {reps}회"
     },
     "details": {
       "badge": "연습 기록",
@@ -1172,7 +1242,7 @@
       "addMenu": "메뉴 추가",
       "contentLabel": "연습 내용",
       "timeLabel": "기록",
-      "setLabel": "{n}세트째",
+      "setLabel": "{n}번째 세트",
       "repLabel": "{n}번째",
       "setAverage": "세트 평균",
       "overallAverage": "전체 평균",
@@ -1194,11 +1264,6 @@
       "Fly": "Fly",
       "IM": "IM"
     },
-    "categories": {
-      "Swim": "스윔",
-      "Pull": "풀",
-      "Kick": "킥"
-    },
     "form": {
       "dateLabel": "날짜",
       "datePlaceholder": "YYYY-MM-DD",
@@ -1206,10 +1271,10 @@
       "dateInvalidFormat": "날짜는 YYYY-MM-DD 형식으로 입력해 주세요",
       "dateInvalid": "유효한 날짜를 입력해 주세요",
       "titleLabel": "제목",
-      "titlePlaceholder": "연습 제목 (선택)",
+      "titlePlaceholder": "예: Swim, AM, 16:00",
       "placeLabel": "장소",
-      "placePlaceholder": "연습 장소 (선택)",
-      "memoPlaceholder": "메모 (선택)",
+      "placePlaceholder": "예: 시립 수영장, 학교 수영장",
+      "memoPlaceholder": "연습 특이 사항 (날씨, 컨디션 등)",
       "imagesLabel": "이미지",
       "videoLabel": "동영상",
       "continueToLog": "이어서 연습 로그 작성",
@@ -1221,15 +1286,15 @@
       "distanceLabel": "거리(m)",
       "repsLabel": "횟수",
       "setsLabel": "세트 수",
-      "circleMinLabel": "써클(분)",
-      "circleSecLabel": "써클(초)",
+      "circleMinLabel": "사이클(분)",
+      "circleSecLabel": "사이클(초)",
       "editTimes": "기록 편집 ({count}건 등록됨)",
       "inputTimes": "기록 입력",
       "registeredTimes": "등록된 기록",
       "timeInputTitle": "기록 입력",
       "timeInputNext": "다음",
       "timeInputDone": "완료",
-      "timeInputHelpBody": "1번째 기록은 숫자 사이를 숫자가 아닌 문자 (. - : 등) 로 구분해서 입력합니다.\n예: 「1.23.4」→ 1:23.4, 「2.00.00」→ 2:00.00, 「31-2」→ 31.2, 「1분12초3」→ 1:12.3.\n\n2번째 기록부터는 직전 기록의 십의 자리가 자동으로 입력됩니다. 이어서 「일의 자리」「소수 첫째 자리」 숫자 2개만 연속으로 입력하면 기록이 완성됩니다.\n예: 직전 기록이 「31.2」였다면 「3」이 자동 입력된 상태에서 「2」「1」을 입력하면 「32.1」이 됩니다.\n십의 자리가 다르면 백스페이스로 지우고 다시 입력하면 됩니다.",
+      "timeInputHelpBody": "1번째 기록은 숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해서 입력합니다.\n예: ‘1.23.4’→ 1:23.4, ‘2.00.00’→ 2:00.00, ‘31-2’→ 31.2, ‘1분12초3’→ 1:12.3.\n\n2번째 기록부터는 직전 기록의 십의 자리가 자동으로 입력됩니다. 이어서 ‘일의 자리’, ‘소수 첫째 자리’ 숫자 2개만 연속으로 입력하면 기록이 완성됩니다.\n예: 직전 기록이 ‘31.2’였다면 ‘3’이 자동 입력된 상태에서 ‘2’, ‘1’을 입력하면 ‘32.1’이 됩니다.\n십의 자리가 다르면 백스페이스로 지우고 다시 입력하면 됩니다.",
       "timeInputSubtitle": "{setCount}세트 × {repCount}번의 기록을 입력해 주세요",
       "setNumberLabel": "세트 {setNumber}",
       "setAverageDetail": "평균: {avg} ({count}번)",
@@ -1318,7 +1383,8 @@
       "cancel": "취소",
       "submitUpdating": "업데이트 중...",
       "submit": "업데이트",
-      "bioTooLong": "자기소개는 {max}자 이내로 입력해 주세요"
+      "bioTooLong": "자기소개는 {max}자 이내로 입력해 주세요",
+      "imageDeleteFailed": "프로필은 업데이트되었지만 이미지 삭제에 실패했습니다"
     },
     "avatarUpload": {
       "loginRequired": "로그인이 필요합니다",
@@ -1327,7 +1393,9 @@
       "deleteImageFailed": "이미지 삭제에 실패했습니다",
       "uploadImageFailed": "이미지 업로드에 실패했습니다",
       "profileImageAlt": "프로필 이미지",
-      "deleteAvatarAriaLabel": "아바타 삭제"
+      "deleteAvatarAriaLabel": "아바타 삭제",
+      "changeAvatarAriaLabel": "프로필 이미지 선택",
+      "pendingRemovalNote": "「업데이트」를 누르면 이미지가 삭제됩니다"
     },
     "passwordChange": {
       "title": "비밀번호 변경",
@@ -1400,7 +1468,7 @@
         "relayTag": "이어받기",
         "cellEmpty": "미입력",
         "cellEntered": "입력 {time}",
-        "discardTitle": "입력을 취소할까요?",
+        "discardTitle": "입력을 취소하시겠습니까?",
         "discardMessage": "입력한 {count}건의 타임은 등록되지 않습니다.",
         "discardConfirm": "취소하기",
         "keepEditing": "계속 입력",
@@ -1409,8 +1477,8 @@
       "compareMetricLabel": "비교 지표",
       "compareMetric": {
         "wa": "WA 포인트",
-        "nr": "일본기록 기준",
-        "age": "연령별기록 기준"
+        "nr": "일본 기록 기준",
+        "age": "연령별 기록 기준"
       },
       "ageCategoryLabel": "연령 구분",
       "ageCategoryUnset": "미설정",
@@ -1422,9 +1490,10 @@
         "general": "일반부"
       },
       "compareMetricInfoAriaLabel": "비교 지표란?",
-      "compareMetricInfo": "WA 포인트: World Aquatics(세계수영연맹)의 공식 포인트 제도. 세계기록을 기준으로 한 점수\n일본기록 기준: 일본기록 대비 점수\n연령별기록 기준: 초등·중등·고등·대학·일반 연령별 기록 대비 점수",
+      "compareMetricInfo": "WA 포인트: World Aquatics(세계수영연맹)의 공식 포인트 제도. 세계기록을 기준으로 한 점수\n일본 기록 기준: 일본 기록 대비 점수\n연령별 기록 기준: 초등·중등·고등·대학·일반 연령별 기록 대비 점수",
       "pointsInfoAriaLabel": "점수 산출 방법",
-      "pointsInfo": "기준 기록과 동일하면 1000점이 됩니다. 「1000×(기준 기록÷기록)³」으로 산출하므로 종목이나 코스가 달라도 비교할 수 있습니다."
+      "pointsInfo": "기준 기록과 동일하면 1000점이 됩니다. 「1000×(기준 기록÷기록)³」으로 산출하므로 종목이나 코스가 달라도 비교할 수 있습니다.",
+      "cellDetailAria": "{event} {time} 상세 보기"
     },
     "error": {
       "title": "오류가 발생했습니다",
@@ -1441,9 +1510,9 @@
       "startButton": "SwimHub 시작하기",
       "backButton": "뒤로",
       "practiceTitle": "연습 기록하기",
-      "practiceDescription": "대시보드의 '연습 기록'에서 매일의 트레이닝을 기록하세요. 세트·거리·타임을 상세하게 관리할 수 있습니다.",
+      "practiceDescription": "대시보드의 ‘연습 기록’에서 매일의 트레이닝을 기록하세요. 세트·거리·타임을 상세하게 관리할 수 있습니다.",
       "competitionTitle": "대회 기록 관리하기",
-      "competitionDescription": "대회별로 엔트리와 결과를 기록하세요. 자기 베스트의 추이를 그래프로 확인할 수 있습니다.",
+      "competitionDescription": "대회별로 엔트리와 결과를 기록하세요. 베스트 타임 추이를 그래프로 확인할 수 있습니다.",
       "teamTitle": "팀에 참여하기",
       "teamDescription": "코치, 동료와 팀을 만들거나 참여하세요. 공지와 기록을 공유하며 팀 전체가 함께 성장할 수 있습니다.",
       "mypageTitle": "마이페이지에서 확인하기",
@@ -1523,7 +1592,8 @@
       "saving": "저장 중...",
       "nextButton": "다음",
       "skipButton": "건너뛰기",
-      "backButton": "뒤로"
+      "backButton": "뒤로",
+      "emailNameHint": "이메일 주소 형식이 입력되어 있습니다. 이름을 입력해 주세요 (이 단계는 건너뛸 수 없습니다)."
     },
     "step3": {
       "title": "베스트 타임 등록",
@@ -1546,7 +1616,7 @@
       "saving": "등록 중...",
       "completing": "준비 중...",
       "backButton": "뒤로",
-      "inputHintTitle": "반각 숫자로 입력",
+      "inputHintTitle": "숫자로 입력",
       "inputHintBody": "1.23.4 / 2.00.00 / 23.45 / 1:23.45 / 1-23-45 등 자유로운 형식으로 입력할 수 있습니다",
       "notePlaceholder": "날짜, 대회명 등"
     },
@@ -1709,7 +1779,7 @@
       "noCompetitions": "대회가 없습니다",
       "selectCompetition": "대회 선택",
       "deleteConfirmTitle": "삭제 확인",
-      "deleteConfirmMessage": "이 대회 기록을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.",
+      "deleteConfirmMessage": "이 대회 기록을 삭제하시겠습니까?\n이 작업은 취소할 수 없습니다.",
       "deleteConfirmButton": "삭제",
       "fallbackTitle": "대회",
       "videoUploadFailedTitle": "동영상 업로드 실패",
@@ -1757,7 +1827,7 @@
       "continueToRecord": "이어서 대회 기록 작성",
       "selectStyleRequired": "종목을 선택해 주세요",
       "addAtLeastOne": "엔트리를 하나 이상 추가해 주세요",
-      "duplicateStyle": "종목 「{styleName}」은(는) 이미 엔트리되어 있습니다",
+      "duplicateStyle": "종목 ‘{styleName}’은(는) 이미 엔트리되어 있습니다",
       "timeFormatInvalid": "기록 형식이 올바르지 않습니다 (예: 1:23.45 또는 83.45)",
       "stylesFetchFailed": "종목을 불러오지 못했습니다",
       "entryNotFound": "엔트리를 찾을 수 없습니다",
@@ -1779,10 +1849,6 @@
       "splitTimePlaceholder": "2.00.00",
       "subtitle": "종목별로 멤버의 기록을 입력할 수 있습니다",
       "competitionFallback": "대회",
-      "entryHeader": "종목 {num}",
-      "eventLabel": "종목",
-      "selectPlaceholder": "선택해 주세요",
-      "individualEvents": "개인 종목",
       "selectSwimmer": "영자 선택",
       "timePlaceholder": "2.00.00",
       "distancePlaceholder": "거리",
@@ -1795,11 +1861,10 @@
         "relayAllTimes": "계영 종목은 모든 영자의 기록을 입력해 주세요",
         "cumulativeTimeInverted": "누적 기록이 역전되어 있습니다. 제{current}영자의 누적 기록은 제{prev}영자보다 큰 값을 입력해 주세요.",
         "relaySplitBeforeLegStart": "{distance}m 지점의 스플릿 기록이 올바르지 않습니다. 제{leg}영자 시작 시점의 누적 기록보다 큰 값을 입력해 주세요.",
-        "atLeastOneRecord": "기록을 하나 이상 입력해 주세요"
+        "atLeastOneRecord": "기록을 하나 이상 입력해 주세요",
+        "reactionTimeOutOfRange": "리액션 타임은 {min}~{max}초 범위로 입력해 주세요"
       },
       "error": {
-        "splitDeleteFailed": "스플릿 기록 삭제에 실패했습니다",
-        "recordDeleteFailed": "기존 기록 삭제에 실패했습니다",
         "saveFailed": "저장 중 오류가 발생했습니다. 다시 시도해 주세요."
       },
       "errorVideoUploadUrlFailed": "{name}: 업로드 URL 가져오기에 실패했습니다 ({status})",
@@ -1809,7 +1874,12 @@
       "errorVideoAssignFailed": "{name}: 팀 할당에 실패했습니다 ({status})",
       "errorVideoGenericFailed": "{name}: 동영상 업로드 중 오류가 발생했습니다",
       "errorVideoNoThumbnail": "{name}: 썸네일을 생성하지 못해 동영상을 첨부하지 못했습니다",
-      "videoPartialFailureSaved": "기록은 저장되었지만 일부 동영상을 첨부하지 못했습니다:\n{errors}"
+      "videoPartialFailureSaved": "기록은 저장되었지만 일부 동영상을 첨부하지 못했습니다:\n{errors}",
+      "deleteAllConfirm": {
+        "title": "이 종목의 기록을 모두 삭제할까요?",
+        "message": "입력이 0건인 상태로 저장하면, 이 대회의 이 종목에 등록된 기록(스플릿 포함)이 모두 삭제됩니다. 되돌릴 수 없습니다.",
+        "confirmButton": "모두 삭제하고 저장"
+      }
     },
     "entries": {
       "pageTitle": "팀 대회 엔트리",
@@ -1837,14 +1907,14 @@
       "noValidRowsError": "최소 1개 이상의 종목을 선택해 주세요",
       "deleteConflictError": "{detail}은(는) 삭제 대기 중인 종목과 중복됩니다. 먼저 삭제만 저장한 후, 종목 변경을 저장해 주세요.",
       "saveFailedDuplicate": "저장에 실패했습니다. 종목 중복이 원인일 수 있습니다. 페이지를 새로고침하여 최신 상태를 확인한 후 다시 시도해 주세요.",
-      "emptyState": "아직 엔트리가 없습니다. \"대상 멤버 선택\"으로 추가해 주세요."
+      "emptyState": "아직 엔트리가 없습니다. \"대상 멤버 선택\"에서 추가해 주세요."
     },
     "sortSheet": {
       "title": "정렬",
       "dateDesc": "날짜(최신순)",
-      "dateAsc": "날짜(오래된순)",
-      "timeAsc": "기록 빠른순",
-      "timeDesc": "기록 느린순",
+      "dateAsc": "날짜(오래된 순)",
+      "timeAsc": "기록 빠른 순",
+      "timeDesc": "기록 느린 순",
       "competitionNameAsc": "대회명(오름차순)",
       "competitionNameDesc": "대회명(내림차순)",
       "placeAsc": "장소(오름차순)",
@@ -1884,8 +1954,11 @@
       "upgradeButton": "Premium으로 업그레이드",
       "restoreButton": "구매 복원하기",
       "manageSubButton": "구독 관리",
+      "managedByWebTitle": "웹에서 구독 중입니다",
+      "managedByWebMessage": "이 플랜은 웹(swim-hub.app)에서 구독했습니다. 플랜 변경 및 해지는 웹의 설정 화면에서 해 주세요.",
       "termsLink": "이용약관",
-      "privacyLink": "개인정보 처리방침"
+      "privacyLink": "개인정보 처리방침",
+      "updatePaymentOnWebMessage": "이 플랜은 웹(swim-hub.app)에서 구독했습니다. 결제 수단 변경은 웹의 설정 > 플랜에서 해 주세요."
     },
     "header": {
       "title": "설정",
@@ -1929,6 +2002,7 @@
         "processingButton": "처리 중..."
       },
       "managePlanButton": "플랜 관리",
+      "managedByStore": "앱(App Store / Google Play)에서 구독 중입니다. 플랜 변경 및 해지는 스마트폰 스토어의 구독 설정에서 해 주세요.",
       "managePlanProcessing": "처리 중..."
     },
     "googleCalendar": {
@@ -1965,7 +2039,8 @@
         "authFailed": "Google 인증에 실패했습니다. 다시 시도해 주세요.",
         "disconnectFailed": "연동 해제에 실패했습니다.",
         "syncSettingFailed": "설정 업데이트에 실패했습니다.",
-        "bulkSyncFailed": "일괄 동기화에 실패했습니다."
+        "bulkSyncFailed": "일괄 동기화에 실패했습니다.",
+        "disconnectCleanupFailed": "연동은 해제했지만 일부 정리 작업에 실패했습니다. 다시 연동한 후 일정이 제대로 동기화되지 않으면 「기존 데이터 동기화」를 시도해 주세요."
       }
     },
     "iosCalendar": {
@@ -2104,7 +2179,7 @@
     "page": {
       "title": "템플릿 관리"
     },
-    "distanceFormat": "{distance}m × {reps}회 × {sets}세트",
+    "distanceFormat": "{distance}m × {reps}개 × {sets}세트",
     "circleFormat": "사이클 {circle}",
     "list": {
       "savedCount": "저장됨: {count}/{max}",
@@ -2126,7 +2201,7 @@
       "closeMenuAriaLabel": "메뉴 닫기",
       "deleteConfirm": {
         "title": "템플릿 삭제",
-        "message": "「{name}」을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+        "message": "‘{name}’을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
         "confirmLabel": "삭제"
       },
       "deleteFailed": "템플릿을 삭제하지 못했습니다"
@@ -2135,11 +2210,11 @@
       "createTitle": "새 템플릿 만들기",
       "editTitle": "템플릿 편집",
       "nameLabel": "템플릿 이름",
-      "namePlaceholder": "예: 아침 훈련 킥",
+      "namePlaceholder": "예: 아침 연습 킥",
       "styleLabel": "종목",
       "categoryLabel": "카테고리",
       "distanceLabel": "거리 (m)",
-      "repLabel": "횟수",
+      "repLabel": "개수",
       "setLabel": "세트",
       "circleLabel": "사이클",
       "circleMinUnit": "분",
@@ -2182,7 +2257,7 @@
       "distance": "거리",
       "time": "기록",
       "note": "비고",
-      "relay": "인계",
+      "relay": "이어받기",
       "notePlaceholder": "대회명 등"
     },
     "error": {
@@ -2207,9 +2282,9 @@
     "mobile": {
       "description": "종목을 추가하여 베스트 타임을 한꺼번에 등록할 수 있습니다.",
       "successTitle": "등록 완료",
-      "addRelaying": "＋ 인계 기록 추가",
-      "hideRelaying": "인계 기록 숨기기",
-      "relayingLabel": "인계 기록",
+      "addRelaying": "＋ 이어받기 기록 추가",
+      "hideRelaying": "이어받기 기록 숨기기",
+      "relayingLabel": "이어받기 기록",
       "poolToggleLabel": "수영장 종류 선택"
     }
   },
@@ -2241,7 +2316,7 @@
       "loadError": "목표 상세 정보를 불러오지 못했습니다",
       "retry": "다시 불러오기",
       "targetTime": "목표 기록",
-      "notSet": "설정 안 됨",
+      "notSet": "미설정",
       "milestoneSection": "마일스톤",
       "milestoneRatio": "마일스톤 달성률",
       "milestoneAdd": "추가",
@@ -2275,7 +2350,7 @@
     },
     "goalReflection": {
       "title": "대회 목표 돌아보기",
-      "expiredDesc": "다음 대회 목표가 기한에 도달했습니다",
+      "expiredDesc": "다음 대회 목표가 기한이 되었습니다",
       "targetLabel": "목표:",
       "competitionDateLabel": "대회일:",
       "milestoneAchievedText": "마일스톤 달성: {achieved}/{total}",
@@ -2284,13 +2359,13 @@
       "notAchievedButton": "달성하지 못했어요",
       "reflectionLabel": "돌아보기 (선택식)",
       "options": {
-        "goalTooHigh": "목표 기록이 너무 높았다",
+        "goalTooHigh": "목표 기록을 너무 높게 잡았다",
         "periodTooShort": "준비 기간이 짧았다",
         "practiceInsufficient": "연습량이 부족했다",
         "conditionPoor": "컨디션 불량",
         "other": "기타"
       },
-      "otherLabel": "기타 (자유 기술)",
+      "otherLabel": "기타 (직접 입력)",
       "otherPlaceholder": "상세 내용을 입력해 주세요",
       "skipButton": "건너뛰기",
       "saveButton": "저장",
@@ -2313,7 +2388,7 @@
       "deleteFailed": "마일스톤 삭제에 실패했습니다",
       "markComplete": "완료로 표시",
       "markIncomplete": "미완료로 되돌리기",
-      "markIncompleteConfirm": "이 마일스톤을 미완료로 되돌릴까요?",
+      "markIncompleteConfirm": "이 마일스톤을 미완료로 되돌리시겠습니까?",
       "completionFailed": "마일스톤 업데이트에 실패했습니다"
     },
     "milestoneCreate": {
@@ -2336,16 +2411,16 @@
     "goalSetCalculator": {
       "closeAriaLabel": "닫기",
       "title": "골 세트 목표 기록 계산",
-      "autoFetchTitle": "자동 취득 정보",
+      "autoFetchTitle": "자동으로 가져온 정보",
       "targetLabel": "목표:",
-      "poolTypeLabel": "대회 수로:",
+      "poolTypeLabel": "대회 수영장:",
       "ageLabel": "나이:",
       "genderLabel": "성별:",
       "loading": "불러오는 중...",
       "ageNotSetError": "나이가 설정되지 않았습니다. 프로필에서 설정해 주세요.",
       "genderNotSetError": "성별이 설정되지 않았습니다. 프로필에서 설정해 주세요.",
       "profileSettingHint": "프로필 설정에서 생년월일을 입력해 주세요.",
-      "practicePoolTypeLabel": "골 세트 실시 수로",
+      "practicePoolTypeLabel": "골 세트 수영장",
       "poolTypeShort": "단수로 (25m)",
       "poolTypeLong": "장수로 (50m)",
       "resultLabel": "골 세트 목표",
@@ -2365,7 +2440,7 @@
     },
     "reflection": {
       "title": "마일스톤 돌아보기",
-      "expiredDesc": "다음 마일스톤이 기한에 도달했습니다",
+      "expiredDesc": "다음 마일스톤이 기한이 되었습니다",
       "reflectionLabel": "돌아보기 (선택식)",
       "options": {
         "goalTooHigh": "목표가 너무 높았다",
@@ -2374,7 +2449,7 @@
         "conditionPoor": "컨디션 불량",
         "other": "기타"
       },
-      "otherLabel": "기타 (자유 기술)",
+      "otherLabel": "기타 (직접 입력)",
       "otherPlaceholder": "상세 내용을 입력해 주세요",
       "skipButton": "건너뛰기",
       "saveButton": "저장",
@@ -2402,8 +2477,8 @@
     "milestoneForm": {
       "templateLabel": "템플릿 (선택)",
       "templatePlaceholder": "템플릿 선택 (비워두면 수동 입력)",
-      "typeLabel": "타입",
-      "typeAriaLabel": "마일스톤 타입 선택",
+      "typeLabel": "유형",
+      "typeAriaLabel": "마일스톤 유형 선택",
       "type": {
         "time": {
           "label": "기록 목표",
@@ -2414,8 +2489,8 @@
           "description": "개수×세트 수의 평균 기록을 마일스톤으로 설정합니다. 100m 이상 종목에 추천합니다"
         },
         "set": {
-          "label": "서클인 목표",
-          "description": "＠서클로 돌 수 있는 개수, 세트 수를 마일스톤으로 설정합니다. 200m 이상 종목에 추천합니다"
+          "label": "사이클 완주 목표",
+          "description": "＠사이클로 돌 수 있는 개수, 세트 수를 마일스톤으로 설정합니다. 200m 이상 종목에 추천합니다"
         },
         "practiceTime": {
           "label": "연습 기록 목표",
@@ -2426,7 +2501,7 @@
           "description": "근력 운동이나 지상 훈련 등 수영 기록 이외의 목표를 자유롭게 작성합니다. 달성하면 수동으로 완료 처리합니다"
         }
       },
-      "templateAppliedNote": "템플릿 적용 중: 타입은 변경할 수 없습니다",
+      "templateAppliedNote": "템플릿 적용 중: 유형은 변경할 수 없습니다",
       "titleLabel": "제목 (선택, 비워두면 자동 생성)",
       "otherContentLabel": "목표 내용",
       "otherContentPlaceholder": "예: 벤치프레스 100kg×2, 매일 달리기",
@@ -2442,8 +2517,8 @@
       "repsLabel": "개수",
       "setsLabel": "세트 수",
       "averageTimeLabel": "평균 목표 기록",
-      "circleMinLabel": "서클 (분)",
-      "circleSecLabel": "서클 (초)",
+      "circleMinLabel": "사이클 (분)",
+      "circleSecLabel": "사이클 (초)",
       "averageTimeRequired": "평균 목표 기록을 입력해 주세요",
       "paramsInvalid": "입력하지 않았거나 0인 항목이 있습니다. 1 이상의 값을 입력해 주세요"
     },
@@ -2456,14 +2531,14 @@
       "description": "목표 데이터를 불러오는 중 문제가 발생했습니다.",
       "unknownError": "알 수 없는 오류",
       "retry": "다시 시도",
-      "reload": "페이지 다시 불러오기"
+      "reload": "페이지 새로고침"
     },
     "client": {
       "fetchFailed": "목표 상세 정보를 가져오지 못했습니다"
     },
     "template": {
       "timeTrial": "타임 트라이얼",
-      "timeTrialDesc": "연습, 대회에서의 기록 측정을 자동으로 관측",
+      "timeTrialDesc": "연습·대회에서 측정한 기록을 자동으로 추적",
       "goalSet": "골 세트",
       "goalSetDesc": "50m×6개×3세트 (100m 목표 기록에서 역산)"
     },
@@ -2471,8 +2546,8 @@
       "time": "{distance}m: {time}",
       "repsTime": "{distance}m × {reps}개 @{time} 평균",
       "repsTimeWithSets": "{distance}m × {reps}개 × {sets}세트 @{time} 평균",
-      "set": "{distance}m × {reps}개 ({circle} 서클) 완주",
-      "setWithSets": "{distance}m × {reps}개 × {sets}세트 ({circle} 서클) 완주"
+      "set": "{distance}m × {reps}개 ({circle} 사이클) 완주",
+      "setWithSets": "{distance}m × {reps}개 × {sets}세트 ({circle} 사이클) 완주"
     },
     "mobile": {
       "notFound": "목표를 찾을 수 없습니다",
@@ -2480,7 +2555,7 @@
       "noSelectableCompetitions": "선택할 수 있는 대회가 없습니다. 새 대회를 만들어 주세요"
     },
     "achievementPrompt": {
-      "title": "혹시 마일스톤을 달성했나요?",
+      "title": "혹시 마일스톤을 달성하셨나요?",
       "confirm": "달성!",
       "recordTime": "기록: {time}",
       "averageTime": "평균: {time}"
@@ -2514,6 +2589,22 @@
         "achieved": "달성",
         "expired": "기한 만료"
       }
+    },
+    "focusPoints": {
+      "title": "포커스 포인트",
+      "empty": "아직 포커스 포인트가 없습니다",
+      "loadError": "포커스 포인트를 불러오지 못했습니다",
+      "activeCount": "진행 중 {count}",
+      "masteredTitle": "몸에 익힘 ({count})",
+      "masteredOn": "{date}에 몸에 익힘"
+    },
+    "list": {
+      "searchPlaceholder": "이름으로 검색",
+      "noMatch": "해당하는 멤버가 없습니다",
+      "noGoal": "미설정",
+      "goalCount": "목표 {count}개",
+      "loadFailed": "불러오기 실패",
+      "backToList": "멤버 목록으로"
     }
   },
   "teams": {
@@ -2572,7 +2663,6 @@
       "noTeamsSubtext": "팀을 만들거나 초대 코드로 참가하세요",
       "pendingRetry": "상태 새로고침",
       "teamNotFound": "팀을 찾을 수 없습니다",
-      "webGuide": "팀 관리 기능은 웹 버전을 이용해 주세요.",
       "bulkRegisterAdminRequired": "이 기능을 사용하려면 관리자 권한이 필요합니다.",
       "webGuideButton": "웹 버전 열기",
       "pendingMessage": "팀 참가 요청이 관리자 승인을 기다리고 있습니다.\n승인될 때까지 잠시 기다려 주세요.",
@@ -2612,12 +2702,12 @@
         "memberAttendanceEmpty": "출결 응답이 없습니다",
         "memberAttendanceLoading": "불러오는 중...",
         "bulkChange": {
-          "title": "출석 상태 일괄 변경",
+          "title": "출결 상태 일괄 변경",
           "empty": "이벤트가 없습니다",
           "statusOpen": "접수 중",
           "statusClosed": "마감",
           "statusUnset": "미설정",
-          "competitionLabel": "（대회）",
+          "competitionLabel": "(대회)",
           "selectAll": "전체 선택",
           "openButton": "접수 중으로 변경",
           "closedButton": "마감으로 변경"
@@ -2627,7 +2717,7 @@
         "title": "그룹 관리",
         "subtitle": "멤버를 카테고리별로 그룹화할 수 있습니다",
         "emptyTitle": "아직 그룹이 없습니다",
-        "emptyHint": "'추가'에서 카테고리와 그룹을 만들어 보세요",
+        "emptyHint": "‘추가’에서 카테고리와 그룹을 만들어 보세요",
         "memberCount": "{count}명의 멤버",
         "membersEmpty": "등록된 멤버가 없습니다",
         "groupCount": "({count}개 그룹)",
@@ -2679,9 +2769,12 @@
         "submitButton": "{summary} 등록",
         "submitPractice": "연습 {count}",
         "submitCompetition": "대회 {count}",
-        "confirmTitle": "이 내용으로 등록할까요?",
+        "confirmTitle": "이 내용으로 등록하시겠습니까?",
         "confirmSubmit": "{count}건 등록",
-        "registeredToast": "{count}건을 등록했습니다"
+        "registeredToast": "{count}건을 등록했습니다",
+        "dayAriaExistingPractice": "{date} (등록된 연습 있음)",
+        "dayAriaExistingCompetition": "{date} (등록된 대회 있음)",
+        "dayAriaExistingBoth": "{date} (등록된 연습·대회 있음)"
       },
       "statusApproved": "승인됨",
       "statusRejected": "거부",
@@ -2692,8 +2785,8 @@
       "groupDeleteFailed": "그룹 삭제에 실패했습니다",
       "groupDuplicateError": "같은 카테고리에 동일한 이름의 그룹이 이미 존재합니다",
       "groupCreateFailedSimple": "생성 실패",
-      "groupAlreadyExists": "'{name}'은(는) 이미 존재합니다",
-      "groupCreateError": "'{name}': {message}",
+      "groupAlreadyExists": "‘{name}’은(는) 이미 존재합니다",
+      "groupCreateError": "‘{name}’: {message}",
       "groupMemberFetchFailed": "멤버 정보를 불러오지 못했습니다",
       "groupMemberAssignFailed": "멤버 배정에 실패했습니다",
       "memberListTitle": "멤버",
@@ -2737,7 +2830,7 @@
       "memberRemoveLoading": "삭제 중...",
       "memberRemoveButton": "팀에서 삭제",
       "memberDetailTitle": "멤버 상세",
-      "memberRoleChangeMessage": "{name}님의 권한을 '{role}'(으)로 변경하시겠습니까?",
+      "memberRoleChangeMessage": "{name}님의 권한을 ‘{role}’(으)로 변경하시겠습니까?",
       "memberRemoveMessage": "{name}님을 팀에서 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.",
       "bestTimeSection": "Best Time",
       "youBadge": "나",
@@ -2751,7 +2844,7 @@
       "groupDisplayLabel": "그룹 표시:",
       "groupAddAria": "그룹 추가",
       "groupConfirmTitle": "확인",
-      "groupDeleteConfirmMessage": "'{name}'을(를) 삭제하시겠습니까?\n그룹에 배정된 멤버 정보도 삭제됩니다.",
+      "groupDeleteConfirmMessage": "‘{name}’을(를) 삭제하시겠습니까?\n그룹에 배정된 멤버 정보도 삭제됩니다.",
       "groupAddTitle": "그룹 추가",
       "groupEditTitle": "그룹 편집",
       "groupCategoryPlaceholder": "예: 학년, 거리, S1",
@@ -2807,7 +2900,13 @@
         "admin": "관리자",
         "user": "멤버",
         "switchedToAdmin": "관리자 보기로 전환했습니다",
-        "switchedToUser": "멤버 보기로 전환했습니다"
+        "switchedToUser": "멤버 보기로 전환했습니다",
+        "unansweredInUserViewAria": "멤버 보기에 미응답 출결 {count}건",
+        "pendingInAdminViewAria": "관리자 보기에 승인 대기 멤버 {count}명"
+      },
+      "guardian": {
+        "badge": "보호자용",
+        "logoutButton": "로그아웃"
       },
       "pendingApproveConfirmTitle": "승인 확인",
       "pendingApproveConfirmMessage": "{name}을(를) 승인하시겠습니까?",
@@ -2816,14 +2915,14 @@
       "pendingApproveFailed": "승인에 실패했습니다",
       "pendingRejectFailed": "거부에 실패했습니다",
       "pendingLoading": "승인 대기 멤버를 불러오는 중...",
-      "pendingFetchFailed": "승인 대기 멤버를 가져오지 못했습니다",
+      "pendingFetchFailed": "승인 대기 멤버를 불러오지 못했습니다",
       "teamPracticeList": {
-        "title": "팀 훈련 ({count}건)",
-        "addButton": "훈련 추가",
-        "empty": "팀 훈련 기록이 없습니다",
-        "fetchFailed": "훈련 기록을 불러오지 못했습니다",
-        "deleteConfirm": "이 훈련 기록을 삭제하시겠습니까? 되돌릴 수 없습니다.",
-        "deleteFailed": "훈련 기록 삭제에 실패했습니다",
+        "title": "팀 연습 ({count}건)",
+        "addButton": "연습 추가",
+        "empty": "팀 연습 기록이 없습니다",
+        "fetchFailed": "연습 기록을 불러오지 못했습니다",
+        "deleteConfirm": "이 연습 기록을 삭제하시겠습니까? 되돌릴 수 없습니다.",
+        "deleteFailed": "연습 기록 삭제에 실패했습니다",
         "addLog": "기록 추가",
         "recordBulkButton": "기록 대리 입력"
       },
@@ -2844,7 +2943,7 @@
       "teamCompetitionEntryModal": {
         "styleGroupHeader": "{style} ({count}건)",
         "adminBulkEntryButton": "엔트리 대리 입력",
-        "editEntryAria": "{style} 엔트리 수정",
+        "editEntryAria": "{style} 엔트리 편집",
         "deleteEntryAria": "{style} 엔트리 삭제",
         "deleteConfirmTitle": "엔트리 삭제",
         "deleteConfirmMessage": "이 엔트리를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
@@ -2863,7 +2962,7 @@
         "changeStatusAria": "접수 상태를 {status}(으)로 변경",
         "saveFailed": "접수 상태 변경에 실패했습니다",
         "loading": "엔트리 정보를 불러오는 중...",
-        "fetchFailed": "엔트리 정보를 가져오지 못했습니다",
+        "fetchFailed": "엔트리 정보를 불러오지 못했습니다",
         "emptyNoEntry": "아직 엔트리가 없습니다",
         "emptyOpenHint": "현재 엔트리 접수 중입니다",
         "unknownStyle": "종목 불명",
@@ -2912,23 +3011,25 @@
       "tabSettings": "설정",
       "tabSchedule": "일정",
       "tabOthers": "더보기",
-      "calendarColorDescription": "홈 캘린더에서 이 팀의 훈련과 대회를 표시할 색상을 설정합니다.",
+      "calendarColorDescription": "홈 캘린더에서 이 팀의 연습과 대회를 표시할 색상을 설정합니다.",
       "headerAnnouncements": "공지",
       "headerSettings": "팀 설정",
       "schedule": {
         "filterAll": "전체",
-        "filterPractices": "훈련",
+        "filterPractices": "연습",
         "filterCompetitions": "대회",
         "filterPast": "지난 일정",
         "add": "추가",
         "addMenuTitle": "추가할 일정",
         "emptyUpcoming": "예정된 일정이 없습니다",
         "emptyPast": "지난 일정이 없습니다",
-        "emptyPractices": "예정된 훈련이 없습니다",
+        "emptyPractices": "예정된 연습이 없습니다",
         "emptyCompetitions": "예정된 대회가 없습니다",
         "fetchFailed": "일정을 불러오지 못했습니다",
-        "emptyPastPractices": "지난 훈련이 없습니다",
-        "emptyPastCompetitions": "지난 대회가 없습니다"
+        "emptyPastPractices": "지난 연습이 없습니다",
+        "emptyPastCompetitions": "지난 대회가 없습니다",
+        "loadMoreFailed": "더 불러오지 못했습니다. 다시 시도해 주세요",
+        "moreActions": "더보기"
       },
       "others": {
         "rankingsTitle": "랭킹",
@@ -2941,11 +3042,11 @@
         "unansweredCount": "미응답 {count}건",
         "allAnswered": "모두 응답 완료",
         "savedToast": "출결을 저장했습니다",
-        "statusChangedToast": "{count}건을 '{status}'(으)로 변경했습니다",
+        "statusChangedToast": "{count}건을 ‘{status}’(으)로 변경했습니다",
         "closedTag": "마감",
         "empty": "예정된 연습·대회가 없습니다",
         "rowAria": "{date} {title}의 전체 출결 보기",
-        "answerAria": "{title}에 '{status}'(으)로 응답",
+        "answerAria": "{title}에 ‘{status}’(으)로 응답",
         "statusPillAria": "{title}의 접수 상태 변경 (현재: {status})",
         "selectAria": "{title} 선택",
         "adminHint": "오른쪽 접수 상태를 눌러 변경할 수 있습니다",
@@ -2964,22 +3065,18 @@
         "editMember": "변경",
         "editMemberAria": "{name}의 출결 변경",
         "you": "나",
-        "noteAdd": "＋비고",
+        "noteAdd": "+ 비고",
         "noteEditAria": "{title}의 비고 입력"
       },
       "tabBadgeAria": "{name} (미처리 {count}건)",
-      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건"
+      "otherTeamsBadgeAria": "다른 팀에 미처리 {count}건",
+      "pendingStillPending": "아직 승인되지 않았습니다. 관리자가 승인하면 팀 화면을 열 수 있습니다."
     },
     "page": {
       "title": "내 팀",
       "description": "참가 중인 팀 목록"
     },
     "pending": {
-      "sectionTitle": "승인 대기 ({count}건)",
-      "loading": "불러오는 중...",
-      "inviteCodeLabel": "초대 코드:",
-      "waitingWithCode": "현재 승인 대기 중입니다",
-      "waitingNoCode": "현재 승인 대기 중입니다",
       "appliedAtLabel": "신청일:"
     },
     "empty": {
@@ -3007,14 +3104,6 @@
     },
     "loading": {
       "text": "불러오는 중..."
-    },
-    "tabs": {
-      "attendance": "출결",
-      "members": "멤버",
-      "practices": "연습",
-      "competitions": "대회",
-      "rankings": "랭킹",
-      "settings": "설정"
     },
     "createModal": {
       "errorTitle": "오류가 발생했습니다",
@@ -3047,7 +3136,7 @@
       "segmentSwimmer": "선수",
       "segmentNonSwimmer": "비선수",
       "infoAriaLabel": "비선수 설정 안내",
-      "infoText": "'비선수'로 설정하면 멤버 탭의 베스트 기록 목록에서 하단의 '비선수'로 접히고, 대회 출전 및 연습 기록 입력 대상자에 표시되지 않습니다. 출결 확인에는 계속 표시됩니다.",
+      "infoText": "‘비선수’로 설정하면 멤버 탭의 베스트 타임 목록에서 하단의 ‘비선수’로 접히고, 대회 엔트리 및 연습 기록 입력 대상자에 표시되지 않습니다. 출결 확인에는 계속 표시됩니다.",
       "sectionToggle": "비선수 ({count})",
       "updateFailed": "비선수 설정 업데이트에 실패했습니다",
       "confirmTitle": "선수 설정 변경 확인",
@@ -3055,26 +3144,15 @@
       "confirmMessageToSwimmer": "{name}님을 선수로 설정하시겠습니까?"
     },
     "practices": {
-      "title": "팀 연습 기록 ({count}건)",
       "addButton": "연습 기록 추가",
-      "empty": "연습 기록이 없습니다",
-      "error": "팀 연습 정보를 불러오지 못했습니다",
-      "retry": "다시 시도",
       "card": {
-        "detailButton": "상세",
-        "manageButton": "관리",
-        "noLogs": "로그 없음",
-        "logsCount": "{count}세트의 연습 기록 있음",
-        "noLogsLabel": "연습 기록 없음",
-        "clickToEdit": "클릭하여 편집",
-        "clickToAdd": "클릭하여 추가",
-        "editAriaLabel": "{date}의 연습 기록 편집",
-        "addAriaLabel": "{date}의 연습 기록 추가",
-        "viewAriaLabel": "{date}의 연습 기록 보기",
         "editButton": "편집",
-        "deleteButton": "삭제"
-      },
-      "selfLogButton": "내 기록 추가"
+        "deleteButton": "삭제",
+        "recordBulkButton": "기록 대리 입력",
+        "viewTimesAriaLabel": "{date}의 연습 기록 보기",
+        "addLogButton": "기록 추가",
+        "addLogAriaLabel": "{date} 연습에 내 기록 추가"
+      }
     },
     "practiceDetail": {
       "title": "연습 상세",
@@ -3087,11 +3165,7 @@
       "noLogs": "연습 로그가 없습니다"
     },
     "competitions": {
-      "title": "팀 대회 ({count}건)",
       "addButton": "대회 추가",
-      "empty": "대회가 없습니다",
-      "error": "팀 대회 정보를 불러오지 못했습니다",
-      "retry": "다시 시도",
       "fallbackTitle": "대회",
       "card": {
         "entryButton": "엔트리",
@@ -3100,16 +3174,12 @@
         "editButton": "편집",
         "deleteButton": "삭제",
         "entryBulkInputButton": "엔트리 입력",
-        "recordCount": "등록 기록: {count}건",
-        "tapForDetails": "탭하여 상세보기",
-        "noRecords": "등록된 기록 없음",
-        "addable": "추가 가능",
         "viewRecordsAriaLabel": "{title}의 기록 보기"
       },
       "entryStatus": {
         "before": "접수 전",
         "open": "접수 중",
-        "closed": "접수 종료"
+        "closed": "접수 마감"
       },
       "selfRecordButton": "내 기록 추가",
       "selfRecordSaveFailed": "내 기록 저장에 실패했습니다"
@@ -3121,7 +3191,7 @@
       "title": "엔트리",
       "close": "닫기",
       "styleLabel": "종목",
-      "entryTimeLabel": "엔트리 타임 (선택)",
+      "entryTimeLabel": "엔트리 기록 (선택)",
       "registerButton": "엔트리하기",
       "updateButton": "업데이트",
       "deleteButton": "삭제",
@@ -3160,7 +3230,8 @@
         "gender": "성별",
         "scope": "범위",
         "period": "기간",
-        "aggregation": "집계"
+        "aggregation": "집계",
+        "more": "상세 조건"
       },
       "gender": {
         "male": "남자",
@@ -3189,7 +3260,7 @@
       },
       "empty": {
         "noMatchTitle": "해당하는 기록이 없습니다",
-        "noMatchBody": "선택한 종목・거리・수영장 종류・성별에 일치하는 기록을 찾을 수 없습니다. 조건을 변경해 보세요.",
+        "noMatchBody": "선택한 종목·거리·수영장 종류·성별에 일치하는 기록을 찾을 수 없습니다. 조건을 변경해 보세요.",
         "noRecordsTitle": "팀에 대회 기록이 없습니다",
         "noRecordsBody": "멤버가 대회 기록을 등록하면 여기에 랭킹이 표시됩니다."
       },
@@ -3225,7 +3296,7 @@
         },
         "eventLabel": "{distance}m×{legCount} {kind}",
         "legDistanceOption": "{distance}m × {legCount}",
-        "legLabel": "{num}번째 영자",
+        "legLabel": "제{num}영자",
         "legHeader": {
           "swimmer": "영자",
           "style": "종목",
@@ -3238,18 +3309,19 @@
         "noLegs": "이 기록에는 영자 정보가 등록되지 않았습니다",
         "empty": {
           "noMatchTitle": "해당하는 계영 기록이 없습니다",
-          "noMatchBody": "선택한 종류・거리・수영장 종류・성별 구분에 일치하는 계영 기록을 찾을 수 없습니다. 조건을 변경해 보세요.",
+          "noMatchBody": "선택한 종류·거리·수영장 종류·성별 구분에 일치하는 계영 기록을 찾을 수 없습니다. 조건을 변경해 보세요.",
           "noRecordsTitle": "팀에 계영 기록이 없습니다",
           "noRecordsBody": "대회 기록 입력에서 계영 종목을 등록하면 여기에 랭킹이 표시됩니다."
         },
         "error": "계영 랭킹을 불러오지 못했습니다"
-      }
+      },
+      "conditionHeading": "{gender} {distance} {event} ({pool})"
     },
     "memberDetail": {
       "hook": {
         "roleChangeFailed": "권한 변경에 실패했습니다",
         "cannotRemoveSelf": "자기 자신을 팀에서 삭제할 수 없습니다",
-        "removeConfirm": "{name}님을 팀에서 삭제하시겠습니까? 이 작업은 취소할 수 없습니다.",
+        "removeConfirm": "{name}님을 팀에서 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
         "removeFailed": "멤버 삭제에 실패했습니다"
       },
       "title": "멤버 상세",
@@ -3280,7 +3352,7 @@
       },
       "roleChange": {
         "title": "권한 변경 확인",
-        "message": "{name}님의 권한을 '{role}'(으)로 변경하시겠습니까?",
+        "message": "{name}님의 권한을 ‘{role}’(으)로 변경하시겠습니까?",
         "roleAdmin": "관리자",
         "roleUser": "사용자",
         "cancel": "취소",
@@ -3311,8 +3383,8 @@
         "compareMetricLabel": "비교 지표",
         "compareMetric": {
           "wa": "WA 포인트",
-          "nr": "일본기록 기준",
-          "age": "연령별기록 기준"
+          "nr": "일본 기록 기준",
+          "age": "연령별 기록 기준"
         },
         "ageCategoryLabel": "연령 구분",
         "ageCategoryUnset": "미설정",
@@ -3324,15 +3396,14 @@
           "general": "일반부"
         },
         "compareMetricInfoAriaLabel": "비교 지표란?",
-        "compareMetricInfo": "WA 포인트: World Aquatics(세계수영연맹)의 공식 포인트 제도. 세계기록을 기준으로 한 점수\n일본기록 기준: 일본기록 대비 점수\n연령별기록 기준: 초등·중등·고등·대학·일반 연령별 기록 대비 점수",
+        "compareMetricInfo": "WA 포인트: World Aquatics(세계수영연맹)의 공식 포인트 제도. 세계 기록을 기준으로 한 점수\n일본 기록 기준: 일본 기록 대비 점수\n연령별 기록 기준: 초등·중등·고등·대학·일반 연령별 기록 대비 점수",
         "pointsInfoAriaLabel": "점수 산출 방법",
-        "pointsInfo": "기준 기록과 동일하면 1000점이 됩니다. 「1000×(기준 기록÷기록)³」으로 산출하므로 종목이나 코스가 달라도 비교할 수 있습니다."
+        "pointsInfo": "기준 기록과 동일하면 1000점이 됩니다. \"1000×(기준 기록÷기록)³\"으로 산출하므로 종목이나 코스가 달라도 비교할 수 있습니다."
       }
     },
     "attendance": {
       "statusOpen": "제출 접수 중",
       "statusClosed": "제출 마감",
-      "statusUnset": "미설정",
       "none": "없음",
       "loading": "불러오는 중...",
       "error": "오류가 발생했습니다",
@@ -3347,9 +3418,7 @@
     "memberStats": {
       "title": "멤버 관리 ({count}명)",
       "includeRelay": "이어받기 포함",
-      "totalLabel": "전체 멤버: {count}명",
-      "adminLabel": "관리자: {count}명",
-      "userLabel": "사용자: {count}명"
+      "totalLabel": "전체 멤버: {count}명"
     },
     "membersTimeTable": {
       "col": {
@@ -3400,28 +3469,24 @@
     },
     "recentAttendance": {
       "title": "최근 출결",
-      "empty": "의 이벤트가 없습니다",
-      "saveButton": "저장",
+      "empty": "이벤트가 없습니다",
       "thisMonth": "이번 달",
-      "nextMonth": "다음 달",
-      "notePlaceholder": "비고를 입력하세요 (선택)"
+      "nextMonth": "다음 달"
     },
     "monthDetail": {
       "title": "월별 출결",
       "close": "닫기",
-      "saveButton": "저장",
-      "saving": "저장 중...",
-      "error": "오류가 발생했습니다",
-      "loading": "불러오는 중...",
       "practiceLabel": "연습",
-      "notePlaceholder": "비고를 입력하세요 (선택)"
+      "notePlaceholder": "비고를 입력하세요 (선택)",
+      "openAttendanceAriaLabel": "{date} {title}의 출결 현황 보기"
     },
     "attendanceStatus": {
       "present": "출석",
       "absent": "결석",
       "late": "지각",
       "early": "조퇴",
-      "unknown": "미응답"
+      "unknown": "미응답",
+      "answered": "응답 완료"
     },
     "attendanceStatusModal": {
       "title": "출결 상태",
@@ -3447,31 +3512,21 @@
     "attendanceStatusHook": {
       "loadError": "출결 정보를 불러오지 못했습니다"
     },
-    "monthDetailHook": {
-      "loadError": "출결 정보를 불러오지 못했습니다"
-    },
     "monthListHook": {
       "loadError": "월 목록을 불러오지 못했습니다"
-    },
-    "recentAttendanceHook": {
-      "loadError": "최근 출결 정보를 불러오지 못했습니다",
-      "saveSuccess": "저장했습니다",
-      "confirmEditAfterDeadline": "제출 마감 후의 편집입니다 ({date}). 비고에 편집 일시가 자동으로 추가됩니다. 저장하시겠습니까?",
-      "authRequired": "인증이 필요합니다",
-      "saveError": "출석 정보 저장에 실패했습니다"
     },
     "entryCompetitionCard": {
       "placeLabel": "장소:",
       "statusBefore": "접수 전",
       "statusOpen": "접수 중",
-      "statusClosed": "접수 종료"
+      "statusClosed": "접수 마감"
     },
     "entryForm": {
       "editButton": "편집",
       "addButton": "추가",
       "styleLabel": "종목",
       "styleSelectPlaceholder": "선택하세요",
-      "entryTimeLabel": "엔트리 타임 (선택)",
+      "entryTimeLabel": "엔트리 기록 (선택)",
       "entryTimePlaceholder": "2.00.00",
       "timeFormatHint": "형식: 분.초.밀리초 (예: 1.23.4) / 분:초.밀리초 (예: 1:23.45) / 초.밀리초 (예: 65.23)",
       "memoLabel": "메모 (선택)",
@@ -3483,7 +3538,7 @@
       "processing": "전송 중..."
     },
     "entryItem": {
-      "enteredLabel": "엔트리 타임:"
+      "enteredLabel": "엔트리 기록:"
     },
     "entryList": {
       "empty": "엔트리가 없습니다",
@@ -3522,8 +3577,8 @@
       "noMembersSelected": "선택된 멤버가 없습니다",
       "removeMemberConfirmTitle": "선수를 삭제하시겠습니까?",
       "removeMemberConfirmMessage": "{name}의 입력된 데이터가 삭제됩니다.",
-      "removeHeatConfirmTitle": "이 번째 기록을 삭제하시겠습니까?",
-      "removeHeatConfirmMessage": "{n}번째의 입력된 데이터가 삭제됩니다.",
+      "removeHeatConfirmTitle": "이 회차를 삭제하시겠습니까?",
+      "removeHeatConfirmMessage": "{n}번째에 입력된 데이터가 삭제됩니다.",
       "removeHeatButtonLabel": "{n}번째 삭제",
       "relaySwimmerPlaceholder": "선수 선택",
       "totalTime": "합계 타임",
@@ -3548,17 +3603,29 @@
       "confirmSelection": "확정",
       "relayAllMembersRequired": "계영 종목은 멤버 4명 전원을 선택하세요",
       "relayAllTimesRequired": "계영 종목은 모든 선수의 타임을 입력하세요",
-      "relayTimeReversed": "누적 타임이 역전되었습니다. {next}번째 선수의 누적 타임은 {prev}번째 선수보다 큰 값을 입력하세요.",
+      "relayTimeReversed": "누적 타임이 역전되었습니다. 제{next}영자의 누적 타임은 제{prev}영자보다 큰 값을 입력하세요.",
       "noRecordsError": "최소 1개의 기록을 입력하세요",
       "saveFailed": "저장 중 오류가 발생했습니다. 다시 시도해 주세요.",
-      "adminBadge": "관리자"
+      "adminBadge": "관리자",
+      "readOnlyHeader": "편집할 수 없는 기록",
+      "readOnlyNotice": "팀을 떠난 멤버의 기록입니다. 여기서는 편집하거나 삭제할 수 없으며, 저장해도 바뀌지 않습니다.",
+      "readOnlyFormerMember": "탈퇴한 멤버",
+      "savedButton": "저장했습니다",
+      "savedReturning": "저장했습니다. 종목 목록으로 돌아갑니다…",
+      "deleteAllConfirmTitle": "이 종목의 기록 삭제",
+      "deleteAllConfirmMessage": "저장하면 이 종목의 기록 {n}건이 모두 삭제됩니다. 계속하시겠습니까?\n이 작업은 취소할 수 없습니다.",
+      "deleteAllConfirmButton": "삭제하고 저장"
     },
     "recordList": {
       "pageTitle": "종목 선택",
       "filledCountIndividual": "{n}명",
       "filledCountRelay": "{n}팀",
       "emptyLabel": "미입력",
-      "entryCountLabel": "({n}명 엔트리)"
+      "entryCountLabel": "({n}명 엔트리)",
+      "backToList": "종목 목록으로 돌아가기",
+      "filledSwimmers": "{n}명",
+      "filledTeams": "{n}팀",
+      "entryCount": "({n}명 엔트리)"
     },
     "practiceForm": {
       "title": "연습 기록 추가",
@@ -3570,15 +3637,16 @@
       "createFailed": "팀 연습 기록 생성에 실패했습니다",
       "dateLabel": "연습일",
       "titleLabel": "연습 제목",
-      "titlePlaceholder": "예: 기초 연습, 스프린트 연습 (비워두면 '팀 연습'으로 표시됩니다)",
+      "titlePlaceholder": "예: 기초 연습, 스프린트 연습 (비워두면 ‘팀 연습’으로 표시됩니다)",
       "placeLabel": "연습 장소",
-      "placePlaceholder": "예: 시영 수영장, 학교 수영장",
+      "placePlaceholder": "예: 시립 수영장, 학교 수영장",
       "noteLabel": "메모",
       "notePlaceholder": "연습 내용이나 소감 등",
       "cancelButton": "취소",
       "creating": "생성 중...",
       "createButton": "만들기",
       "updateFailed": "팀 연습 기록 업데이트에 실패했습니다",
+      "imageSaveFailed": "연습 기록은 저장되었지만 이미지 저장에 실패했습니다",
       "deleteFailed": "팀 연습 기록 삭제에 실패했습니다"
     },
     "competitionForm": {
@@ -3590,9 +3658,10 @@
       "authRequired": "인증이 필요합니다",
       "createFailed": "팀 대회 생성에 실패했습니다",
       "updateFailed": "팀 대회 수정에 실패했습니다",
+      "imageSaveFailed": "대회는 저장되었지만 이미지 저장에 실패했습니다",
       "deleteFailed": "팀 대회 삭제에 실패했습니다",
       "competitionNameLabel": "대회명",
-      "competitionNamePlaceholder": "예: 도 대회 (비워두면 '대회'로 표시됩니다)",
+      "competitionNamePlaceholder": "예: 도 대회 (비워두면 ‘대회’로 표시됩니다)",
       "startDateLabel": "시작일",
       "endDateLabel": "종료일",
       "endDateHelperText": "여러 날일 경우",
@@ -3615,10 +3684,10 @@
       "memoLabel": "메모",
       "noTimeRecorded": "타임 기록 없음",
       "setRepLabel": "{rep}번째",
-      "setHeader": "{set}세트째",
+      "setHeader": "세트 {set}",
       "setAvgLabel": "{set}세트 평균",
       "setAvgSingleLabel": "세트 평균",
-      "overallFastest": "전체 최속",
+      "overallFastest": "전체 최고",
       "overallAverage": "전체 평균",
       "loadError": "연습 상세를 불러오지 못했습니다",
       "dataNotFound": "연습 데이터를 찾을 수 없습니다",
@@ -3630,6 +3699,24 @@
         "Fly": "접영",
         "IM": "개인혼영"
       }
+    },
+    "practiceTimes": {
+      "titleSuffix": " - 연습 기록",
+      "openAria": "{title}의 연습 기록 보기",
+      "loading": "불러오는 중...",
+      "loadError": "연습 기록을 불러오지 못했습니다",
+      "empty": "아직 기록이 없습니다",
+      "memberCount": "{count}명",
+      "averageLabel": "평균",
+      "fastest": "최고 {time}",
+      "recordedCount": "{recorded}/{total}회",
+      "noTime": "기록된 시간 없음",
+      "setLabel": "{set}세트",
+      "setAverage": "평균 {time}",
+      "unknownUser": "알 수 없음",
+      "rowAria": "{name} 평균 {time}",
+      "memberCount_one": "{count}명",
+      "memberCount_other": "{count}명"
     },
     "competitionRecordsModal": {
       "titleSuffix": " - 기록 목록",
@@ -3651,7 +3738,7 @@
       "styleGroupHeader": "{style} ({count}건)",
       "selfEntryButton": "엔트리 추가",
       "adminBulkEntryButton": "엔트리 대리 입력",
-      "editEntryAria": "{style} 엔트리 수정",
+      "editEntryAria": "{style} 엔트리 편집",
       "deleteEntryAria": "{style} 엔트리 삭제",
       "deleteConfirmTitle": "엔트리 삭제",
       "deleteConfirmMessage": "이 엔트리를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
@@ -3662,7 +3749,7 @@
       "entryStatusLabel": "엔트리 상태",
       "emptyNoEntry": "아직 엔트리가 없습니다",
       "emptyOpenHint": "멤버가 엔트리를 제출하면 여기에 표시됩니다",
-      "entryTimeLabel": "엔트리 타임:",
+      "entryTimeLabel": "엔트리 기록:",
       "close": "닫기",
       "unknownUser": "알 수 없는 사용자",
       "unknownStyle": "종목 알 수 없음",
@@ -3674,7 +3761,7 @@
       "statusChangeFailed": "상태 변경에 실패했습니다"
     },
     "attendanceList": {
-      "outsidePeriod": "현재 출결 제출 기간이 아닙니다. 관리자가 제출 기간을 '제출 접수 중'으로 변경할 때까지 기다려 주세요.",
+      "outsidePeriod": "현재 출결 제출 기간이 아닙니다. 관리자가 제출 기간을 ‘제출 접수 중’으로 변경할 때까지 기다려 주세요.",
       "statsPresent": "출석",
       "statsAbsent": "결석",
       "statsOther": "기타",
@@ -3725,7 +3812,9 @@
     },
     "timeInputModal": {
       "titleWithMenu": "메뉴 {menu}의 팀 타임 입력",
-      "titleDefault": "팀 타임 입력"
+      "titleDefault": "팀 타임 입력",
+      "description": "{sets}세트 × {reps}회 = {total}개의 기록을 입력해 주세요",
+      "average": "평균"
     },
     "actions": {
       "joinFailed": "팀 참가에 실패했습니다",
@@ -3737,35 +3826,40 @@
       "teamInfoTitle": "팀 정보",
       "editTeamInfo": "팀 정보 편집",
       "inviteCodeTitle": "초대 코드",
-      "inviteCodeDescription": "이 코드를 공유하면 다른 사람이 팀에 참여할 수 있습니다.",
+      "inviteCodeDescription": "이 코드를 공유하면 다른 사람이 팀에 참가할 수 있습니다.",
       "copyInviteCode": "초대 코드 복사",
       "copied": "복사했습니다",
       "calendarColorTitle": "이 팀의 기록 색상",
-      "calendarColorDescription": "대시보드 캘린더에서 이 팀의 훈련과 대회를 표시할 색상을 설정합니다.",
+      "calendarColorDescription": "대시보드 캘린더에서 이 팀의 연습과 대회를 표시할 색상을 설정합니다.",
       "teamActionsTitle": "팀 작업",
       "createTeam": "팀 만들기",
-      "joinTeam": "초대 코드로 참여",
+      "joinTeam": "초대 코드로 참가",
       "dangerZoneTitle": "위험한 작업",
       "leaveTeam": "팀 탈퇴",
-      "leaveConfirmTitle": "팀에서 탈퇴할까요?",
-      "leaveConfirmMessage": "“{name}”에서 탈퇴합니다. 팀의 훈련, 대회, 출결이 더 이상 표시되지 않습니다.",
+      "leaveConfirmTitle": "팀에서 탈퇴하시겠습니까?",
+      "leaveConfirmMessage": "‘{name}’에서 탈퇴합니다. 팀의 연습, 대회, 출결이 더 이상 표시되지 않습니다.",
       "leaveFailed": "팀 탈퇴에 실패했습니다",
-      "leaving": "탈퇴하는 중...",
+      "leaving": "탈퇴 중...",
       "lastAdminCannotLeave": "마지막 관리자이므로 탈퇴할 수 없습니다. 먼저 다른 멤버를 관리자로 변경해 주세요.",
       "deleteTeam": "팀 삭제",
-      "deleteConfirmTitle": "팀을 삭제할까요?",
-      "deleteConfirmMessage": "“{name}”을(를) 삭제합니다. 대회, 엔트리, 공지, 멤버 정보는 되돌릴 수 없습니다. 연습 기록과 경기 기록은 개인 기록으로 남지만 대회명은 더 이상 표시되지 않습니다.",
+      "deleteConfirmTitle": "팀을 삭제하시겠습니까?",
+      "deleteConfirmMessage": "‘{name}’을(를) 삭제합니다. 대회, 엔트리, 공지, 멤버 정보는 되돌릴 수 없습니다. 연습 기록과 경기 기록은 개인 기록으로 남지만 대회명은 더 이상 표시되지 않습니다.",
       "deleteFailed": "팀 삭제에 실패했습니다",
-      "deleting": "삭제하는 중...",
+      "deleting": "삭제 중...",
       "deleteErrors": {
         "notAuthorized": "팀 관리자만 팀을 삭제할 수 있습니다.",
         "teamNotFound": "팀을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.",
         "authRequired": "세션이 만료되었습니다. 다시 로그인해 주세요."
       },
-      "leaveDescription": "탈퇴하면 이 팀의 훈련, 대회, 출결이 더 이상 표시되지 않습니다. 다시 참여하려면 초대 코드가 필요합니다. 본인의 연습 기록과 경기 기록은 그대로 남습니다.",
+      "leaveDescription": "탈퇴하면 이 팀의 연습, 대회, 출결이 더 이상 표시되지 않습니다. 다시 참가하려면 초대 코드가 필요합니다. 본인의 연습 기록과 경기 기록은 그대로 남습니다.",
       "leaveButton": "팀에서 탈퇴하기",
       "deleteDescription": "팀을 삭제하면 대회, 엔트리, 공지, 멤버 정보가 완전히 삭제되며 복구할 수 없습니다. 멤버의 연습 기록과 경기 기록은 개인 기록으로 남습니다.",
       "deleteButton": "팀 삭제하기"
+    },
+    "adminAttendanceHook": {
+      "loadEventsError": "이벤트 정보를 불러오지 못했습니다",
+      "saveError": "출결 상태를 저장하지 못했습니다",
+      "bulkUpdateError": "일괄 업데이트에 실패했습니다"
     }
   },
   "teamsAdmin": {
@@ -3778,28 +3872,8 @@
     "badge": {
       "admin": "관리자"
     },
-    "client": {
-      "notFound": {
-        "title": "팀을 찾을 수 없습니다",
-        "description": "지정된 팀이 존재하지 않거나 접근 권한이 없습니다."
-      },
-      "unauthorized": {
-        "title": "접근 권한이 없습니다",
-        "description": "이 페이지에 접근하려면 관리자 권한이 필요합니다."
-      },
-      "inviteCodeLabel": "초대 코드:"
-    },
     "tabs": {
-      "attendance": "출석",
-      "announcements": "공지사항",
-      "members": "멤버",
-      "groups": "그룹",
-      "practices": "연습",
-      "competitions": "대회",
-      "rankings": "랭킹",
-      "goals": "목표",
-      "bulkRegister": "일괄 등록",
-      "settings": "설정"
+      "bulkRegister": "일괄 등록"
     },
     "settings": {
       "title": "팀 설정",
@@ -3883,6 +3957,7 @@
       "upload": {
         "dropzoneText": "이미지를 드래그 앤 드롭하거나 클릭하여 선택하세요",
         "dropzoneHint": "JPEG / PNG, 5MB 이하",
+        "mobileHint": "기록표 사진을 찍거나 라이브러리에서 선택하세요",
         "invalidTypeError": "이미지 형식은 JPEG 또는 PNG만 지원합니다",
         "fileSizeError": "이미지 크기는 5MB 이하로 해주세요",
         "analyzeButton": "분석하기",
@@ -3890,13 +3965,17 @@
       },
       "analyzing": {
         "message": "이미지를 분석하고 있습니다...",
-        "cancelButton": "취소"
+        "cancelButton": "취소",
+        "cancelConfirmTitle": "분석을 취소할까요?",
+        "cancelConfirmMessage": "분석은 서버에서 계속 진행되므로, 취소해도 오늘의 무료 이용 횟수는 사용됩니다.",
+        "cancelConfirmButton": "취소하기",
+        "continueButton": "분석 계속하기"
       },
       "results": {
         "sectionTitle": "분석 결과",
         "distanceLabel": "거리:",
         "repsLabel": "개수:",
-        "circleLabel": "서클:",
+        "circleLabel": "사이클:",
         "col": {
           "no": "No",
           "member": "멤버",
@@ -3909,7 +3988,8 @@
         "unassignedWarning": "할당되지 않은 기록은 폐기됩니다",
         "retryButton": "다시 하기",
         "cancelButton": "취소",
-        "applyButton": "양식에 반영"
+        "applyButton": "양식에 반영",
+        "editTimeAria": "{no}번 {n}회차 기록 수정"
       },
       "discardConfirm": {
         "title": "할당되지 않은 기록이 있습니다",
@@ -3920,42 +4000,45 @@
       "errors": {
         "serverError": "서버 오류가 발생했습니다",
         "invalidFormat": "분석 결과 형식이 올바르지 않습니다. 다시 시도해 주세요",
-        "analyzeError": "분석 중 오류가 발생했습니다"
+        "analyzeError": "분석 중 오류가 발생했습니다",
+        "dailyLimitReached": "오늘 사용 횟수에 도달했습니다. Premium으로 업그레이드하면 무제한으로 이용할 수 있습니다"
       }
     },
     "adminAttendance": {
       "loading": "불러오는 중...",
       "error": "데이터를 불러오는 중 오류가 발생했습니다",
       "empty": "예정된 이벤트가 없습니다",
-      "bulkChangeButton": "출석 상태 일괄 변경",
+      "bulkChangeButton": "출결 상태 일괄 변경",
       "eventDefault": {
         "competition": "대회",
         "practice": "연습"
       },
-      "eventDetailAriaLabel": "{date} {title} 상세 보기"
+      "eventDetailAriaLabel": "{date} {title} 상세 보기",
+      "dismissError": "닫기",
+      "retry": "다시 시도"
     },
     "groupManagement": {
       "title": "그룹 관리",
       "description": "멤버를 카테고리별로 그룹으로 나눌 수 있습니다",
       "addButton": "그룹 추가",
       "emptyTitle": "아직 그룹이 없습니다",
-      "emptyDescription": "「그룹 추가」에서 카테고리와 그룹을 만들어 보세요",
+      "emptyDescription": "‘그룹 추가’에서 카테고리와 그룹을 만들어 보세요",
       "memberCount": "{count}명",
       "deleteConfirm": {
         "title": "그룹 삭제",
-        "message": "「{name}」을(를) 삭제하시겠습니까? 그룹에 할당된 멤버 정보도 삭제됩니다.",
+        "message": "‘{name}’을(를) 삭제하시겠습니까? 그룹에 할당된 멤버 정보도 삭제됩니다.",
         "confirmButton": "삭제",
         "cancelButton": "취소"
       },
       "errors": {
-        "fetchFailed": "그룹 정보를 가져오지 못했습니다",
+        "fetchFailed": "그룹 정보를 불러오지 못했습니다",
         "createFailed": "그룹 생성에 실패했습니다",
         "createFailedGeneric": "생성 실패",
         "duplicateName": "같은 카테고리에 동일한 이름의 그룹이 이미 존재합니다",
-        "duplicateNameSpecific": "「{name}」은(는) 이미 존재합니다",
+        "duplicateNameSpecific": "‘{name}’은(는) 이미 존재합니다",
         "updateFailed": "그룹 업데이트에 실패했습니다",
         "deleteFailed": "그룹 삭제에 실패했습니다",
-        "fetchMembersFailed": "멤버 정보를 가져오지 못했습니다",
+        "fetchMembersFailed": "멤버 정보를 불러오지 못했습니다",
         "assignFailed": "멤버 할당에 실패했습니다"
       }
     },
@@ -4017,22 +4100,23 @@
     "eventListItem": {
       "openButton": "접수 중",
       "closedButton": "마감",
-      "saveButton": "저장",
-      "saving": "저장 중..."
+      "confirmOpen": "이 이벤트의 출결 접수를 시작하시겠습니까?",
+      "confirmClose": "이 이벤트의 출결 접수를 마감하시겠습니까?"
     },
     "bulkChange": {
-      "title": "출석 상태 일괄 변경",
+      "title": "출결 상태 일괄 변경",
       "empty": "이벤트가 없습니다",
       "statusOpen": "접수 중",
       "statusClosed": "마감",
-      "statusUnset": "미설정",
-      "competitionLabel": "（대회）",
+      "competitionLabel": "(대회)",
       "openButton": "접수 중으로 변경",
-      "closedButton": "마감으로 변경"
+      "closedButton": "마감으로 변경",
+      "confirmOpen": "선택한 {count}건의 출결 접수를 시작하시겠습니까?",
+      "confirmClose": "선택한 {count}건의 출결 접수를 마감하시겠습니까?"
     },
     "attendanceStatus": {
       "loading": "불러오는 중...",
-      "titleSuffix": "의 출석 현황"
+      "titleSuffix": "의 출결 현황"
     },
     "templateDownload": {
       "title": "Excel 템플릿 다운로드",
@@ -4084,14 +4168,16 @@
       "registerButton": " 일괄 등록",
       "registering": "등록 중...",
       "poolShort": "25m",
-      "poolLong": "50m"
+      "poolLong": "50m",
+      "typeData": "{type} 데이터",
+      "errorLocation": "{sheet} 시트 {row}행"
     },
     "practiceLog": {
       "backButton": "연습 목록으로 돌아가기",
       "participantsSection": "대상 사용자",
       "timesSection": "타임 입력",
       "addMenuButton": "메뉴 추가",
-      "addSplitButton": "분할 타임 추가",
+      "addSplitButton": "스플릿 타임 추가",
       "saveButton": "팀 연습 로그 저장",
       "saving": "저장 중...",
       "deleteButton": "삭제",
@@ -4110,8 +4196,8 @@
       "distanceLabel": "거리(m)",
       "repsLabel": "개수",
       "setsLabel": "세트 수",
-      "circleMinLabel": "서클(분)",
-      "circleSecLabel": "서클(초)",
+      "circleMinLabel": "사이클(분)",
+      "circleSecLabel": "사이클(초)",
       "selectUsersButton": "사용자 선택",
       "selectedCount": "{count}명 선택 중",
       "videoLabel": "동영상",
@@ -4121,11 +4207,11 @@
       "memoLabel": "메모",
       "memoPlaceholder": "메뉴의 세부 사항이나 주의점 등",
       "timeInputSummary": "{sets}세트 × {reps}개 = {total}개의 타임 입력",
-      "timeInputOptional": "（타임 입력은 선택 사항입니다）",
+      "timeInputOptional": "(타임 입력은 선택 사항입니다)",
       "timeInputButton": "타임 입력",
       "recordedTimesTitle": "기록된 타임",
       "recordedCount": "{count}개 기록됨",
-      "setRepLabel": "{set}세트-{rep}개",
+      "setRepLabel": "{set}세트-{rep}번째",
       "userSelectModalTitle": "대상 사용자 선택",
       "selectAllButton": "전체 선택",
       "selectPresentButton": "출석자만 ({count}명)",
@@ -4137,7 +4223,7 @@
       "morePeopleCount": "+{count}명",
       "overwriteConfirm": {
         "title": "기존 메뉴 처리",
-        "message": "이미 입력된 메뉴가 있습니다. 덮어쓰시겠습니까? 「추가」를 누르면 기존 메뉴 뒤에 추가됩니다.",
+        "message": "이미 입력된 메뉴가 있습니다. 덮어쓰시겠습니까? ‘추가’를 누르면 기존 메뉴 뒤에 추가됩니다.",
         "confirmLabel": "덮어쓰기",
         "cancelLabel": "취소",
         "tertiaryLabel": "추가"
@@ -4179,7 +4265,7 @@
         "labelTitle": "제목",
         "labelCompetitionName": "대회명",
         "labelPlace": "장소",
-        "labelPoolType": "수로",
+        "labelPoolType": "수영장 종류",
         "labelNote": "비고",
         "poolShort": "단수로 (25m)",
         "poolLong": "장수로 (50m)",
@@ -4198,12 +4284,24 @@
         "placePlaceholder": "장소명",
         "notePlaceholder": "메모"
       },
+      "modeTabCalendar": "캘린더",
       "modeTabFile": "파일 가져오기",
       "modeTabManual": "직접 입력"
     },
     "common": {
-      "close": "닫기",
-      "copyTitle": "복사"
+      "close": "닫기"
+    },
+    "bulkRegisterHook": {
+      "invalidFileType": "Excel 파일(.xlsx 또는 .xls)을 선택해 주세요",
+      "parseErrors": "{count}건의 오류가 발견되었습니다. 미리보기를 확인해 주세요.",
+      "unknownFormat": "파일 형식을 판별할 수 없습니다. 연습 일괄 등록 또는 대회 일괄 등록 템플릿을 사용해 주세요.",
+      "readFailed": "파일을 읽지 못했습니다",
+      "noData": "등록할 데이터가 없습니다",
+      "confirmWithErrors": "{count}건의 오류가 있습니다. 오류가 없는 데이터만 등록하시겠습니까?",
+      "successPractice": "연습 {count}건 등록이 완료되었습니다",
+      "successCompetition": "대회 {count}건 등록이 완료되었습니다",
+      "partialFailure": "일부 등록에 실패했습니다: {errors}",
+      "registerFailed": "일괄 등록에 실패했습니다"
     }
   },
   "paywallMobile": {
@@ -4220,10 +4318,11 @@
     "premiumStart": "Premium 시작하기",
     "trialNote": "7일간의 무료 체험 후 선택한 플랜으로 자동 갱신됩니다. 언제든지 취소할 수 있습니다.",
     "cancelNote": "구독은 언제든지 취소할 수 있습니다.\nApp Store 설정에서 관리할 수 있습니다.",
+    "cancelNoteAndroid": "구독은 언제든지 취소할 수 있습니다.\nGoogle Play의 정기 결제에서 관리할 수 있습니다.",
     "alreadyPremium": "이미 Premium 플랜을 이용 중입니다",
     "title": "Premium으로 업그레이드",
     "subtitle": "모든 기능을 제한 없이 이용하실 수 있습니다",
-    "trialDaysRemaining": "체험 잔여 {days}일",
+    "trialDaysRemaining": "체험 {days}일 남음",
     "annualPlan": "연간 플랜",
     "monthlyPlan": "월간 플랜",
     "savingsLabel": "{percent}% 할인",
@@ -4262,7 +4361,7 @@
     "filterAllPeriods": "전체 기간",
     "filterYearFormat": "{year}년도",
     "tabAll": "전체",
-    "tabIncludeRelay": "인계 포함",
+    "tabIncludeRelay": "이어받기 포함",
     "buttonReset": "초기화",
     "tabSplit": "거리별 Lap",
     "tabAllLap": "All Lap",
@@ -4280,9 +4379,9 @@
     "editButton": "편집",
     "deleteButton": "삭제",
     "deletingButton": "삭제 중...",
-    "bestTimeAria": "자기 최고 기록 경신",
-    "bestTimeDiffAria": "베스트 기록보다 +{diff} 느림",
-    "dateUnknown": "날짜 불명",
+    "bestTimeAria": "개인 최고 기록 경신",
+    "bestTimeDiffAria": "베스트 타임보다 +{diff} 느림",
+    "dateUnknown": "날짜 알 수 없음",
     "unknownValue": "알 수 없음",
     "recordNumber": "기록 {index}",
     "noRecords": "대회 기록이 없습니다",
@@ -4325,6 +4424,7 @@
       "noStyle": "종목을 선택해 주세요",
       "noLap": "랩 타임을 계산할 수 없습니다",
       "distanceHeader": "거리",
+      "segmentHeader": "구간",
       "splitTimeHeader": "Split Time"
     },
     "bestBadge": {
@@ -4358,14 +4458,14 @@
       },
       "title_create": "연습 기록 등록",
       "title_edit": "연습 기록 편집",
-      "subtitle_create": "{date}의 연습 예정을 만듭니다",
-      "subtitle_edit": "{date}의 연습 예정을 편집합니다",
+      "subtitle_create": "{date} 연습 일정을 만듭니다",
+      "subtitle_edit": "{date} 연습 일정을 편집합니다",
       "date_label": "연습일",
       "date_placeholder": "연습일 선택",
       "title_field": "연습 제목",
       "title_placeholder": "예: Swim, AM, 16:00",
       "place_label": "연습 장소",
-      "place_placeholder": "예: 시영 수영장, 학교 수영장",
+      "place_placeholder": "예: 시립 수영장, 학교 수영장",
       "note_label": "메모",
       "note_placeholder": "연습 관련 특이사항 (날씨, 컨디션 등)",
       "save": "저장",
@@ -4404,7 +4504,7 @@
       "name_label": "대회명",
       "name_placeholder": "전국대회, 대항전",
       "place_label": "장소",
-      "pool_type_label": "수로",
+      "pool_type_label": "수영장 종류",
       "pool_short": "단수로 (25m)",
       "pool_long": "장수로 (50m)",
       "pool_short_abbrev": "단수로",
@@ -4449,16 +4549,16 @@
       "distanceLabel": "거리 (m)",
       "repsLabel": "개수",
       "setsLabel": "세트 수",
-      "circleMinLabel": "서클 (분)",
-      "circleSecLabel": "서클 (초)",
-      "timeLabel": "연습 기록",
+      "circleMinLabel": "사이클 (분)",
+      "circleSecLabel": "사이클 (초)",
+      "timeLabel": "연습 타임",
       "timeEdit": "기록 편집 ({count}건 등록됨)",
       "timeAdd": "기록 입력",
       "noteLabel": "메모",
       "notePlaceholder": "이 메뉴에 관한 메모",
       "timesHeader": "등록된 기록",
-      "setHeader": "{n}세트째",
-      "repHeader": "{n}개째",
+      "setHeader": "세트 {n}",
+      "repHeader": "{n}번째",
       "avgRow": "평균",
       "overallAvg": "전체 평균",
       "overallFastest": "전체 최고",
@@ -4467,19 +4567,21 @@
       "increase": "늘리기"
     },
     "timeInput": {
-      "title": "메뉴{n}의 기록 입력",
+      "title": "메뉴 {n}의 기록 입력",
       "titleGeneric": "기록 입력",
       "subtitle": "{sets}세트 × {reps}개의 기록을 입력해 주세요",
       "setHeader": "세트 {n}",
-      "repLabel": "{n}개째",
+      "repLabel": "{n}번째",
       "average": "평균:",
       "notEntered": "미입력",
       "overallAvg": "전체 평균:",
+      "fastest": "최고:",
       "save": "저장",
       "cancel": "취소",
       "helpTitle": "기록 입력 팁",
       "helpBodyBasic": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.",
-      "helpBody": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.\n\n앞 칸에 \"33-2\"를 입력하면 다음 칸은 \"3-2\"만 입력해도 \"33.2\"로 자동 완성됩니다(십의 자리 인계). 칸을 비우면 인계가 초기화됩니다."
+      "helpBody": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.\n\n앞 칸에 \"33-2\"를 입력하면 다음 칸은 \"3-2\"만 입력해도 \"33.2\"로 자동 완성됩니다(앞 칸의 십의 자리를 이어받음). 칸을 비우면 이어받기가 초기화됩니다.",
+      "helpBodyMask": "숫자 사이를 숫자가 아닌 문자(. - : 등)로 구분해 입력합니다. 점(.)만으로도 구분되므로 숫자 키보드만으로 입력할 수 있습니다. 예: \"1.23.4\" → 1:23.4, \"2.00.00\" → 2:00.00, \"31-2\" → 31.2, \"1분12초3\" → 1:12.3.\n\n2번째부터는 입력칸을 열면 앞 기록의 십의 자리(1분 이상이면 분도)가 미리 들어가 있습니다. 나머지 숫자만 입력하면 소수점도 자동으로 들어갑니다(예: 앞 기록이 \"33.2\"이면 \"3\"이 들어간 상태에서 \"45\"를 입력하면 \"34.5\"). \"3-2\"처럼 구분 문자를 입력하면 십의 자리를 이어받아 \"33.2\"로 인식합니다. 평소처럼 \"33.2\", \"1.05.3\"과 같이 전부 입력해도 입력한 그대로 들어갑니다(들어갈 자리가 없는 숫자나 \".\"를 입력하는 순간 미리 들어가 있던 숫자는 사용하지 않습니다). Backspace로 미리 들어가 있던 숫자를 지울 수도 있습니다."
     },
     "record": {
       "title_create": "기록 추가",
@@ -4510,7 +4612,7 @@
       "distance_placeholder": "거리 (m)",
       "reactionTimeLabel": "반응 시간",
       "relayLabel": "계영",
-      "splitTimeLabel": "스플릿 기록",
+      "splitTimeLabel": "스플릿 타임",
       "splitAdd25m": "추가 (25m마다)",
       "splitAdd50m": "추가 (50m마다)",
       "splitAdd": "추가",
@@ -4544,13 +4646,13 @@
     "recordLog": {
       "eventHeader": "종목 {n}",
       "entryTimeLabel": "엔트리 기록:",
-      "bestTimeLabel": "베스트 기록",
+      "bestTimeLabel": "베스트 타임",
       "goalTargetLabel": "목표",
-      "bestTimeRelay": "베스트 기록 (인계)",
-      "bestTimeLong": "베스트 기록 (장수로)",
-      "bestTimeLongRelay": "베스트 기록 (장수로 인계)",
-      "bestTimeShort": "베스트 기록 (단수로)",
-      "bestTimeShortRelay": "베스트 기록 (단수로 인계)",
+      "bestTimeRelay": "베스트 타임 (이어받기)",
+      "bestTimeLong": "베스트 타임 (장수로)",
+      "bestTimeLongRelay": "베스트 타임 (장수로 이어받기)",
+      "bestTimeShort": "베스트 타임 (단수로)",
+      "bestTimeShortRelay": "베스트 타임 (단수로 이어받기)",
       "styleLabel": "종목",
       "stylePlaceholder": "종목 선택",
       "relayLabel": "계영",
@@ -4560,7 +4662,9 @@
       "distance_placeholder": "거리 (m)",
       "reactionTimeLabelShort": "RT",
       "reactionTimeLabelFull": "반응 시간",
-      "splitTimeLabel": "스플릿 기록",
+      "reactionTimeFormatInvalid": "반응 시간 형식이 올바르지 않습니다",
+      "reactionTimeRange": "반응 시간은 -1.00~2.00초 범위로 입력해 주세요",
+      "splitTimeLabel": "스플릿 타임",
       "splitAdd25m": "추가 (25m마다)",
       "splitAdd50m": "추가 (50m마다)",
       "splitAdd": "추가",
@@ -4652,7 +4756,7 @@
     "lapTime": {
       "raceLapTab": "거리별 Lap",
       "allLapTab": "All Lap",
-      "noSplits": "스플릿 기록을 입력해 주세요",
+      "noSplits": "스플릿 타임을 입력해 주세요",
       "noStyle": "종목을 선택해 주세요",
       "noLap": "랩 타임을 계산할 수 없습니다",
       "distanceHeader": "거리",
@@ -4689,8 +4793,8 @@
         "cancel": "편집 계속하기"
       },
       "recordFutureGuard": "미래 날짜에는 레이스 기록을 등록할 수 없습니다.",
-      "competitionEditRestricted": "이 대회 정보는 팀 관리자만 수정할 수 있습니다.",
-      "practiceEditRestricted": "이 연습 정보는 팀 관리자만 수정할 수 있습니다.",
+      "competitionEditRestricted": "이 대회 정보는 팀 관리자만 편집할 수 있습니다.",
+      "practiceEditRestricted": "이 연습 정보는 팀 관리자만 편집할 수 있습니다.",
       "permissionCheckFailed": "편집 권한을 확인할 수 없습니다. 통신 상태를 확인한 후 다시 시도해 주세요.",
       "competitionSaveBlockedNoPermission": "편집 권한을 확인할 수 없어 대회 정보를 저장하지 못했습니다. 화면을 다시 열고 시도해 주세요.",
       "practiceSaveBlockedNoPermission": "편집 권한을 확인할 수 없어 연습 정보를 저장하지 못했습니다. 화면을 다시 열고 시도해 주세요."
@@ -4699,8 +4803,9 @@
       "upgradeText": "Premium으로 업그레이드",
       "imageUpload": "이미지 첨부는 Premium 회원 전용입니다",
       "videoUpload": "동영상 첨부는 Premium 회원 전용입니다",
-      "splitTimeLimit": "Free 플랜에서는 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로",
-      "practiceTimeLimit": "Free 플랜에서는 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로"
+      "splitTimeLimit": "Free 플랜에서는 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다",
+      "practiceTimeLimit": "Free 플랜에서는 메뉴당 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다",
+      "practiceTimeLimitPerMenu": "{menus}: Free 플랜에서는 메뉴당 {limit}개까지 등록할 수 있습니다. Premium으로 업그레이드하면 무제한으로 등록할 수 있습니다"
     },
     "itemTabs": {
       "removeConfirmTitle": "{label}을(를) 삭제하시겠습니까?",
@@ -4709,9 +4814,9 @@
   },
   "timeLevel": {
     "metaTitle": "타임 레벨 측정 | SwimHub",
-    "metaDesc": "성별・수영장 종류・종목・거리・기록을 입력하면 WA 포인트・도추 포인트・도고 포인트 3가지 지표로 자신의 수영 실력을 확인할 수 있습니다.",
+    "metaDesc": "성별·수영장 종류·종목·거리·기록을 입력하면 WA 포인트·도쿄 중학 포인트·도쿄 고교 포인트 3가지 지표로 자신의 수영 실력을 확인할 수 있습니다.",
     "title": "타임 레벨 측정",
-    "description": "성별・수영장 종류・종목・거리・기록을 입력하면 WA 포인트・도추 포인트・도고 포인트 3가지 지표로 레벨을 확인할 수 있습니다.",
+    "description": "성별·수영장 종류·종목·거리·기록을 입력하면 WA 포인트·도쿄 중학 포인트·도쿄 고교 포인트 3가지 지표로 레벨을 확인할 수 있습니다.",
     "genderLabel": "성별",
     "genderMale": "남성",
     "genderFemale": "여성",
@@ -4721,9 +4826,9 @@
     "timeLabel": "기록",
     "timePlaceholder": "2.00.00",
     "invalidTimeFormat": "기록 형식이 올바르지 않습니다 (예: 1:23.45 또는 83.45)",
-    "emptyEnterTime": "기록을 입력해주세요",
-    "noStandardTime": "이 종목・거리의 기준 기록이 없습니다",
-    "lcmOnly": "장코스(LCM)에만 대응합니다",
+    "emptyEnterTime": "기록을 입력해 주세요",
+    "noStandardTime": "이 종목·거리의 기준 기록이 없습니다",
+    "lcmOnly": "장수로(50m)만 지원합니다",
     "pointsUnit": "점",
     "baseTimeLabel": "기준 기록",
     "cleared": "돌파",
@@ -4732,12 +4837,12 @@
       "title": "WA 포인트"
     },
     "tochu": {
-      "title": "도추 포인트",
-      "note": "'도추 포인트'는 도쿄도 중학교 체육연맹의 공식 점수 제도가 아닙니다. 도 선수권대회 참가 기준 기록을 1000점으로 간주하여 SwimHub가 독자적으로 환산한 지표입니다."
+      "title": "도쿄 중학 포인트",
+      "note": "‘도쿄 중학 포인트’는 도쿄도 중학교 체육연맹의 공식 점수 제도가 아닙니다. 도쿄도 선수권대회 참가 기준 기록을 1000점으로 간주하여 SwimHub가 독자적으로 환산한 지표입니다."
     },
     "toko": {
-      "title": "도고 포인트",
-      "note": "'도고 포인트'는 도쿄도 고등학교 체육연맹의 공식 점수 제도가 아닙니다. 도 고교대회 출전 제한 기록을 1000점으로 간주하여 SwimHub가 독자적으로 환산한 지표입니다."
+      "title": "도쿄 고교 포인트",
+      "note": "‘도쿄 고교 포인트’는 도쿄도 고등학교 체육연맹의 공식 점수 제도가 아닙니다. 도쿄도 고교대회 출전 제한 기록을 1000점으로 간주하여 SwimHub가 독자적으로 환산한 지표입니다."
     }
   },
   "account": {
@@ -4780,7 +4885,7 @@
         "templates": "연습 로그 템플릿",
         "security": "로그인 및 보안",
         "terms": "이용약관",
-        "privacy": "개인정보처리방침",
+        "privacy": "개인정보 처리방침",
         "logout": "로그아웃"
       },
       "planValue": {
@@ -4797,7 +4902,135 @@
         "calendar": "Google 캘린더 연동과 대시보드 기록 색상",
         "templates": "연습 로그 입력에 사용하는 템플릿 관리",
         "security": "이메일·비밀번호·로그인 방법·계정 삭제"
-      }
+      },
+      "loadError": "계정 화면을 불러오는 중 문제가 발생했습니다."
+    }
+  },
+  "focusPoints": {
+    "title": "포커스 포인트",
+    "count": "{count} / {max}",
+    "add": "＋ 추가",
+    "addAria": "포커스 포인트 추가",
+    "editAria": "\"{title}\" 편집",
+    "emptyTitle": "수영할 때 의식하고 싶은 점을 적어 두세요",
+    "emptyDescription": "예: 오른손 입수를 멀리 / 킥과 풀의 타이밍 맞추기 / 허리를 띄우기",
+    "loadError": "포커스 포인트를 불러오지 못했습니다",
+    "limitError": "포커스 포인트는 동시에 {max}개까지입니다. 하나를 '몸에 익혔다'로 바꾸거나 삭제한 뒤 추가하세요.",
+    "masteredTitle": "몸에 익힘 ({count})",
+    "masteredOn": "{date}에 몸에 익힘",
+    "form": {
+      "createTitle": "포커스 포인트 추가",
+      "editTitle": "포커스 포인트 편집",
+      "titleLabel": "의식할 점",
+      "titlePlaceholder": "예: 오른손 입수를 멀리",
+      "titleRequired": "의식할 점을 입력하세요",
+      "noteLabel": "메모 (선택)",
+      "notePlaceholder": "코치가 한 말, 잘 됐을 때의 요령 등",
+      "create": "추가",
+      "save": "저장",
+      "cancel": "취소",
+      "saveFailed": "저장하지 못했습니다. 잠시 후 다시 시도하세요",
+      "markMastered": "몸에 익혔다",
+      "reactivate": "다시 연습하기",
+      "statusFailed": "변경하지 못했습니다. 잠시 후 다시 시도하세요",
+      "delete": "삭제",
+      "deleteConfirmTitle": "포커스 포인트 삭제",
+      "deleteConfirmMessage": "\"{title}\"을(를) 삭제합니다. 되돌릴 수 없습니다.",
+      "deleteFailed": "삭제하지 못했습니다. 잠시 후 다시 시도하세요",
+      "notFound": "이 포커스 포인트를 찾을 수 없습니다",
+      "masteredConfirmTitle": "몸에 익혔나요?",
+      "masteredConfirmMessage": "\"{title}\"을(를) '몸에 익혔다'로 바꿉니다. 진행 중 목록에서 빠지고 몸에 익힌 목록으로 옮겨집니다.",
+      "reactivateUnavailable": "진행 중인 포커스 포인트가 이미 {max}개라서 다시 연습할 수 없습니다. 하나를 '몸에 익혔다'로 바꾸거나 삭제하세요."
+    }
+  },
+  "recordFeedback": {
+    "countBadge": "FB {count}건",
+    "countBadgeAria": "피드백 {count}건",
+    "viewAria": "피드백 보기 ({count}건)",
+    "sectionTitle": "피드백",
+    "listModalTitle": "피드백",
+    "unknownAuthor": "탈퇴한 사용자",
+    "edited": "수정됨",
+    "newLabel": "NEW",
+    "editAria": "피드백 수정",
+    "deleteAria": "피드백 삭제",
+    "loading": "불러오는 중...",
+    "loadError": "피드백을 불러오지 못했습니다",
+    "empty": "아직 피드백이 없습니다",
+    "write": "FB 작성",
+    "writeAria": "{name}님의 기록에 피드백 작성",
+    "written": "작성 완료",
+    "deleteFailed": "피드백을 삭제하지 못했습니다",
+    "form": {
+      "createTitle": "피드백 작성",
+      "editTitle": "피드백 수정",
+      "recipient": "{name}님에게",
+      "label": "피드백",
+      "placeholder": "잘한 점과 개선할 점을 적어 주세요",
+      "counter": "{count} / {max}",
+      "submit": "보내기",
+      "save": "저장",
+      "cancel": "취소",
+      "saving": "보내는 중...",
+      "tooLong": "{max}자 이내로 입력해 주세요"
+    },
+    "errors": {
+      "duplicate": "이 기록에는 이미 피드백을 작성했습니다",
+      "not_team_record": "팀 기록에만 피드백을 작성할 수 있습니다",
+      "record_not_found": "기록을 찾을 수 없습니다",
+      "not_authorized": "이 작업을 수행할 권한이 없습니다",
+      "content_length": "1~1000자로 입력해 주세요",
+      "unknown": "피드백을 저장하지 못했습니다"
+    },
+    "popup": {
+      "title": "피드백이 도착했습니다",
+      "from": "{name}님에게서 피드백이 도착했습니다",
+      "goToRecord": "기록 화면으로",
+      "close": "닫기",
+      "skipAnimation": "애니메이션 건너뛰기",
+      "noCompetition": "대회 없음",
+      "relay": "릴레이"
+    }
+  },
+  "recordFeedbackMobile": {
+    "countBadge": "FB {count}건",
+    "writtenByMe": "작성함",
+    "write": "피드백 작성",
+    "sectionTitle": "피드백 ({count})",
+    "loadFailed": "피드백을 불러오지 못했습니다",
+    "deletedUser": "탈퇴한 사용자",
+    "newLabel": "NEW",
+    "edit": "피드백 수정",
+    "delete": "삭제",
+    "edited": "수정됨",
+    "deleteConfirmTitle": "피드백 삭제",
+    "deleteConfirmMessage": "이 피드백을 삭제하시겠습니까?",
+    "deletedToast": "피드백을 삭제했습니다",
+    "savedToast": "피드백을 저장했습니다",
+    "errors": {
+      "duplicate": "이 기록에는 이미 피드백을 작성했습니다",
+      "not_team_record": "팀 기록에만 피드백을 작성할 수 있습니다",
+      "record_not_found": "기록을 찾을 수 없습니다",
+      "not_authorized": "이 작업을 수행할 권한이 없습니다",
+      "content_length": "1~1000자로 입력해 주세요",
+      "unknown": "피드백을 저장하지 못했습니다",
+      "deleteFailed": "피드백을 삭제하지 못했습니다"
+    },
+    "form": {
+      "createTitle": "피드백 작성",
+      "editTitle": "피드백 수정",
+      "placeholder": "잘한 점과 개선할 점을 적어 주세요",
+      "inputLabel": "피드백 내용",
+      "counter": "{count} / {max}",
+      "save": "저장"
+    },
+    "arrival": {
+      "title": "피드백이 도착했습니다",
+      "from": "{name}님에게서 피드백이 도착했습니다",
+      "openRecord": "기록 화면으로",
+      "close": "닫기",
+      "animationText": "피드백이 도착했습니다",
+      "skipAnimation": "애니메이션 건너뛰기"
     }
   }
 }

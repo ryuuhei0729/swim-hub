@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -26,13 +26,23 @@ import {
   useDeletePracticeLogTemplateMutation,
   useTogglePracticeLogTemplateFavoriteMutation,
 } from "@apps/shared/hooks/queries/practiceLogTemplates";
+import {
+  usePracticeTagsQuery,
+  useCreatePracticeTagMutation,
+  useUpdatePracticeTagMutation,
+  useDeletePracticeTagMutation,
+} from "@apps/shared/hooks/queries/practices";
+import { useTagModalTransition } from "@/hooks/useTagModalTransition";
+import { TagChips, TagSelectModal, TagManageModal } from "@/components/shared";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { NumberStepper } from "@/components/ui/NumberStepper";
 import { DistanceChips } from "@/components/practices/DistanceChips";
 import { SWIM_CATEGORIES } from "@/components/practices/StyleCategoryChips";
 import { formatTemplateCircle } from "@/components/practices/PracticeLogTemplateSelectModal";
+import { SwitchTrack, getSwitchItemStyles } from "@/components/ui/SegmentedSwitch";
 import { SWIM_STYLES } from "@/utils/formatters";
+import type { PracticeTag } from "@apps/shared/types";
 import type {
   PracticeLogTemplate,
   CreatePracticeLogTemplateInput,
@@ -52,6 +62,8 @@ interface TemplateFormState {
   circleMin: number | "";
   circleSec: number | "";
   note: string;
+  /** 選択中のタグID (タグ一覧の取得前でも既存の選択を失わないよう ID で持つ) */
+  tagIds: string[];
 }
 
 function createDefaultFormState(): TemplateFormState {
@@ -65,6 +77,7 @@ function createDefaultFormState(): TemplateFormState {
     circleMin: 1,
     circleSec: 30,
     note: "",
+    tagIds: [],
   };
 }
 
@@ -80,6 +93,7 @@ function formStateFromTemplate(template: PracticeLogTemplate): TemplateFormState
     circleMin: circleTime ? Math.floor(circleTime / 60) : "",
     circleSec: circleTime ? circleTime % 60 : "",
     note: template.note || "",
+    tagIds: template.tag_ids ?? [],
   };
 }
 
@@ -109,6 +123,60 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
   const [form, setForm] = useState<TemplateFormState>(createDefaultFormState());
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // ---- タグ (web PracticeLogTemplateCreateModal のタグ欄相当) ----
+  const { data: availableTags = [] } = usePracticeTagsQuery(supabase);
+  const createTagMutation = useCreatePracticeTagMutation(supabase);
+  const updateTagMutation = useUpdatePracticeTagMutation(supabase);
+  const deleteTagMutation = useDeletePracticeTagMutation(supabase);
+  const [showTagSelectModal, setShowTagSelectModal] = useState(false);
+  const {
+    showTagManageModal,
+    editingTag,
+    openTagCreateModal,
+    openTagEditModal,
+    handleTagSelectModalClosed,
+    handleTagManageModalClosed,
+    closeTagManageModal,
+  } = useTagModalTransition(setShowTagSelectModal);
+  const selectedTags = useMemo(
+    () => availableTags.filter((tag) => form.tagIds.includes(tag.id)),
+    [availableTags, form.tagIds],
+  );
+
+  const handleTagsChange = useCallback((tags: PracticeTag[]) => {
+    setForm((prev) => ({ ...prev, tagIds: tags.map((tag) => tag.id) }));
+  }, []);
+
+  const handleSaveTag = useCallback(
+    async (name: string, color: string) => {
+      try {
+        if (editingTag) {
+          await updateTagMutation.mutateAsync({ id: editingTag.id, name, color });
+        } else {
+          const newTag = await createTagMutation.mutateAsync({ name, color });
+          setForm((prev) => ({ ...prev, tagIds: [...prev.tagIds, newTag.id] }));
+        }
+      } catch (err) {
+        console.error("タグ保存エラー:", err);
+        Alert.alert(t("common.error"), t("practice.mobile.tagSaveFailed"));
+      }
+    },
+    [editingTag, updateTagMutation, createTagMutation, t],
+  );
+
+  const handleDeleteTag = useCallback(
+    async (id: string) => {
+      try {
+        await deleteTagMutation.mutateAsync(id);
+        setForm((prev) => ({ ...prev, tagIds: prev.tagIds.filter((tagId) => tagId !== id) }));
+      } catch (err) {
+        console.error("タグ削除エラー:", err);
+        Alert.alert(t("common.error"), t("practice.mobile.tagDeleteFailed"));
+      }
+    },
+    [deleteTagMutation, t],
+  );
+
   const isAtLimit = (count || 0) >= MAX_TEMPLATES;
 
   const openCreateModal = useCallback(() => {
@@ -137,6 +205,7 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
         set_count: Number(form.sets) || 1,
         circle: circleTime > 0 ? circleTime : null,
         note: form.note.trim() || null,
+        tag_ids: form.tagIds,
       };
       if (editingTemplate) {
         await updateMutation.mutateAsync({ templateId: editingTemplate.id, input });
@@ -412,25 +481,26 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
                 <Text style={styles.label}>
                   {t("practiceLogTemplates.createModal.styleLabel")}
                 </Text>
-                <View style={styles.chipsRow}>
-                  {SWIM_STYLES.map((style) => (
-                    <Pressable
-                      key={style.value}
-                      style={[styles.chip, form.style === style.value && styles.chipSelected]}
-                      onPress={() => setForm((prev) => ({ ...prev, style: style.value }))}
-                      disabled={isSubmitting}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          form.style === style.value && styles.chipTextSelected,
-                        ]}
+                <SwitchTrack scrollable>
+                  {SWIM_STYLES.map((style) => {
+                    const selected = form.style === style.value;
+                    const itemStyles = getSwitchItemStyles(selected, "primary");
+                    return (
+                      <Pressable
+                        key={style.value}
+                        style={itemStyles.item}
+                        onPress={() => setForm((prev) => ({ ...prev, style: style.value }))}
+                        disabled={isSubmitting}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected, disabled: isSubmitting }}
                       >
-                        {t(`practice.styleAbbrev.${style.value}`)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                        <Text style={itemStyles.text} numberOfLines={1}>
+                          {t(`practice.styleAbbrev.${style.value}`)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </SwitchTrack>
               </View>
 
               {/* カテゴリ */}
@@ -438,30 +508,28 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
                 <Text style={styles.label}>
                   {t("practiceLogTemplates.createModal.categoryLabel")}
                 </Text>
-                <View style={styles.chipsRow}>
-                  {SWIM_CATEGORIES.map((category) => (
-                    <Pressable
-                      key={category.value}
-                      style={[
-                        styles.chip,
-                        form.swimCategory === category.value && styles.chipSelected,
-                      ]}
-                      onPress={() =>
-                        setForm((prev) => ({ ...prev, swimCategory: category.value }))
-                      }
-                      disabled={isSubmitting}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          form.swimCategory === category.value && styles.chipTextSelected,
-                        ]}
+                <SwitchTrack scrollable>
+                  {SWIM_CATEGORIES.map((category) => {
+                    const selected = form.swimCategory === category.value;
+                    const itemStyles = getSwitchItemStyles(selected, "primary");
+                    return (
+                      <Pressable
+                        key={category.value}
+                        style={itemStyles.item}
+                        onPress={() =>
+                          setForm((prev) => ({ ...prev, swimCategory: category.value }))
+                        }
+                        disabled={isSubmitting}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected, disabled: isSubmitting }}
                       >
-                        {category.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                        <Text style={itemStyles.text} numberOfLines={1}>
+                          {category.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </SwitchTrack>
               </View>
 
               {/* 距離 */}
@@ -543,6 +611,24 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
                 </View>
               </View>
 
+              {/* タグ */}
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  {t("practiceLogTemplates.createModal.tagLabel")}
+                </Text>
+                <TagChips
+                  tags={selectedTags}
+                  onPress={() => setShowTagSelectModal(true)}
+                  onRemove={(tagId) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      tagIds: prev.tagIds.filter((id) => id !== tagId),
+                    }))
+                  }
+                  disabled={isSubmitting}
+                />
+              </View>
+
               {/* メモ */}
               <View style={styles.field}>
                 <Text style={styles.label}>
@@ -594,6 +680,28 @@ export const PracticeLogTemplatesScreen: React.FC = () => {
             </View>
           </View>
         </FormKeyboardAvoidingView>
+
+        {/* タグ選択・管理モーダル。作成/編集モーダルを開いたまま上に重ねて出すため、
+            その <Modal> の子として置く (ネイティブのモーダルは表示中のモーダルの中から出す) */}
+        <TagSelectModal
+          visible={showTagSelectModal}
+          onClose={() => setShowTagSelectModal(false)}
+          onClosed={handleTagSelectModalClosed}
+          selectedTags={selectedTags}
+          availableTags={availableTags}
+          onTagsChange={handleTagsChange}
+          onCreateTag={openTagCreateModal}
+          onEditTag={openTagEditModal}
+          onDeleteTag={(tag) => void handleDeleteTag(tag.id)}
+        />
+        <TagManageModal
+          visible={showTagManageModal}
+          onClose={closeTagManageModal}
+          onClosed={handleTagManageModalClosed}
+          tag={editingTag}
+          onSave={handleSaveTag}
+          onDelete={handleDeleteTag}
+        />
       </Modal>
     </View>
   );
@@ -791,31 +899,6 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 80,
     paddingTop: 12,
-  },
-  chipsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
-  },
-  chipSelected: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
-  },
-  chipText: {
-    fontSize: 14,
-    color: "#374151",
-  },
-  chipTextSelected: {
-    color: "#FFFFFF",
-    fontWeight: "600",
   },
   cancelButton: {
     paddingHorizontal: 16,

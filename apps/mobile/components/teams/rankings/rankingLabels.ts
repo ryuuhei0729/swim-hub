@@ -1,11 +1,11 @@
 // =============================================================================
-// 絞り込みチップ / 要約のラベル
+// 絞り込みのスイッチ / 結果の見出しのラベル
 // =============================================================================
 //
-// 距離と期間の表記は **絞り込みシートのチップと画面上部の要約で必ず一致させる**。
-// 表記が違うと、ユーザーは要約を見て自分がどのチップを選んだのか照合できない
-// (リレーだけチップが `100m × 4` / 要約は `100m` のような乖離が起きる)。
-// 呼び出し元が2ファイル (`./RankingFilterSheet.tsx` と `./TeamRankings.tsx`) に
+// 距離と期間の表記は **絞り込みのスイッチ・詳細ボタン・結果の見出しで必ず一致させる**。
+// 表記が違うと、ユーザーは見出しを見て自分がどれを選んだのか照合できない
+// (リレーだけスイッチが `100m × 4` / 見出しは `100m` のような乖離が起きる)。
+// 呼び出し元が2ファイル (`./RankingFilterBar.tsx` と `./TeamRankings.tsx`) に
 // 分かれるため、書式をここ1箇所に置く。
 //
 // 選択肢そのもの (集合と並び) は `@apps/shared/utils/rankingEventAxis` の
@@ -17,7 +17,13 @@
 
 import type { TFunction } from "i18next";
 import type { RankingPeriod } from "@apps/shared/types";
-import type { RankingDistanceChoice } from "@apps/shared/utils/rankingEventAxis";
+import {
+  getRankingDistanceChoices,
+  toIndividualGender,
+  type RankingDistanceChoice,
+  type RankingFilterState,
+} from "@apps/shared/utils/rankingEventAxis";
+import type { RankingStyleGroup } from "@apps/shared/utils/rankingStyleAxis";
 
 /**
  * 個人種目は `100m`、リレーは `100m × 4`。
@@ -52,4 +58,30 @@ export function rankingPeriodLabel(t: TFunction, period: RankingPeriod): string 
     return t("teams.ranking.period.fiscalYearOrEarlier", { year: period.year });
   }
   return t("teams.ranking.period.fiscalYear", { year: period.year });
+}
+
+/**
+ * 結果の見出し (例: 「男子 50m 自由形（長水路）」/「男子 100m × 4 フリーリレー（短水路）」)。
+ * web の `useRankingConditionLabel` と同じ翻訳キー (`teams.ranking.conditionHeading`) と同じ材料で作る。
+ * 渡すのは適用済みの絞り込み (active.state)。
+ */
+export function rankingConditionLabel(
+  t: TFunction,
+  groups: readonly RankingStyleGroup[],
+  state: RankingFilterState,
+): string {
+  const isIndividual = state.event.mode === "individual";
+  const gender = isIndividual
+    ? t(`teams.ranking.gender.${toIndividualGender(state.genderCategory)}`)
+    : t(`teams.ranking.relay.genderCategory.${state.genderCategory}`);
+  const event =
+    state.event.mode === "individual"
+      ? t(`practice.styles.${state.event.style}`)
+      : t(`teams.ranking.relay.kind.${state.event.relayKind}`);
+  const choice = getRankingDistanceChoices(groups, state.event, state.poolType).find(
+    (candidate) => candidate.distance === state.distance,
+  );
+  const distance = rankingDistanceLabel(t, choice ?? { distance: state.distance, legCount: null });
+  const pool = state.poolType === 1 ? t("common.poolTypeLong") : t("common.poolTypeShort");
+  return t("teams.ranking.conditionHeading", { gender, distance, event, pool });
 }

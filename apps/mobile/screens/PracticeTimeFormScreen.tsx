@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -9,8 +9,9 @@ import {
   InputAccessoryView,
   Keyboard,
   Platform,
+  Alert,
 } from "react-native";
-import { useRoute, useNavigation, RouteProp } from "@react-navigation/native";
+import { useRoute, useNavigation, usePreventRemove, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useTranslation } from "react-i18next";
 import { useSafeInsets } from "@/hooks/useSafeInsets";
@@ -20,12 +21,21 @@ import { usePracticeTimeStore } from "@/stores/practiceTimeStore";
 import { useAuth } from "@/contexts/AuthProvider";
 import { PremiumBadge } from "@/components/shared/PremiumBadge";
 import { WaPointsInfoTooltip } from "@/components/ui/WaPointsInfoTooltip";
-import { checkIsPremium } from "@swim-hub/shared/utils/premium";
-import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
+import {
+  checkIsPremium,
+  countEnteredPracticeTimes,
+  getPracticeTimeAllowance,
+} from "@swim-hub/shared/utils/premium";
 import type { MainStackParamList } from "@/navigation/types";
 import type { TimeEntry } from "@apps/shared/types/ui";
 import { formatTime } from "@/utils/formatters";
 import { useQuickTimeInput } from "@/hooks/useQuickTimeInput";
+import {
+  formatQuickBuffer,
+  quickBufferToSeconds,
+  quickTypedCapacity,
+  seedFromSeconds,
+} from "@apps/shared/utils/quickTimeMask";
 
 type PracticeTimeFormScreenRouteProp = RouteProp<MainStackParamList, "PracticeTimeForm">;
 type PracticeTimeFormScreenNavigationProp = NativeStackNavigationProp<MainStackParamList>;
@@ -46,58 +56,6 @@ interface TimeEntryWithDisplay extends TimeEntry {
 
 const QUICK_INPUT_ACCESSORY_ID = "practice-time-quick-input-next";
 
-/** シード文字列を「分」部分と「十の位」部分に分解する ("1.2"→{minutePart:"1",tensDigitPart:"2"}, "3"→{minutePart:"",tensDigitPart:"3"}) */
-function splitQuickSeed(seed: string): { minutePart: string; tensDigitPart: string } {
-  const dotIndex = seed.lastIndexOf(".");
-  if (dotIndex === -1) return { minutePart: "", tensDigitPart: seed };
-  return { minutePart: seed.slice(0, dotIndex), tensDigitPart: seed.slice(dotIndex + 1) };
-}
-
-/**
- * シード + 追加入力 → 表示文字列。
- * 「シードの十の位を含めて2桁目」の直後に "." を自動挿入する (十の位+一の位 の次が小数第1位)。
- */
-function formatQuickBuffer(seed: string, typed: string): string {
-  const { tensDigitPart } = splitQuickSeed(seed);
-  const seedDigitCount = tensDigitPart ? 1 : 0;
-  let result = seed;
-  for (let i = 0; i < typed.length; i++) {
-    result += typed[i];
-    // この文字を追加した直後の合計桁数が2 (十の位+一の位) になったら "." を続ける
-    const totalDigitsSoFar = seedDigitCount + i + 1;
-    if (totalDigitsSoFar === 2) {
-      result += ".";
-    }
-  }
-  return result;
-}
-
-/** シード + 追加入力 → 秒数 (一の位まで揃っていない場合は0=未確定) */
-function quickBufferToSeconds(seed: string, typed: string): number {
-  const { minutePart, tensDigitPart } = splitQuickSeed(seed);
-  const secondsDigits = tensDigitPart + typed; // 十の位・一の位・小数第1位を最大3桁でつなげる
-  if (secondsDigits.length < 2) return 0;
-  const tens = Number(secondsDigits[0]);
-  const ones = Number(secondsDigits[1]);
-  const tenths = secondsDigits.length >= 3 ? Number(secondsDigits[2]) : 0;
-  const minutes = minutePart ? Number(minutePart) : 0;
-  return minutes * 60 + tens * 10 + ones + tenths / 10;
-}
-
-/** シード時点で埋まっている「十の位までの桁数」(0 or 1)。追加入力の残り枠数の計算に使う */
-function quickSeedDigitCount(seed: string): number {
-  return splitQuickSeed(seed).tensDigitPart ? 1 : 0;
-}
-
-/** 確定済みタイム (秒) → 次のセルへ引き継ぐシード ("3" または、分がある場合は "1.2") */
-function seedFromSeconds(seconds: number): string {
-  const whole = Math.floor(seconds);
-  const minutes = Math.floor(whole / 60);
-  const secsRemainder = whole % 60;
-  const tensDigit = Math.floor(secsRemainder / 10) % 10;
-  return minutes > 0 ? `${minutes}.${tensDigit}` : `${tensDigit}`;
-}
-
 /**
  * タイム入力画面
  * セット数×本数のタイムを入力
@@ -113,7 +71,14 @@ export const PracticeTimeFormScreen: React.FC = () => {
   const { subscription } = useAuth();
   const isPremium = checkIsPremium(subscription);
   const totalTimes = setCount * repCount;
-  const practiceTimeLimitExceeded = !isPremium && totalTimes > FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
+  // 上限は「1メニューあたりの入力済みの件数」で数える (web の PracticeTabModal と同じ shared の判定)。
+  // マスの位置では数えないので、途中を空けて後ろのマスに入れてもよい。
+  // 開いた時点で上限を超えている (Premium の期間に保存した) メニューは、その件数までは入力できる。
+  const practiceTimeAllowance = useMemo(
+    () => getPracticeTimeAllowance(countEnteredPracticeTimes(initialTimes), isPremium),
+    [initialTimes, isPremium],
+  );
+  const practiceTimeLimitExceeded = totalTimes > practiceTimeAllowance;
   const { t } = useTranslation();
   // Android の Edge-to-Edge 強制下ではシステムナビゲーションバー(3ボタン)の領域まで
   // 描画されるため、ScrollView 最下部の保存ボタンがナビゲーションバーの背後に隠れる。
@@ -127,6 +92,11 @@ export const PracticeTimeFormScreen: React.FC = () => {
 
   // タイムエントリー
   const [times, setTimes] = useState<TimeEntryWithDisplay[]>([]);
+
+  // 開いた時点のタイム (未保存の確認用)。id → 確定タイム・表示値
+  const initialSnapshotRef = useRef<Map<string, { time: number; displayValue: string }>>(new Map());
+  // 保存ボタンで戻るときは未保存の確認を出さない
+  const [isSaved, setIsSaved] = useState(false);
 
   // 現在フォーカス中のセルID（保存時に blur を待たずに確定値へ反映するため）
   const focusedIdRef = useRef<string | null>(null);
@@ -157,8 +127,50 @@ export const PracticeTimeFormScreen: React.FC = () => {
         });
       }
     }
+    initialSnapshotRef.current = new Map(
+      allCombinations.map((entry) => [
+        entry.id,
+        { time: entry.time, displayValue: entry.displayValue ?? "" },
+      ]),
+    );
     setTimes(allCombinations);
   }, [setCount, repCount, initialTimes, resetContext]);
+
+  // 開いた時点から変わったか。確定タイムの差に加え、フォーカス中の1本目 (自由入力) で
+  // 打ちかけてまだ確定していない文字列も変更として扱う (キーボードを出したままキャンセルを
+  // 押すと blur が来ないため)。2本目以降のシード (前の本の十の位) だけが入った状態は
+  // time=0 のままなので変更に数えない
+  const hasUnsavedChanges = useMemo(
+    () =>
+      times.some((entry) => {
+        const initial = initialSnapshotRef.current.get(entry.id);
+        if (!initial) return false;
+        if (entry.time !== initial.time) return true;
+        return (
+          entry.id === focusedIdRef.current &&
+          entry.quickSeed === undefined &&
+          (entry.displayValue ?? "") !== initial.displayValue
+        );
+      }),
+    [times],
+  );
+
+  // キャンセル・戻る操作で入力が消えるときは確認する (web の TimeInputModal と同じ)
+  usePreventRemove(!isSaved && hasUnsavedChanges, ({ data }) => {
+    Alert.alert(t("common.discardTitle"), t("common.discardMessage"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.discard"),
+        style: "destructive",
+        onPress: () => navigation.dispatch(data.action),
+      },
+    ]);
+  });
+
+  // isSaved の再レンダー commit 後に戻ることで、preventRemove=false が確定した状態で画面を外す
+  useEffect(() => {
+    if (isSaved) navigation.goBack();
+  }, [isSaved, navigation]);
 
   // タイム入力の変更（入力中は表示値のみ更新）
   const handleTimeChange = (id: string, value: string) => {
@@ -273,7 +285,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
           };
         }
         if (!/^[0-9]$/.test(key)) return t;
-        const cap = 3 - quickSeedDigitCount(seed);
+        const cap = quickTypedCapacity(seed);
         if (typed.length >= cap) return t;
         const nextTyped = typed + key;
         return {
@@ -323,6 +335,9 @@ export const PracticeTimeFormScreen: React.FC = () => {
     return Math.min(...validTimes.map((t) => t.time));
   };
 
+  // 入力済みの件数が上限に達したら、空のマスには入力させない (入力済みのマスは直す・消すことができる)
+  const isPracticeTimeLimitReached = countEnteredPracticeTimes(times) >= practiceTimeAllowance;
+
   // 保存処理
   const handleSave = () => {
     // フォーカス中のセルは blur イベントと保存ボタンの押下が競合し、
@@ -350,7 +365,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
       }));
       saveTimes(currentMenuId, timeEntries);
     }
-    navigation.goBack();
+    setIsSaved(true);
   };
 
   return (
@@ -406,8 +421,8 @@ export const PracticeTimeFormScreen: React.FC = () => {
                   const globalIndex = (setNumber - 1) * repCount + repIndex;
                   const isLastInput = globalIndex === setCount * repCount - 1;
 
-                  // Free ユーザーは 18 個目までしか入力できない
-                  const isDisabledByLimit = !isPremium && globalIndex >= FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
+                  // Free ユーザーは入力済みが上限 (18件) に達したら、空のマスには入力できない
+                  const isDisabledByLimit = isPracticeTimeLimitReached && timeEntry.time <= 0;
 
                   // 1本目のみ従来通りの自由入力 (分単位や "." を含む手入力に対応)。
                   // 2本目以降は直前の本の十の位を引き継ぐクイック入力 (masked input)

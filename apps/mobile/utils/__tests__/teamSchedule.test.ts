@@ -6,11 +6,12 @@
 //   [SC-2] 過去オフ × 練習 / 大会: 今日以降のその種類だけ
 //   [SC-3] 過去オン × 全て / 練習 / 大会: 昨日以前のその種類を新しい順
 //   [SC-4] 今日の予定は過去オフ側に入る (大会カードの過去判定と同じ基準)
+//   [SC-5] 月ごとの区切り: 並び順のまま月で区切る。日付が読めない予定は捨てずに最後にまとめる
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Competition, Practice } from "@swim-hub/shared/types";
 
-import { buildScheduleItems } from "../teamSchedule";
+import { buildScheduleItems, groupScheduleByMonth, type ScheduleItem } from "../teamSchedule";
 
 const practice = (id: string, date: string) => ({ id, date }) as Practice;
 const competition = (id: string, date: string) => ({ id, date }) as Competition;
@@ -66,5 +67,47 @@ describe("buildScheduleItems", () => {
     const before = practices.map((p) => p.id);
     buildScheduleItems(practices, competitions, "all", true);
     expect(practices.map((p) => p.id)).toEqual(before);
+  });
+});
+
+describe("groupScheduleByMonth [SC-5]", () => {
+  const item = (key: string, date: string): ScheduleItem => ({
+    kind: "practice",
+    key,
+    date,
+    practice: practice(key, date),
+  });
+
+  it("今後の並び (古い順) は古い月から区切る", () => {
+    const groups = groupScheduleByMonth([
+      item("a", "2026-11-28"),
+      item("b", "2026-11-30"),
+      item("c", "2026-12-01"),
+      item("d", "2027-01-05"),
+    ]);
+    expect(groups.map((g) => g.key)).toEqual(["2026-11", "2026-12", "2027-01"]);
+    expect(groups[0]?.items.map((i) => i.key)).toEqual(["a", "b"]);
+    expect(groups[0]?.monthStart).toEqual(new Date(2026, 10, 1));
+  });
+
+  it("過去の並び (新しい順) は新しい月から区切る", () => {
+    const groups = groupScheduleByMonth([
+      item("a", "2026-11-02"),
+      item("b", "2026-10-31"),
+      item("c", "2026-10-01"),
+    ]);
+    expect(groups.map((g) => g.key)).toEqual(["2026-11", "2026-10"]);
+    expect(groups[1]?.items.map((i) => i.key)).toEqual(["b", "c"]);
+  });
+
+  it("日付が読めない予定は捨てずに最後の invalid にまとめる", () => {
+    const groups = groupScheduleByMonth([item("bad", "not-a-date"), item("a", "2026-11-28")]);
+    expect(groups.map((g) => g.key)).toEqual(["2026-11", "invalid"]);
+    expect(groups[1]?.monthStart).toBeNull();
+    expect(groups[1]?.items.map((i) => i.key)).toEqual(["bad"]);
+  });
+
+  it("空なら空", () => {
+    expect(groupScheduleByMonth([])).toEqual([]);
   });
 });

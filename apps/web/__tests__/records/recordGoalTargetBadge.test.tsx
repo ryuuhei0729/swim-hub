@@ -9,11 +9,12 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { renderWithQueryClient as render, screen } from "@/__tests__/helpers/teamQueryTestUtils";
 import { describe, it, expect, vi } from "vitest";
 import type { Style } from "@apps/shared/types";
 import type { BestTime } from "@apps/shared/types/ui";
 import RecordClient from "../../app/[locale]/(authenticated)/teams/[teamId]/competitions/[competitionId]/records/_client/RecordClient";
+import { selectionOfFirstEvent } from "../utils/recordEventSelection";
 
 vi.mock("@/components/video/TeamVideoUploader", () => ({ default: () => null }));
 vi.mock("@/i18n/navigation");
@@ -62,9 +63,13 @@ const baseCompetition = {
   team: { id: "team-1", name: "チーム" },
 };
 
+// リレーの第3・第4泳者 (u-3 / u-4) も在籍メンバーにする。メンバー一覧に居ない泳者を含む組は
+// 「チームを抜けたメンバーの記録」として読み取り専用で出る (入力欄・バッジが出ない) ため
 const members = [
   { id: "u-aoi", user_id: "u-aoi", role: "admin", users: { id: "u-aoi", name: "アオイ", gender: 0 } },
   { id: "u-misaki", user_id: "u-misaki", role: "user", users: { id: "u-misaki", name: "ミサキ", gender: 0 } },
+  { id: "u-3", user_id: "u-3", role: "user", users: { id: "u-3", name: "レン", gender: 0 } },
+  { id: "u-4", user_id: "u-4", role: "user", users: { id: "u-4", name: "ハル", gender: 0 } },
 ];
 
 type RecordClientPropsFull = Parameters<typeof RecordClient>[0];
@@ -157,12 +162,12 @@ function renderWithGoals(
       teamId="team-1"
       competitionId="comp-1"
       competition={baseCompetition}
-      teamName="テストチーム"
       members={members}
       existingRecords={existingRecords}
       styles={STYLES}
       entries={[]}
       bestTimesByUser={bestTimesByUser}
+      selection={selectionOfFirstEvent(existingRecords, STYLES)}
       goalTargets={goalTargets}
     />,
   );

@@ -1,35 +1,44 @@
 "use client";
 
+// =============================================================================
+// 予定タブの「大会」側: カードと、カードの操作 (編集・削除・エントリー・記録・
+// 自分の記録追加・記録一覧) とそのモーダル群。一覧の取得と並べ方は TeamSchedule.tsx が
+// 持つ (練習と大会を 1 本に混ぜるため。mobile の TeamCompetitionList の CompetitionItem /
+// useTeamCompetitionActions と同じ分け方)。
+// =============================================================================
+
 import React, {
   useState,
-  useEffect,
   useCallback,
   useMemo,
+  useRef,
   Suspense,
 } from "react";
 import { useRouter } from "@/i18n/navigation";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/contexts/AuthProvider";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   PlusIcon,
   CalendarDaysIcon,
-  ChartBarIcon,
   MapPinIcon,
-  TrophyIcon,
   PencilSquareIcon,
   ClipboardDocumentListIcon,
-  EyeIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import { format, isValid } from "date-fns";
-import { ja } from "date-fns/locale";
+import { isValid } from "date-fns";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
+import { isEntryTabVisible } from "@/utils/tabModalUtils";
 import { isCompetitionDateInPast } from "@apps/shared/utils/date";
+import { resolveEntryStatus } from "@apps/shared/utils/entryStatus";
 import { useCompetitionStore } from "@/stores/competition/competitionStore";
 import type { CompetitionImageData } from "@/components/forms/CompetitionBasicForm";
+import type { ExistingImage } from "@/components/forms/PracticeImageUploader";
+import { resolveGalleryImages } from "@/lib/image-url";
+import { hasParentImageChanges, saveParentImages } from "@/utils/parentImageSave";
 import TeamCompetitionEntryModal from "./TeamCompetitionEntryModal";
 import TeamCompetitionRecordsModal from "./TeamCompetitionRecordsModal";
-import Pagination from "@/components/ui/Pagination";
+import ScheduleCard from "./schedule/ScheduleCard";
 import DeleteConfirmModal from "@/components/ui/DeleteConfirmModal";
 import { TeamRecordsAPI } from "@apps/shared/api/teams/records";
 import { useInvalidateTeamRankings } from "@apps/shared/hooks/queries/useInvalidateTeamRankings";
@@ -45,9 +54,15 @@ import type {
   StyleOption,
 } from "@/components/forms/record-log/types";
 import type { EntryInfo } from "@apps/shared/types/ui";
-import type { RecordInsert, RecordUpdate, PoolType, Style } from "@apps/shared/types";
-import { isPoolType } from "@apps/shared/types";
+import type { RecordInsert, RecordUpdate, Style } from "@apps/shared/types";
 import type { EditingData } from "@/stores/types";
+import { useQueryClient } from "@tanstack/react-query";
+import type { TeamCompetition } from "@/hooks/queries/teamCompetitionQueries";
+import {
+  invalidateTeamCompetitionQueries,
+  invalidateTeamMemberBestTimes,
+  teamDetailKeys,
+} from "@/hooks/queries/teamDetailKeys";
 
 const CompetitionBasicForm = dynamic(
   () => import("@/components/forms/CompetitionBasicForm"),
@@ -56,81 +71,7 @@ const CompetitionBasicForm = dynamic(
   },
 );
 
-export interface TeamCompetition {
-  id: string;
-  user_id: string;
-  team_id: string;
-  title: string;
-  date: string;
-  end_date: string | null;
-  place: string | null;
-  pool_type: PoolType;
-  entry_status?: "before" | "open" | "closed";
-  note: string | null;
-  created_at: string;
-  created_by: string | null;
-  users?: {
-    name: string;
-  };
-  created_by_user?: {
-    name: string;
-  };
-  records?: {
-    id: string;
-    time: number;
-    users?: {
-      name: string;
-    };
-  }[];
-  entries?: {
-    id: string;
-    user_id: string;
-    style_id: number;
-    entry_time: number | null;
-    users?: {
-      name: string;
-    };
-  }[];
-}
-
-// Supabaseクエリ結果の型定義
-// Note: Supabaseはリレーションを配列として返す場合がある
-interface RawCompetitionUser {
-  name: string;
-}
-
-interface RawCompetitionRecord {
-  id: string;
-  time: number;
-  users?: RawCompetitionUser | RawCompetitionUser[] | null;
-}
-
-interface RawCompetitionEntry {
-  id: string;
-  user_id: string;
-  style_id: number;
-  entry_time: number | null;
-  users?: RawCompetitionUser | RawCompetitionUser[] | null;
-}
-
-interface RawCompetitionData {
-  id: string;
-  user_id: string;
-  team_id: string;
-  title: string;
-  date: string;
-  end_date?: string | null;
-  place: string | null;
-  pool_type?: number | null;
-  entry_status: string | null;
-  note: string | null;
-  created_at: string;
-  created_by: string | null;
-  users?: RawCompetitionUser | RawCompetitionUser[] | null;
-  created_by_user?: RawCompetitionUser | RawCompetitionUser[] | null;
-  records?: RawCompetitionRecord[] | null;
-  entries?: RawCompetitionEntry[] | null;
-}
+export type { TeamCompetition } from "@/hooks/queries/teamCompetitionQueries";
 
 // 「自分の記録を追加」フォームの初期値復元専用: 一覧クエリの軽量な records とは別に、
 // 編集フォームに必要な全フィールドをオンデマンド取得するための型 (styles 取得と同じパターン)
@@ -152,83 +93,36 @@ interface RawSelfRecordEntry {
   split_times?: RawSelfRecordSplitTime[] | null;
 }
 
-/**
- * Supabaseが返すユーザー情報（配列または単一オブジェクト）を単一オブジェクトに正規化
- */
-function normalizeUser(
-  user: RawCompetitionUser | RawCompetitionUser[] | null | undefined,
-): { name: string } | undefined {
-  if (!user) return undefined;
-  if (Array.isArray(user)) {
-    return user.length > 0 ? { name: user[0]!.name } : undefined; // user.length > 0 を三項演算子内で確認済み
-  }
-  return { name: user.name };
-}
-
-/**
- * Supabaseのクエリ結果をTeamCompetition[]に変換するマッパー関数
- */
-function mapToTeamCompetitions(
-  data: RawCompetitionData[] | null,
-): TeamCompetition[] {
-  if (!data) return [];
-
-  return data.map(
-    (item): TeamCompetition => ({
-      id: item.id,
-      user_id: item.user_id,
-      team_id: item.team_id,
-      title: item.title,
-      date: item.date,
-      end_date: item.end_date ?? null,
-      place: item.place,
-      // DB 由来の生の数値を PoolType (0 | 1) の値域に narrowing する。範囲外/NULL は 0 (短水路) にフォールバック
-      pool_type: isPoolType(item.pool_type) ? item.pool_type : 0,
-      entry_status: isValidEntryStatus(item.entry_status)
-        ? item.entry_status
-        : undefined,
-      note: item.note,
-      created_at: item.created_at,
-      created_by: item.created_by,
-      users: normalizeUser(item.users),
-      created_by_user: normalizeUser(item.created_by_user),
-      records: item.records?.map((record) => ({
-        id: record.id,
-        time: record.time,
-        users: normalizeUser(record.users),
-      })),
-      entries: item.entries?.map((entry) => ({
-        id: entry.id,
-        user_id: entry.user_id,
-        style_id: entry.style_id,
-        entry_time: entry.entry_time,
-        users: normalizeUser(entry.users),
-      })),
-    }),
-  );
-}
-
-function isValidEntryStatus(
-  status: string | null,
-): status is "before" | "open" | "closed" {
-  return status === "before" || status === "open" || status === "closed";
-}
-
-export interface TeamCompetitionsProps {
+export interface TeamCompetitionActionsOptions {
   teamId: string;
   isAdmin?: boolean;
 }
 
-export default function TeamCompetitions({
+export interface TeamCompetitionActions {
+  /** 大会 1 件分のカード */
+  renderCard: (competition: TeamCompetition) => React.ReactNode;
+  /** 作成・編集フォーム・エントリー・記録一覧・自分の記録・削除確認のモーダル (一覧の外に 1 回だけ置く) */
+  modals: React.ReactNode;
+  /** 管理者ビュー: 大会を追加 */
+  openAddForm: () => void;
+  /** 記録一覧を開く (カードを押したときと同じ。外からのリンク用) */
+  openRecords: (competition: TeamCompetition) => void;
+  /** 保存・削除の失敗 (一覧の代わりに表示する) */
+  error: string | null;
+  clearError: () => void;
+}
+
+export function useTeamCompetitionActions({
   teamId,
   isAdmin = false,
-}: TeamCompetitionsProps) {
+}: TeamCompetitionActionsOptions): TeamCompetitionActions {
   const { supabase, user } = useAuth();
   const invalidateRankings = useInvalidateTeamRankings();
   const router = useRouter();
   const t = useTranslations("teams");
-  const [competitions, setCompetitions] = useState<TeamCompetition[]>([]);
-  const [loading, setLoading] = useState(true);
+  const locale = useLocale() as SupportedLocale;
+  const queryClient = useQueryClient();
+  // 保存・削除の失敗など、一覧の取得以外で出すエラー (以前と同じく一覧の代わりに表示する)
   const [error, setError] = useState<string | null>(null);
   const [selectedCompetition, setSelectedCompetition] =
     useState<TeamCompetition | null>(null);
@@ -236,8 +130,6 @@ export default function TeamCompetitions({
   const [showRecordsModal, setShowRecordsModal] = useState(false);
   const [selectedCompetitionForRecords, setSelectedCompetitionForRecords] =
     useState<TeamCompetition | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [selfRecordCompetition, setSelfRecordCompetition] =
@@ -263,7 +155,6 @@ export default function TeamCompetitions({
   const [entryEditorTargetEntryId, setEntryEditorTargetEntryId] = useState<string | undefined>(
     undefined,
   );
-  const pageSize = 20;
 
   const {
     isBasicFormOpen,
@@ -273,6 +164,7 @@ export default function TeamCompetitions({
     openBasicForm,
     closeBasicForm,
     setLoading: setFormLoading,
+    setEditingData,
     // タブモーダル (エントリー編集/追加。D2/D6, R6): CompetitionBasicForm と
     // isOpen/isBasicFormOpen が排他制御されることを除き selectedDate/editingData/isLoading の
     // 状態スロットは共有する (store 自身の設計。openTabModal が isBasicFormOpen を false にする)
@@ -284,100 +176,29 @@ export default function TeamCompetitions({
     setCreatedEntries: setEntryTabCreatedEntries,
   } = useCompetitionStore();
 
-  // チームの大会一覧を取得（関数として抽出）
-  const loadTeamCompetitions = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const offset = (currentPage - 1) * pageSize;
-
-      // 総件数とデータを並列取得（パフォーマンス最適化）
-      const [countResult, competitionsResult] = await Promise.all([
-        // 総件数を取得
-        supabase
-          .from("competitions")
-          .select("*", { count: "exact", head: true })
-          .eq("team_id", teamId),
-        // チームIDが設定された大会を取得（エントリー情報も含む）
-        supabase
-          .from("competitions")
-          .select(
-            `
-            id,
-            user_id,
-            team_id,
-            title,
-            date,
-            end_date,
-            place,
-            pool_type,
-            entry_status,
-            note,
-            created_at,
-            created_by,
-            users!competitions_user_id_fkey (
-              name
-            ),
-            created_by_user:users!competitions_created_by_fkey (
-              name
-            ),
-            records (
-              id,
-              time,
-              users!records_user_id_fkey (
-                name
-              )
-            ),
-            entries (
-              id,
-              user_id,
-              style_id,
-              entry_time,
-              users!entries_user_id_fkey (
-                name
-              )
-            )
-          `,
-          )
-          .eq("team_id", teamId)
-          .order("date", { ascending: false })
-          .range(offset, offset + pageSize - 1),
-      ]);
-
-      if (countResult.error) throw countResult.error;
-      if (competitionsResult.error) throw competitionsResult.error;
-
-      setTotalCount(countResult.count || 0);
-      setCompetitions(
-        mapToTeamCompetitions(
-          competitionsResult.data as RawCompetitionData[] | null,
-        ),
-      );
-    } catch (err) {
-      console.error("チーム大会情報の取得に失敗:", err);
-      setError(t("competitions.error"));
-    } finally {
-      setLoading(false);
-    }
-  }, [teamId, supabase, currentPage, pageSize, t]);
-
-  // 初回読み込み
-  useEffect(() => {
-    loadTeamCompetitions();
-  }, [loadTeamCompetitions]);
+  // 大会一覧 (今日以降・過去)・出欠の月別サマリ・(指定時は) その大会のモーダルを最新化する。
+  // 保存・削除の直後に呼び、保存前の内容が残らないよう再取得の完了まで待つ。
+  // 表示していない一覧・閉じているモーダルのキャッシュは捨てるので、保存後に
+  // 過去を開き直したりモーダルを開き直したりしても保存前の内容は出ない
+  // (refreshQueriesAfterWrite の docstring 参照)
+  const loadTeamCompetitions = useCallback(
+    async (competitionId?: string) => {
+      await invalidateTeamCompetitionQueries(queryClient, teamId, competitionId);
+    },
+    [queryClient, teamId],
+  );
 
   const handleAddCompetition = () => {
     openBasicForm(new Date());
   };
 
+  // 編集フォームに既存の画像を出すための取得。開き直したときに前の取得結果を反映しないよう番号で区別する
+  const editImageRequestIdRef = useRef(0);
+
   // 管理者向け: 既存の大会を編集(CompetitionBasicForm を editData 付きで開く)
-  const handleEditCompetition = (
-    e: React.MouseEvent,
-    competition: TeamCompetition,
-  ) => {
-    e.stopPropagation();
-    openBasicForm(new Date(competition.date), {
+  // カードのクリックとの切り分けは呼び出し側 (「⋯」メニュー) が行う
+  const handleEditCompetition = (competition: TeamCompetition) => {
+    const baseEditData = {
       id: competition.id,
       type: "competition",
       date: competition.date,
@@ -386,7 +207,37 @@ export default function TeamCompetitions({
       place: competition.place || "",
       pool_type: competition.pool_type,
       note: competition.note || "",
-    } as EditingData);
+    };
+    openBasicForm(new Date(competition.date), baseEditData as EditingData);
+
+    // 既存の画像は署名付き URL の解決を待たずにフォームを開き、解決後に editingData へ足す
+    // (ダッシュボードの編集と同じ。swimhub-tasks#58)
+    const requestId = ++editImageRequestIdRef.current;
+    void (async () => {
+      try {
+        const { data, error: imagePathsError } = await supabase
+          .from("competitions")
+          .select("image_paths")
+          .eq("id", competition.id)
+          .single();
+        if (imagePathsError) throw imagePathsError;
+        const paths = (data as { image_paths: string[] | null } | null)?.image_paths ?? [];
+        if (paths.length === 0) return;
+        const images = await resolveGalleryImages("competition-images", paths);
+        const state = useCompetitionStore.getState();
+        if (
+          editImageRequestIdRef.current !== requestId ||
+          !state.isBasicFormOpen ||
+          state.editingData?.id !== competition.id ||
+          images.length === 0
+        ) {
+          return;
+        }
+        setEditingData({ ...baseEditData, images } as EditingData);
+      } catch (err) {
+        console.error("大会の画像の取得に失敗:", err);
+      }
+    })();
   };
 
   const handleCompetitionBasicSubmit = async (
@@ -398,7 +249,7 @@ export default function TeamCompetitions({
       poolType: number;
       note: string;
     },
-    _imageData?: CompetitionImageData,
+    imageData?: CompetitionImageData,
     _options?: { continueToNext?: boolean; skipEntry?: boolean },
   ) => {
     if (!user) {
@@ -411,8 +262,9 @@ export default function TeamCompetitions({
     try {
       const api = new TeamRecordsAPI(supabase);
 
-      if (editingData?.id) {
-        await api.update(editingData.id, {
+      let competitionId = editingData?.id;
+      if (competitionId) {
+        await api.update(competitionId, {
           date: basicData.date,
           end_date: basicData.endDate || null,
           title: basicData.title || null,
@@ -421,7 +273,7 @@ export default function TeamCompetitions({
           note: basicData.note || null,
         });
       } else {
-        await api.create({
+        const created = await api.create({
           user_id: user.id,
           team_id: teamId,
           date: basicData.date,
@@ -431,14 +283,28 @@ export default function TeamCompetitions({
           pool_type: basicData.poolType,
           note: basicData.note || null,
         });
+        competitionId = created.id;
+      }
+
+      // 画像 (追加・削除)。大会本体は保存済みなので、失敗しても一覧は更新して理由を出す
+      let imageSaveFailed = false;
+      if (competitionId && imageData && hasParentImageChanges(imageData)) {
+        try {
+          await saveParentImages(supabase, "competition", competitionId, imageData);
+        } catch (imageErr) {
+          console.error("大会の画像の保存に失敗:", imageErr);
+          imageSaveFailed = true;
+        }
       }
 
       closeBasicForm();
-      if (currentPage !== 1) {
-        setCurrentPage(1);
-      } else {
-        await loadTeamCompetitions();
+      if (editingData?.id) {
+        // 大会日の変更で紐づく記録が別年度のランキングへ移るため、更新は対象
+        // (作成は記録が紐づいていないので対象外。判断軸は invalidateTeamRankings の docstring)
+        invalidateRankings();
       }
+      await loadTeamCompetitions(competitionId);
+      if (imageSaveFailed) setError(t("competitionForm.imageSaveFailed"));
     } catch (err) {
       console.error(
         editingData?.id ? "大会の更新に失敗:" : "大会の作成に失敗:",
@@ -455,8 +321,7 @@ export default function TeamCompetitions({
   };
 
   // 管理者向け: 削除確認モーダルを開く
-  const handleRequestDelete = (e: React.MouseEvent, competitionId: string) => {
-    e.stopPropagation();
+  const handleRequestDelete = (competitionId: string) => {
     setPendingDeleteId(competitionId);
   };
 
@@ -476,19 +341,16 @@ export default function TeamCompetitions({
       // 使わず自前で再読み込みするため、ランキング側は明示的に落とす。
       // (Provider が無い環境では no-op。理由は useInvalidateTeamRankings の docstring)
       invalidateRankings();
+      // 紐づく記録の大会名が消えるのでベストタイム表 (大会名を表示する) も落とす
+      void invalidateTeamMemberBestTimes(queryClient, teamId);
       setPendingDeleteId(null);
-      await loadTeamCompetitions();
+      await loadTeamCompetitions(pendingDeleteId);
     } catch (err) {
       console.error("大会の削除に失敗:", err);
       setError(t("competitionForm.deleteFailed"));
     } finally {
       setDeleting(false);
     }
-  };
-
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page);
-    // loadTeamCompetitionsはuseEffectで自動実行される
   };
 
   // 記録入力ページへ遷移
@@ -508,12 +370,13 @@ export default function TeamCompetitions({
   };
 
   // 記録一覧モーダルを開く
-  const handleOpenRecords = (competition: TeamCompetition) => {
+  const handleOpenRecords = useCallback((competition: TeamCompetition) => {
     setSelectedCompetitionForRecords(competition);
     setShowRecordsModal(true);
-  };
+  }, []);
 
-  // 一般メンバー含む全員向け: 自分の記録を追加(RecordLogForm を competitionId 付きで開く)
+  // 利用者ビュー向け: 自分の記録を追加(RecordLogForm を competitionId 付きで開く)。
+  // 管理者ビューには出さない (mobile と同じく代理入力ボタンだけ。swimhub-tasks #112)
   const handleOpenSelfRecord = (
     e: React.MouseEvent,
     competition: TeamCompetition,
@@ -543,7 +406,7 @@ export default function TeamCompetitions({
     // タイムが空欄のまま種目のみ復元される状態に degrade する。一覧クエリ (loadTeamCompetitions)
     // の records select は widen しない方針のため、ここで別クエリとして取得する)。
     //
-    // この導線は isAdmin ガードが無く一般メンバーも操作できるため、records テーブルを
+    // この導線は一般メンバーが操作するため、records テーブルを
     // 直接クエリし、competition_id と user_id の2条件でサーバー側に絞り込みを要求する
     // (C3, PM実測・PM裁定2)。これにより他メンバーの note/video_path/split_times 等の
     // 私的データが一切ネットワークレスポンスに含まれない。
@@ -691,8 +554,15 @@ export default function TeamCompetitions({
       // TeamCompetitionEntryModal の一覧・カード一覧は自動更新されない。
       // entryModalNonce を bump して TeamCompetitionEntryModal を強制再マウントし、
       // カード一覧も合わせて再読み込みする (SC1)。
+      // 再マウント時に保存前のエントリー一覧がキャッシュから一瞬表示されないよう、
+      // そのモーダルのキャッシュは捨ててから再マウントする (以前と同じ 読み込み表示 → 最新)。
+      if (selectedCompetition) {
+        queryClient.removeQueries({
+          queryKey: teamDetailKeys.competitionEntriesAll(teamId, selectedCompetition.id),
+        });
+      }
       setEntryModalNonce((n) => n + 1);
-      loadTeamCompetitions();
+      void loadTeamCompetitions();
     },
     allowParentUpdate: false,
   });
@@ -878,7 +748,10 @@ export default function TeamCompetitions({
       }
 
       handleCloseSelfRecordForm();
-      await loadTeamCompetitions();
+      // 記録が増減・変化したので、ランキング・ベストタイム表・この大会の記録一覧も落とす
+      invalidateRankings();
+      void invalidateTeamMemberBestTimes(queryClient, teamId);
+      await loadTeamCompetitions(selfRecordCompetition.id);
     } catch (err) {
       console.error("記録の登録に失敗:", err);
       // ここで setError しない (Reviewer/PM 実測: このモーダルは RecordLogForm の
@@ -891,313 +764,136 @@ export default function TeamCompetitions({
     }
   };
 
-  return (
+  const renderCard = (competition: TeamCompetition): React.ReactNode => {
+    const competitionTitle =
+      competition.title || t("competitions.fallbackTitle");
+    // 水路 (mobile の TeamCompetitionList と同じ表記)。pool_type: 0 = 短水路(25m) / 1 = 長水路(50m)
+    const poolTypeParen = competition.pool_type === 1 ? "(50m)" : "(25m)";
+    const poolTypeLabel =
+      competition.pool_type === 1
+        ? t("competitionRecordsModal.poolTypeLong")
+        : t("competitionRecordsModal.poolTypeShort");
+    // 明日以降の大会は「エントリー」、今日・過去の大会は「記録」だけを出す
+    // (mobile と同じ出し分け。管理者も同じ。swimhub-tasks #60)
+    const isEntryPhase = isEntryTabVisible(competition.date);
+    const entryStatus = resolveEntryStatus(competition.date, competition.entry_status);
+    // 複数日開催は終了日を「〜 8月14日(土)」の形で添える (開始日は左の日付ブロック)
+    const endDateLabel =
+      competition.end_date && competition.end_date !== competition.date
+        ? formatDate(competition.end_date, "shortWithWeekday", locale)
+        : null;
+
+    const actions = isEntryPhase ? (
+      // エントリー管理モーダルを開く (管理者の代理エントリーはモーダル内の
+      // 「エントリーを代理入力」ボタンから。受付中のときだけ出る)
+      <button
+        type="button"
+        onClick={(e) => handleEntryClick(e, competition)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="inline-flex items-center px-2.5 py-1.5 text-xs sm:text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+      >
+        <ClipboardDocumentListIcon className="h-4 w-4 mr-1" aria-hidden="true" />
+        {t("competitions.card.entryButton")}
+      </button>
+    ) : isAdmin ? (
+      // 管理者ビュー: 記録の代理入力ページへ
+      <button
+        type="button"
+        onClick={(e) => handleRecordClick(e, competition.id)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="inline-flex items-center px-2.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
+      >
+        <PencilSquareIcon className="h-4 w-4 mr-1" aria-hidden="true" />
+        {t("competitions.card.recordsButton")}
+      </button>
+    ) : (
+      // 利用者ビュー: 自分の記録を追加
+      <button
+        type="button"
+        onClick={(e) => handleOpenSelfRecord(e, competition)}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="inline-flex items-center px-2.5 py-1.5 text-xs sm:text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+      >
+        <PlusIcon className="h-4 w-4 mr-1" aria-hidden="true" />
+        {t("competitions.selfRecordButton")}
+      </button>
+    );
+
+    return (
+      // 記録の有無に関わらず、カードを押したら記録一覧を開く (0件なら一覧側で空表示。
+      // mobile と同じ。swimhub-tasks #103)
+      <ScheduleCard
+        key={competition.id}
+        kind="competition"
+        date={competition.date}
+        title={competitionTitle}
+        badge={
+          // エントリーステータスバッジ。過去の大会 (昨日以前) には出さない。
+          // 今日以降は大会日を織り込んだ実効ステータス (未設定は「受付前」) を出す
+          // (mobile の TeamCompetitionList と同じ。swimhub-tasks #68)
+          !isCompetitionDateInPast(competition.date) ? (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                entryStatus === "open"
+                  ? "bg-green-100 text-green-800"
+                  : entryStatus === "closed"
+                    ? "bg-red-100 text-red-800"
+                    : "bg-gray-100 text-gray-800"
+              }`}
+              data-testid="team-competition-entry-status-badge"
+            >
+              {t(`competitions.entryStatus.${entryStatus}`)}
+            </span>
+          ) : null
+        }
+        details={[
+          endDateLabel ? (
+            <span className="inline-flex items-center gap-1">
+              <CalendarDaysIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+              〜 {endDateLabel}
+            </span>
+          ) : null,
+          // 場所と水路。場所が無いときは水路だけを出す (mobile と同じ。swimhub-tasks #104)
+          <span key="place" className="inline-flex items-center gap-1">
+            <MapPinIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+            {competition.place || poolTypeLabel} {poolTypeParen}
+          </span>,
+        ]}
+        note={competition.note}
+        actions={actions}
+        menuItems={
+          isAdmin
+            ? [
+                {
+                  key: "edit",
+                  label: t("competitions.card.editButton"),
+                  icon: PencilSquareIcon,
+                  onSelect: () => handleEditCompetition(competition),
+                  testId: "team-competition-edit-button",
+                },
+                {
+                  key: "delete",
+                  label: t("competitions.card.deleteButton"),
+                  icon: TrashIcon,
+                  tone: "danger",
+                  onSelect: () => handleRequestDelete(competition.id),
+                  testId: "team-competition-delete-button",
+                },
+              ]
+            : []
+        }
+        menuTestId="team-competition-menu-button"
+        onOpen={() => handleOpenRecords(competition)}
+        ariaLabel={t("competitions.card.viewRecordsAriaLabel", {
+          title: competitionTitle,
+        })}
+        testId="team-competition-card"
+      />
+    );
+  };
+
+  const modals = (
     <>
-      <div className="bg-white rounded-lg shadow p-6">
-        {/* ヘッダー(データ読み込み中/エラー時も常に描画し、大会追加ボタンを即座に操作可能にする) */}
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-semibold text-gray-900">
-            {t("competitions.title", { count: competitions.length })}
-          </h2>
-          {isAdmin && (
-            <button
-              onClick={handleAddCompetition}
-              className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-            >
-              <PlusIcon className="h-5 w-5 mr-2" />
-              {t("competitions.addButton")}
-            </button>
-          )}
-        </div>
-
-        {loading ? (
-          <div className="animate-pulse">
-            <div className="space-y-3">
-              {[...Array(3)].map((_, index) => (
-                <div
-                  key={index}
-                  className="border border-gray-200 rounded-lg p-4"
-                >
-                  <div className="h-4 bg-gray-200 rounded w-24 mb-2"></div>
-                  <div className="h-3 bg-gray-200 rounded w-32 mb-1"></div>
-                  <div className="h-3 bg-gray-200 rounded w-20"></div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : error ? (
-          <div className="text-center py-8">
-            <p className="text-red-600 mb-4">{error}</p>
-            <button
-              onClick={() => router.refresh()}
-              className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
-            >
-              {t("competitions.retry")}
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {competitions.map((competition) => {
-              const hasRecords =
-                competition.records && competition.records.length > 0;
-              const canViewRecords = hasRecords;
-              return (
-                <div
-                  key={competition.id}
-                  onClick={() =>
-                    canViewRecords ? handleOpenRecords(competition) : undefined
-                  }
-                  onKeyDown={(e) => {
-                    if (
-                      canViewRecords &&
-                      (e.key === "Enter" || e.key === " ")
-                    ) {
-                      e.preventDefault();
-                      handleOpenRecords(competition);
-                    }
-                  }}
-                  aria-label={
-                    canViewRecords
-                      ? t("competitions.card.viewRecordsAriaLabel", {
-                          title:
-                            competition.title ||
-                            t("competitions.fallbackTitle"),
-                        })
-                      : undefined
-                  }
-                  tabIndex={canViewRecords ? 0 : undefined}
-                  role={canViewRecords ? "button" : undefined}
-                  className={`w-full text-left border border-gray-200 rounded-lg p-4 transition-colors duration-200 ${
-                    canViewRecords
-                      ? "cursor-pointer hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                      : "cursor-default"
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2 flex-wrap">
-                        <TrophyIcon className="h-5 w-5 text-blue-500" />
-                        <span className="text-lg font-medium text-gray-900">
-                          {competition.title || t("competitions.fallbackTitle")}
-                        </span>
-                        {/* エントリーステータスバッジ */}
-                        {competition.entry_status && (
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                              competition.entry_status === "open"
-                                ? "bg-green-100 text-green-800"
-                                : competition.entry_status === "closed"
-                                  ? "bg-red-100 text-red-800"
-                                  : "bg-gray-100 text-gray-800"
-                            }`}
-                          >
-                            {competition.entry_status === "open"
-                              ? t("competitions.entryStatus.open")
-                              : competition.entry_status === "closed"
-                                ? t("competitions.entryStatus.closed")
-                                : t("competitions.entryStatus.before")}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center space-x-2 mb-1">
-                        <CalendarDaysIcon className="h-4 w-4 text-gray-400" />
-                        <span className="text-sm text-gray-600">
-                          {(() => {
-                            const competitionDate = new Date(
-                              competition.date + "T00:00:00",
-                            );
-                            return isValid(competitionDate)
-                              ? format(competitionDate, "yyyy年M月d日(EEE)", {
-                                  locale: ja,
-                                })
-                              : "-";
-                          })()}
-                        </span>
-                      </div>
-
-                      {competition.place && (
-                        <div className="flex items-center space-x-2 mb-1">
-                          <MapPinIcon className="h-4 w-4 text-gray-400" />
-                          <span className="text-sm text-gray-600">
-                            {competition.place}
-                          </span>
-                        </div>
-                      )}
-
-                      {competition.note && (
-                        <p className="text-sm text-gray-600 mb-2 mt-2">
-                          {competition.note}
-                        </p>
-                      )}
-
-                      {/* 記録情報 */}
-                      {competition.records &&
-                      competition.records.length > 0 ? (
-                        <div className="mt-2 flex items-center gap-2">
-                          <span className="text-sm text-green-600 font-medium flex items-center gap-1">
-                            <ChartBarIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            {t("competitions.card.recordCount", {
-                              count: competition.records.length,
-                            })}
-                          </span>
-                          <span className="text-xs text-gray-500 flex items-center">
-                            <EyeIcon className="h-3 w-3 mr-1" />
-                            {t("competitions.card.tapForDetails")}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="mt-2 flex items-center gap-2">
-                          <span className="text-sm text-gray-500 flex items-center gap-1">
-                            <ChartBarIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            {t("competitions.card.noRecords")}
-                          </span>
-                          <span className="text-xs text-blue-600 flex items-center">
-                            <PlusIcon className="h-3 w-3 mr-1" />
-                            {t("competitions.card.addable")}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* エントリー情報 */}
-                      {competition.entries &&
-                        competition.entries.length > 0 && (
-                          <div className="mt-1">
-                            <span className="text-sm text-blue-600 flex items-center gap-1">
-                              <PencilSquareIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                              エントリー: {competition.entries.length}件
-                            </span>
-                          </div>
-                        )}
-
-                      <div className="mt-2">
-                        <span className="text-xs text-gray-500">
-                          作成者:{" "}
-                          {competition.users?.name ||
-                            competition.created_by_user?.name ||
-                            "Unknown"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-end gap-2">
-                      <p className="text-xs text-gray-500">
-                        {format(new Date(competition.created_at), "M/d HH:mm")}
-                      </p>
-
-                      {/* アクションボタン */}
-                      <div className="flex gap-2 flex-wrap justify-end">
-                        {/* エントリー管理ボタン（非adminは過去日を非表示。今日・未来は表示、従来どおり）。
-                            admin は過去日でも表示する (R9) — 撤去前のカード上「エントリー代理一括入力」
-                            ボタンは isAdmin のみでガードされ日付制限が無かった (実測: efcf7c37^)。
-                            そのボタンをこのカードの「エントリー」ボタン一本に統合した (R4) ため、
-                            admin の代理一括入力への到達能力 (日付を問わない) をここで維持しないと
-                            過去大会に対して代理入力ページへ到達できなくなる退行が生じる */}
-                        {(isAdmin || !isCompetitionDateInPast(competition.date)) && (
-                          <button
-                            onClick={(e) => handleEntryClick(e, competition)}
-                            className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                          >
-                            <ClipboardDocumentListIcon className="h-4 w-4 mr-1" />
-                            {t("competitions.card.entryButton")}
-                          </button>
-                        )}
-
-                        {/* 一般メンバー含む全員向け: 自分の記録を追加 */}
-                        <button
-                          onClick={(e) => handleOpenSelfRecord(e, competition)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                        >
-                          <PlusIcon className="h-4 w-4 mr-1" />
-                          {t("competitions.selfRecordButton")}
-                        </button>
-
-                        {/* エントリー代理一括入力ボタンはカードから撤去し、エントリー管理モーダル内へ
-                            移設した (R4)。admin はカードの「エントリー」ボタン (上) からモーダルを開き、
-                            モーダル内の「エントリーを代理入力」ボタンからこのページへ遷移する
-                            (TeamCompetitionEntryModal.tsx の handleAdminBulkEntryClick)。 */}
-
-                        {/* 記録入力ボタン（adminのみ） */}
-                        {isAdmin && (
-                          <button
-                            onClick={(e) =>
-                              handleRecordClick(e, competition.id)
-                            }
-                            className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
-                          >
-                            <PencilSquareIcon className="h-4 w-4 mr-1" />
-                            {t("competitions.card.recordsButton")}
-                          </button>
-                        )}
-                      </div>
-
-                      {/* 編集・削除ボタン（adminのみ） */}
-                      {isAdmin && (
-                        <div className="flex gap-1">
-                          <button
-                            onClick={(e) =>
-                              handleEditCompetition(e, competition)
-                            }
-                            onKeyDown={(e) => e.stopPropagation()}
-                            data-testid="team-competition-edit-button"
-                            className="inline-flex items-center px-2 py-1 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                            aria-label={t("competitions.card.editButton")}
-                          >
-                            <PencilSquareIcon className="h-3.5 w-3.5 mr-1" />
-                            {t("competitions.card.editButton")}
-                          </button>
-                          <button
-                            onClick={(e) =>
-                              handleRequestDelete(e, competition.id)
-                            }
-                            onKeyDown={(e) => e.stopPropagation()}
-                            data-testid="team-competition-delete-button"
-                            className="inline-flex items-center px-2 py-1 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-md transition-colors"
-                            aria-label={t("competitions.card.deleteButton")}
-                          >
-                            <TrashIcon className="h-3.5 w-3.5 mr-1" />
-                            {t("competitions.card.deleteButton")}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {competitions.length === 0 && (
-              <div className="text-center py-8">
-                <TrophyIcon className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-600">{t("competitions.empty")}</p>
-                {isAdmin && (
-                  <button
-                    onClick={handleAddCompetition}
-                    className="mt-4 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
-                  >
-                    {t("competitions.addButton")}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ページング */}
-        {!loading && !error && totalCount > 0 && (
-          <div className="mt-4 pt-4 px-4 sm:px-6 pb-6 border-t border-gray-200">
-            <Pagination
-              currentPage={currentPage}
-              totalPages={Math.ceil(totalCount / pageSize)}
-              totalItems={totalCount}
-              itemsPerPage={pageSize}
-              onPageChange={handlePageChange}
-            />
-          </div>
-        )}
-      </div>
-
       {/* チーム大会作成・編集モーダル */}
       <Suspense fallback={null}>
         <CompetitionBasicForm
@@ -1217,6 +913,7 @@ export default function TeamCompetitions({
                   place: (editingData as { place?: string }).place,
                   pool_type: (editingData as { pool_type?: number }).pool_type,
                   note: (editingData as { note?: string }).note,
+                  images: (editingData as { images?: ExistingImage[] }).images,
                 }
               : undefined
           }
@@ -1234,15 +931,15 @@ export default function TeamCompetitions({
             setShowEntryModal(false);
             setSelectedCompetition(null);
             // モーダルを閉じた後、リストを再読み込み（ステータス変更が反映されるように）
-            loadTeamCompetitions();
+            void loadTeamCompetitions();
           }}
           competitionId={selectedCompetition.id}
           competitionTitle={
             selectedCompetition.title || t("competitions.fallbackTitle")
           }
           teamId={teamId}
-          // 追加スプリント D11: 自身のルート固定 isAdmin prop をそのまま渡す。
-          // モーダル内部の data.isAdmin (実ロール) とは別物 (往路の判定用)
+          // 表示中のビュー (管理者ビューか) をそのまま渡す。モーダル内の管理操作
+          // (受付状況の変更・代理入力) はこの値で出し分ける (swimhub-tasks #67)
           routeIsAdmin={isAdmin}
           onOpenSelfEntry={handleOpenEntryEditor}
         />
@@ -1281,6 +978,7 @@ export default function TeamCompetitions({
             selectedCompetitionForRecords.title ||
             t("competitions.fallbackTitle")
           }
+          isAdmin={isAdmin}
         />
       )}
 
@@ -1311,4 +1009,13 @@ export default function TeamCompetitions({
       />
     </>
   );
+
+  return {
+    renderCard,
+    modals,
+    openAddForm: handleAddCompetition,
+    openRecords: handleOpenRecords,
+    error,
+    clearError: () => setError(null),
+  };
 }

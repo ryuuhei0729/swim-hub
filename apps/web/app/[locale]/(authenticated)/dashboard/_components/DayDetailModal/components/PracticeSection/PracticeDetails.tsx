@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   PencilIcon,
   TrashIcon,
@@ -11,8 +11,8 @@ import {
   DocumentTextIcon,
 } from "@heroicons/react/24/outline";
 import { BoltIcon } from "@heroicons/react/24/solid";
-import { format, parseISO, isValid } from "date-fns";
-import { ja } from "date-fns/locale";
+import { parseISO, isValid } from "date-fns";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 
 const ShareCardModal = dynamic(
   () =>
@@ -27,15 +27,12 @@ import ImageGallery, { GalleryImage } from "@/components/ui/ImageGallery";
 import { resolveGalleryImages } from "@/lib/image-url";
 import { hexToRgba, mixWithWhite, CALENDAR_COLOR_ALPHA } from "@apps/shared/utils/colorAlpha";
 import { DEFAULT_PRACTICE_COLOR } from "@apps/shared/utils/calendarColorResolver";
-import type {
-  Practice,
-  PracticeLogWithTimes,
-  PracticeTime,
-  PracticeTag,
-  TimeEntry,
-} from "@apps/shared/types";
+import type { PracticeLogWithTimes, PracticeTag, TimeEntry } from "@apps/shared/types";
+import { usePracticeDetailQuery } from "@/hooks/queries/dayDetailQueries";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { AttendanceButton } from "../AttendanceSection";
-import type { PracticeDetailsProps, FormattedPracticeLog } from "../../types";
+import { TeamRecordsButton } from "../TeamRecordsSection";
+import type { PracticeDetailsProps } from "../../types";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 
 // 色の明度に基づいてテキスト色を決定する関数
@@ -46,10 +43,6 @@ const getTextColor = (backgroundColor: string) => {
   const b = parseInt(hex.substr(4, 2), 16);
   const brightness = (r * 299 + g * 587 + b * 114) / 1000;
   return brightness > 128 ? "#000000" : "#FFFFFF";
-};
-
-type PracticeWithFormattedLogs = Omit<Practice, "practiceLogs" | "practice_logs"> & {
-  practiceLogs: FormattedPracticeLog[];
 };
 
 export function PracticeDetails({
@@ -65,7 +58,9 @@ export function PracticeDetails({
   teamId,
   teamName,
   onShowAttendance,
+  onShowTeamRecords,
   color,
+  targetLogId,
 }: PracticeDetailsProps) {
   const { supabase, user } = useAuth();
   const wrapperColor = color ?? DEFAULT_PRACTICE_COLOR;
@@ -73,7 +68,9 @@ export function PracticeDetails({
   // 既存ユーザーの見た目をピクセル一致で維持する。カスタム色時のみ動的着色する(C2/C5対応)。
   const isDefaultColor = wrapperColor === DEFAULT_PRACTICE_COLOR;
   const t = useTranslations("practice");
+  const locale = useLocale() as SupportedLocale;
   const tDash = useTranslations("dashboard");
+  const tCommon = useTranslations("common");
   const userId = user?.id;
 
   // 種目コードをローカライズラベルに変換。practice_logs.style は CHECK 制約の無い
@@ -87,145 +84,64 @@ export function PracticeDetails({
     // DB の name_jp 値（ベストタイム由来）がそのまま来た場合はそのまま返す
     return styleValue;
   };
-  const [practice, setPractice] = useState<PracticeWithFormattedLogs | null>(null);
   const [practiceImages, setPracticeImages] = useState<GalleryImage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [sharePracticeData, setSharePracticeData] = useState<PracticeShareData | null>(null);
+  // 削除確認中の練習メニューID(null は確認ダイアログを閉じている状態。mobile と同じく削除前に確認する)
+  const [pendingDeleteLogId, setPendingDeleteLogId] = useState<string | null>(null);
+  // ConfirmDialog は onCancel の参照が変わるたびにフォーカス移動をやり直すため、参照を固定する
+  const closeDeleteLogConfirm = useCallback(() => setPendingDeleteLogId(null), []);
 
+  // 練習詳細 (開くたびに取り直す。同じ練習を開き直したときは前回の内容を先に表示する)
+  const {
+    data: practiceDetail,
+    error,
+    refetch,
+  } = usePracticeDetailQuery(supabase, {
+    practiceId,
+    isTeamPractice,
+    userId: userId ?? null,
+  });
+  const practice = practiceDetail?.practice ?? null;
+
+  // 練習ログの更新 (カレンダーの再取得で updateKey が変わる) に追随して取り直す
+  const lastUpdateKeyRef = useRef(practiceLogUpdateKey);
   useEffect(() => {
+    if (lastUpdateKeyRef.current === practiceLogUpdateKey) return;
+    lastUpdateKeyRef.current = practiceLogUpdateKey;
+    void refetch();
+  }, [practiceLogUpdateKey, refetch]);
+
+  // 画像の署名URL解決は本文表示をブロックしない（fire-and-forget）。
+  // 署名付きURLは期限があるのでクエリデータには入れず、表示のたびに解決する
+  const imagePathsKey = practiceDetail ? JSON.stringify(practiceDetail.imagePaths) : null;
+  useEffect(() => {
+    if (imagePathsKey === null) return;
     let cancelled = false;
-    const timeoutId = setTimeout(() => {
+    const imagePaths = JSON.parse(imagePathsKey) as string[];
+    resolveGalleryImages("practice-images", imagePaths).then((images: GalleryImage[]) => {
       if (cancelled) return;
-      setLoading(false);
-      setError(new Error(tDash("practice.loadTimeout")));
-    }, 15000);
-
-    const loadPractice = async () => {
-      try {
-        setLoading(true);
-        const { data, error } = await supabase
-          .from("practices")
-          .select(
-            `
-            *,
-            practice_logs (
-              *,
-              practice_times (*),
-              practice_log_tags (
-                practice_tag:practice_tags (*)
-              )
-            )
-          `,
-          )
-          .eq("id", practiceId)
-          .single();
-
-        if (error) throw error;
-        if (!data) throw new Error("Practice data not found");
-
-        // データ整形
-        type PracticeLogFromDB = {
-          id: string;
-          user_id: string;
-          practice_id: string;
-          style: string;
-          swim_category?: "Swim" | "Pull" | "Kick";
-          rep_count: number;
-          set_count: number;
-          distance: number;
-          circle: number | null;
-          note: string | null;
-          video_path?: string | null;
-          video_thumbnail_path?: string | null;
-          practice_log_tags?: Array<{ practice_tag: PracticeTag }>;
-          practice_times?: PracticeTime[];
-          created_at?: string;
-          updated_at?: string;
-        };
-        type PracticeFromDB = Practice & {
-          practice_logs?: PracticeLogFromDB[];
-          image_paths?: string[];
-        };
-        const practiceData = data as PracticeFromDB;
-        // チーム練習の場合、ダッシュボードでは自分のログのみ表示
-        const filteredLogs =
-          isTeamPractice && userId
-            ? (practiceData.practice_logs || []).filter(
-                (log: PracticeLogFromDB) => log.user_id === userId,
-              )
-            : practiceData.practice_logs || [];
-        const formattedPractice: PracticeWithFormattedLogs = {
-          ...practiceData,
-          practiceLogs: filteredLogs.map(
-            (log: PracticeLogFromDB): FormattedPracticeLog => ({
-              id: log.id,
-              practiceId: log.practice_id,
-              style: log.style,
-              swim_category: log.swim_category,
-              repCount: log.rep_count,
-              setCount: log.set_count,
-              distance: log.distance,
-              circle: log.circle,
-              note: log.note,
-              video_path: log.video_path,
-              video_thumbnail_path: log.video_thumbnail_path,
-              tags:
-                log.practice_log_tags
-                  ?.map((plt: { practice_tag: PracticeTag }) => plt.practice_tag)
-                  .filter((tag): tag is PracticeTag => tag != null) || [],
-              times:
-                log.practice_times?.map((time: PracticeTime) => ({
-                  id: time.id,
-                  time: time.time,
-                  repNumber: time.rep_number,
-                  setNumber: time.set_number,
-                })) || [],
-              created_at: log.created_at,
-              updated_at: log.updated_at,
-            }),
-          ),
-        };
-
-        if (cancelled) return;
-        // 本文を先に表示し、画像の署名URL解決はブロックしない（fire-and-forget）
-        setPractice(formattedPractice);
-        clearTimeout(timeoutId);
-
-        const imagePaths = practiceData.image_paths || [];
-        resolveGalleryImages("practice-images", imagePaths).then((images: GalleryImage[]) => {
-          if (cancelled) return;
-          setPracticeImages(images);
-        });
-      } catch (err) {
-        clearTimeout(timeoutId);
-        console.error("練習詳細の取得エラー:", err);
-        if (!cancelled) setError(err as Error);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    loadPractice();
-
+      setPracticeImages(images);
+    });
     return () => {
       cancelled = true;
-      clearTimeout(timeoutId);
     };
-  }, [practiceId, supabase, practiceLogUpdateKey, isTeamPractice, userId, tDash]);
+  }, [imagePathsKey]);
 
-  if (loading) {
-    return <div className="mt-3 text-sm text-gray-500">{t("details.loading")}</div>;
-  }
-  if (error) {
-    return <div className="mt-3 text-sm text-red-600">{t("details.error")}</div>;
-  }
+  // データが無いときだけ読み込み中・エラーを表示する (裏での取り直し中・その失敗では隠さない)
   if (!practice) {
-    return null;
+    if (error) {
+      return <div className="mt-3 text-sm text-red-600">{t("details.error")}</div>;
+    }
+    return <div className="mt-3 text-sm text-gray-500">{t("details.loading")}</div>;
   }
 
   const practiceLogs = practice.practiceLogs || [];
+  // 一覧カードから開いたとき(targetLogId 指定)は押したメニュー1件だけを出す。
+  // シェアも見えているメニュー(visibleLogs)だけを対象にする (見えていないメニューを共有しない)
+  const visibleLogs = targetLogId
+    ? practiceLogs.filter((log) => log.id === targetLogId)
+    : practiceLogs;
 
   return (
     <div className="mt-3">
@@ -241,7 +157,7 @@ export function PracticeDetails({
         {/* Practice全体のヘッダー */}
         <div className="flex items-start justify-between">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2" data-testid="practice-log-summary">
+            <div className="flex flex-wrap items-center gap-2 mb-2" data-testid="practice-log-summary">
               <span
                 className={`text-sm sm:text-lg font-semibold px-2 sm:px-3 py-0.5 sm:py-1 rounded-lg flex items-center gap-1 sm:gap-2 ${
                   isDefaultColor
@@ -268,6 +184,9 @@ export function PracticeDetails({
               </span>
               {isTeamPractice && teamId && onShowAttendance && (
                 <AttendanceButton onClick={onShowAttendance} />
+              )}
+              {isTeamPractice && teamId && onShowTeamRecords && (
+                <TeamRecordsButton onClick={onShowTeamRecords} />
               )}
             </div>
             <div className="flex items-center gap-4 mb-2 flex-wrap">
@@ -326,7 +245,7 @@ export function PracticeDetails({
           )}
 
           {/* PracticeLogsがある場合の表示 */}
-          {practiceLogs.map((log, index: number) => {
+          {visibleLogs.map((log, index: number) => {
             const formattedLog = log;
             const allTimes = formattedLog.times || [];
 
@@ -381,7 +300,7 @@ export function PracticeDetails({
                   <div className="absolute top-1 right-1 sm:top-3 sm:right-3 flex items-center space-x-0.5 sm:space-x-2">
                     <button
                       onClick={() => {
-                        const menuItems: PracticeMenuItem[] = practiceLogs.map((log) => ({
+                        const menuItems: PracticeMenuItem[] = visibleLogs.map((log) => ({
                           style: log.style,
                           category: log.swim_category || "Swim",
                           distance: log.distance,
@@ -400,12 +319,12 @@ export function PracticeDetails({
                           })),
                         }));
 
-                        const totalDistance = practiceLogs.reduce(
+                        const totalDistance = visibleLogs.reduce(
                           (sum, log) => sum + log.distance * log.repCount * log.setCount,
                           0,
                         );
 
-                        const totalSets = practiceLogs.reduce(
+                        const totalSets = visibleLogs.reduce(
                           (sum, log) => sum + (log.setCount || 0),
                           0,
                         );
@@ -413,7 +332,7 @@ export function PracticeDetails({
                         const parsedDate = practice.date ? parseISO(practice.date) : null;
                         const formattedDate =
                           parsedDate && isValid(parsedDate)
-                            ? format(parsedDate, "yyyy年M月d日(E)", { locale: ja })
+                            ? formatDate(parsedDate, "longWithWeekday", locale)
                             : "";
 
                         setSharePracticeData({
@@ -491,7 +410,7 @@ export function PracticeDetails({
                       <PencilIcon className="h-3 w-3 sm:h-4 sm:w-4" />
                     </button>
                     <button
-                      onClick={() => onDeletePracticeLog?.(formattedLog.id)}
+                      onClick={() => setPendingDeleteLogId(formattedLog.id)}
                       className="p-1 sm:p-2 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
                       title={tDash("practice.deleteMenuTitle")}
                       data-testid="delete-practice-log-button"
@@ -718,6 +637,23 @@ export function PracticeDetails({
           </div>
         )}
       </div>
+
+      {/* 練習メニューの削除確認 */}
+      <ConfirmDialog
+        isOpen={pendingDeleteLogId !== null}
+        onConfirm={() => {
+          const logId = pendingDeleteLogId;
+          setPendingDeleteLogId(null);
+          if (logId) onDeletePracticeLog?.(logId);
+        }}
+        onCancel={closeDeleteLogConfirm}
+        title={tDash("mobile.deletePracticeConfirmTitle")}
+        message={tDash("mobile.deleteMenuConfirmMessage")}
+        confirmLabel={tDash("mobile.deleteButton")}
+        cancelLabel={tCommon("cancel")}
+        variant="danger"
+        initialFocus="cancel"
+      />
 
       {/* シェアカードモーダル */}
       {showShareModal && sharePracticeData && (

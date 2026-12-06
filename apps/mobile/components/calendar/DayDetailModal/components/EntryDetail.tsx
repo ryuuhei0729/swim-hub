@@ -1,8 +1,18 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { View, Text, Pressable } from "react-native";
+import React, { useMemo, useState } from "react";
+import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthProvider";
+import {
+  useInvalidateWhenChanged,
+  useIsAwaitingFreshData,
+} from "@/hooks/cachedQuery";
+import { DAY_DETAIL_QUERY_OPTIONS, dayDetailKeys } from "@/hooks/dayDetailQueries";
+import { resolveEntryStatus, type EntryStatus } from "@apps/shared/utils/entryStatus";
+import { useGalleryImages } from "@/hooks/useGalleryImages";
+import { ImageViewerModal } from "@/components/shared/ImageViewerModal";
 import { formatTime } from "@/utils/formatters";
 import { localizedStyleName } from "@/utils/styleName";
 import type { CalendarItem } from "@apps/shared/types/ui";
@@ -10,6 +20,7 @@ import { hexToRgba, mixWithWhite, CALENDAR_COLOR_ALPHA } from "@apps/shared/util
 import { darkenHex } from "@/utils/colorTone";
 import { styles } from "../styles";
 import type { EntryDetailProps, EntryData } from "../types";
+import { TeamRecordsButton } from "./TeamRecordsButton";
 
 // DayDetailModal から渡ってくる未カスタマイズ時のフォールバック色 (旧デフォルト青)。
 // RecordDetail と同一の判定・フォールバック値を使う(見た目のパリティのため)。
@@ -20,6 +31,16 @@ const LEGACY_WRAPPER_BORDER = "#DBEAFE";
 const LEGACY_ENTRY_BOX_BACKGROUND = "#FFF7ED";
 const LEGACY_ENTRY_BOX_BORDER = "#FED7AA";
 const LEGACY_ENTRY_BOX_TEXT = "#9A3412";
+
+interface EntryRow {
+  id: string;
+  style_id: number;
+  entry_time: number | null;
+  note: string | null;
+  style:
+    | { id: number; name_jp: string; style: string }
+    | { id: number; name_jp: string; style: string }[];
+}
 
 /**
  * エントリー詳細表示コンポーネント（大会ごとにグループ化、記録未登録）
@@ -32,10 +53,12 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
   note,
   entries,
   isTeamCompetition,
+  teamId = null,
   color = LEGACY_COMPETITION_ACCENT,
   onEditCompetition,
   onDeleteCompetition,
   onEditEntry,
+  onDeleteEntry,
   onAddRecord,
   onClose,
 }) => {
@@ -60,87 +83,125 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
     : hexToRgba(color, CALENDAR_COLOR_ALPHA.DAY_DETAIL_BORDER);
   const entryBoxTextColor = isDefaultAccent ? LEGACY_ENTRY_BOX_TEXT : darkenHex(color, 0.65);
   const { t, i18n } = useTranslation();
-  const { supabase } = useAuth();
-  const [actualEntries, setActualEntries] = useState<EntryData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { supabase, user } = useAuth();
+  const userId = user?.id;
 
-  const fetchEntries = useCallback(async () => {
-    try {
-      setLoading(true);
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
-      const { data: entryData, error } = await supabase
-        .from("entries")
-        .select(
-          `
+  // 自分のエントリーを取得する。同じ日を開き直したときは前回の内容をすぐ表示し、裏で取り直す。
+  // 種目名は表示言語で変わるので、キャッシュには行をそのまま持たせて描画時に組み立てる。
+  const entriesKey = dayDetailKeys.entries(competitionId, userId ?? "");
+  const entriesQuery = useQuery({
+    queryKey: entriesKey,
+    queryFn: async (): Promise<EntryRow[]> => {
+      try {
+        const { data: entryData, error } = await supabase
+          .from("entries")
+          .select(
+            `
           id,
           style_id,
           entry_time,
           note,
           style:styles!inner(id, name_jp, style)
         `,
-        )
-        .eq("competition_id", competitionId)
-        .eq("user_id", user.id);
+          )
+          .eq("competition_id", competitionId)
+          .eq("user_id", userId!);
 
-      if (error) throw error;
-
-      if (entryData && entryData.length > 0) {
-        type EntryRow = {
-          id: string;
-          style_id: number;
-          entry_time: number | null;
-          note: string | null;
-          style:
-            | { id: number; name_jp: string; style: string }
-            | { id: number; name_jp: string; style: string }[];
-        };
-
-        const mapped = (entryData as EntryRow[]).map((row) => {
-          const style = Array.isArray(row.style) ? row.style[0] : row.style;
-          return {
-            id: row.id,
-            styleId: row.style_id,
-            styleName: localizedStyleName(style, t),
-            entryTime: row.entry_time,
-            note: row.note,
-          };
-        });
-        setActualEntries(mapped);
-      } else {
-        // カレンダーアイテムから初期データを構築
-        const initialEntries = entries.map((entry) => {
-          const style = entry.metadata?.style;
-          return {
-            id: entry.id,
-            styleId:
-              typeof style === "object" && style !== null && "id" in style ? Number(style.id) : 0,
-            styleName:
-              typeof style === "object" && style !== null
-                ? localizedStyleName(style as { style?: string; name_jp?: string }, t)
-                : "",
-            entryTime: entry.metadata?.entry_time || null,
-            note: entry.note || null,
-          };
-        });
-        setActualEntries(initialEntries);
+        if (error) throw error;
+        return (entryData ?? []) as EntryRow[];
+      } catch (err) {
+        console.error("エントリーデータの取得エラー:", err);
+        throw err;
       }
-    } catch (err) {
-      console.error("エントリーデータの取得エラー:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [competitionId, supabase, entries, t]);
+    },
+    enabled: !!userId,
+    ...DAY_DETAIL_QUERY_OPTIONS,
+  });
+  // カレンダー側のエントリーが差し替わったら (編集・削除のあと) 取り直す
+  useInvalidateWhenChanged(entries, entriesKey);
+  const awaitingFresh = useIsAwaitingFreshData(entriesKey, entriesQuery.isFetching);
 
-  useEffect(() => {
-    fetchEntries();
-  }, [fetchEntries]);
+  // 大会の添付画像 (web の CompetitionWithEntry と同じく、エントリー済みの大会にも出す)。
+  // 失効する署名付きURLはキャッシュに入れず、パスだけ持って useGalleryImages で解決する
+  const imagesKey = dayDetailKeys.competitionImages(competitionId);
+  const imagesQuery = useQuery({
+    queryKey: imagesKey,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase
+        .from("competitions")
+        .select("image_paths")
+        .eq("id", competitionId);
+      if (error) throw error;
+      const row = (data as Array<{ image_paths?: string[] | null }> | null)?.[0];
+      return row?.image_paths ?? [];
+    },
+    ...DAY_DETAIL_QUERY_OPTIONS,
+  });
+  const competitionImages = useGalleryImages("competition-images", imagesQuery.data);
+
+  // チーム大会のエントリーは、受付中 (大会日が過去でなく entry_status が open) のときだけ
+  // 削除を出す。チームの大会エントリー一覧 (TeamCompetitionEntryModal) と同じ判定
+  // (canEditOrDeleteEntryRow)。受付状況が分かるまでは出さない (安全側)。
+  // DB では締切を強制していない (entries の DELETE ポリシーは受付状況を見ない)。UI だけの制御
+  const entryStatusKey = dayDetailKeys.competitionEntryStatus(competitionId);
+  const entryStatusQuery = useQuery({
+    queryKey: entryStatusKey,
+    queryFn: async (): Promise<{ date: string | null; entryStatus: EntryStatus | null }> => {
+      const { data, error } = await supabase
+        .from("competitions")
+        .select("date, entry_status")
+        .eq("id", competitionId);
+      if (error) throw error;
+      const row = (data as Array<{ date?: string | null; entry_status?: EntryStatus | null }> | null)?.[0];
+      return { date: row?.date ?? null, entryStatus: row?.entry_status ?? null };
+    },
+    enabled: isTeamCompetition,
+    ...DAY_DETAIL_QUERY_OPTIONS,
+  });
+  const canDeleteEntries =
+    !!onDeleteEntry &&
+    (!isTeamCompetition ||
+      (entryStatusQuery.data !== undefined &&
+        resolveEntryStatus(entryStatusQuery.data.date, entryStatusQuery.data.entryStatus) ===
+          "open"));
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState(0);
+
+  const entryRows = entriesQuery.data;
+  // 取得できるまでは読み込み中。取得に失敗した場合は0件として扱う
+  const loading =
+    !!userId && ((entryRows === undefined && !entriesQuery.isError) || awaitingFresh);
+
+  const actualEntries = useMemo<EntryData[]>(() => {
+    if (entryRows === undefined) return [];
+    if (entryRows.length > 0) {
+      return entryRows.map((row) => {
+        const style = Array.isArray(row.style) ? row.style[0] : row.style;
+        return {
+          id: row.id,
+          styleId: row.style_id,
+          styleName: localizedStyleName(style, t),
+          entryTime: row.entry_time,
+          note: row.note,
+        };
+      });
+    }
+    // カレンダーアイテムから初期データを構築
+    return entries.map((entry) => {
+      const style = entry.metadata?.style;
+      return {
+        id: entry.id,
+        styleId:
+          typeof style === "object" && style !== null && "id" in style ? Number(style.id) : 0,
+        styleName:
+          typeof style === "object" && style !== null
+            ? localizedStyleName(style as { style?: string; name_jp?: string }, t)
+            : "",
+        entryTime: entry.metadata?.entry_time || null,
+        note: entry.note || null,
+      };
+    });
+  }, [entryRows, entries, t]);
 
   // 「新宿コズミックセンター（短水路）」のように会場と水路を1行で出す。
   // 括弧は ja のみ全角 (styleOptions.ts の formatStyleDisplay と同じ言語判定)。
@@ -287,7 +348,14 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
         ) : (
           <View style={styles.entryList}>
             {actualEntries.map((entry) => (
-              <View key={entry.id} style={[styles.entryCard, { borderColor: entryBoxBorderColor }]}>
+              <View
+                key={entry.id}
+                style={[
+                  styles.entryCard,
+                  { borderColor: entryBoxBorderColor },
+                  canDeleteEntries && localStyles.entryCardWithDelete,
+                ]}
+              >
                 {/* 「100m自由形（エントリー 54.97）」。括弧は ja のみ全角 */}
                 <Text style={styles.entryCardStyleName}>
                   {entry.styleName}
@@ -304,6 +372,18 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
                 </Text>
                 {entry.note && entry.note.trim().length > 0 && (
                   <Text style={styles.entryCardNote}>{entry.note}</Text>
+                )}
+                {/* エントリー1件の削除 (確認は onDeleteEntry 側で出す。web と同じ) */}
+                {canDeleteEntries && onDeleteEntry && (
+                  <Pressable
+                    style={localStyles.entryDeleteButton}
+                    onPress={() => onDeleteEntry(entry.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("dashboard.entry.deleteEntry")}
+                    testID={`delete-entry-button-${entry.id}`}
+                  >
+                    <Feather name="trash-2" size={16} color="#EF4444" />
+                  </Pressable>
                 )}
               </View>
             ))}
@@ -328,6 +408,73 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({
           <Text style={styles.addCompetitionRecordButtonText}>{t("dashboard.dayDetail.addCompetitionRecord")}</Text>
         </Pressable>
       )}
+
+      {/* チーム大会: メンバー全員の記録はチーム画面の予定タブの詳細で見る */}
+      {isTeamCompetition && teamId && (
+        <TeamRecordsButton
+          teamId={teamId}
+          kind="competition"
+          eventId={competitionId}
+          onClose={onClose}
+        />
+      )}
+
+      {/* 添付画像 */}
+      {competitionImages.length > 0 && (
+        <View style={localStyles.gallery}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {competitionImages.map((img, index) => (
+              <Pressable
+                key={img.id}
+                onPress={() => {
+                  setViewerIndex(index);
+                  setViewerVisible(true);
+                }}
+              >
+                <Image
+                  source={{ uri: img.url }}
+                  style={localStyles.image}
+                  contentFit="cover"
+                  transition={200}
+                />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      <ImageViewerModal
+        images={competitionImages.map((img) => ({ uri: img.url }))}
+        visible={viewerVisible}
+        initialIndex={viewerIndex}
+        onClose={() => setViewerVisible(false)}
+      />
     </View>
   );
 };
+
+// 画像ギャラリーは RecordDetail と同じ見た目にする
+const localStyles = StyleSheet.create({
+  entryCardWithDelete: {
+    paddingRight: 36,
+  },
+  entryDeleteButton: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    padding: 4,
+  },
+  gallery: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#DBEAFE",
+  },
+  image: {
+    width: 120,
+    height: 120,
+    borderRadius: 8,
+    marginRight: 8,
+    backgroundColor: "#F3F4F6",
+  },
+});

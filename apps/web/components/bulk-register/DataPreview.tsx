@@ -1,10 +1,10 @@
 "use client";
 
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
-import { format, isValid } from "date-fns";
-import { ja } from "date-fns/locale";
+import { isValid } from "date-fns";
+import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import type { ParsedData } from "@/types/bulk-register";
 
 interface DataPreviewProps {
@@ -15,6 +15,7 @@ interface DataPreviewProps {
 
 export function DataPreview({ parsedData, loading, onRegister }: DataPreviewProps) {
   const t = useTranslations("teamsAdmin");
+  const locale = useLocale() as SupportedLocale;
   const errors = parsedData.type === "practice" ? parsedData.data.errors : parsedData.data.errors;
   const hasItems =
     parsedData.type === "practice"
@@ -26,7 +27,7 @@ export function DataPreview({ parsedData, loading, onRegister }: DataPreviewProp
       <h3 className="text-lg font-medium text-gray-900 mb-4">
         {t("dataPreview.title")}
         <span className="ml-2 text-sm font-normal text-gray-500">
-          ({parsedData.type === "practice" ? t("dataPreview.practiceType") : t("dataPreview.competitionType")}データ)
+          ({t("dataPreview.typeData", { type: parsedData.type === "practice" ? t("dataPreview.practiceType") : t("dataPreview.competitionType") })})
         </span>
       </h3>
 
@@ -43,7 +44,7 @@ export function DataPreview({ parsedData, loading, onRegister }: DataPreviewProp
                 <ul className="list-disc list-inside text-sm text-yellow-700 space-y-1">
                   {errors.slice(0, 20).map((err, index) => (
                     <li key={index}>
-                      {err.sheet}シート {err.row}行目: {err.message}
+                      {t("dataPreview.errorLocation", { sheet: err.sheet, row: err.row })}: {err.message}
                     </li>
                   ))}
                   {errors.length > 20 && (
@@ -87,7 +88,7 @@ export function DataPreview({ parsedData, loading, onRegister }: DataPreviewProp
                     <tr key={index}>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                         {isValid(new Date(practice.date))
-                          ? format(new Date(practice.date), "yyyy年MM月dd日", { locale: ja })
+                          ? formatDate(new Date(practice.date), "longPadded", locale)
                           : "-"}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
@@ -145,12 +146,12 @@ export function DataPreview({ parsedData, loading, onRegister }: DataPreviewProp
                     <tr key={index}>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                         {isValid(new Date(competition.date))
-                          ? format(new Date(competition.date), "yyyy年MM月dd日", { locale: ja })
+                          ? formatDate(new Date(competition.date), "longPadded", locale)
                           : "-"}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                         {competition.end_date && isValid(new Date(competition.end_date))
-                          ? format(new Date(competition.end_date), "yyyy年MM月dd日", { locale: ja })
+                          ? formatDate(new Date(competition.end_date), "longPadded", locale)
                           : "-"}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">

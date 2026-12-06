@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { SubscriptionInfo } from "@swim-hub/shared/types/auth";
+import { toSubscriptionProvider } from "@swim-hub/shared/utils/subscriptionProvider";
 
 const DEFAULT_SUBSCRIPTION: SubscriptionInfo = {
   plan: "free",
@@ -20,7 +21,7 @@ async function fetchSubscription(userId: string): Promise<SubscriptionInfo> {
   try {
     const { data, error } = (await supabase
       .from("user_subscriptions")
-      .select("plan, status, cancel_at_period_end, premium_expires_at, trial_end")
+      .select("plan, status, cancel_at_period_end, premium_expires_at, trial_end, provider")
       .eq("id", userId)
       .single()) as {
       data: {
@@ -29,6 +30,7 @@ async function fetchSubscription(userId: string): Promise<SubscriptionInfo> {
         cancel_at_period_end: boolean | null;
         premium_expires_at: string | null;
         trial_end: string | null;
+        provider: string | null;
       } | null;
       error: unknown;
     };
@@ -41,6 +43,7 @@ async function fetchSubscription(userId: string): Promise<SubscriptionInfo> {
       cancelAtPeriodEnd: data.cancel_at_period_end ?? false,
       premiumExpiresAt: data.premium_expires_at ?? null,
       trialEnd: data.trial_end ?? null,
+      provider: toSubscriptionProvider(data.provider),
     };
   } catch {
     return DEFAULT_SUBSCRIPTION;

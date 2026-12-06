@@ -1,14 +1,26 @@
-import React, { useMemo } from "react";
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  View,
+  Text,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+} from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { format, isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@apps/shared/utils/date";
 import { useDateLocale } from "@/hooks/useDateLocale";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
 import type { CalendarItem } from "@apps/shared/types/ui";
 import type { CalendarColorSettings } from "@apps/shared/types/calendarColors";
 import { resolveCalendarItemColor, getDefaultColorForType } from "@apps/shared/utils/calendarColorResolver";
+import {
+  localizeCalendarItemTitle,
+  type CalendarItemTitleLabels,
+} from "@apps/shared/utils/calendarItemTitle";
 import { styles } from "./styles";
 import { MemoizedPracticeLogDetail, RecordDetail, EntryDetail } from "./components";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
@@ -16,24 +28,61 @@ import { ErrorView } from "@/components/layout/ErrorView";
 import { filterEntriesByScope, filterEntriesByTargetId, getCompetitionId } from "./domainFilter";
 import type { DayDetailModalProps } from "./types";
 
+/** カードとシステムバー(または画面端)の間に空ける上下の余白。 */
+const OVERLAY_VERTICAL_MARGIN = 20;
+
 /**
- * エントリーのタイトルを生成
+ * 本文のスクロール領域。高さは中身なりで、カードの上限に達したら中だけスクロールする。
+ *
+ * 各カードの詳細は開いた後に非同期で読み込まれ、そのたびに中身の高さが変わる。
+ * 中身の実測高さ (onContentSizeChange) をそのまま枠の高さとして与え、
+ * 伸縮のアニメーションはかけずに一瞬で切り替える (2026-11-30 ユーザー指定)。
+ *
+ * RN の Modal は閉じると子をアンマウントするので、開くたびに採寸し直される。
+ */
+const FittedScrollBody: React.FC<{ maxHeight: number; children: React.ReactNode }> = ({
+  maxHeight,
+  children,
+}) => {
+  const [height, setHeight] = useState<number | null>(null);
+
+  const handleContentSizeChange = useCallback(
+    (_width: number, contentHeight: number) => {
+      // 上限より先は枠が flexShrink で止まるので、そこまでを高さにする
+      setHeight(Math.min(contentHeight, maxHeight));
+    },
+    [maxHeight],
+  );
+
+  return (
+    <View style={[styles.bodyFrame, height !== null && { height }]}>
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        nestedScrollEnabled={true}
+        onContentSizeChange={handleContentSizeChange}
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
+};
+
+/**
+ * エントリーのタイトルを生成。DB のビューは「練習」「大会」「100m × 4本」を日本語で返すので、
+ * 表示言語の文言で組み立て直してから使う (英語などで日本語が残らないように)
  */
 const buildEntryTitle = (
   item: CalendarItem,
   fallbackTeamName: string,
-  fallbackCompetitionName: string,
+  labels: CalendarItemTitleLabels,
 ): string => {
-  let displayTitle = item.title;
-
+  const baseTitle = localizeCalendarItemTitle(item, labels);
   if (item.type === "team_practice") {
     const teamName = item.metadata?.team?.name || fallbackTeamName;
-    displayTitle = `${teamName} - ${item.title}`;
-  } else if (item.type === "entry" || item.type === "record") {
-    displayTitle = item.metadata?.competition?.title || item.title || fallbackCompetitionName;
+    return `${teamName} - ${baseTitle}`;
   }
-
-  return displayTitle;
+  return baseTitle;
 };
 
 // 未設定(resolver がデフォルト色を返した)ユーザーの見た目を維持するための、
@@ -107,6 +156,93 @@ const getEntryTypeLabelKey = (type: CalendarItem["type"]): string => {
   }
 };
 
+/** 「その他のアイテム」1枚分 (練習はメニューをまとめた練習1件) */
+interface OtherItemCard {
+  item: CalendarItem;
+  /** 練習タブで押したメニュー1件 (その1件だけを出す) */
+  targetLogId?: string;
+  /** まとめたメニューの更新を表す文字列 (変わったら練習の詳細を取り直す) */
+  practiceLogUpdateKey?: string;
+  /** メニュー (自分の practice_log) がある練習か */
+  hasPracticeLogs: boolean;
+}
+
+/** calendar_view の metadata (JSONB) の中の行を、型の付いていないオブジェクトとして読む */
+function readRow(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+}
+
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** practice_log 行から、それが属する練習の id を取り出す */
+function getPracticeIdOfLog(item: CalendarItem): string {
+  const metadata = readRow(item.metadata);
+  return (
+    readString(readRow(metadata?.practice)?.id) ??
+    readString(readRow(metadata?.practice_log)?.practice_id) ??
+    readString(metadata?.practice_id) ??
+    item.id
+  );
+}
+
+/**
+ * calendar_view はメニューのある練習をメニュー (practice_log) の行で返すので、同じ練習のメニューを
+ * 練習1件のカードにまとめる (web の DayDetailModal と同じ)。カードは練習として描き、練習タイトル・
+ * 練習メモ・練習の削除 (個人練習のみ)・共有・出欠 (チーム練習) を出す。
+ * チーム練習は type="team_practice" にするので、自分のメニューがあっても出欠ボタンが出る。
+ * targetId (練習タブで押したメニュー) がまとめたメニューのどれかなら、そのメニューだけを出す。
+ */
+function groupPracticeLogsByPractice(items: CalendarItem[], targetId?: string): OtherItemCard[] {
+  const logsByPractice = new Map<string, CalendarItem[]>();
+  for (const item of items) {
+    if (item.type !== "practice_log") continue;
+    const practiceId = getPracticeIdOfLog(item);
+    const group = logsByPractice.get(practiceId);
+    if (group) group.push(item);
+    else logsByPractice.set(practiceId, [item]);
+  }
+
+  const cards: OtherItemCard[] = [];
+  const emitted = new Set<string>();
+  for (const item of items) {
+    if (item.type !== "practice_log") {
+      cards.push({ item, hasPracticeLogs: false });
+      continue;
+    }
+    const practiceId = getPracticeIdOfLog(item);
+    if (emitted.has(practiceId)) continue;
+    emitted.add(practiceId);
+    const logs = logsByPractice.get(practiceId) ?? [item];
+    const practice = readRow(readRow(item.metadata)?.practice);
+    const teamId = item.metadata?.team_id ?? null;
+    const practiceItem: CalendarItem = {
+      id: practiceId,
+      type: teamId ? "team_practice" : "practice",
+      date: item.date,
+      title: readString(practice?.title) ?? "",
+      place: item.place,
+      note: readString(practice?.note),
+      metadata: { ...item.metadata, practice_id: practiceId },
+    };
+    const practiceLogUpdateKey = logs
+      .map((log) => {
+        const updatedAt = readString(readRow(readRow(log.metadata)?.practice_log)?.updated_at);
+        return `${log.id}:${updatedAt ?? ""}`;
+      })
+      .sort()
+      .join(",");
+    cards.push({
+      item: practiceItem,
+      targetLogId: targetId && logs.some((log) => log.id === targetId) ? targetId : undefined,
+      practiceLogUpdateKey,
+      hasPracticeLogs: true,
+    });
+  }
+  return cards;
+}
+
 /**
  * 日付詳細モーダルコンポーネント
  * 選択した日付のエントリー一覧を表示
@@ -124,7 +260,6 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
   onRetry,
   colorSettings = EMPTY_COLOR_SETTINGS,
   onClose,
-  onEntryPress,
   onAddPractice,
   onAddRecord,
   onEditPractice,
@@ -143,9 +278,24 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const locale = useDateLocale();
+  // カードの上限 = 画面 − システムバー − 上下の余白。% 指定だと高さを持たない親に対して
+  // 解決されず、RN Modal は insets も自動で避けないので、px で自分で計算する。
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeInsets();
+  const maxCardHeight =
+    windowHeight - insets.top - insets.bottom - OVERLAY_VERTICAL_MARGIN * 2;
   const formattedDate = formatDate(date, "shortWithWeekday", locale);
   const fallbackTeamName = t("teams.mobile.fallbackTeamName");
   const fallbackCompetitionName = t("competition.client.competitionFallback");
+  const titleLabels: CalendarItemTitleLabels = {
+    practice: t("dashboard.calendarGrid.practiceDefault"),
+    teamPractice: t("dashboard.calendarGrid.teamPracticeDefault"),
+    competition: fallbackCompetitionName,
+    practiceLog: ({ distance, reps, sets }) =>
+      sets === 1
+        ? t("dashboard.calendarGrid.practiceLogTitle", { distance, reps })
+        : t("dashboard.calendarGrid.practiceLogTitleWithSets", { distance, reps, sets }),
+  };
 
   // 「記録を追加」チューザー(空状態の大きい2ボタン)のアイコン色。
   // 個人の練習/大会色を resolver で解決し、未カスタマイズ(デフォルト色)ならピクセル一致で
@@ -214,18 +364,26 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
     });
 
     return {
-      otherItems: others,
+      otherItems: groupPracticeLogsByPractice(others, targetId),
       entriesByCompetition: entriesByComp,
       recordsByCompetition: recordsByComp,
     };
-  }, [scopedEntries]);
+  }, [scopedEntries, targetId]);
 
   return (
     <Modal visible={visible} transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: insets.top + OVERLAY_VERTICAL_MARGIN,
+            paddingBottom: insets.bottom + OVERLAY_VERTICAL_MARGIN,
+          },
+        ]}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <SafeAreaView edges={["bottom"]} style={styles.safeAreaContainer} pointerEvents="box-none">
-          <View style={styles.modalContent}>
+        <View style={styles.cardContainer} pointerEvents="box-none">
+          <View style={[styles.modalContent, { maxHeight: maxCardHeight }]}>
             {/* ヘッダー */}
             <View style={styles.header}>
               <Text style={styles.title} numberOfLines={titleOverride ? 1 : undefined}>
@@ -236,11 +394,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
               </Pressable>
             </View>
 
-            <ScrollView
-              style={styles.body}
-              contentContainerStyle={styles.bodyContent}
-              nestedScrollEnabled={true}
-            >
+            <FittedScrollBody maxHeight={maxCardHeight}>
               {/* エントリーがない場合(ロード中/エラー中を含む) */}
               {scopedEntries.length === 0 ? (
                 <View style={styles.emptyContainer}>
@@ -293,12 +447,17 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                 <>
                   <View style={styles.entriesContainer}>
                     {/* 記録以外のエントリー */}
-                    {otherItems.map((item) => {
-                      const title = buildEntryTitle(item, fallbackTeamName, fallbackCompetitionName);
+                    {otherItems.map(({ item, targetLogId, practiceLogUpdateKey, hasPracticeLogs }) => {
+                      const title = buildEntryTitle(item, fallbackTeamName, titleLabels);
                       const color = getEntryDisplayColor(item, colorSettings);
-                      const typeLabel = t(getEntryTypeLabelKey(item.type));
+                      // メニューがある個人練習は、バッジを従来どおり「練習ログ」にする
+                      // (チーム練習は自分のメニューの有無にかかわらず「チーム練習」)
+                      const typeLabel = t(
+                        getEntryTypeLabelKey(
+                          hasPracticeLogs && item.type === "practice" ? "practice_log" : item.type,
+                        ),
+                      );
                       const isPractice = item.type === "practice" || item.type === "team_practice";
-                      const isPracticeLog = item.type === "practice_log";
                       const practiceId = item.metadata?.practice_id || item.id;
 
                       const isCompetition =
@@ -321,10 +480,10 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                           color={color}
                           typeLabel={typeLabel}
                           isPractice={isPractice}
-                          isPracticeLog={isPracticeLog}
                           practiceId={practiceId}
+                          targetLogId={targetLogId}
+                          practiceLogUpdateKey={practiceLogUpdateKey}
                           hasEntriesOrRecords={hasEntriesOrRecords}
-                          onEntryPress={onEntryPress}
                           onClose={onClose}
                           onEditPractice={onEditPractice}
                           onDeletePractice={onDeletePractice}
@@ -352,7 +511,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                                                        // 各グループは構造的に空にならないが、TS は
                                                        // それを知らないため防御的に扱う
                         const competitionName =
-                          firstEntry.metadata?.competition?.title || firstEntry.title || fallbackCompetitionName;
+                          localizeCalendarItemTitle(firstEntry, titleLabels);
                         const place =
                           firstEntry.place || firstEntry.metadata?.competition?.place || "";
                         // metadata は calendar_view の JSONB 列で未型付けだが、'entry' 型行は
@@ -362,6 +521,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                         const poolType = firstEntry.metadata?.competition?.pool_type ?? 0;
                         const note = firstEntry.note || undefined;
                         const isTeamCompetition = !!firstEntry.metadata?.competition?.team_id;
+                        const entryTeamId = firstEntry.metadata?.competition?.team_id ?? null;
 
                         return (
                           <EntryDetail
@@ -373,6 +533,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                             note={note}
                             entries={entryList}
                             isTeamCompetition={isTeamCompetition}
+                            teamId={entryTeamId}
                             color={getEntryDisplayColor(firstEntry, colorSettings)}
                             onEditCompetition={(item) => {
                               if (onEditCompetition) {
@@ -386,6 +547,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                               }
                             }}
                             onEditEntry={onEditEntry}
+                            onDeleteEntry={onDeleteEntry}
                             onAddRecord={(compId: string, dateParam: string) => {
                               if (onAddRecord) {
                                 onAddRecord(compId, dateParam);
@@ -405,7 +567,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                                                        // 各グループは構造的に空にならないが、TS は
                                                        // それを知らないため防御的に扱う
                       const competitionName =
-                        firstRecord.metadata?.competition?.title || firstRecord.title || fallbackCompetitionName;
+                        localizeCalendarItemTitle(firstRecord, titleLabels);
                       const place =
                         firstRecord.place || firstRecord.metadata?.competition?.place || "";
                       const poolType =
@@ -482,57 +644,57 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                     })}
                   </View>
 
-                  {/* 記録追加セクション */}
-                  {scope === "day" && (
-                    <View style={styles.addRecordSection}>
-                      <View style={styles.addRecordButtonContainer}>
-                        {onAddRecord && (
-                          <Pressable
-                            style={styles.addRecordButtonRow}
-                            onPress={() => {
-                              onAddRecord(date);
-                              onClose();
-                            }}
-                          >
-                            <Feather name="droplet" size={20} color={chooserRecordIconColor} />
-                            <Text
-                              style={styles.addRecordButtonText}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                              minimumFontScale={0.8}
-                            >
-                              {t("dashboard.dayDetail.addRecord")}
-                            </Text>
-                          </Pressable>
-                        )}
-                        {onAddPractice && (
-                          <Pressable
-                            style={styles.addRecordButtonRow}
-                            onPress={() => {
-                              onAddPractice(date);
-                              onClose();
-                            }}
-                          >
-                            <Feather name="activity" size={20} color={chooserPracticeIconColor} />
-                            <Text
-                              style={styles.addRecordButtonText}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                              minimumFontScale={0.8}
-                            >
-                              {t("dashboard.dayDetail.addPractice")}
-                            </Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    </View>
-                  )}
                 </>
               )}
-            </ScrollView>
+            </FittedScrollBody>
+            {/* 記録追加セクション (固定): 記録が多い日でも、スクロールせずに追加できる */}
+            {scopedEntries.length > 0 && scope === "day" && (
+              <View style={styles.addRecordSection}>
+                <View style={styles.addRecordButtonContainer}>
+                  {onAddRecord && (
+                    <Pressable
+                      style={styles.addRecordButtonRow}
+                      onPress={() => {
+                        onAddRecord(date);
+                        onClose();
+                      }}
+                    >
+                      <Feather name="droplet" size={20} color={chooserRecordIconColor} />
+                      <Text
+                        style={styles.addRecordButtonText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                      >
+                        {t("dashboard.dayDetail.addRecord")}
+                      </Text>
+                    </Pressable>
+                  )}
+                  {onAddPractice && (
+                    <Pressable
+                      style={styles.addRecordButtonRow}
+                      onPress={() => {
+                        onAddPractice(date);
+                        onClose();
+                      }}
+                    >
+                      <Feather name="activity" size={20} color={chooserPracticeIconColor} />
+                      <Text
+                        style={styles.addRecordButtonText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                      >
+                        {t("dashboard.dayDetail.addPractice")}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            )}
             {isDeleting && <LoadingSpinner fullScreen message={t("dashboard.dayDetail.deletingMessage")} />}
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );

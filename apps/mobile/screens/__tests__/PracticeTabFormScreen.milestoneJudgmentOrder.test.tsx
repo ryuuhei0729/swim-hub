@@ -240,6 +240,8 @@ function makeLog(id: string, distance: number) {
   return {
     id,
     practice_id: PRACTICE_ID,
+    // ログの持ち主 = 開いている本人。画面は自分のログだけを読み込む (他人のログは保存の対象にしない)
+    user_id: OWNER_ID,
     style: "Fr",
     swim_category: "Swim",
     distance,
