@@ -1,11 +1,12 @@
 // =============================================================================
-// 大会用統合Zustandストア (Form + Filter)
+// 大会用統合Zustandストア (Form)
+// 一覧の並べ替え・絞り込みの状態は 2026-12-06 に廃止した (一覧は mobile と同じく種目のボタンだけで、
+// 選んだ種目・水路は CompetitionClient が持つ)
 // =============================================================================
 
 import { create } from "zustand";
 import type { Style } from "@apps/shared/types";
 import type { EditingData, EntryWithStyle, CompetitionTabId } from "../types";
-import type { SortOrder } from "@/hooks/useTableSort";
 
 // -----------------------------------------------------------------------------
 // Types
@@ -34,27 +35,6 @@ interface CompetitionFormState {
 
   // UI状態
   isLoading: boolean;
-}
-
-// 大会記録一覧のソート対象カラム(2026-07-22b: 4プリセット化に伴い日付/記録の2軸のみに縮小)
-export type CompetitionSortColumn = "date" | "time";
-
-// 記録(タイム)カラムの単一select フィルタ: すべて / リレー除く / リレーのみ
-export type RelayFilterMode = "all" | "excludeRelay" | "onlyRelay";
-
-interface CompetitionFilterState {
-  /** 距離フィルタ(複数select, 文字列化した距離。例: ["50","100"]。グループ内OR) */
-  filterDistances: string[];
-  /** 種目(泳法)フィルタ(複数select, SwimStyle コード。例: ["Fr","Br"]。グループ内OR) */
-  filterStyles: string[];
-  filterPoolType: string;
-  filterRelayMode: RelayFilterMode;
-  /** 大会名フィルタ(複数select, distinct, OR) */
-  filterCompetitionNames: string[];
-  /** 場所フィルタ(複数select, distinct + "未設定" = null行, OR) */
-  filterPlaces: string[];
-  sortColumn: CompetitionSortColumn | null;
-  sortOrder: SortOrder;
 }
 
 interface CompetitionFormActions {
@@ -94,21 +74,8 @@ interface CompetitionFormActions {
   resetForm: () => void;
 }
 
-interface CompetitionFilterActions {
-  setFilterDistances: (distances: string[]) => void;
-  setFilterStyles: (styles: string[]) => void;
-  setFilterPoolType: (poolType: string) => void;
-  setFilterRelayMode: (mode: RelayFilterMode) => void;
-  setFilterCompetitionNames: (names: string[]) => void;
-  setFilterPlaces: (places: string[]) => void;
-  setSortColumn: (column: CompetitionSortColumn | null) => void;
-  setSortOrder: (order: SortOrder) => void;
-  resetFilter: () => void;
-}
-
-type CompetitionState = CompetitionFormState & CompetitionFilterState;
-type CompetitionActions = CompetitionFormActions &
-  CompetitionFilterActions & {
+type CompetitionState = CompetitionFormState;
+type CompetitionActions = CompetitionFormActions & {
     reset: () => void;
   };
 
@@ -132,20 +99,8 @@ const initialFormState: CompetitionFormState = {
   isLoading: false,
 };
 
-const initialFilterState: CompetitionFilterState = {
-  filterDistances: [],
-  filterStyles: [],
-  filterPoolType: "",
-  filterRelayMode: "all",
-  filterCompetitionNames: [],
-  filterPlaces: [],
-  sortColumn: null,
-  sortOrder: "asc",
-};
-
 const initialState: CompetitionState = {
   ...initialFormState,
-  ...initialFilterState,
 };
 
 // -----------------------------------------------------------------------------
@@ -276,19 +231,6 @@ export const useCompetitionStore = create<CompetitionState & CompetitionActions>
   setLoading: (loading) => set({ isLoading: loading }),
 
   resetForm: () => set(initialFormState),
-
-  // ---------------------------------------------------------------------------
-  // Filter: 操作
-  // ---------------------------------------------------------------------------
-  setFilterDistances: (distances) => set({ filterDistances: distances }),
-  setFilterStyles: (styles) => set({ filterStyles: styles }),
-  setFilterPoolType: (poolType) => set({ filterPoolType: poolType }),
-  setFilterRelayMode: (mode) => set({ filterRelayMode: mode }),
-  setFilterCompetitionNames: (names) => set({ filterCompetitionNames: names }),
-  setFilterPlaces: (places) => set({ filterPlaces: places }),
-  setSortColumn: (column) => set({ sortColumn: column }),
-  setSortOrder: (order) => set({ sortOrder: order }),
-  resetFilter: () => set(initialFilterState),
 
   // ---------------------------------------------------------------------------
   // 全体リセット

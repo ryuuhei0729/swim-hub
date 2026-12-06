@@ -127,6 +127,7 @@ describe("PracticeDetails - メニュー削除前の確認ダイアログ", () =
     const onDeletePracticeLog = vi.fn();
     renderWithIntl({ targetLogId: "log-a", onDeletePracticeLog });
 
+    await user.click(await screen.findByTestId("practice-log-more-actions-button"));
     await user.click(await screen.findByTestId("delete-practice-log-button"));
 
     const dialog = screen.getByRole("dialog");
@@ -143,6 +144,7 @@ describe("PracticeDetails - メニュー削除前の確認ダイアログ", () =
     const onDeletePracticeLog = vi.fn();
     renderWithIntl({ targetLogId: "log-b", onDeletePracticeLog });
 
+    await user.click(await screen.findByTestId("practice-log-more-actions-button"));
     await user.click(await screen.findByTestId("delete-practice-log-button"));
     await user.click(screen.getByTestId("confirm-dialog-confirm-button"));
 
@@ -158,6 +160,7 @@ describe("PracticeDetails - 1件表示のシェア", () => {
     shared.data = null;
     renderWithIntl({ targetLogId: "log-b" });
 
+    await user.click(await screen.findByTestId("practice-log-more-actions-button"));
     await user.click(await screen.findByTestId("share-practice-log-button"));
 
     await waitFor(() => expect(screen.getByTestId("share-card-modal")).toBeInTheDocument());
@@ -170,6 +173,8 @@ describe("PracticeDetails - 1件表示のシェア", () => {
     shared.data = null;
     renderWithIntl({});
 
+    const [firstMenu] = await screen.findAllByTestId("practice-log-more-actions-button");
+    await user.click(firstMenu!);
     const [firstShare] = await screen.findAllByTestId("share-practice-log-button");
     await user.click(firstShare!);
 

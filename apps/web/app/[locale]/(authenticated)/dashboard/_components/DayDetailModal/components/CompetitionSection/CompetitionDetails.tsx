@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import MoreActionsMenu from "@/components/ui/MoreActionsMenu";
 import dynamic from "next/dynamic";
 import {
   PencilIcon,
@@ -293,27 +294,31 @@ export function CompetitionDetails({
               </div>
             )}
           </div>
-          <div className="flex items-center space-x-2 ml-4">
-            {!isTeamCompetition && (
-              <button
-                onClick={() => onEdit?.(competitionImages)}
-                className="p-2 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-blue-100 transition-colors"
-                title={t("competition.editTitle")}
-                data-testid="edit-competition-button"
-              >
-                <PencilIcon className="h-5 w-5" />
-              </button>
-            )}
-            {!isTeamCompetition && (
-              <button
-                onClick={onDelete}
-                className="p-2 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
-                title={t("competition.deleteTitle")}
-                data-testid="delete-competition-button"
-              >
-                <TrashIcon className="h-5 w-5" />
-              </button>
-            )}
+          <div className="ml-4">
+            <MoreActionsMenu
+              testId="competition-more-actions-button"
+              items={
+                !isTeamCompetition
+                  ? [
+                      {
+                        key: "edit",
+                        label: tCommon("edit"),
+                        icon: PencilIcon,
+                        onSelect: () => onEdit?.(competitionImages),
+                        testId: "edit-competition-button",
+                      },
+                      {
+                        key: "delete",
+                        label: tCommon("delete"),
+                        icon: TrashIcon,
+                        tone: "danger" as const,
+                        onSelect: () => onDelete?.(),
+                        testId: "delete-competition-button",
+                      },
+                    ]
+                  : []
+              }
+            />
           </div>
         </div>
 
@@ -457,9 +462,23 @@ export function CompetitionDetails({
                       <div className="text-xs font-medium text-gray-500">
                         {tPractice("details.timeLabel")}
                       </div>
-                      <div className="flex items-center justify-end gap-0.5">
-                        <button
-                          onClick={async () => {
+                      <div className="flex items-center justify-end">
+                        <MoreActionsMenu
+                          size="sm"
+                          testId="record-more-actions-button"
+                          items={[
+                            {
+                              key: "edit",
+                              label: tCommon("edit"),
+                              icon: PencilIcon,
+                              onSelect: openRecordEditor,
+                              testId: "edit-record-button",
+                            },
+                            {
+                              key: "share",
+                              label: tCommon("share"),
+                              icon: ShareIcon,
+                              onSelect: async () => {
                             const competition = record.metadata?.competition;
                             const recordData = record.metadata?.record;
                             const style =
@@ -527,29 +546,19 @@ export function CompetitionDetails({
                               teamName: teamName,
                             });
                             setShowShareModal(true);
-                          }}
-                          className="p-1 text-gray-500 hover:text-cyan-600 rounded-lg hover:bg-cyan-100 transition-colors"
-                          title={t("competition.shareRecord")}
-                          data-testid="share-record-button"
-                        >
-                          <ShareIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={openRecordEditor}
-                          className="p-1 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-blue-100 transition-colors"
-                          title={t("competition.editRecord")}
-                          data-testid="edit-record-button"
-                        >
-                          <PencilIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => setPendingDeleteRecordId(record.id)}
-                          className="p-1 text-gray-500 hover:text-red-600 rounded-lg hover:bg-red-100 transition-colors"
-                          title={t("competition.deleteRecord")}
-                          data-testid="delete-record-button"
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
+                          },
+                              testId: "share-record-button",
+                            },
+                            {
+                              key: "delete",
+                              label: tCommon("delete"),
+                              icon: TrashIcon,
+                              tone: "danger" as const,
+                              onSelect: () => setPendingDeleteRecordId(record.id),
+                              testId: "delete-record-button",
+                            },
+                          ]}
+                        />
                       </div>
                     </div>
                     {/* 2行目：種目、タイム+Best、リアクションタイム */}

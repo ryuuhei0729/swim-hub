@@ -17,7 +17,7 @@
  * CompetitionDetails.tsx の実装 diff をコピーしたものではない。
  */
 
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQueryClient } from "@/__tests__/helpers/dashboardQueryTestUtils";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -90,21 +90,21 @@ describe("CompetitionDetails 削除ボタンの isTeamCompetition ガード", ()
       expect(screen.getByText("テスト大会")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("delete-competition-button")).toBeNull();
+    // 出せる操作が 0 件なので「…」自体も出ない
+    expect(screen.queryByTestId("competition-more-actions-button")).toBeNull();
   });
 
   it("[V-W-C02] isTeamCompetition=false (個人大会) のとき削除ボタンが描画される (セレクタの健全性確認)", async () => {
     renderWithIntl({ isTeamCompetition: false });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("delete-competition-button")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByTestId("competition-more-actions-button"));
+    expect(await screen.findByTestId("delete-competition-button")).toBeInTheDocument();
   });
 
   it("[V-W-C03] isTeamCompetition 省略時 (デフォルト値) は個人大会扱いで削除ボタンが描画される", async () => {
     renderWithIntl({});
 
-    await waitFor(() => {
-      expect(screen.getByTestId("delete-competition-button")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByTestId("competition-more-actions-button"));
+    expect(await screen.findByTestId("delete-competition-button")).toBeInTheDocument();
   });
 });

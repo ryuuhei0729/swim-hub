@@ -10,7 +10,7 @@
  *              編集ボタンが描画される (デフォルト値の意味を固定するリグレッションガード)
  */
 
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQueryClient } from "@/__tests__/helpers/dashboardQueryTestUtils";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -79,21 +79,21 @@ describe("CompetitionWithEntry 編集ボタンの isTeamCompetition ガード", 
     });
     expect(screen.queryByTestId("edit-competition-button")).toBeNull();
     expect(screen.queryByTestId("delete-competition-button")).toBeNull();
+    // 出せる操作が 0 件なので「…」自体も出ない
+    expect(screen.queryByTestId("competition-more-actions-button")).toBeNull();
   });
 
   it("[V-W-EE02] isTeamCompetition=false (個人大会) のとき編集ボタンが描画される (セレクタの健全性確認)", async () => {
     renderWithIntl({ isTeamCompetition: false });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("edit-competition-button")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByTestId("competition-more-actions-button"));
+    expect(await screen.findByTestId("edit-competition-button")).toBeInTheDocument();
   });
 
   it("[V-W-EE03] isTeamCompetition 省略時 (デフォルト値) は個人大会扱いで編集ボタンが描画される", async () => {
     renderWithIntl({});
 
-    await waitFor(() => {
-      expect(screen.getByTestId("edit-competition-button")).toBeInTheDocument();
-    });
+    fireEvent.click(await screen.findByTestId("competition-more-actions-button"));
+    expect(await screen.findByTestId("edit-competition-button")).toBeInTheDocument();
   });
 });
