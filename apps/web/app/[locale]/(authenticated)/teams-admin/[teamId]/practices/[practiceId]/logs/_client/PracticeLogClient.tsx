@@ -26,6 +26,11 @@ import TagInput from "@/components/forms/TagInput";
 import TeamTimeInputModal from "@/components/team/TeamTimeInputModal";
 import type { TeamTimeEntry } from "@/components/team/TeamTimeInputModal";
 import OcrScanModal from "@/components/team/OcrScanModal";
+import type { TimesheetScanResult } from "@apps/shared/utils/timesheetScan";
+import {
+  consumeScannerHandoffWithRetry,
+  writeScannerHandoffSavedMarker,
+} from "@/utils/scannerHandoffConsume";
 import { PracticeLogTemplateSelectModal } from "@/components/practice-log-templates/PracticeLogTemplateSelectModal";
 import type { PracticeLogTemplate } from "@apps/shared/types/practiceLogTemplate";
 import { PracticeTag, Practice } from "@apps/shared/types";
@@ -127,6 +132,8 @@ interface PracticeLogClientProps {
   existingLogs: PracticeLogWithDetails[];
   availableTags: PracticeTag[];
   presentUserIds: string[]; // 出席しているメンバーのuser_idリスト
+  /** SwimHub Scanner から取り込む解析結果 (?scannerHandoff=)。ある間は解析結果の画面を最初から開く */
+  scannerHandoff?: { id: string; payload: TimesheetScanResult };
 }
 
 // 泳法カテゴリの選択肢
@@ -144,6 +151,7 @@ export default function PracticeLogClient({
   existingLogs,
   availableTags: initialTags,
   presentUserIds,
+  scannerHandoff,
 }: PracticeLogClientProps) {
   const t = useTranslations("teamsAdmin");
   const tPractice = useTranslations("practice");
@@ -153,7 +161,8 @@ export default function PracticeLogClient({
   const tPracticeLog = useTranslations("forms.practiceLog");
   const locale = useLocale();
   const router = useRouter();
-  const { supabase, subscription } = useAuth();
+  const { supabase, subscription, user } = useAuth();
+  const tScannerHandoff = useTranslations("scannerHandoff");
   // チーム画面のキャッシュ (練習一覧・練習詳細モーダル) を落とすため。Provider が無い環境では null
   const queryClient = useOptionalQueryClient();
   const isPremium = checkIsPremium(subscription);
@@ -176,7 +185,9 @@ export default function PracticeLogClient({
   const [availableTags, setAvailableTags] = useState<Tag[]>(initialTags);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [showOcrModal, setShowOcrModal] = useState(false);
+  const [showOcrModal, setShowOcrModal] = useState(scannerHandoff !== undefined);
+  // 解析結果をフォームに反映したか。反映せずに保存したときは使用済みにしない (取り込み直せるように)
+  const [scannerApplied, setScannerApplied] = useState(false);
   // テンプレートを読み込む先のメニュー (null ならテンプレート選択を閉じている)
   const [templateMenuId, setTemplateMenuId] = useState<string | null>(null);
   const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
@@ -603,6 +614,21 @@ export default function PracticeLogClient({
         }
       }
 
+      // SwimHub Scanner の解析結果を使用済みにする。保存の成功直後に端末へ印を残してから呼ぶので、
+      // consume が通信で失敗しても、同じリンクを開き直したときに consume だけ行える
+      if (scannerHandoff && scannerApplied && user) {
+        writeScannerHandoffSavedMarker(user.id, scannerHandoff.id, practiceId);
+        const consumed = await consumeScannerHandoffWithRetry(supabase, {
+          userId: user.id,
+          handoffId: scannerHandoff.id,
+          practiceId,
+        });
+        if (!consumed) {
+          // この直後に遷移するので、インラインのエラー表示ではなく alert で伝える
+          window.alert(tScannerHandoff("consumeFailed"));
+        }
+      }
+
       // 保存成功後に動画をアップロード
       // RPC の戻り値から保存されたログID一覧を取得（構造によってはスキップ）
       if (
@@ -890,6 +916,7 @@ export default function PracticeLogClient({
     }
     if (isDefault) {
       setMenus(ocrMenus);
+      setScannerApplied(true);
     } else {
       // 既存メニューがある場合は確認ダイアログ
       setPendingOcrMenus(ocrMenus);
@@ -1519,6 +1546,7 @@ export default function PracticeLogClient({
           onApply={handleOcrApply}
           members={members}
           presentUserIds={presentUserIds}
+          initialResult={scannerHandoff?.payload}
         />
       )}
 
@@ -1590,7 +1618,10 @@ export default function PracticeLogClient({
       <ConfirmDialog
         isOpen={showOverwriteConfirm}
         onConfirm={() => {
-          if (pendingOcrMenus) setMenus(pendingOcrMenus);
+          if (pendingOcrMenus) {
+            setMenus(pendingOcrMenus);
+            setScannerApplied(true);
+          }
           setShowOverwriteConfirm(false);
           setPendingOcrMenus(null);
         }}
@@ -1599,8 +1630,10 @@ export default function PracticeLogClient({
           setPendingOcrMenus(null);
         }}
         onTertiary={() => {
-          if (pendingOcrMenus)
+          if (pendingOcrMenus) {
             setMenus((prev) => [...prev, ...pendingOcrMenus]);
+            setScannerApplied(true);
+          }
           setShowOverwriteConfirm(false);
           setPendingOcrMenus(null);
         }}

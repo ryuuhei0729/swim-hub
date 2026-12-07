@@ -107,4 +107,10 @@ describe("updateSession: getClaims() によるログイン判定", () => {
 
     expect(await run("/ja/dashboard")).toBe("/ja/login");
   });
+
+  it("ログイン済みなら SwimHub Scanner の取り込み画面をそのまま表示する (docs/specs/scanner-handoff.md 成功条件 27)", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_IN);
+
+    expect(await run("/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab")).toBeNull();
+  });
 });

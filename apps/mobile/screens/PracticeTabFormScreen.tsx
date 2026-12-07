@@ -74,6 +74,10 @@ import {
   hasPracticeMenuData,
 } from "@/utils/tabFormUtils";
 import { usePracticeTimeStore } from "@/stores/practiceTimeStore";
+import { useScannerHandoffQuery } from "@/hooks/useScannerHandoffQuery";
+import { consumeScannerHandoffWithRetry } from "@/lib/scannerHandoff";
+import { limitHandoffTimes } from "@/utils/scannerHandoffImport";
+import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import type { MainStackParamList } from "@/navigation/types";
 import type { PracticeTag, PracticeWithLogs } from "@apps/shared/types";
 import type { PracticeLogTemplate, CreatePracticeLogTemplateInput } from "@apps/shared/types/practiceLogTemplate";
@@ -157,8 +161,15 @@ interface PracticeTabState {
 export const PracticeTabFormScreen: React.FC = () => {
   const route = useRoute<PracticeTabFormRouteProp>();
   const navigation = useNavigation<PracticeTabFormNavigationProp>();
-  const { practiceId: initialPracticeId, date: initialDateParam, teamId, initialTab, origin } =
-    route.params || {};
+  const {
+    practiceId: initialPracticeId,
+    date: initialDateParam,
+    teamId,
+    initialTab,
+    origin,
+    scannerHandoffId,
+    scannerSwimmerNo,
+  } = route.params || {};
   const { supabase, user, subscription, getAccessToken } = useAuth();
   const isPremium = checkIsPremium(subscription);
   const queryClient = useQueryClient();
@@ -546,6 +557,97 @@ export const PracticeTabFormScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditMode, resolvedPracticeId, supabase, getAccessToken, navigation, t]);
 
+  // ---- SwimHub Scanner の解析結果の取り込み (個人) ----
+  // 初期化が終わったあと 1 回だけ、選んだ選手 1 人分を練習ログのメニューとして入れる。
+  // チームの新規練習 (origin === "teamAdmin") は練習を作るだけで、解析結果は進んだ先の
+  // 一括入力画面で取り込むので、ここでは読まない
+  const scannerImportId = origin === "teamAdmin" ? undefined : scannerHandoffId;
+  const scannerHandoff = useScannerHandoffQuery(scannerImportId);
+  const scannerPayload = scannerHandoff.data?.payload;
+  const scannerAppliedRef = useRef(false);
+  const scannerFailureShownRef = useRef(false);
+  // 取り込みの反映 (または失敗の通知) が終わるまで保存できないようにする。
+  // 解析結果を読み終える前に保存すると、取り込みなしで練習だけが作られてしまう
+  const [scannerImportSettled, setScannerImportSettled] = useState(!scannerImportId);
+  /** 取り込んだメニューの menu.id (保存後の consume の判定に使う) */
+  const scannerMenuIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!scannerImportId || loadingExisting || scannerHandoff.isLoading) return;
+    if (scannerAppliedRef.current) return;
+    const swimmer = scannerPayload?.swimmers.find((s) => s.no === scannerSwimmerNo);
+    if (!scannerPayload || !swimmer) {
+      // 読めない (形式が不正・読み込み失敗) か、選んだ選手が無い: 取り込まず既定のまま開く
+      if (!scannerFailureShownRef.current) {
+        scannerFailureShownRef.current = true;
+        Alert.alert(
+          t("common.error"),
+          scannerHandoff.isError ? t("scannerHandoff.loadFailed") : t("scannerHandoff.invalidFormat"),
+        );
+      }
+      setScannerImportSettled(true);
+      return;
+    }
+    scannerAppliedRef.current = true;
+    setScannerImportSettled(true);
+
+    const { menu: scanned } = scannerPayload;
+    // times の添字 i → セット = floor(i / 本数) + 1、本 = i % 本数 + 1。タイムの無い (null) 所は入れない
+    const entries = swimmer.times.flatMap((time, i) =>
+      time === null
+        ? []
+        : [{ setNumber: Math.floor(i / scanned.repCount) + 1, repNumber: (i % scanned.repCount) + 1, time }],
+    );
+    const limited = limitHandoffTimes(entries, isPremium);
+    if (limited.truncated) {
+      Alert.alert(
+        t("common.notice"),
+        t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG }),
+      );
+    }
+    const circle = scanned.circle === null ? 0 : Math.round(scanned.circle);
+    const importedMenu: PracticeMenu = {
+      id: `scanner-${scannerImportId}`,
+      style: swimmer.style,
+      swimCategory: "Swim",
+      distance: scanned.distance,
+      reps: scanned.repCount,
+      sets: scanned.setCount,
+      circleMin: circle > 0 ? Math.floor(circle / 60) : "",
+      circleSec: circle > 0 ? circle % 60 : "",
+      note: scanned.description,
+      tags: [],
+      times: limited.times.map((entry) => ({ ...entry, id: `${entry.setNumber}-${entry.repNumber}` })),
+      videoPath: null,
+      videoThumbnailPath: null,
+    };
+    // 再保存でも同じログを更新するよう、ログ ID は handoffId にする (1 つの解析結果に対してログは最大 1 件)
+    draftLogIdsRef.current.set(importedMenu.id, scannerImportId);
+    scannerMenuIdRef.current = importedMenu.id;
+
+    // 何も触っていない既定メニューなら置き換え、既存ログがあれば末尾に追加する。
+    // snapshotRef は更新しない (取り込んだ内容は未保存の変更として、戻るときに破棄確認が出る)
+    const hasExistingLogs = (snapshotRef.current?.menus ?? []).some((m) => m.existingLogId);
+    if (hasExistingLogs) {
+      setMenus((prev) => {
+        setActiveMenuIndex(prev.length);
+        return [...prev, importedMenu];
+      });
+    } else {
+      setMenus([importedMenu]);
+      setActiveMenuIndex(0);
+    }
+  }, [
+    scannerImportId,
+    scannerSwimmerNo,
+    scannerPayload,
+    scannerHandoff.isLoading,
+    scannerHandoff.isError,
+    loadingExisting,
+    isPremium,
+    t,
+  ]);
+
   // ---- タイムストア (PracticeTimeForm から戻ったとき) ----
   const getTimes = usePracticeTimeStore((state) => state.getTimes);
   const setCurrentMenuId = usePracticeTimeStore((state) => state.setCurrentMenuId);
@@ -578,9 +680,19 @@ export const PracticeTabFormScreen: React.FC = () => {
   useEffect(() => {
     if (isSaved) {
       toast.success(t("common.savedToast"));
-      navigation.goBack();
+      if (scannerHandoffId && origin === "teamAdmin" && teamId && resolvedPracticeId) {
+        // SwimHub Scanner の取り込み (チームの新規練習): 練習ができたので、解析結果を取り込む一括入力へ進む。
+        // replace なので、保存後の戻り先は取り込み画面になる
+        navigation.replace("TeamPracticeLogBulkForm", {
+          practiceId: resolvedPracticeId,
+          teamId,
+          scannerHandoffId,
+        });
+      } else {
+        navigation.goBack();
+      }
     }
-  }, [isSaved, navigation, t, toast]);
+  }, [isSaved, navigation, t, toast, scannerHandoffId, origin, teamId, resolvedPracticeId]);
 
   // ---- 破棄確認 ----
   // snapshotRef の更新は必ず対応する state 変更を伴わせること (伴わないと memo が再計算されず stale になる)
@@ -1087,6 +1199,26 @@ export const PracticeTabFormScreen: React.FC = () => {
         }
       }
 
+      // SwimHub Scanner の取り込み: 取り込んだログが保存できたら、受け渡しを使用済みにする。
+      // ログの保存後・閉じる前に行う。失敗は 1 回だけ再試行し、それでも失敗なら練習ログは保存済みと知らせる
+      // (同じリンクを開き直すと、practice_logs の id = handoffId の行を見て consume だけをやり直す)
+      const scannerMenuId = scannerMenuIdRef.current;
+      if (
+        scannerImportId &&
+        savedPracticeId &&
+        scannerMenuId &&
+        createdLogIdsRef.current.get(scannerMenuId) === scannerImportId
+      ) {
+        const consumed = await consumeScannerHandoffWithRetry(supabase, {
+          handoffId: scannerImportId,
+          practiceId: savedPracticeId,
+          practiceLogId: scannerImportId,
+        });
+        if (!consumed) {
+          Alert.alert(t("common.notice"), t("scannerHandoff.consumeFailed"));
+        }
+      }
+
       // クエリ無効化
       void invalidateCalendarAfterSave(queryClient, { practiceId: savedPracticeId });
       queryClient.invalidateQueries({ queryKey: practiceKeys.lists() });
@@ -1135,6 +1267,7 @@ export const PracticeTabFormScreen: React.FC = () => {
     profile,
     syncPractice,
     syncPendingVideoCount,
+    scannerImportId,
     t,
   ]);
 
@@ -1364,7 +1497,7 @@ export const PracticeTabFormScreen: React.FC = () => {
   );
 
   // ---- ローディング ----
-  if (loadingExisting || isResolvingPracticePermission) {
+  if (loadingExisting || isResolvingPracticePermission || !scannerImportSettled) {
     return (
       <View style={styles.container}>
         <LoadingSpinner fullScreen message={t("practice.mobile.loading")} />

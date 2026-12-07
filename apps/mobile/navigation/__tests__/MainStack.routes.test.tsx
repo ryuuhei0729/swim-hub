@@ -49,6 +49,9 @@ vi.mock("@/screens/TeamRecordStyleDetailScreen", () => ({
 vi.mock("@/screens/TeamPracticeLogBulkFormScreen", () => ({
   TeamPracticeLogBulkFormScreen: () => null,
 }));
+// SwimHub Scanner の解析結果の取り込み先を選ぶ画面 (docs/specs/scanner-handoff.md A1)。未モックだと実物が
+// AuthProvider 経由で expo-auth-session まで読み込んで落ちる
+vi.mock("@/screens/ScannerHandoffScreen", () => ({ ScannerHandoffScreen: () => null }));
 vi.mock("@/screens/TeamEntryBulkFormScreen", () => ({ TeamEntryBulkFormScreen: () => null }));
 vi.mock("@/screens/TeamBulkRegisterScreen", () => ({ TeamBulkRegisterScreen: () => null }));
 vi.mock("@/screens/TeamSettingsScreen", () => ({ TeamSettingsScreen: () => null }));
@@ -93,6 +96,8 @@ vi.mock("@react-navigation/native-stack", () => ({
   }),
 }));
 
+import { ScannerHandoffScreen } from "@/screens/ScannerHandoffScreen";
+import { CommonActions, StackRouter } from "@react-navigation/routers";
 import { MainStack } from "../MainStack";
 
 describe("MainStack — 登録された画面", () => {
@@ -196,5 +201,43 @@ describe("MainStack — 登録された画面", () => {
       expect(screen, name).toBeTruthy();
       expect((screen!.options as { title?: string }).title).toBe(title);
     }
+  });
+
+  it("[scanner-handoff] SwimHub Scanner の取り込み画面 ScannerHandoff が1つ登録され、タイトルが付いている (docs/specs/scanner-handoff.md A1)", () => {
+    const registered = stackMocks.screens.filter((s) => s.name === "ScannerHandoff");
+    expect(registered).toHaveLength(1);
+    expect(registered[0]!.component).toBe(ScannerHandoffScreen);
+    const title = (registered[0]!.options as { title?: string }).title;
+    expect(typeof title).toBe("string");
+    // i18n のキーのまま (翻訳が無い) になっていない
+    expect(title).not.toMatch(/^scannerHandoff\./);
+  });
+
+  it("[scanner-handoff F2] 取り込み画面を開いている最中に別の handoffId のリンクが来たら、同じ画面の params を差し替えず別の画面として積む (§7.2 F2)", () => {
+    // 登録された Screen の getId を、実物の StackRouter (@react-navigation/routers) に渡して確かめる
+    const routeGetIdList = Object.fromEntries(
+      stackMocks.screens
+        .filter((s) => typeof s.getId === "function")
+        .map((s) => [s.name, s.getId as (o: { params?: Record<string, unknown> }) => string | undefined]),
+    );
+    const router = StackRouter({});
+    const options = { routeNames: ["MainTabs", "ScannerHandoff"], routeParamList: {}, routeGetIdList };
+    let state = router.getInitialState(options);
+    const navigate = (params: { handoffId: string }) => {
+      state = (router.getStateForAction(state, CommonActions.navigate("ScannerHandoff", params), options) as
+        | typeof state
+        | null) ?? state;
+    };
+
+    navigate({ handoffId: "handoff-A" });
+    navigate({ handoffId: "handoff-B" });
+
+    const handoffRoutes = state.routes.filter((r) => r.name === "ScannerHandoff");
+    expect(handoffRoutes.map((r) => (r.params as { handoffId: string }).handoffId)).toEqual(["handoff-A", "handoff-B"]);
+    expect(handoffRoutes[0]!.key).not.toBe(handoffRoutes[1]!.key);
+
+    // 同じ handoffId をもう一度開いたときは、その画面が前に出る (params は A のまま)
+    navigate({ handoffId: "handoff-A" });
+    expect((state.routes[state.index]!.params as { handoffId: string }).handoffId).toBe("handoff-A");
   });
 });

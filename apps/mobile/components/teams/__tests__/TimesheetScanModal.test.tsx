@@ -268,3 +268,95 @@ describe("TimesheetScanModal", () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 });
+
+// =============================================================================
+// SwimHub Scanner から受け取った解析結果を開く (initialResult)
+// 仕様: docs/specs/scanner-handoff.md §2 A4、成功条件 16 / 25 / 48
+//   initialResult?: TimesheetScanResult。ある間は最初から results 段階で、autoAssignMembers で割り当て済み。
+//   「もう一度読み取る」(teamsAdmin.ocr.results.retryButton) は出さない。AI (scan-timesheet) を呼ばない。
+//   visible が false になったときの reset で upload に戻さない (閉じて開き直しても解析結果が出る)
+// =============================================================================
+describe("TimesheetScanModal — initialResult (SwimHub Scanner の解析結果)", () => {
+  function renderWithInitial(visible = true) {
+    const onApply = vi.fn();
+    const onClose = vi.fn();
+    const utils = render(
+      <TimesheetScanModal visible={visible} onClose={onClose} members={members} onApply={onApply} initialResult={SCAN} />,
+    );
+    const rerenderVisible = (next: boolean) =>
+      utils.rerender(
+        <TimesheetScanModal visible={next} onClose={onClose} members={members} onApply={onApply} initialResult={SCAN} />,
+      );
+    return { onApply, onClose, rerenderVisible };
+  }
+
+  it("最初から解析結果の段階で開き、名前から選手がメンバーに割り当たっている", async () => {
+    renderWithInitial();
+    await waitFor(() => expect(byTestId("timesheet-scan-member-1").textContent).toContain("山田太郎"));
+    expect(byTestId("timesheet-scan-member-2").textContent).toContain("未選択");
+    expect(byTestId("timesheet-scan-apply")).toBeTruthy();
+    expect(document.querySelector('[testid="timesheet-scan-analyze"]')).toBeNull();
+  });
+
+  it("「もう一度読み取る」を出さない", async () => {
+    renderWithInitial();
+    await waitFor(() => byTestId("timesheet-scan-apply"));
+    expect(screen.queryByText(ja.teamsAdmin.ocr.results.retryButton)).toBeNull();
+  });
+
+  it("AI の読み取り (scan-timesheet) を呼ばない", async () => {
+    const { onApply } = renderWithInitial();
+    await waitFor(() => byTestId("timesheet-scan-apply"));
+    fireEvent.click(byTestId("timesheet-scan-member-2"));
+    fireEvent.click(screen.getByText("佐藤花子"));
+    fireEvent.click(byTestId("timesheet-scan-apply"));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("反映すると、解析結果のメニュー・タイムが種目ごとのメニューとして渡る", async () => {
+    const { onApply } = renderWithInitial();
+    await waitFor(() => byTestId("timesheet-scan-apply"));
+    fireEvent.click(byTestId("timesheet-scan-member-2"));
+    fireEvent.click(screen.getByText("佐藤花子"));
+    fireEvent.click(byTestId("timesheet-scan-apply"));
+
+    expect(onApply).toHaveBeenCalledWith([
+      {
+        style: "Fr",
+        distance: 50,
+        reps: 2,
+        sets: 1,
+        circle: 60,
+        note: "2 x 50",
+        members: [
+          {
+            userId: "u-taro",
+            times: [
+              { setNumber: 1, repNumber: 1, time: 30.1 },
+              { setNumber: 1, repNumber: 2, time: 30.5 },
+            ],
+          },
+          { userId: "u-hana", times: [{ setNumber: 1, repNumber: 1, time: 32.0 }] },
+        ],
+      },
+    ]);
+  });
+
+  it("閉じて (visible=false) 開き直しても、画像の選択に戻らず解析結果が出る", async () => {
+    const { rerenderVisible } = renderWithInitial();
+    await waitFor(() => byTestId("timesheet-scan-apply"));
+    rerenderVisible(false);
+    rerenderVisible(true);
+    await waitFor(() => expect(byTestId("timesheet-scan-member-1").textContent).toContain("山田太郎"));
+    expect(document.querySelector('[testid="timesheet-scan-analyze"]')).toBeNull();
+    expect(screen.queryByText("ライブラリから選択")).toBeNull();
+  });
+
+  it("閉じた状態で渡されていても、開いた時点で解析結果の段階になる", async () => {
+    const { rerenderVisible } = renderWithInitial(false);
+    rerenderVisible(true);
+    await waitFor(() => expect(byTestId("timesheet-scan-member-1").textContent).toContain("山田太郎"));
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+});

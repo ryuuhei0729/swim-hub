@@ -117,6 +117,10 @@ export type MainStackParamList = {
      * `teamId` の有無を代わりのシグナルに使ってはならない (Sprint Contract #PM-1)。
      */
     origin?: "teamAdmin";
+    /** SwimHub Scanner の解析結果の取り込み (scanner_handoffs.id)。取り込み先を選ぶ画面から渡される */
+    scannerHandoffId?: string;
+    /** 個人の取り込みで、自分の行として選んだ選手の no (チームの新規練習では渡さない) */
+    scannerSwimmerNo?: number;
   };
   PracticeLogForm: {
     practiceId: string;
@@ -196,6 +200,12 @@ export type MainStackParamList = {
   TeamPracticeLogBulkForm: {
     practiceId: string;
     teamId: string;
+    /** SwimHub Scanner の解析結果の取り込み (scanner_handoffs.id) */
+    scannerHandoffId?: string;
+  };
+  /** SwimHub Scanner の解析結果の取り込み先を選ぶ (swimhub://scanner-result/{id}) */
+  ScannerHandoff: {
+    handoffId: string;
   };
   /** チーム大会エントリー一括代理入力（管理者専用） */
   TeamEntryBulkForm: {

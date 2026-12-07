@@ -165,4 +165,22 @@ describe("updateSession: 存在しない URL は 404 にする", () => {
       expect((await run(`/ja${route}`)).kind, `/ja${route}`).not.toBe("notFound");
     }
   });
+
+  // SwimHub Scanner の取り込み画面 (docs/specs/scanner-handoff.md W7 / W10、成功条件 27)
+  it("scanner-import のページがあり、未ログインでは 404 ではなく redirect_to 付きでログインへ送る", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_OUT);
+
+    expect(listLocalePageRoutes()).toContain("/scanner-import/sample-id");
+    expect(await run("/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab")).toEqual({
+      kind: "redirect",
+      to: "/ja/login",
+      redirectTo: "/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab",
+    });
+  });
+
+  it("scanner-import に似た存在しない URL は 404 のまま (境界)", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_OUT);
+
+    expect(await run("/ja/scanner-imports")).toEqual({ kind: "notFound" });
+  });
 });

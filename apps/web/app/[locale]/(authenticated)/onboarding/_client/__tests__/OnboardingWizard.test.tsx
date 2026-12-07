@@ -413,3 +413,44 @@ describe("OnboardingWizard", () => {
     it.todo("Step 1 → 2 → 3 と進むにつれ currentStep が更新される");
   });
 });
+
+// ---------------------------------------------------------------------------
+// SwimHub Scanner の取り込み画面へ戻す (docs/specs/scanner-handoff.md W10、成功条件 43)
+// 前提 (★ QA が決めた): OnboardingWizard の props に redirectTo?: string (onboarding/page.tsx が
+// resolveSafeLocalRedirect を通して locale を剥がした値を渡す)。完了したらそこへ、無ければ従来どおり /dashboard
+// ---------------------------------------------------------------------------
+describe("OnboardingWizard — 完了後の行き先 redirectTo (scanner-handoff W10)", () => {
+  const ID = "8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab";
+  const profile = {
+    id: "user-1",
+    name: "山田太郎",
+    gender: 0,
+    birthday: null,
+    bio: null,
+    profile_image_path: null,
+  } as UserProfile;
+
+  beforeEach(() => {
+    mockUpdateProfile.mockResolvedValue({ error: null });
+  });
+
+  async function completeWith(props: { redirectTo?: string }) {
+    const user = userEvent.setup();
+    render(<OnboardingWizard initialProfile={profile} {...(props as Record<string, never>)} />);
+    await user.click(screen.getByRole("button", { name: "始める" }));
+    await user.click(await screen.findByRole("button", { name: "次へ" }));
+    await user.click(await screen.findByRole("button", { name: /スキップして始める/ }));
+    await waitFor(() => expect(mockUpdateProfile).toHaveBeenCalledWith({ onboarding_completed: true }));
+    await waitFor(() => expect(navigations()).toHaveLength(1));
+  }
+
+  it("redirectTo があれば、完了後にそこへ移る (取り込み画面に戻る)", async () => {
+    await completeWith({ redirectTo: `/scanner-import/${ID}` });
+    expect(navigations()).toEqual([`/scanner-import/${ID}`]);
+  });
+
+  it("redirectTo が無ければ従来どおり /dashboard", async () => {
+    await completeWith({});
+    expect(navigations()).toEqual(["/dashboard"]);
+  });
+});

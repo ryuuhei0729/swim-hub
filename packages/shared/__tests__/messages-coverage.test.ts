@@ -474,6 +474,37 @@ describe("shared/messages global coverage", () => {
   });
 
   // ---------------------------------------------------------------------------
+  // SwimHub Scanner からの受け渡し (docs/specs/scanner-handoff.md W11 / A9、成功条件 40)
+  // キーの揃いは [V-01] / [V-01-ext] が全体で見る。ここでは名前空間があることと製品名の表記を見る
+  // ---------------------------------------------------------------------------
+  describe("scannerHandoff 名前空間 (SwimHub Scanner からの受け渡し)", () => {
+    const all = { ja: jaMessages, en: enMessages, zh: zhMessages, ko: koMessages, de: deMessages } as Record<
+      string,
+      Record<string, unknown>
+    >;
+
+    it.each(["ja", "en", "zh", "ko", "de"])("%s.json に scannerHandoff があり、空でない", (locale) => {
+      const ns = messagesFor(all, locale).scannerHandoff;
+      expect(ns, `${locale}.json に scannerHandoff が無い`).toBeTypeOf("object");
+      expect(flattenKeys(ns as Record<string, unknown>).length).toBeGreaterThan(0);
+    });
+
+    it.each(["ja", "en", "zh", "ko", "de"])("%s.json: 製品名は「SwimHub Scanner」と書く", (locale) => {
+      const ns = messagesFor(all, locale).scannerHandoff as Record<string, unknown> | undefined;
+      const values = flattenKeys(ns ?? {}).map((key) => {
+        let cur: unknown = ns;
+        for (const part of key.split(".")) cur = (cur as Record<string, unknown>)[part];
+        return String(cur);
+      });
+      expect(values.length).toBeGreaterThan(0);
+      for (const value of values) {
+        // "Scanner" を含むなら必ず "SwimHub Scanner" (Swimhub / SwimHubScanner / スキャナー単独の表記揺れを防ぐ)
+        if (/scanner/i.test(value)) expect(value, value).toMatch(/SwimHub Scanner/);
+      }
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // SwimHub Timer → SwimHub の受け渡し (docs/specs/timer-handoff.md 成功条件 38)
   //   - 追加した文言 (timerHandoff.*) が 5 言語に非空で揃い、ja のコピペのまま残っていない
   //   - 製品名は全言語で「SwimHub Timer」(ja の値に出てくるキーでは、他の言語の値にも同じ綴りで出る)

@@ -225,3 +225,35 @@ describe("項目2 (RED): 制御文字 (0x00-0x1F, 0x7F, 0x80-0x9F) 拒否", () =
     expect(getSafeRedirectUrl(withNbsp)).toBe(withNbsp);
   });
 });
+
+// ----------------------------------------------------------------
+// SwimHub Scanner の取り込み画面へ戻す redirect_to (docs/specs/scanner-handoff.md W10、成功条件 44)
+// 取り込み画面を開くためにこの検証を緩めない。同一オリジンの相対パスだけを受ける
+// ----------------------------------------------------------------
+describe("getSafeRedirectUrl — scanner-import への redirect_to", () => {
+  const ID = "8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab";
+
+  it.each([`/ja/scanner-import/${ID}`, `/en/scanner-import/${ID}`, `/ja/onboarding?redirect_to=%2Fja%2Fscanner-import%2F${ID}`])(
+    "%s はそのまま返る",
+    (path) => {
+      expect(getSafeRedirectUrl(path)).toBe(path);
+    },
+  );
+
+  it.each([
+    [`//evil.com/ja/scanner-import/${ID}`],
+    [`/\\evil.com/ja/scanner-import/${ID}`],
+    [`/%2F%2Fevil.com/ja/scanner-import/${ID}`],
+    [`/%2f%2fevil.com`],
+    [`/%5C%5Cevil.com`],
+    [`/ja/scanner-import/../../evil.com`],
+    [`/ja/scanner-import/%2e%2e/%2e%2e/evil.com`],
+    [`https://swim-hub.app/ja/scanner-import/${ID}`],
+    [`https://evil.com/ja/scanner-import/${ID}`],
+    [`javascript:alert(1)//ja/scanner-import/${ID}`],
+    [`ja/scanner-import/${ID}`],
+    [`/ja/scanner-import/${ID}\n`],
+  ])("%s → /dashboard", (value) => {
+    expect(getSafeRedirectUrl(value)).toBe("/dashboard");
+  });
+});

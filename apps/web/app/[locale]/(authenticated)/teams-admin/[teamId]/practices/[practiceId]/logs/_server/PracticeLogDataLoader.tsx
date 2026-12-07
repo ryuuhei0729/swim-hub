@@ -7,10 +7,17 @@ import PracticeLogClient from "../_client/PracticeLogClient";
 import { PracticeTag, Practice } from "@apps/shared/types";
 import { compareMembersByBirthday } from "@apps/shared/utils/memberSort";
 import { GUARDIAN_ROLE } from "@apps/shared/types";
+import {
+  isScannerHandoffId,
+  parseScannerHandoffPayload,
+  type ScannerHandoffPayload,
+} from "@swim-hub/shared/utils/scannerHandoff";
 
 interface PracticeLogDataLoaderProps {
   teamId: string;
   practiceId: string;
+  /** SwimHub Scanner の解析結果の ID (?scannerHandoff=)。読めなければ通常の画面を出す */
+  scannerHandoffId?: string;
 }
 
 interface TeamMember {
@@ -67,6 +74,7 @@ interface AttendanceRecord {
 export default async function PracticeLogDataLoader({
   teamId,
   practiceId,
+  scannerHandoffId,
 }: PracticeLogDataLoaderProps) {
   const [user, supabase, locale] = await Promise.all([
     getServerUser(),
@@ -225,8 +233,25 @@ export default async function PracticeLogDataLoader({
     .filter((a) => a.status === "present")
     .map((a) => a.user_id);
 
+  // SwimHub Scanner の解析結果。RLS で「自分の未使用・未期限切れの行」だけが読める。
+  // 読めない・形が不正なら渡さず、通常の代理入力画面として開く
+  let scannerHandoff: { id: string; payload: ScannerHandoffPayload } | undefined;
+  if (isScannerHandoffId(scannerHandoffId)) {
+    const { data: handoffRow, error: handoffError } = await supabase
+      .from("scanner_handoffs")
+      .select("id, menu, swimmers")
+      .eq("id", scannerHandoffId)
+      .maybeSingle();
+    if (handoffError) {
+      console.error("解析結果の取得に失敗しました:", handoffError);
+    }
+    const payload = parseScannerHandoffPayload(handoffRow);
+    if (payload) scannerHandoff = { id: scannerHandoffId, payload };
+  }
+
   return (
     <PracticeLogClient
+      scannerHandoff={scannerHandoff}
       teamId={teamId}
       practiceId={practiceId}
       practice={practice}

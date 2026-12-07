@@ -174,6 +174,8 @@ export async function updateSession(request: NextRequest) {
     "/bulk-besttime",
     "/teams",
     "/teams-admin",
+    // SwimHub Scanner の解析結果の取り込み (/scanner-import/{id})
+    "/scanner-import",
   ];
 
   // 認証が不要なルート（認証済みユーザーがアクセスした場合はリダイレクト）

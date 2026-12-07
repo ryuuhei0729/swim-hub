@@ -309,3 +309,111 @@ describe("GoogleCalendarSyncSettings.tsx — カレンダー連携の redirectTo
     expect(options.redirectTo).not.toContain("/ko/ko/");
   });
 });
+
+// ---------------------------------------------------------------------------
+// SwimHub Scanner の取り込み画面へ戻す (docs/specs/scanner-handoff.md W10、成功条件 43 / 44)
+//
+// 前提 (★ QA が決めた): AuthProvider の signInWithOAuth は、options.redirectTo が無い (ログインの) 呼び出しで、
+// 今の URL (window.location.search) の redirect_to を読み、getSafeRedirectUrl を通った値だけを
+// /{locale}/onboarding の redirect_to として引き継ぐ。redirect_to が無ければ従来どおり ([V-B4-03] と同じ値)。
+// 入れ子のエンコード方法は問わない (外側の redirect_to を開いて、/ja/onboarding の redirect_to を読む)
+// ---------------------------------------------------------------------------
+describe("AuthProvider.tsx — ログイン画面の redirect_to をオンボーディング経由で引き継ぐ (scanner-handoff W10)", () => {
+  const ID = "8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab";
+
+  function Consumer({ provider }: { provider: "google" | "apple" }) {
+    const { signInWithOAuth } = useAuth();
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          void signInWithOAuth(provider);
+        }}
+      >
+        login
+      </button>
+    );
+  }
+
+  async function redirectToFor(search: string, provider: "google" | "apple" = "google") {
+    window.history.replaceState(null, "", `/ja/login${search}`);
+    try {
+      render(
+        <AuthProvider>
+          <Consumer provider={provider} />
+        </AuthProvider>,
+      );
+      fireEvent.click(screen.getByRole("button"));
+      await waitFor(() => {
+        expect(mocks.supabaseSignInWithOAuth).toHaveBeenCalledTimes(1);
+      });
+      return new URL(mocks.supabaseSignInWithOAuth.mock.calls[0]![0].options.redirectTo as string);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  }
+
+  /** 外側の redirect_to (コールバック後の行き先) を開いた URL */
+  function landing(outer: URL): URL {
+    const raw = outer.searchParams.get("redirect_to");
+    expect(raw, "外側の redirect_to が無い").toBeTruthy();
+    return new URL(raw!, "http://localhost:3000");
+  }
+
+  it.each(["google", "apple"] as const)(
+    "%s: redirect_to=/ja/scanner-import/{id} があれば /ja/onboarding?redirect_to=/ja/scanner-import/{id} に着地させる",
+    async (provider) => {
+      const outer = await redirectToFor(`?redirect_to=${encodeURIComponent(`/ja/scanner-import/${ID}`)}`, provider);
+      expect(outer.origin).toBe("http://localhost:3000");
+      expect(outer.searchParams.get("login_method")).toBe(provider);
+      const land = landing(outer);
+      expect(land.pathname).toBe("/ja/onboarding");
+      expect(land.searchParams.get("redirect_to")).toBe(`/ja/scanner-import/${ID}`);
+    },
+  );
+
+  it("redirect_to が無ければ従来どおり (/ja/onboarding だけ)", async () => {
+    const outer = await redirectToFor("");
+    expect(outer.toString()).toBe("http://localhost:3000/?redirect_to=/ja/onboarding&login_method=google");
+  });
+
+  it.each([
+    ["//evil.com"],
+    ["/\\evil.com"],
+    ["/%2F%2Fevil.com"],
+    ["https://evil.com/ja/scanner-import/x"],
+    ["/ja/../../evil.com"],
+  ])("不正な redirect_to (%s) は引き継がない", async (bad) => {
+    const outer = await redirectToFor(`?redirect_to=${encodeURIComponent(bad)}`);
+    const land = landing(outer);
+    expect(land.origin).toBe("http://localhost:3000");
+    expect(land.pathname).toBe("/ja/onboarding");
+    const inner = land.searchParams.get("redirect_to");
+    expect(inner === null || inner === "/dashboard", `inner=${inner}`).toBe(true);
+    expect(outer.toString()).not.toContain("evil.com");
+  });
+
+  it("options.redirectTo を渡す呼び出し (カレンダー連携など) は今の URL の redirect_to を混ぜない", async () => {
+    window.history.replaceState(null, "", `/ja/login?redirect_to=${encodeURIComponent(`/ja/scanner-import/${ID}`)}`);
+    try {
+      function Explicit() {
+        const { signInWithOAuth } = useAuth();
+        return (
+          <button type="button" onClick={() => void signInWithOAuth("google", { redirectTo: "http://localhost:3000/x" })}>
+            login
+          </button>
+        );
+      }
+      render(
+        <AuthProvider>
+          <Explicit />
+        </AuthProvider>,
+      );
+      fireEvent.click(screen.getByRole("button"));
+      await waitFor(() => expect(mocks.supabaseSignInWithOAuth).toHaveBeenCalledTimes(1));
+      expect(mocks.supabaseSignInWithOAuth.mock.calls[0]![0].options.redirectTo).toBe("http://localhost:3000/x");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+});

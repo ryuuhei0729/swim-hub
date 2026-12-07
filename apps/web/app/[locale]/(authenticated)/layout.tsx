@@ -6,6 +6,7 @@ import { SubscriptionHydrator } from "@/components/auth/SubscriptionHydrator";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { type Locale, routing, stripLocale } from "@/i18n/routing";
 import { isGuardianUser } from "@/lib/guardian-guard";
+import { resolveSafeLocalRedirect } from "@/utils/localeRedirect";
 import {
   getServerSubscription,
   getServerUser,
@@ -57,7 +58,14 @@ export default async function AuthenticatedGroupLayout({
   }
 
   if (!isOnboardingPath && (!profile || !profile.onboarding_completed)) {
-    redirect(`/${locale}/onboarding`);
+    // 元のパス (SwimHub Scanner の取り込み画面など) をオンボーディング完了後に戻れるよう載せる。
+    // locale を剥がしてから検証する (getSafeRedirectUrl は "/ja//evil.com" を通すため)
+    const returnTo = currentPath ? resolveSafeLocalRedirect(currentPath) : null;
+    redirect(
+      returnTo && returnTo !== "/dashboard"
+        ? `/${locale}/onboarding?redirect_to=${encodeURIComponent(`/${locale}${returnTo}`)}`
+        : `/${locale}/onboarding`,
+    );
   }
 
   return (

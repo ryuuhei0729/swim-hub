@@ -17,6 +17,7 @@ const LOGIN_REQUIRED_PATHS = [
   "/bulk-besttime",
   "/teams",
   "/teams-admin",
+  "/scanner-import",
 ];
 
 export default function robots(): MetadataRoute.Robots {

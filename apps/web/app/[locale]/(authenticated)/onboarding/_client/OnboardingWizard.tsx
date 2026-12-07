@@ -17,6 +17,8 @@ import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
 
 interface OnboardingWizardProps {
   initialProfile: UserProfile | null;
+  /** 完了後の行き先 (locale を剥がした検証済みのパス)。無ければ /dashboard */
+  redirectTo?: string;
 }
 
 // FormStepper に渡す steps 配列（0-indexed）
@@ -44,7 +46,7 @@ function buildInitialStep2(initialProfile: UserProfile | null): Step2Snapshot {
   };
 }
 
-export default function OnboardingWizard({ initialProfile }: OnboardingWizardProps) {
+export default function OnboardingWizard({ initialProfile, redirectTo }: OnboardingWizardProps) {
   const t = useTranslations("onboarding");
   const router = useRouter();
   const { updateProfile } = useAuth();
@@ -140,7 +142,7 @@ export default function OnboardingWizard({ initialProfile }: OnboardingWizardPro
     try {
       const { error } = await updateProfile({ onboarding_completed: true });
       if (error) throw new Error(error.message ?? "完了処理に失敗しました");
-      navigateAfterSave(router, "/dashboard");
+      navigateAfterSave(router, redirectTo ?? "/dashboard");
     } catch (err) {
       // 失敗時は離脱警告を再度有効化
       setIsSubmitted(false);
@@ -149,7 +151,7 @@ export default function OnboardingWizard({ initialProfile }: OnboardingWizardPro
     }
     // 成功時は router.push で unmount されるため setCompleting(false) は不要。
     // 遷移中に「準備中...」表示が残る方が自然。
-  }, [updateProfile, router, t, navigateAfterSave]);
+  }, [updateProfile, router, t, navigateAfterSave, redirectTo]);
 
   return (
     <div className="bg-white rounded-xl shadow-lg p-4 sm:p-8 space-y-5 sm:space-y-8">

@@ -789,6 +789,40 @@ export type Database = {
           },
         ];
       };
+      scanner_handoffs: {
+        Row: {
+          consumed_at: string | null;
+          consumed_practice_id: string | null;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          menu: Json;
+          swimmers: Json;
+          user_id: string;
+        };
+        Insert: {
+          id: string;
+          menu: Json;
+          swimmers: Json;
+        };
+        Update: Record<string, never>;
+        Relationships: [
+          {
+            foreignKeyName: "scanner_handoffs_consumed_practice_id_fkey";
+            columns: ["consumed_practice_id"];
+            isOneToOne: false;
+            referencedRelation: "practices";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "scanner_handoffs_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       split_times: {
         Row: {
           created_at: string;
@@ -1416,6 +1450,10 @@ export type Database = {
       };
     };
     Functions: {
+      consume_scanner_handoff: {
+        Args: { p_id: string; p_practice_id: string; p_practice_log_id?: string };
+        Returns: string;
+      };
       delete_competition_with_records: {
         Args: { p_competition_id: string };
         Returns: Json;
@@ -1437,6 +1475,7 @@ export type Database = {
         Args: { p_team_id: string };
         Returns: string;
       };
+      get_scanner_handoff_status: { Args: { p_id: string }; Returns: string };
       get_timer_handoff_status: { Args: { p_id: string }; Returns: string };
       increment_template_use_count: {
         Args: { template_id: string };

@@ -5,4 +5,5 @@ export const HANDOFF_ROUTES: Partial<
   Record<HandoffLinkKind, (id: string) => { name: string; params: object }>
 > = {
   "timer-result": (id) => ({ name: "TimerResultCompetitionSelect", params: { handoffId: id } }),
+  "scanner-result": (id) => ({ name: "ScannerHandoff", params: { handoffId: id } }),
 };
