@@ -12,12 +12,12 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useAuth } from "@/contexts/AuthProvider";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { formatTimeShort, parseTime } from "@apps/shared/utils/time";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
@@ -73,6 +73,9 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
   initialResult,
 }) => {
   const { t } = useTranslation();
+  // Modal の中の SafeAreaView では見出しがステータスバーに重なった (2026-12-07、iOS シミュレータで確認)。
+  // 外側の SafeAreaProvider の inset を上下の余白にする (上側は BulkAssignModal と同じ方式)
+  const insets = useSafeInsets();
   const { supabase, subscription } = useAuth();
   const isPremium = checkIsPremium(subscription);
   const cancelledRef = useRef(false);
@@ -473,7 +476,7 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={step === "analyzing" ? cancelAnalyze : onClose}>
-      <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+      <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.header}>
           <Text style={styles.title} numberOfLines={1}>{titles[step]}</Text>
           <Pressable
@@ -551,7 +554,7 @@ export const TimesheetScanModal: React.FC<TimesheetScanModalProps> = ({
             </>
           )}
         </View>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 };
