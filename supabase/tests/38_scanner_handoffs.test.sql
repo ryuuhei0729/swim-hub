@@ -9,8 +9,8 @@
 -- 仕様: docs/specs/scanner-handoff.md (Sprint Contract v2) §1.2 / §1.4 / §1.5 / §1.8 / §1.9 / §1.10
 -- 成功条件: §4 の 1〜9, 50 (DB 側)
 --
--- 実行: bash supabase/tests/fixtures/run_pgtap.sh 37
---       (隔離 DB なら PGPORT=54399 bash supabase/tests/fixtures/run_pgtap.sh 37)
+-- 実行: bash supabase/tests/fixtures/run_pgtap.sh 38
+--       (隔離 DB なら PGPORT=54399 bash supabase/tests/fixtures/run_pgtap.sh 38)
 -- 全フィクスチャは rollback で消える。
 --
 -- 時刻: トランザクション内では now() が一定なので、期限切れの行は postgres で
