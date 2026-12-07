@@ -3,6 +3,10 @@
  *
  * Supabase は Confirm Email 有効時、登録済みメールでも error を返さず identities が空の user を返す
  * (確認メールも送られない)。mobile と同じく「登録済み」のエラーにする (swimhub-tasks#96)。
+ *
+ * AuthProvider.signOut (末尾の describe): 通常のログアウトは「この端末のこのアプリだけ」
+ * (signOut({ scope: "local" })) にする (require-login トラック1 成功条件 10)。
+ * useAuth を取り出す仕組みと Supabase のモックが同じなので、別ファイルにせずここに置く。
  */
 
 import React from "react";
@@ -12,6 +16,10 @@ import type { AuthContextType } from "@swim-hub/shared/types/auth";
 
 const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
+  signOut: vi.fn(
+    async (_options?: { scope: string }): Promise<{ error: { message: string } | null }> => ({ error: null }),
+  ),
+  queryClear: vi.fn(),
   router: null as unknown,
 }));
 
@@ -26,6 +34,7 @@ vi.mock("@/lib/supabase", () => ({
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
       getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
       signUp: mocks.signUp,
+      signOut: mocks.signOut,
     },
   },
 }));
@@ -39,7 +48,7 @@ vi.mock("@/hooks/useSubscription", () => {
   return { useSubscription: () => value };
 });
 vi.mock("@/providers/QueryProvider", () => {
-  const client = { clear: vi.fn() };
+  const client = { clear: mocks.queryClear };
   return { getQueryClient: () => client };
 });
 
@@ -61,6 +70,8 @@ function renderAuth(): { current: AuthContextType | null } {
 
 beforeEach(() => {
   mocks.signUp.mockReset();
+  mocks.signOut.mockReset();
+  mocks.signOut.mockResolvedValue({ error: null });
 });
 
 describe("AuthProvider.signUp", () => {
@@ -99,6 +110,48 @@ describe("AuthProvider.signUp", () => {
           data: { name: "名前", gender: 1, birthday: "2000-01-02" },
         }),
       }),
+    );
+  });
+});
+
+describe("AuthProvider.signOut (require-login 成功条件 10)", () => {
+  it("通常のログアウトは signOut({ scope: \"local\" }) を1回だけ呼び、global (引数なし) を呼ばない", async () => {
+    const auth = renderAuth();
+
+    let result: Awaited<ReturnType<AuthContextType["signOut"]>> | undefined;
+    await act(async () => {
+      result = await auth.current!.signOut();
+    });
+
+    expect(result?.error).toBeNull();
+    expect(mocks.signOut.mock.calls).toEqual([[{ scope: "local" }]]);
+    expect(mocks.signOut).not.toHaveBeenCalledWith(undefined);
+    expect(mocks.signOut).not.toHaveBeenCalledWith({ scope: "global" });
+  });
+
+  it("ログアウト前にクライアントの状態 (クエリキャッシュ) を消す (従来どおり)", async () => {
+    const auth = renderAuth();
+
+    await act(async () => {
+      await auth.current!.signOut();
+    });
+
+    expect(mocks.queryClear).toHaveBeenCalled();
+  });
+
+  it("signOut がエラーを返したらそのエラーを返し、global では呼び直さない", async () => {
+    mocks.signOut.mockResolvedValue({ error: { message: "network" } });
+    const auth = renderAuth();
+
+    let result: Awaited<ReturnType<AuthContextType["signOut"]>> | undefined;
+    await act(async () => {
+      result = await auth.current!.signOut();
+    });
+
+    expect(result?.error).toMatchObject({ message: "network" });
+    expect(mocks.signOut).toHaveBeenCalled();
+    expect(mocks.signOut.mock.calls.every((c) => JSON.stringify(c) === JSON.stringify([{ scope: "local" }]))).toBe(
+      true,
     );
   });
 });

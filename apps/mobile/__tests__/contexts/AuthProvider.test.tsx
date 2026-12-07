@@ -17,7 +17,8 @@
  * [AP-10] オンボーディング状態 — 圏外・タイムアウトで取得できなくても完了済みの利用者を
  *         オンボーディングへ送らない (端末キャッシュを使い、電波が戻ったら問い合わせ直す)
  * [AP-11] 保護者アカウントの判定 — is_guardian_account RPC の結果で決め、圏外では端末の値を使う
- * [AP-12] ログアウト — 保護者アカウントはこの端末だけログアウトする (共有アカウントのため)
+ * [AP-12] ログアウト — 保護者も通常のアカウントも、この端末のこのアプリだけログアウトする
+ *         (保護者は共有アカウントのため。通常のアカウントは require-login トラック1 成功条件 10 で local に揃えた)
  * [AP-13] RevenueCat — 保護者でないと分かってからログインする。保護者はログインしない
  * [AP-14] 新規登録 — 確認メールの戻り先は web の /api/auth/callback (custom scheme にしない)
  */
@@ -68,7 +69,9 @@ const mocks = vi.hoisted(() => ({
       error: null,
     }),
   ),
-  signOut: vi.fn(async () => ({ error: null })),
+  signOut: vi.fn(async (_options?: { scope: string }): Promise<{ error: { message: string } | null }> => ({
+    error: null,
+  })),
   signUp: vi.fn(async () => ({
     data: { user: { id: "new-user", identities: [{ id: "i-1" }] }, session: null },
     error: null,
@@ -134,6 +137,7 @@ vi.mock("@/providers/QueryProvider", () => ({
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/contexts/AuthProvider";
+import { clearMmkvCaches } from "@/lib/supabase";
 
 // --------------------------------------------------------------------------
 // テスト用ユーティリティコンポーネント
@@ -808,7 +812,7 @@ describe("[AP-12] ログアウト", () => {
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it("通常のアカウントは今まで通り (scope 指定なし = 全端末) でログアウトする", async () => {
+  it("通常のアカウントも scope: local でログアウトし、global (引数なし) を呼ばない (require-login 成功条件 10)", async () => {
     mocks.rpcFn.mockResolvedValue({ data: false, error: null });
     renderWithAuth(<SignOutButton />);
     await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
@@ -818,7 +822,39 @@ describe("[AP-12] ログアウト", () => {
     });
 
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
-    expect(mocks.signOut).toHaveBeenCalledWith(undefined);
+    expect(mocks.signOut.mock.calls).toEqual([[{ scope: "local" }]]);
+    expect(mocks.signOut).not.toHaveBeenCalledWith(undefined);
+    expect(mocks.signOut).not.toHaveBeenCalledWith({ scope: "global" });
+  });
+
+  it("通常のアカウントで signOut がエラーを返しても、呼ぶのは local だけで後片付けをする", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: false, error: null });
+    mocks.signOut.mockResolvedValueOnce({ error: { message: "network" } });
+    renderWithAuth(<SignOutButton />);
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
+
+    await act(async () => {
+      screen.getByText("signout").click();
+    });
+
+    await waitFor(() => expect(mocks.signOut.mock.calls.length).toBeGreaterThanOrEqual(1));
+    expect(mocks.signOut.mock.calls.every((c) => JSON.stringify(c) === JSON.stringify([{ scope: "local" }]))).toBe(true);
+    await waitFor(() => expect(vi.mocked(clearMmkvCaches)).toHaveBeenCalled());
+  });
+
+  it("通常のアカウントで signOut が例外を投げても、呼ぶのは local だけで後片付けをする", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: false, error: null });
+    mocks.signOut.mockRejectedValueOnce(new TypeError("Network request failed"));
+    renderWithAuth(<SignOutButton />);
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
+
+    await act(async () => {
+      screen.getByText("signout").click();
+    });
+
+    await waitFor(() => expect(mocks.signOut.mock.calls.length).toBeGreaterThanOrEqual(1));
+    expect(mocks.signOut.mock.calls.every((c) => JSON.stringify(c) === JSON.stringify([{ scope: "local" }]))).toBe(true);
+    await waitFor(() => expect(vi.mocked(clearMmkvCaches)).toHaveBeenCalled());
   });
 });
 

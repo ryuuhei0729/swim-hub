@@ -2,6 +2,8 @@
 
 Sprint Contract v2 (2026-12-06)。Planner 素案に PdM 評価・PM 裁定・ユーザーの判断 (UI・ポリシー) を反映した。先例は `docs/specs/timer-handoff.md` (timer 連携。未コミット)。
 
+v2.1 (2026-12): scanner のゲスト利用を廃止し、ログイン必須にした。ゲスト前提の記述 (ログインのシート・`isGuest` 分岐・ゲストの新規登録) を、セッション切れで再ログインする間の復元 (mobile は `step`、web は sessionStorage) の記述に置き換えた。番号は振り直していない。
+
 - 本体: swim-hub `ryuuhei0729/feature-swimhub-tasks-147` (`~/SwimHub/.worktrees/scanner-handoff/swim-hub`)
 - scanner: swimhub-scanner `ryuuhei0729/implement-issues-147` (`~/orca/workspaces/swimhub-scanner/blenny`)
 
@@ -182,7 +184,7 @@ RLS の SELECT は **「自分の行で、未使用・未期限切れのもの�
 **mobile (`apps/mobile`)**
 - **S1 組み立て** (`apps/shared` に純関数 `buildScannerHandoffPayload(menu, swimmers)`、web と共用): `times` を `repCount × setCount` の長さに揃え (足りなければ null で埋める。超える分は捨てずに送信を止めてエラー)、各タイムを**小数第 2 位に丸める**、`name` は trim して 100 文字まで、`style` が 5 種でなければ送らない。1.2 と同じ境界で検証し、通らなければ送らずエラー
 - **S2 結果画面のボタン (推奨案: 結果表のすぐ下・書き出しの上に独立した主ボタン)**: `app/(app)/index.tsx:495-496` の `<ResultTable />` と `<ExportSheet />` の間に独立した主ボタンとして「SwimHub に送る」を置く。`ExportSheet.tsx` は書き出し専用なので混ぜない。見た目の案は付録 A。選手が 0 人のときは出さない
-- **S3 ゲスト**: `isGuest` (`contexts/AuthProvider.tsx:67,339`) のときは、ログインを促すシート。**行き先は `/(app)/login-method`** (ゲストバーのログインチップ `index.tsx:556-561` と同じ。`(app)` スタックの中なので `ScannerScreen` が外れにくい)。`get-started` (`index.tsx:512-517`) は `(auth)` グループで、ログイン後に `AuthGate` が `/(app)` へ `replace` する (`app/_layout.tsx:80-87`) ため `ScannerScreen` が作り直され `step` が `"idle"` に戻る。どちらの経路でも**ログインから戻って結果を失わず、そのまま送信を続けられる**ように、`step` の初期値を `menu !== null ? "result" : "idle"` にして `useScanResultStore` から復元する
+- **S3 未ログイン**: scanner mobile はログイン必須 (2026-12 にゲスト廃止) で、(app) の画面には未ログインで入れないため、ログインを促すシートは無い。セッション切れで `get-started` (`(auth)` グループ) に戻され、再ログイン後に `AuthGate` が `/(app)` へ `replace` すると `ScannerScreen` が作り直され `step` が `"idle"` に戻る。**再ログインから戻って結果を失わず、そのまま送信を続けられる**ように、`step` の初期値を `menu !== null ? "result" : "idle"` にして `useScanResultStore` から復元する
 - **S4 送信**: `expo-crypto` の `randomUUID()` で `handoffId` を作り (`expo-crypto` は入っている: `package.json`、`lib/supabase.ts` でも使用)、`supabase.from("scanner_handoffs").insert({ id, menu, swimmers })` (`lib/supabase.ts` の `supabase` は null があり得るのでガード)。主キー重複 (23505) は成功扱い。権限エラー・ネットワークエラーは §3 の文言。送信中は二重タップを止める
 - **S4b 再送と表示**: 結果ごとに `handoffId` を store に持ち (`setResult` / 名前・種目・タイム・選手の追加削除の更新で作り直す)、編集・作り直しが無い間は**同じ ID で再送**する。送信ボタンの近くに**送り元のアカウント (メール)** を出す (本体で別アカウントだと開けないため)。非 Premium かつ `repCount × setCount > 18` のときは補足「SwimHub の無料プランでは 1 メニューあたり 18 件までです。超えた分は取り込まれません」を出す (値は本体の `FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG` = 18、`packages/shared/constants/premium.ts:11`。scanner 側は定数として持ち、本体と同じ値であることをコメントとテストで固定する)
 - **S5 本体を開く**: `Linking.openURL("swimhub://scanner-result/{id}")` を試し、失敗したら iOS は App Store (`apps.apple.com/app/id6756808731`)、Android は案内文だけ。**`LSApplicationQueriesSchemes` / `<queries>` は足さない・`canOpenURL` は使わない** (`app.json` / `app.config.js` の plugins・infoPlist は変えない)
@@ -191,7 +193,7 @@ RLS の SELECT は **「自分の行で、未使用・未期限切れのもの�
 
 **web (`apps/web`)**
 - **SW1 ボタン (推奨案: 結果表のすぐ下・書き出しの上)**: `src/components/scanner/ScannerFlow.tsx:317-319` の `<ResultTable />` と書き出しの `<div>` の間に主ボタン「SwimHub に送る」。補足「Web ではチームの練習記録に取り込みます (自分の練習記録へは SwimHub アプリから)」と、送り元アカウント (メール)、非 Premium の 18 件の補足 (S4b と同じ) を添える。S1 の純関数を使う
-- **SW2 ゲスト**: `isGuest` (`useAuth`) のときはログインを促す。ログイン画面は `/${locale}/login` で、ログイン後は `/${locale}` に戻る (`LoginForm.tsx:117,409`) ため `ScannerFlow` の `result` state は消える。**ログインへ行く前に `{ menu, swimmers, handoffId }` を `sessionStorage` に退避する** (OAuth の全画面遷移でも同じタブなら残る)。scanner web のログインに、同一オリジンの相対パスだけを受ける `redirect_to` を足して結果画面 (`/${locale}`) に戻し、`ScannerFlow` が復元して「送信を続ける」を出す。自動では送らない (ポップアップブロックのため。利用者が押す)
+- **SW2 ログイン切れ**: scanner はログイン必須 (2026-12 にゲスト廃止) で、web の sessionStorage 退避は、ログインが切れて再ログインする間のために残す。ログインが切れているときはログインを促す。ログイン画面は `/${locale}/login` で、ログイン後は `/${locale}` に戻る (`LoginForm.tsx:117,409`) ため `ScannerFlow` の `result` state は消える。**ログインへ行く前に `{ menu, swimmers, handoffId }` を `sessionStorage` に退避する** (OAuth の全画面遷移でも同じタブなら残る)。scanner web のログインに、同一オリジンの相対パスだけを受ける `redirect_to` を足して結果画面 (`/${locale}`) に戻し、`ScannerFlow` が復元して「送信を続ける」を出す。自動では送らない (ポップアップブロックのため。利用者が押す)
 - **SW3 送信**: `getSupabaseBrowserClient()` で `insert`。**ポップアップブロックを避けるため、クリック直後に同期で `window.open("about:blank", "_blank")` して、insert 成功後に `win.location.href = https://swim-hub.app/{locale}/scanner-import/{id}` にする。失敗したらそのタブに案内を出すか閉じ、元の画面にエラーと「SwimHub で開く」リンク (`https://swim-hub.app/{locale}/scanner-import/{id}`) を出す** (insert が成功して開けなかったときも同じリンクで開ける)。`locale` は `useParams()` の値
 - **SW4 i18n**: scanner web の翻訳 (`packages/i18n` 共通)
 - **SW5**: 練習ログに書かない
@@ -219,7 +221,7 @@ scanner:
 | 場面 | 文言の要旨 |
 |---|---|
 | ボタン | SwimHub に送る (補足「SwimHub でチームか自分の練習を選んで保存します」。Web は「Web ではチームの練習記録に取り込みます (自分の練習記録へは SwimHub アプリから)」) |
-| ゲスト | 「SwimHub に送るにはログインが必要です」+ ログイン / 登録 |
+| ログイン切れ (web) | 「SwimHub に送るにはログインが必要です」+ ログイン / 登録 (mobile は get-started に戻るのでこの文言は出ない) |
 | 本体が無い (iOS) | SwimHub アプリが入っていません。App Store を開きます |
 | 本体が無い (Android) | SwimHub アプリ (Android 版) は現在準備中です |
 | 送信失敗 | 送信できませんでした。通信を確かめてもう一度お試しください |
@@ -268,7 +270,7 @@ scanner:
 
 ### scanner
 32. 組み立て: `times` を rep×set に揃える、名前 trim・100 文字、style 検証、1.2 と同じ境界で拒否。結果画面で直した名前・タイム・選手の削除が payload に反映される — jest (mobile) / vitest (web)
-33. 結果画面に「SwimHub に送る」が出る (選手 0 人では出ない)。ゲストはログインのシートが出て、ログインから戻っても結果画面が残る (mobile は `step` 復元、web は `sessionStorage` 復元) — jest / vitest + 手動
+33. 結果画面に「SwimHub に送る」が出る (選手 0 人では出ない)。scanner はログイン必須で、ログインが切れて再ログインしても結果画面が残る (mobile は `step` 復元、web は `sessionStorage` 復元) — jest / vitest + 手動
 34. ログイン済み: `insert` (`id` は UUID) → 本体を開く。主キー重複は成功扱い。権限・通信エラーは §3。送信中の二重タップは 1 回だけ — jest / vitest
 35. 本体が無いとき iOS は App Store (`id6756808731`)、Android は案内文 — jest
 36. Web: クリック直後に同期で新しいタブを開き、insert 成功で `https://swim-hub.app/{locale}/scanner-import/{id}` に遷移、失敗でタブを閉じる — vitest (`window.open` モック)
@@ -291,7 +293,7 @@ scanner:
 49. 取り込み時の切り捨て通知の見出しが `common.notice` (通常の開き方は `common.error` のまま) — 単体
 50. 受け取り側の検証: `toStyleCode`・範囲 (距離 1〜4000、本数 1〜50、セット 1〜20)・`times` の長さが通らない解析結果は開かず「形式が不正」を出す。境界値のテストが DB・本体 shared・scanner の 3 か所に同じ値である — pgTAP + vitest
 51. 日付の初期値が `created_at` の JST 日付で、日付をまたぐ時刻 (UTC 15:00 前後) でも JST で出る — 単体
-52. scanner mobile: ゲストが `/(app)/login-method` からログインして戻っても結果画面が残り、そのまま送信を続けられる。`get-started` 経由 (`AuthGate` の `replace`) でも残る — jest + 手動
+52. scanner mobile: セッション切れで `get-started` に戻され、再ログインして `AuthGate` の `replace` で戻っても結果画面が残り、そのまま送信を続けられる。未ログインではゲストを選ぶボタンが無い — jest + 手動
 53. scanner: 編集・作り直しが無い間の再送は同じ `handoffId` (23505 は成功扱い)、編集すると新しい ID — jest / vitest
 54. scanner: 送り元アカウントが送信ボタンの近くに出る。非 Premium で `repCount × setCount > 18` のとき補足が出て、Premium では出ない。組み立てでタイムが小数第 2 位に丸まり、`times` が `repCount × setCount` に揃う — jest / vitest
 55. scanner Web: ログイン前に退避 → `redirect_to` で結果画面に戻り「送信を続ける」が出る。クリック時に空タブが同期で開き、insert 後に遷移、失敗時はそのタブに案内と「SwimHub で開く」リンク — vitest + 手動
@@ -346,7 +348,7 @@ scanner が先に出ると、本体が無い・古い利用者は「アプリを
 | 3 | SQLSTATE の扱い | 42501 (RLS・保護者トリガ) は「このアカウントでは送れません」、それ以外 (23514・件数上限・JWT 期限切れ・通信) は「送信できませんでした」。QA のテストどおり |
 | 4 | web の失敗時のタブの扱いが SW3 / 36 / 55 で食い違う | **insert が失敗したら開いたタブを閉じ、元の画面にエラーを出す (リンクは出さない)**。insert 成功後にタブが無い (ポップアップがブロックされた) ときだけ「SwimHub で開く」リンクを出す。SW3・36・55 はこの意味に読み替える |
 | 5 | sessionStorage の退避の後始末 | 復元するときに読んだらすぐ消す (1 回限り)。復元したデータは `buildScannerHandoffPayload` で検証し、通らなければ捨てる |
-| 6 | ゲストのシートの「新規登録」の行き先 | mobile は `/(app)/email-signup` (`(app)` スタックの中なので結果画面が残る)。web は `/{locale}/login?redirect_to=/{locale}` のログイン画面へ (新規登録もそこから)。web のメール新規登録で確認メールのリンクが別タブで開き、結果に戻れないのは既知の制限として対象外 |
+| 6 | ログイン切れのときの再ログインの行き先 (2026-12 にゲスト廃止。旧: ゲストのシートの「新規登録」) | mobile は `get-started` に戻り、再ログイン後に結果画面が復元される。web は `/{locale}/login?redirect_to=/{locale}` のログイン画面へ (新規登録もそこから)。web のメール新規登録で確認メールのリンクが別タブで開き、結果に戻れないのは既知の制限として対象外 |
 | 7 | 100 文字の数え方・丸めと範囲検査の順 | QA の決めたとおり (コードポイントで数える、丸めた後に検査)。DB の `char_length` もコードポイントなので一致する |
 | 8 | subscription が null のとき | 非 Premium として扱う |
 | R1 | (scanner レビュー) 値を変えずに編集を終えただけで `handoffId` が作り直される | 値が変わらない更新では ID を作り直さない (mobile の store・web の `onDataChange` とも)。§4 53 の「編集」は値が変わったときだけを指す |
@@ -388,7 +390,7 @@ scanner が先に出ると、本体が無い・古い利用者は「アプリを
 - 個人の Free 上限: DB は `enforce_free_practice_times_limit` (18 件/ログ、`20261202000001_security_fixes_membership_practice_logs.sql:1200-`)。画面は `PracticeTimeFormScreen.tsx:78-81` (`getPracticeTimeAllowance`)。`PracticeTabFormScreen` には上限の処理が無い
 - web: 練習ログ代理入力 `PracticeLogClient.tsx` (`maxTimesPerMember` `:163`、`replace_practice_logs` `:571`、`handleOcrApply` `:857-899`、`OcrScanModal` `:1515-1521`、戻り `:837`)。logs ページは Server Component で `searchParams` を使っていない (`logs/page.tsx`)。未ログインの扱いは `lib/supabase-auth/middleware.ts:178-190,236-241` と `utils/redirect.ts`
 - 型: 本体 `isTimesheetScanResult` (`timesheetScan.ts:24-43`) は範囲・`style`・`times` の要素を見ない。scanner の `validateScanResult` (`scan-result.ts:15-35`) と `scan-timesheet` (`index.ts:355-360`、`menu` だけ検証し `swimmers[].times` の長さは見ない) の上限が実際の境界
-- scanner mobile: 編集は `stores/scanResultStore.ts` (zustand。`menu` は編集不可、選手の名前・種目・タイム・追加・削除)。ログイン状態は `contexts/AuthProvider.tsx` の `isGuest` / `isAuthenticated`。Supabase クライアントは `lib/supabase.ts` (null があり得る)。i18n は `packages/i18n/src/locales/*.ts`
+- scanner mobile: 編集は `stores/scanResultStore.ts` (zustand。`menu` は編集不可、選手の名前・種目・タイム・追加・削除)。ログイン状態は `contexts/AuthProvider.tsx` の `isAuthenticated`。Supabase クライアントは `lib/supabase.ts` (null があり得る)。i18n は `packages/i18n/src/locales/*.ts`
 - scanner web: 結果は `ScannerFlow` の `useState` (`:35`)、ログインは `/${locale}/login` で戻りは `/${locale}`、Supabase は `getSupabaseBrowserClient()`
 - 先例の SQL: テーブル・列単位 GRANT `20261128000000_add_record_feedbacks.sql`、保護者トリガ `20261129000000_add_guardian_role.sql:112-143`、SQL だけの cron `20260320000001_cleanup_webhook_events.sql`、週次レポートの置換 `20261202000012_weekly_report_classify_focus_points_feedbacks.sql`
 
@@ -421,7 +423,7 @@ scanner が先に出ると、本体が無い・古い利用者は「アプリを
  +-----------------------------------+
  |  結果表                             |
 ```
-ゲストのとき: ボタンは同じ位置に出し、押すと下のシート。
+ログインが切れた web では: ボタンは同じ位置に出し、押すと下のシート (mobile はログイン必須で get-started に戻るので出ない)。
 ```
  +-----------------------------------+
  | SwimHub に送るにはログインが必要です   |
