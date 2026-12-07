@@ -3,7 +3,9 @@ import {
   buildLastPracticeRows,
   formatLastPracticeMenu,
   pickInitialDashboardCard,
+  sortLastPracticeRows,
   type LastPracticeLog,
+  type LastPracticeRow,
 } from "../../utils/dashboardLastPractice";
 
 function only<T>(rows: T[]): T {
@@ -139,5 +141,27 @@ describe("pickInitialDashboardCard", () => {
     expect(
       pickInitialDashboardCard({ nextCompetitionDate: null, hasPracticeSoon: false, tomorrow }),
     ).toBe("nextCompetition");
+  });
+});
+
+describe("sortLastPracticeRows", () => {
+  const row = (logId: string, timeCount: number): LastPracticeRow => ({
+    logId,
+    category: "Swim",
+    style: "Fr",
+    distance: 100,
+    repCount: 4,
+    setCount: 1,
+    circle: null,
+    times: Array.from({ length: timeCount }, (_, i) => 60 + i),
+    fastest: null,
+    average: null,
+  });
+
+  it("タイムの本数が多いメニューから並べ、同じ本数なら元の並び (入力順) のまま", () => {
+    const rows = [row("a", 0), row("b", 4), row("c", 2), row("d", 4), row("e", 0)];
+    expect(sortLastPracticeRows(rows).map((r) => r.logId)).toEqual(["b", "d", "c", "a", "e"]);
+    // 元の配列は並べ替えない
+    expect(rows.map((r) => r.logId)).toEqual(["a", "b", "c", "d", "e"]);
   });
 });

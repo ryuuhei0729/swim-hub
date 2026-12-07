@@ -1126,6 +1126,66 @@ export type Database = {
           },
         ];
       };
+      timer_handoffs: {
+        Row: {
+          consumed_at: string | null;
+          consumed_record_id: string | null;
+          created_at: string;
+          expires_at: string;
+          finish_memo: string | null;
+          finish_time: number;
+          id: string;
+          race_distance: number | null;
+          splits: Json;
+          user_id: string;
+          video_path: string | null;
+          video_thumbnail_path: string | null;
+        };
+        Insert: {
+          consumed_at?: string | null;
+          consumed_record_id?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          finish_memo?: string | null;
+          finish_time: number;
+          id: string;
+          race_distance?: number | null;
+          splits?: Json;
+          user_id?: string;
+          video_path?: string | null;
+          video_thumbnail_path?: string | null;
+        };
+        Update: {
+          consumed_at?: string | null;
+          consumed_record_id?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          finish_memo?: string | null;
+          finish_time?: number;
+          id?: string;
+          race_distance?: number | null;
+          splits?: Json;
+          user_id?: string;
+          video_path?: string | null;
+          video_thumbnail_path?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "timer_handoffs_consumed_record_id_fkey";
+            columns: ["consumed_record_id"];
+            isOneToOne: false;
+            referencedRelation: "records";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "timer_handoffs_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       token_consumption_log: {
         Row: {
           action_type: string;
@@ -1416,6 +1476,7 @@ export type Database = {
         Returns: string;
       };
       get_scanner_handoff_status: { Args: { p_id: string }; Returns: string };
+      get_timer_handoff_status: { Args: { p_id: string }; Returns: string };
       increment_template_use_count: {
         Args: { template_id: string };
         Returns: undefined;

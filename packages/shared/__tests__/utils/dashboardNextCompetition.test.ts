@@ -6,7 +6,9 @@ import {
   formatNextCompetitionEvent,
   pickNextCompetition,
   resolveNextCompetitionState,
+  sortNextCompetitionRows,
   type NextCompetitionCandidate,
+  type NextCompetitionRow,
 } from "../../utils/dashboardNextCompetition";
 import type { BestTime } from "../../types/ui";
 
@@ -230,5 +232,51 @@ describe("formatNextCompetitionEvent", () => {
       "100m自由形",
     );
     expect(formatNextCompetitionEvent(null)).toBe("-");
+  });
+});
+
+describe("sortNextCompetitionRows", () => {
+  const row = (
+    entryId: string,
+    overrides: Partial<Pick<NextCompetitionRow, "bestTime" | "targetTime" | "isRelaying">> = {},
+  ): NextCompetitionRow => ({
+    entryId,
+    styleId: 1,
+    style: { id: 1, name_jp: "50m自由形", distance: 50, style: "Fr" },
+    isRelaying: false,
+    entryTime: null,
+    bestTime: null,
+    goalId: null,
+    targetTime: null,
+    gapToTarget: null,
+    ...overrides,
+  });
+
+  it("目標がある種目 → ベストがある種目 → どちらも無い種目の順にし、同じ組の中は元の並びのまま", () => {
+    const rows = [
+      row("none-1"),
+      row("best-1", { bestTime: 30 }),
+      row("goal-1", { targetTime: 29 }),
+      row("relay", { isRelaying: true }),
+      row("goal-best", { bestTime: 31, targetTime: 30 }),
+      row("best-2", { bestTime: 60 }),
+    ];
+    expect(sortNextCompetitionRows(rows).map((r) => r.entryId)).toEqual([
+      "goal-1",
+      "goal-best",
+      "best-1",
+      "best-2",
+      "none-1",
+      "relay",
+    ]);
+    // 元の配列は並べ替えない
+    expect(rows.map((r) => r.entryId)).toEqual([
+      "none-1",
+      "best-1",
+      "goal-1",
+      "relay",
+      "goal-best",
+      "best-2",
+    ]);
   });
 });

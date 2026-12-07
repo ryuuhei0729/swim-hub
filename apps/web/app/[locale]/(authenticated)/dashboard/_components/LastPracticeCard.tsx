@@ -7,11 +7,14 @@ import { formatCircle, formatTimeBest } from "@apps/shared/utils/time";
 import {
   buildLastPracticeRows,
   formatLastPracticeMenu,
+  sortLastPracticeRows,
   type LastPractice,
   type LastPracticeRow,
 } from "@apps/shared/utils/dashboardLastPractice";
 import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
 import { cn } from "@/utils/cn";
+import { DASHBOARD_CARD_MAX_ROWS } from "../_utils/dashboardCardLimits";
+import { DashboardCardFooter } from "./DashboardCardCarousel";
 
 interface LastPracticeCardProps {
   practice: LastPractice;
@@ -38,9 +41,13 @@ export default function LastPracticeCard({ practice, onOpenDay }: LastPracticeCa
   const tPractice = useTranslations("practice");
   const locale = useLocale() as SupportedLocale;
   const rows = useMemo(
-    () => buildLastPracticeRows(practice.practice_logs),
+    // タイムの本数が多いメニューから並べる (2026-12-06 ユーザー指定)。上限の数件にこの順で入る
+    () => sortLastPracticeRows(buildLastPracticeRows(practice.practice_logs)),
     [practice.practice_logs],
   );
+  // 先頭の DASHBOARD_CARD_MAX_ROWS 件だけ出し、残りは件数の1行にまとめる (全部はカードを押して開く詳細で見る)
+  const visibleRows = rows.slice(0, DASHBOARD_CARD_MAX_ROWS);
+  const hiddenCount = rows.length - visibleRows.length;
   const date = formatDate(practice.date, "numeric", locale);
   const title = practice.title || tPractice("client.practiceTitle");
   const open = () => onOpenDay(practice.date);
@@ -70,7 +77,7 @@ export default function LastPracticeCard({ practice, onOpenDay }: LastPracticeCa
       </p>
 
       <ul className="mt-3">
-        {rows.map((row) => {
+        {visibleRows.map((row) => {
           const styleKey = STYLE_KEYS.find((k) => k.toLowerCase() === row.style.toLowerCase());
           return (
             <li key={row.logId} className="border-t border-gray-100 py-2">
@@ -126,6 +133,14 @@ export default function LastPracticeCard({ practice, onOpenDay }: LastPracticeCa
           );
         })}
       </ul>
+      {/* 「他 N 件」は一番下の行の左。カルーセルの中では右に ‹ ● › が重なる (2026-12-06 ユーザー指定) */}
+      <DashboardCardFooter className="border-t border-gray-100">
+        {hiddenCount > 0 && (
+          <p className="text-xs text-gray-500" data-testid="last-practice-more">
+            {t("moreRows", { count: hiddenCount })}
+          </p>
+        )}
+      </DashboardCardFooter>
     </section>
   );
 }

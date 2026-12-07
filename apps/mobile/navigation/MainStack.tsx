@@ -10,6 +10,7 @@ import { PracticeTimeFormScreen } from "@/screens/PracticeTimeFormScreen";
 import { RecordFormScreen } from "@/screens/RecordFormScreen";
 import { CompetitionBasicFormScreen } from "@/screens/CompetitionBasicFormScreen";
 import { CompetitionTabFormScreen } from "@/screens/CompetitionTabFormScreen";
+import { TimerResultCompetitionSelectScreen } from "@/screens/TimerResultCompetitionSelectScreen";
 import { EntryLogFormScreen } from "@/screens/EntryLogFormScreen";
 import { TeamRecordStyleListScreen } from "@/screens/TeamRecordStyleListScreen";
 import { TeamRecordStyleDetailScreen } from "@/screens/TeamRecordStyleDetailScreen";
@@ -124,6 +125,14 @@ export const MainStack: React.FC = () => {
             ? t("navigation.mobile.titles.competitionInfo")
             : t("navigation.mobile.titles.competitionInfo"),
         })}
+      />
+      <Stack.Screen
+        name="TimerResultCompetitionSelect"
+        component={TimerResultCompetitionSelectScreen}
+        options={{
+          ...baseHeaderOptions,
+          title: t("timerHandoff.select.title"),
+        }}
       />
       <Stack.Screen
         name="EntryForm"

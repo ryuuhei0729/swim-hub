@@ -4,7 +4,7 @@
  * 仕様: docs/specs/scanner-handoff.md §1.1 / §1.2 / §2 W6、成功条件 10 / 21 / 50 / 51
  *
  * 境界の正本は scanner の validateScanResult (apps/shared/validation/scan-result.ts:15-35) と
- * scan-timesheet (index.ts:355-360)。DB の CHECK (supabase/tests/37_scanner_handoffs.test.sql の B 節) と
+ * scan-timesheet (index.ts:355-360)。DB の CHECK (supabase/tests/38_scanner_handoffs.test.sql の B 節) と
  * scanner の buildScannerHandoffPayload のテストに同じ境界値 (4000/4001・50/51・20/21・times の長さ) を置く。
  * 値を変えるときは 3 か所のテストを同時に直す。
  *

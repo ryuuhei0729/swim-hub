@@ -172,7 +172,13 @@ export type MainStackParamList = {
      * `teamId` の有無を代わりのシグナルに使ってはならない。
      */
     origin?: "teamAdmin";
+    /** SwimHub Timer の計測結果 (timer_handoffs.id)。状態 ok を確認済みで、記録タブの行に反映する */
+    timerHandoffId?: string;
+    /** SwimHub Timer で計測に行く前の下書き (計測要求の ID) からフォームを復元する */
+    timerDraftRequestId?: string;
   };
+  /** swimhub://timer-result/{handoffId} の行き先。状態を確認して、記録を追加する大会を選ぶ */
+  TimerResultCompetitionSelect: { handoffId: string };
   EntryForm: {
     competitionId: string;
     entryId?: string;

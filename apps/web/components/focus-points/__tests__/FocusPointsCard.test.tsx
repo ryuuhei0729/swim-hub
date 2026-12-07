@@ -92,6 +92,25 @@ describe("FocusPointsCard", () => {
     await waitFor(() => expect(screen.queryByLabelText("泳ぎで意識すること")).toBeNull());
   });
 
+  it("compactEmpty (ダッシュボード) の0件は、案内を1行だけ出して見出しの「＋ 追加」から追加する", async () => {
+    renderWithI18n(<FocusPointsCard compactEmpty />);
+    expect(screen.getByTestId("focus-points-empty-compact")).toHaveTextContent(
+      "泳ぎで意識したいことを書いておこう",
+    );
+    // 例文と大きな追加ボタンは出さない (追加ボタンは見出しの1つだけ)
+    expect(screen.queryByText(/右手の入水を遠くに/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "フォーカスポイントを追加" })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "フォーカスポイントを追加" }));
+    fireEvent.change(screen.getByLabelText("泳ぎで意識すること"), {
+      target: { value: "腰を浮かせる" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({ title: "腰を浮かせる" }),
+    );
+  });
+
   it("メモの入力欄は出さない", () => {
     renderWithI18n(<FocusPointsCard />);
     fireEvent.click(screen.getByRole("button", { name: "フォーカスポイントを追加" }));

@@ -1,7 +1,8 @@
 /**
- * DashboardNoticesSection (ダッシュボードの「お知らせ」= チームごとのやること + お知らせ)。
- * 旧 ActionItemsSection.test.tsx の観点 (遷移先・開閉の保存) を引き継ぐ。
- * お知らせの行はタイトルだけで、押すとポップアップ (BaseModal) で日時と本文を出す (2026-11-10)。
+ * HeaderNotices (ヘッダーのお知らせ = ベル。チームごとのやること + お知らせ)。
+ * 2026-12-06 にダッシュボードのお知らせカード (DashboardNoticesSection) から移した。
+ * カードのときの観点 (並び・遷移先・お知らせのポップアップ) を引き継ぎ、
+ * 開閉の保存は「見ていない項目があればベルに点を出す」に置き換えた。
  */
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -12,9 +13,11 @@ import {
 } from "@apps/shared/utils/dashboardActionItems";
 import type { TeamAnnouncement, TeamMembership, Team } from "@apps/shared/types";
 import { useAuth } from "@/contexts";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { useUIStore } from "@/stores/ui/uiStore";
 import { renderWithI18n } from "@/__tests__/utils/render";
 import { buildAuthContext } from "@/__tests__/utils/authContext";
-import DashboardNoticesSection from "../DashboardNoticesSection";
+import HeaderNotices from "../HeaderNotices";
 
 const mocks = vi.hoisted(() => ({
   unanswered: [] as Array<Record<string, string>>,
@@ -63,11 +66,15 @@ function announcement(id: string, teamId = "t1"): TeamAnnouncement {
 
 const STORAGE_KEY = actionItemsCollapseStorageKey("me");
 
-function renderSection(teams: Membership[] = [T1, T2]) {
-  const props = { teams, openEntryLogForm: vi.fn(), onAddRecord: vi.fn() };
-  const utils = renderWithI18n(<DashboardNoticesSection {...props} />);
-  return { ...props, ...utils };
+function renderBell(teams: Membership[] = [T1, T2]) {
+  return renderWithI18n(<HeaderNotices teams={teams} />);
 }
+
+const bell = () => screen.getByTestId("header-notices-button");
+const openPanel = () => {
+  fireEvent.click(bell());
+  return screen.getByTestId("dashboard-notices");
+};
 
 const attendance = (teamId: string, eventId: string) => ({
   teamId,
@@ -78,20 +85,20 @@ const attendance = (teamId: string, eventId: string) => ({
   eventDate: "2026-11-09",
 });
 
-const ALL_KEYS = [
-  actionItemKey.attendance("practice", "p1"),
-  actionItemKey.attendance("practice", "p2"),
-  actionItemKey.attendance("practice", "p3"),
-  actionItemKey.entry("c-entry"),
-  actionItemKey.record("c-record"),
-];
-
 /** a が b より前に描かれているか */
 const precedes = (a: HTMLElement, b: HTMLElement) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+const clearTodos = () => {
+  mocks.unanswered = [];
+  mocks.unsubmitted = [];
+  mocks.unrecorded = [];
+};
+
 beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue(buildAuthContext({ user: { id: "me" } }));
+  vi.mocked(usePathname).mockReturnValue("/practice");
+  useUIStore.getState().reset();
   window.localStorage.clear();
   mocks.unanswered = [attendance("t1", "p1"), attendance("t1", "p2"), attendance("t2", "p3")];
   mocks.unsubmitted = [
@@ -103,18 +110,70 @@ beforeEach(() => {
   mocks.announcements = {};
 });
 
-describe("DashboardNoticesSection — 表示と遷移先", () => {
-  it("やることもお知らせも0件なら何も出さない", () => {
-    mocks.unanswered = [];
-    mocks.unsubmitted = [];
-    mocks.unrecorded = [];
-    renderSection();
+describe("HeaderNotices — ベル", () => {
+  it("やることの件数をベルに出し、押すまで中身は出さない", () => {
+    renderBell();
+    expect(screen.getByTestId("header-notices-count")).toHaveTextContent("4");
+    expect(bell()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByTestId("dashboard-notices")).toBeNull();
   });
 
+  it("やることもお知らせも0件なら、件数も点も出さず、開くと「ありません」と出す", () => {
+    clearTodos();
+    renderBell();
+    expect(screen.queryByTestId("header-notices-count")).toBeNull();
+    expect(screen.queryByTestId("header-notices-unseen")).toBeNull();
+    expect(within(openPanel()).getByText("新しいお知らせはありません")).toBeInTheDocument();
+  });
+
+  it("やることが無くても見ていないお知らせがあれば点を出し、開いたら消して見た項目を保存する", () => {
+    clearTodos();
+    mocks.announcements = { t1: [announcement("a1")] };
+    renderBell();
+    expect(screen.getByTestId("header-notices-unseen")).toBeInTheDocument();
+
+    openPanel();
+
+    expect(screen.queryByTestId("header-notices-unseen")).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toEqual({
+      collapsed: true,
+      keys: [actionItemKey.announcement("a1")],
+    });
+  });
+
+  it("前に見た項目と同じなら点を出さず、見ていないお知らせが届いたら出す", () => {
+    clearTodos();
+    mocks.announcements = { t1: [announcement("a1")] };
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ collapsed: true, keys: [actionItemKey.announcement("a1")] }),
+    );
+    const { unmount } = renderBell();
+    expect(screen.queryByTestId("header-notices-unseen")).toBeNull();
+    unmount();
+
+    mocks.announcements = { t1: [announcement("a1"), announcement("a-new")] };
+    renderBell();
+    expect(screen.getByTestId("header-notices-unseen")).toBeInTheDocument();
+  });
+
+  it("外側を押すか Esc で閉じる", () => {
+    renderBell();
+    openPanel();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByTestId("dashboard-notices")).toBeNull();
+
+    openPanel();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("dashboard-notices")).toBeNull();
+  });
+});
+
+describe("HeaderNotices — 中身の並びと遷移先", () => {
   it("チームのやることはそのチームの「{チーム名}のお知らせ」に、出欠の未回答はチームごとに1行で出す", () => {
-    renderSection();
-    expect(screen.getByText("やること 4")).toBeInTheDocument();
+    renderBell();
+    const panel = openPanel();
+    expect(within(panel).getByText("やること 4")).toBeInTheDocument();
 
     const t1 = screen.getByText("SHスイミングのお知らせ");
     const t2 = screen.getByText("別チームのお知らせ");
@@ -125,41 +184,57 @@ describe("DashboardNoticesSection — 表示と遷移先", () => {
     expect(precedes(t1, entry) && precedes(entry, t2)).toBe(true);
     expect(precedes(t2, t2Attendance)).toBe(true);
 
-    expect(screen.getByRole("link", { name: /^未回答の出欠あり\s+2件$/ })).toHaveAttribute(
-      "href",
-      "/teams/t1?tab=attendance",
-    );
+    const link = screen.getByRole("link", { name: /^未回答の出欠あり\s+2件$/ });
+    expect(link).toHaveAttribute("href", "/teams/t1?tab=attendance");
+    // jsdom は画面の移動ができないので、移動そのものは止めて「押したら閉じる」だけを見る
+    link.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(link);
+    expect(screen.queryByTestId("dashboard-notices")).toBeNull();
   });
 
   it("チームを持たないやること (記録が未入力) は、チームの欄より上に見出しなしで出す", () => {
-    renderSection();
+    renderBell();
+    openPanel();
     expect(precedes(screen.getByText(/秋季公認記録会/), screen.getByText("SHスイミングのお知らせ"))).toBe(true);
-    expect(screen.queryByText("やること")).toBeNull();
   });
 
-  it("エントリー受付中はその大会のエントリーを、記録が未入力はその大会の記録入力を開く", () => {
-    const { openEntryLogForm, onAddRecord } = renderSection();
+  it("ほかのページでエントリー・記録入力を押すと、ダッシュボードへ移ってそこで開くよう頼む", () => {
+    renderBell();
+    openPanel();
     fireEvent.click(screen.getByRole("button", { name: /冬季短水路記録会/ }));
-    expect(openEntryLogForm).toHaveBeenCalledWith("c-entry");
+    expect(useUIStore.getState().pendingNoticeAction).toEqual({ type: "entry", competitionId: "c-entry" });
+    expect(useRouter().push).toHaveBeenCalledWith("/dashboard");
+    expect(screen.queryByTestId("dashboard-notices")).toBeNull();
+
+    openPanel();
     fireEvent.click(screen.getByRole("button", { name: /秋季公認記録会/ }));
-    expect(onAddRecord).toHaveBeenCalledWith("c-record");
+    expect(useUIStore.getState().pendingNoticeAction).toEqual({ type: "record", competitionId: "c-record" });
   });
 
-  it("お知らせだけのチームも欄を出し、やることの件数バッジは出さない", () => {
-    mocks.unanswered = [];
-    mocks.unsubmitted = [];
-    mocks.unrecorded = [];
+  it("ダッシュボードにいるときは移らずに頼むだけ", () => {
+    vi.mocked(usePathname).mockReturnValue("/dashboard");
+    renderBell();
+    openPanel();
+    fireEvent.click(screen.getByRole("button", { name: /秋季公認記録会/ }));
+    expect(useUIStore.getState().pendingNoticeAction).toEqual({ type: "record", competitionId: "c-record" });
+    expect(useRouter().push).not.toHaveBeenCalled();
+  });
+
+  it("お知らせだけのチームも欄を出し、やることの件数は出さない", () => {
+    clearTodos();
     mocks.announcements = { t2: [announcement("a1", "t2")] };
-    renderSection();
+    renderBell();
+    openPanel();
     expect(screen.getByText("別チームのお知らせ")).toBeInTheDocument();
     expect(screen.getByText("お知らせ a1")).toBeInTheDocument();
     expect(screen.queryByText("SHスイミングのお知らせ")).toBeNull();
     expect(screen.queryByText(/^やること \d/)).toBeNull();
   });
 
-  it("お知らせの行はタイトルだけを出し、押すとポップアップで日時と本文を出す", () => {
+  it("お知らせの行はタイトルだけを出し、押すとポップアップで日時と本文を出す。ポップアップの中を押しても閉じない", () => {
     mocks.announcements = { t1: [announcement("a1")] };
-    renderSection();
+    renderBell();
+    openPanel();
     expect(screen.queryByText("本文 a1")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "お知らせ a1" }));
@@ -168,10 +243,15 @@ describe("DashboardNoticesSection — 表示と遷移先", () => {
     expect(within(detail).getByText("本文 a1")).toBeInTheDocument();
     expect(within(detail).getByText(/11月1日/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "お知らせ a1" })).toBeInTheDocument();
+
+    fireEvent.mouseDown(within(detail).getByText("本文 a1"));
+    expect(screen.getByTestId("dashboard-notices")).toBeInTheDocument();
+    expect(screen.getByTestId("announcement-detail-a1")).toBeInTheDocument();
   });
 
   it("やることの行は新しい文言で出し、右矢印のアイコンを付けない", () => {
-    renderSection();
+    renderBell();
+    openPanel();
     const record = screen.getByRole("button", { name: /秋季公認記録会/ });
     expect(record.textContent).toBe("大会記録の入力を忘れていませんか？　秋季公認記録会 (11月3日)");
     expect(record.querySelectorAll("svg")).toHaveLength(1);
@@ -181,17 +261,17 @@ describe("DashboardNoticesSection — 表示と遷移先", () => {
   });
 
   it("承認待ちのチームは対象にしない", () => {
-    mocks.unanswered = [];
-    mocks.unsubmitted = [];
-    mocks.unrecorded = [];
+    clearTodos();
     mocks.announcements = { t1: [announcement("a1")] };
-    renderSection([membership("t1", "SHスイミング", "pending")]);
-    expect(screen.queryByTestId("dashboard-notices")).toBeNull();
+    renderBell([membership("t1", "SHスイミング", "pending")]);
+    expect(screen.queryByTestId("header-notices-unseen")).toBeNull();
+    expect(within(openPanel()).getByText("新しいお知らせはありません")).toBeInTheDocument();
   });
 
   it("1チーム3件以上なら新しい2件だけを出し、「すべて表示」で残りも出す", () => {
     mocks.announcements = { t1: [announcement("a1"), announcement("a2"), announcement("a3")] };
-    renderSection();
+    renderBell();
+    openPanel();
     const group = screen.getByText("SHスイミングのお知らせ").parentElement!.parentElement!;
     expect(within(group).getByText("お知らせ a2")).toBeInTheDocument();
     expect(within(group).queryByText("お知らせ a3")).toBeNull();
@@ -200,51 +280,5 @@ describe("DashboardNoticesSection — 表示と遷移先", () => {
     expect(within(group).getByText("お知らせ a3")).toBeInTheDocument();
     fireEvent.click(within(group).getByRole("button", { name: "閉じる" }));
     expect(within(group).queryByText("お知らせ a3")).toBeNull();
-  });
-});
-
-describe("DashboardNoticesSection — 開閉", () => {
-  it("見出しを押すと閉じて件数だけ残り、閉じた時点の項目 (やること・お知らせ) と一緒に保存する", () => {
-    mocks.announcements = { t1: [announcement("a1")] };
-    renderSection();
-    const header = screen.getByRole("button", { name: /お知らせ/, expanded: true });
-
-    fireEvent.click(header);
-
-    expect(header).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(/冬季短水路記録会/)).toBeNull();
-    expect(screen.queryByText("お知らせ a1")).toBeNull();
-    expect(screen.getByText("やること 4")).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toEqual({
-      collapsed: true,
-      keys: [...ALL_KEYS, actionItemKey.announcement("a1")],
-    });
-  });
-
-  it("閉じて保存した後に開き直しても、項目が同じなら閉じたまま", () => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ collapsed: true, keys: ALL_KEYS }));
-    renderSection();
-    expect(screen.getByTestId("dashboard-notices").querySelector("button")).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-  });
-
-  it("閉じた時点に無かった項目があれば、件数が同じでも開く", () => {
-    // 閉じたときは別の記録未入力 (c-old) があり、今は c-record に入れ替わっている
-    const keysAtClose = [...ALL_KEYS.slice(0, 4), actionItemKey.record("c-old")];
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ collapsed: true, keys: keysAtClose }));
-    renderSection();
-    expect(screen.getByTestId("dashboard-notices").querySelector("button")).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-  });
-
-  it("閉じた時点に無かったお知らせが届いたら開く", () => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ collapsed: true, keys: ALL_KEYS }));
-    mocks.announcements = { t1: [announcement("a-new")] };
-    renderSection();
-    expect(screen.getByText("お知らせ a-new")).toBeInTheDocument();
   });
 });

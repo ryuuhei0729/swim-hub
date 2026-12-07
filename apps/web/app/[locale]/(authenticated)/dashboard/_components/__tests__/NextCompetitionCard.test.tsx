@@ -139,7 +139,7 @@ describe("NextCompetitionCard", () => {
   });
 
   describe("エントリーあり", () => {
-    it("「次の大会（日付）」「大会名」「場所（水路）」・日数と、種目ごとのベスト・目標を出す。目標までの差は出さない", () => {
+    it("「次の大会（日付）」「大会名」・日数と、種目ごとのベスト・目標を出す。場所・水路と目標までの差は出さない", () => {
       mocks.nextCompetition = {
         data: {
           competition: competition(),
@@ -160,7 +160,9 @@ describe("NextCompetitionCard", () => {
 
       expect(screen.getByText("次の大会（2026/11/19）")).toBeInTheDocument();
       expect(screen.getByText("区民秋季水泳記録会")).toBeInTheDocument();
-      expect(screen.getByText("区立総合体育館（長水路）")).toBeInTheDocument();
+      // 場所・水路の行は縦を詰めるため外した (2026-12-06)
+      expect(screen.queryByText(/区立総合体育館/)).toBeNull();
+      expect(screen.queryByText(/長水路/)).toBeNull();
       expect(screen.getByText("12")).toBeInTheDocument();
 
       const fr = screen.getByText("100m Fr").closest("tr")!;
@@ -204,10 +206,74 @@ describe("NextCompetitionCard", () => {
       expect(onSetGoal).toHaveBeenCalledTimes(1);
     });
 
-    it("場所が無い大会は水路だけを出す", () => {
+    it("種目が4つ以上なら先頭の3つだけを出し、残りは「他 N 種目」にまとめる。その行を押すと大会日の詳細を開く", () => {
+      const styles = [
+        { id: 1, name_jp: "50m自由形", distance: 50, style: "Fr" as const },
+        fr100,
+        { id: 3, name_jp: "200m自由形", distance: 200, style: "Fr" as const },
+        { id: 4, name_jp: "50m平泳ぎ", distance: 50, style: "Br" as const },
+        im200,
+      ];
       mocks.nextCompetition = {
         data: {
-          competition: competition({ place: null, pool_type: 0 }),
+          competition: competition(),
+          entries: styles.map((style, i) => ({
+            id: `e${i}`,
+            style_id: style.id,
+            entry_time: null,
+            is_relaying: false,
+            style,
+          })),
+          goals: [],
+        },
+        isLoading: false,
+        isError: false,
+      };
+      const { onOpenDay } = renderCard();
+      expect(screen.getAllByRole("row")).toHaveLength(1 + 3);
+      const more = screen.getByTestId("next-competition-more");
+      expect(more).toHaveTextContent("他 2 種目");
+      fireEvent.click(more);
+      expect(onOpenDay).toHaveBeenCalledWith("2026-11-19");
+    });
+
+    it("目標がある種目 → ベストがある種目 → どちらも無い種目の順に並べ、上限の3つもこの順で選ぶ", () => {
+      const fr50 = { id: 1, name_jp: "50m自由形", distance: 50, style: "Fr" as const };
+      const br50 = { id: 4, name_jp: "50m平泳ぎ", distance: 50, style: "Br" as const };
+      mocks.bestTimes = [
+        { id: "b1", style_id: 5, time: 150, pool_type: 1, is_relaying: false, created_at: "", style: { name_jp: "200m個人メドレー", distance: 100 } },
+        { id: "b2", style_id: 4, time: 40, pool_type: 1, is_relaying: false, created_at: "", style: { name_jp: "50m平泳ぎ", distance: 50 } },
+      ];
+      mocks.nextCompetition = {
+        data: {
+          competition: competition(),
+          // 登録順: 50Fr (なし) → 100Fr (なし) → 200IM (ベスト) → 50Br (ベスト+目標)
+          entries: [fr50, fr100, im200, br50].map((style, i) => ({
+            id: `e${i}`,
+            style_id: style.id,
+            entry_time: null,
+            is_relaying: false,
+            style,
+          })),
+          goals: [{ id: "g1", style_id: 4, target_time: 39 }],
+        },
+        isLoading: false,
+        isError: false,
+      };
+      renderCard();
+      const bodyRows = screen.getAllByRole("row").slice(1);
+      expect(bodyRows.map((r) => within(r).getAllByRole("cell")[0]!.textContent)).toEqual([
+        "50m Br",
+        "200m IM",
+        "50m Fr初",
+      ]);
+      expect(screen.getByTestId("next-competition-more")).toHaveTextContent("他 1 種目");
+    });
+
+    it("種目が3つ以下なら「他 N 種目」を出さない", () => {
+      mocks.nextCompetition = {
+        data: {
+          competition: competition(),
           entries: [{ id: "e1", style_id: 2, entry_time: null, is_relaying: false, style: fr100 }],
           goals: [],
         },
@@ -215,7 +281,7 @@ describe("NextCompetitionCard", () => {
         isError: false,
       };
       renderCard();
-      expect(screen.getByText("短水路")).toBeInTheDocument();
+      expect(screen.queryByTestId("next-competition-more")).toBeNull();
     });
 
     it("目標タイムのラベルを押しても大会日の詳細は開かない", () => {
