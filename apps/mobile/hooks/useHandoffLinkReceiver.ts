@@ -10,7 +10,7 @@ import { useHandoffInboxStore } from "@/stores/handoffInboxStore";
  */
 export function useHandoffLinkReceiver(): void {
   useEffect(() => {
-    const receive = (url: string | null) => {
+    const receive = (url: string | null | undefined) => {
       if (!url) return;
       const link = parseHandoffLink(url);
       if (link) useHandoffInboxStore.getState().push(link);

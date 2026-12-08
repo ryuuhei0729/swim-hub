@@ -30,13 +30,30 @@
       ],
       "./plugins/withAndroidCamera",
       "./plugins/withAndroidLintFix",
-      "./plugins/withIosPodsDeploymentTarget"
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "ios": {
+            "enableFullScreenImage_legacy": true
+          },
+          "android": {
+            "imageWidth": 200
+          }
+        }
+      ],
+      "./plugins/withIosPodsDeploymentTarget",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "16.4"
+          }
+        }
+      ]
     ],
-    "splash": {
-      "image": "./assets/splash/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "locales": {
       "ja": "./locales/ja.json",
       "en": "./locales/en.json",

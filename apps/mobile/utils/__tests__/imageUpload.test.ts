@@ -2,12 +2,16 @@
 // imageUpload.test.ts - 画像アップロードユーティリティのユニットテスト
 // =============================================================================
 
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { describe, expect, it, vi, beforeAll, beforeEach, afterEach } from "vitest";
 
 // expo-crypto をモック
 vi.mock("expo-crypto", () => ({
   randomUUID: vi.fn(() => "mocked-uuid-1234-5678-90ab-cdef12345678"),
 }));
+
+// expo-file-system: 本物は native が無く vitest では読み込めない。__mocks__/expo-file-system.ts
+// (expo-file-system 同梱のインメモリ実装) を使う。下の「画像の送信形式」が一時ファイルの中身と後始末を見る
+vi.mock("expo-file-system");
 
 import { generateUUID, deleteImage, deleteImages } from "../imageUpload";
 import { randomUUID } from "expo-crypto";
@@ -385,28 +389,9 @@ describe("uploadProfileImageViaApi", () => {
     },
   );
 
-  it(
-    "[V-P-02] FormData の 'file' フィールドに base64 から組み立てた data URI " +
-      "(fileExtension から導出した MIME タイプ) を付与する",
-    async () => {
-      // jsdom の FormData はスペック準拠で Blob 以外を append すると文字列化するため、
-      // get() での読み戻しではなく append() 自体への呼び出し引数を spy で検証する
-      const appendSpy = vi.spyOn(FormData.prototype, "append");
-      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ path: "user1/new.png" }) });
-
-      await uploadProfileImageViaApi({ base64: "pngdata", fileExtension: "png" }, ACCESS_TOKEN);
-
-      expect(appendSpy).toHaveBeenCalledWith(
-        "file",
-        expect.objectContaining({
-          uri: "data:image/png;base64,pngdata",
-          type: "image/png",
-          name: "image.png",
-        }),
-      );
-      appendSpy.mockRestore();
-    },
-  );
+  // [V-P-02] 'file' パートの形式は、SDK 58 (expo/fetch) で旧形式の `{ uri: "data:…" }` が
+  // 送れなくなったため仕様を変えた (PM 裁定 2026-12-07)。profile / practice / competition の
+  // 3経路に共通なので、このファイル末尾の「[V-P-02] 画像の送信形式」で検証する。
 
   it(
     "[V-P-03] practiceId/competitionId に相当する id パラメータを送らない " +
@@ -536,4 +521,188 @@ describe("deleteProfileImageViaApi", () => {
       await expect(deleteProfileImageViaApi(ACCESS_TOKEN)).resolves.not.toThrow();
     },
   );
+});
+
+// =============================================================================
+// [V-P-02] 画像の送信形式 (Expo SDK 58 / expo/fetch。PM 裁定 2026-12-07)
+//
+// SDK 56 から global fetch が expo/fetch になり、multipart の各パートは
+// 文字列 / Blob / `bytes()` を持つオブジェクトしか送れない。RN 独自の
+// `{ uri: "data:…;base64,…", type, name }` は送信前の変換 (expo の convertFormDataAsync) で
+// `Unsupported FormDataPart implementation` を throw する。
+// 新仕様: base64 を cache の一時ファイル (expo-file-system の File) に書き、その File を
+// `formData.append("file", file)` で渡す。送信後は成功・失敗とも一時ファイルを消す。
+//
+// 端末と同じ経路を、ライブラリの本物で組み立てて確かめる:
+//   - FormData: RN の FormData (append した値を `_parts` にそのまま持つ) に、expo が起動時に当てる
+//     installFormDataPatch (expo/src/winter/FormData.ts) を当てたもの。
+//     node / jsdom の FormData は Blob 以外を文字列化するので使わない
+//   - 送信前の変換: expo/fetch が使う convertFormDataAsync (expo/src/winter/fetch/convertFormData.ts)
+//     を fetch のモックの中で呼ぶ。送れない形ならここで throw し、アップロードが reject する
+//   - 一時ファイル: __mocks__/expo-file-system.ts (expo-file-system 同梱のインメモリ実装)
+// =============================================================================
+
+import { createRequire } from "module";
+import path from "path";
+import * as ExpoFileSystem from "expo-file-system";
+import { uploadImageViaApi } from "../imageUpload";
+
+const EXPO_DIR = path.dirname(createRequire(import.meta.url).resolve("expo/package.json"));
+
+// vi.mock("expo-file-system") により中身は __mocks__/expo-file-system.ts (型は本物のパッケージなので付け替える)
+const fsMock = ExpoFileSystem as unknown as typeof import("@/__mocks__/expo-file-system");
+/** cache ディレクトリ直下にあるファイルの URI */
+const cacheEntries = () => fsMock.__listCache();
+
+/** PNG の先頭 8 バイト + UTF-8 として不正なバイト (文字列化・再エンコードされたら一致しない) */
+const IMAGE_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0xfe, 0x80, 0x7f,
+]);
+const IMAGE_FILE = { base64: Buffer.from(IMAGE_BYTES).toString("base64"), fileExtension: "png" };
+const BOUNDARY = "QaTestBoundary";
+
+type ConvertFormData = (
+  formData: FormData,
+  boundary?: string,
+) => Promise<{ body: Uint8Array; boundary: string }>;
+
+/** fetch に渡った FormData を、expo/fetch と同じく送信前に multipart へ変換して記録したもの */
+type Sent = {
+  entries: [string, unknown][];
+  filePartBytes: Uint8Array;
+  cacheEntriesAtSend: string[];
+};
+
+/** multipart 本文から name="file" のパートの中身 (ヘッダの後〜次の境界の前) を取り出す */
+function filePartOf(multipart: Uint8Array): Uint8Array {
+  const buf = Buffer.from(multipart);
+  const header = buf.indexOf('name="file"');
+  expect(header).toBeGreaterThanOrEqual(0);
+  const start = buf.indexOf("\r\n\r\n", header) + 4;
+  const end = buf.indexOf(`\r\n--${BOUNDARY}`, start);
+  return new Uint8Array(buf.subarray(start, end));
+}
+
+const uploadCases: {
+  label: string;
+  run: () => Promise<{ path: string }>;
+  otherFields: [string, string][];
+}[] = [
+  {
+    label: "uploadProfileImageViaApi (profile-images)",
+    run: () => uploadProfileImageViaApi(IMAGE_FILE, ACCESS_TOKEN),
+    otherFields: [],
+  },
+  {
+    label: "uploadImageViaApi (practice-images)",
+    run: () => uploadImageViaApi(IMAGE_FILE, "practice-1", "practice-images", ACCESS_TOKEN),
+    otherFields: [["practiceId", "practice-1"]],
+  },
+  {
+    label: "uploadImageViaApi (competition-images)",
+    run: () => uploadImageViaApi(IMAGE_FILE, "competition-1", "competition-images", ACCESS_TOKEN),
+    otherFields: [["competitionId", "competition-1"]],
+  },
+];
+
+describe.each(uploadCases)("[V-P-02] 画像の送信形式: $label", ({ run, otherFields }) => {
+  const originalFetch = global.fetch;
+  const originalFormData = globalThis.FormData;
+  const fetchMock = vi.fn();
+  let convertFormDataAsync: ConvertFormData;
+  let DeviceFormData: typeof FormData;
+  let sent: Sent | null;
+
+  beforeAll(async () => {
+    const formDataModule = (await import(
+      /* @vite-ignore */ path.join(EXPO_DIR, "src/winter/FormData.ts")
+    )) as { installFormDataPatch: (formData: unknown) => typeof FormData };
+    // RN の FormData (react-native/Libraries/Network/FormData.js) の constructor と同じ状態
+    class ReactNativeFormData {
+      _parts: unknown[] = [];
+    }
+    DeviceFormData = formDataModule.installFormDataPatch(ReactNativeFormData);
+    ({ convertFormDataAsync } = (await import(
+      /* @vite-ignore */ path.join(EXPO_DIR, "src/winter/fetch/convertFormData.ts")
+    )) as { convertFormDataAsync: ConvertFormData });
+  });
+
+  /** expo/fetch が送信前にする変換を通し、送った中身を記録する */
+  async function recordSend(init: RequestInit | undefined): Promise<void> {
+    const body = init?.body as unknown as FormData & {
+      entries(): Iterable<[string, unknown]>;
+    };
+    const entries = [...body.entries()];
+    const { body: multipart } = await convertFormDataAsync(body, BOUNDARY);
+    sent = { entries, filePartBytes: filePartOf(multipart), cacheEntriesAtSend: cacheEntries() };
+  }
+
+  beforeEach(() => {
+    fsMock.__resetMockFileSystem();
+    sent = null;
+    globalThis.FormData = DeviceFormData;
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.FormData = originalFormData;
+    global.fetch = originalFetch;
+  });
+
+  it("'file' パートは expo/fetch で送れる形 (bytes() を持つ) で、送られる中身は元の画像のバイト列そのもの", async () => {
+    fetchMock.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+      await recordSend(init);
+      return { ok: true, json: async () => ({ path: "user1/new.png" }) };
+    });
+
+    await expect(run()).resolves.toEqual({ path: "user1/new.png" });
+
+    expect(sent).not.toBeNull();
+    const { entries, filePartBytes } = sent as Sent;
+    expect(entries.map(([name]) => name)).toEqual(["file", ...otherFields.map(([name]) => name)]);
+    const filePart = entries[0]?.[1];
+    expect(typeof filePart).toBe("object");
+    expect(typeof (filePart as { bytes?: unknown }).bytes).toBe("function");
+    expect(filePartBytes).toEqual(IMAGE_BYTES);
+    // file 以外のフィールド (practiceId / competitionId) は文字列のまま
+    expect(entries.slice(1)).toEqual(otherFields);
+  });
+
+  it("一時ファイルは cache に作られて送信時に存在し、送信が成功したら消えている", async () => {
+    fetchMock.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+      await recordSend(init);
+      return { ok: true, json: async () => ({ path: "user1/new.png" }) };
+    });
+
+    await run();
+
+    const { entries, cacheEntriesAtSend } = sent as Sent;
+    expect(cacheEntriesAtSend).toHaveLength(1);
+    expect(cacheEntriesAtSend[0]).toBe((entries[0]?.[1] as { uri: string }).uri);
+    expect(cacheEntries()).toEqual([]);
+  });
+
+  it("API が non-ok を返しても一時ファイルは消え、アップロードは reject する", async () => {
+    fetchMock.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+      await recordSend(init);
+      return { ok: false, json: async () => ({ error: "ファイルサイズは5MB以下にしてください" }) };
+    });
+
+    await expect(run()).rejects.toThrow("ファイルサイズは5MB以下にしてください");
+
+    expect((sent as Sent).cacheEntriesAtSend).toHaveLength(1);
+    expect(cacheEntries()).toEqual([]);
+  });
+
+  it("fetch 自体が失敗 (ネットワークエラー) しても一時ファイルは消え、その失敗で reject する", async () => {
+    fetchMock.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+      await recordSend(init);
+      throw new TypeError("Network request failed");
+    });
+
+    await expect(run()).rejects.toThrow("Network request failed");
+
+    expect((sent as Sent).cacheEntriesAtSend).toHaveLength(1);
+    expect(cacheEntries()).toEqual([]);
+  });
 });

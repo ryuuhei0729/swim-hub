@@ -7,6 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  type ViewInstance,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Feather } from "@expo/vector-icons";
@@ -40,7 +41,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const insets = useSafeInsets();
-  const cardRef = useRef<View>(null);
+  const cardRef = useRef<ViewInstance>(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const titleKey =

@@ -11,10 +11,10 @@ const { withPodfile } = require("@expo/config-plugins");
  * ios/ は CNG で再生成されるため Podfile 直編集ではなくこの plugin で post_install に足す。
  */
 const MARKER = "# withIosPodsDeploymentTarget";
-// 下限は Podfile の `platform :ios, podfile_properties['ios.deploymentTarget'] || '15.1'` と同じ値にする
+// 下限は Podfile の `platform :ios, podfile_properties['ios.deploymentTarget'] || '16.4'` と同じ値にする
 const SNIPPET = `
     ${MARKER}
-    min_deployment_target = podfile_properties['ios.deploymentTarget'] || '15.1'
+    min_deployment_target = podfile_properties['ios.deploymentTarget'] || '16.4'
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |bc|
         if bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < min_deployment_target.to_f

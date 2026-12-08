@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#111827",
   },
   circleGuide: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderWidth: 2,
     borderColor: "rgba(255, 255, 255, 0.9)",
   },

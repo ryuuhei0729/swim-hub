@@ -11,6 +11,7 @@ import {
   Switch,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
@@ -493,8 +494,8 @@ export const TeamMemberList: React.FC<TeamMemberListProps> = ({
   }, []);
 
   // 横スクロール同期用ref（ボディ→ヘッダーの一方向同期）
-  const headerScrollRef = useRef<ScrollView>(null);
-  const bodyScrollRef = useRef<ScrollView>(null);
+  const headerScrollRef = useRef<ScrollViewInstance>(null);
+  const bodyScrollRef = useRef<ScrollViewInstance>(null);
 
   const handleBodyScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     headerScrollRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });

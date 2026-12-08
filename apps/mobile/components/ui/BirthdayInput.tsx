@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { View, Text, TextInput, StyleSheet } from "react-native";
+import { View, Text, TextInput, StyleSheet, type TextInputInstance } from "react-native";
 import { format, isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 
@@ -47,9 +47,9 @@ export const BirthdayInput: React.FC<BirthdayInputProps> = ({
   const [dayText, setDayText] = useState("");
   const [internalError, setInternalError] = useState<string | null>(null);
 
-  const yearRef = useRef<TextInput>(null);
-  const monthRef = useRef<TextInput>(null);
-  const dayRef = useRef<TextInput>(null);
+  const yearRef = useRef<TextInputInstance>(null);
+  const monthRef = useRef<TextInputInstance>(null);
+  const dayRef = useRef<TextInputInstance>(null);
   const lastEmittedRef = useRef<string>("");
 
   const normalizedValue = normalizeIsoToDate(value);

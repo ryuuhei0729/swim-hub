@@ -24,6 +24,10 @@ vi.mock("@/lib/env", () => ({
   },
 }));
 
+// 画像は cache の一時ファイル (expo-file-system の File) に書いてから送る (SDK 58)。
+// 本物は vitest で読み込めないので __mocks__/expo-file-system.ts (インメモリ) を使う
+vi.mock("expo-file-system");
+
 // グローバル fetch モック
 const mockFetch = vi.fn();
 global.fetch = mockFetch;

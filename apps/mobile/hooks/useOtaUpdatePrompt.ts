@@ -15,7 +15,7 @@
 // 開発中 (__DEV__) と updates が無効なビルド (dev クライアント・Expo Go) では何もしない。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState } from "react-native";
 import * as Updates from "expo-updates";
 
 /** フォアグラウンド復帰で確かめる間隔。起動時の確認 (expo-updates が自動で行う) からも数える */
@@ -58,7 +58,7 @@ export function useOtaUpdatePrompt(options: UseOtaUpdatePromptOptions = {}): Ota
     if (!enabled) return;
     // 起動時は expo-updates が自動で確かめるので、そこから間隔を数える
     lastCheckAtRef.current = nowRef.current();
-    let previous: AppStateStatus = AppState.currentState;
+    let previous: string | null | undefined = AppState.currentState;
 
     const subscription = AppState.addEventListener("change", (next) => {
       const cameToForeground = previous !== "active" && next === "active";

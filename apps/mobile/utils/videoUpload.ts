@@ -69,8 +69,8 @@ function extensionFromContentType(contentType: string): string {
 }
 
 /**
- * 動画ファイルをR2へ直接PUT (fetch + file URI)
- * React Native の fetch は iOS の ph:// / Android の content:// を直接扱えないため、
+ * 動画ファイルをR2へ直接PUT (File.upload + file URI)
+ * iOS の ph:// / Android の content:// は直接扱えないため、
  * これらの URI は expo-file-system で一時ファイル (file://) にコピーしてから PUT する。
  */
 export async function uploadVideoToR2(
@@ -91,30 +91,27 @@ export async function uploadVideoToR2(
     uri = tempUri;
   }
 
-  let fileResponse: Response;
-  try {
-    fileResponse = await fetch(uri);
-  } catch (err) {
-    throw new Error(`${i18n.t("common.upload.videoReadFailed", { uri })} — ${err instanceof Error ? err.message : String(err)}`);
+  // SDK 56 から global fetch が expo/fetch になり、リクエスト本文を JS 側で丸ごと読み込む
+  // (Blob も base64 を経由して ArrayBuffer にする)。最大 200MB の動画では
+  // メモリを使い切るので、ネイティブがファイルを直接送る File.upload で PUT する。
+  const { File: LocalFile, UploadType } = await import("expo-file-system");
+  const file = new LocalFile(uri);
+  if (!file.exists) {
+    throw new Error(i18n.t("common.upload.videoReadFailed", { uri }));
   }
 
-  if (!fileResponse.ok) {
-    throw new Error(i18n.t("common.upload.videoReadHttpFailed", { status: fileResponse.status, uri }));
-  }
-
-  const blob = await fileResponse.blob();
-
-  const res = await fetch(presignedUrl, {
-    method: "PUT",
+  const res = await file.upload(presignedUrl, {
+    httpMethod: "PUT",
+    uploadType: UploadType.BINARY_CONTENT,
     headers: { "Content-Type": contentType },
-    body: blob,
+    // iOS の既定は background セッションで、通信が切れても reject されず保存画面が止まり得る
+    sessionType: "foreground",
   });
 
-  if (!res.ok) {
+  if (res.status < 200 || res.status >= 300) {
     // レスポンスボディ (R2/S3 互換ストレージの生エラー詳細) はユーザーに表示しない。
     // console.error でのみ残し、開発者が調査できるようにする（情報露出対策）。
-    const errorBody = await (typeof res.text === "function" ? res.text().catch(() => "") : Promise.resolve(""));
-    console.error("動画アップロードHTTPエラー:", res.status, (errorBody as string).slice(0, 200));
+    console.error("動画アップロードHTTPエラー:", res.status, res.body.slice(0, 200));
     throw new Error(i18n.t("common.upload.videoUploadHttpFailed", { status: res.status }));
   }
 

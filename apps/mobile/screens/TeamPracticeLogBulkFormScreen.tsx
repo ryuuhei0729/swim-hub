@@ -3,6 +3,7 @@ import {
   View,
   Text,
   TextInput,
+  type TextInputInstance,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -722,7 +723,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // ---- タイム入力の「次へ」移動 ----
   // 表示中メニューのセルを「メンバー → セット → 本」の順に並べ、次のセルへフォーカスを移す。
   // decimal-pad (iOS) には改行キーが無いため、キーボード上部に「次へ」/「完了」バーを出す。
-  const timeInputRefs = useRef<Map<string, TextInput>>(new Map());
+  const timeInputRefs = useRef<Map<string, TextInputInstance>>(new Map());
   // フォーカス中のセル。保存ボタンを押した時点で未確定 (blur 前) の入力を確定するために使う
   const focusedCellRef = useRef<{
     menuId: string;

@@ -105,7 +105,7 @@ vi.mock("@/contexts/AuthProvider", () => ({
   }),
 }));
 
-import { StyleSheet } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { AccountSecurityScreen } from "../AccountSecurityScreen";
 
 describe("AccountSecurityScreen — Android Edge-to-Edge の下部インセット", () => {
@@ -142,7 +142,9 @@ describe("AccountSecurityScreen — Android Edge-to-Edge の下部インセッ�
     });
 
     // 最初に描画される ScrollView が AccountSecurityScreen 自身のもの (親→子の描画順)。
-    const flattened = StyleSheet.flatten(captured.contentContainerStyles[0]) as {
+    const flattened = StyleSheet.flatten(
+      captured.contentContainerStyles[0] as StyleProp<ViewStyle>,
+    ) as {
       paddingBottom?: number;
     };
     expect(flattened.paddingBottom).toBe(NAV_BAR_INSET);

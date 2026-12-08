@@ -30,7 +30,7 @@ import {
   harness,
   makeQueryClient,
 } from "./teamRecordBulkScreenHarness";
-import { StyleSheet } from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { TeamRecordStyleListScreen } from "../TeamRecordStyleListScreen";
 
 /** 実機の Android 3ボタンナビゲーションバー相当 (48dp)。 */
@@ -99,7 +99,9 @@ describe("TeamRecordStyleListScreen — Android Edge-to-Edge の下部インセ�
     });
 
     expect(harness.scrollContentContainerStyles.length).toBeGreaterThan(0);
-    const flattened = StyleSheet.flatten(harness.scrollContentContainerStyles[0]) as {
+    const flattened = StyleSheet.flatten(
+      harness.scrollContentContainerStyles[0] as StyleProp<ViewStyle>,
+    ) as {
       paddingBottom?: number;
     };
     expect(flattened.paddingBottom).toBe(NAV_BAR_INSET);

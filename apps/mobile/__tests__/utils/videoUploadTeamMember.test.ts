@@ -12,8 +12,11 @@
  * [TM-02] サムネ生成失敗 → team-assign を呼ばず MissingThumbnailError をスローする (握りつぶさない)
  * [TM-03] MissingThumbnailError は instanceof Error かつ name='MissingThumbnailError'
  * [TM-04] team-assign が 400 を返したら Error をスロー (サムネありの場合)
+ * [TM-05] 進捗は従来どおり uploadVideo の値の 0.8 倍、team-assign の後に 100
+ *
+ * 動画本体は expo-file-system の File.upload で送る (SDK 58)。__mocks__/expo-file-system.ts を使う
  */
-import { describe, it, vi, expect } from "vitest";
+import { beforeEach, describe, it, vi, expect } from "vitest";
 
 const mockGetThumbnailAsync = vi.hoisted(() => vi.fn());
 
@@ -28,13 +31,26 @@ vi.mock("@/lib/env", () => ({
   },
 }));
 
+vi.mock("expo-file-system");
+vi.mock("expo-file-system/legacy");
+
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
+import * as ExpoFileSystem from "expo-file-system";
 import {
   uploadVideoForTeamMember,
   MissingThumbnailError,
 } from "@/utils/videoUpload";
+
+// vi.mock("expo-file-system") により中身は __mocks__/expo-file-system.ts (型は本物のパッケージなので付け替える)
+const fsMock = ExpoFileSystem as unknown as typeof import("@/__mocks__/expo-file-system");
+const VIDEO_URI = new fsMock.File(fsMock.Paths.document, "test.mp4").uri;
+
+beforeEach(() => {
+  fsMock.__resetMockFileSystem();
+  new fsMock.File(VIDEO_URI).writeSync(new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74]));
+});
 
 const UPLOAD_URL_RESPONSE = {
   videoUploadUrl: "https://r2.example.com/video-presigned",
@@ -81,10 +97,11 @@ function setupMocks({
       }
       return Promise.resolve({ ok: true, json: async () => TEAM_ASSIGN_RESPONSE });
     }
+    // サムネイルの PUT (動画本体は File.upload なので fetch に来ない)
     if (method === "PUT") {
       return Promise.resolve({ ok: true });
     }
-    // fetch(fileUri) / fetch(thumbnailUri) → blob()
+    // fetch(thumbnailUri) → blob()
     return Promise.resolve({ ok: true, blob: async () => new Blob(["binary"]) });
   });
 }
@@ -94,7 +111,7 @@ const BASE_PARAMS = {
   id: "log-1",
   targetUserId: "member-1",
   teamId: "team-1",
-  videoUri: "file:///video/test.mp4",
+  videoUri: VIDEO_URI,
   accessToken: "valid-token",
 };
 
@@ -175,5 +192,29 @@ describe("[TM-04] team-assign 失敗 (サムネあり)", () => {
     await expect(uploadVideoForTeamMember(BASE_PARAMS)).rejects.not.toBeInstanceOf(
       MissingThumbnailError,
     );
+  });
+});
+
+describe("[TM-05] 進捗の値", () => {
+  it("uploadVideo の 5/15/20/78.5/90/100 の 0.8 倍で進み、team-assign の後に 100", async () => {
+    setupMocks({ thumbnailSuccess: true, teamAssignOk: true });
+    const progressValues: number[] = [];
+
+    await uploadVideoForTeamMember({ ...BASE_PARAMS, onProgress: (p) => progressValues.push(p) });
+
+    const expected = [4, 12, 16, 62.8, 72, 80, 100];
+    expect(progressValues).toHaveLength(expected.length);
+    expected.forEach((value, i) => expect(progressValues[i]).toBeCloseTo(value, 10));
+  });
+
+  it("動画は videoUploadUrl へ File.upload で1回だけ送る", async () => {
+    setupMocks({ thumbnailSuccess: true, teamAssignOk: true });
+
+    await uploadVideoForTeamMember(BASE_PARAMS);
+
+    const uploads = fsMock.__uploadCalls();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]?.url).toBe(UPLOAD_URL_RESPONSE.videoUploadUrl);
+    expect(uploads[0]?.fileUri).toBe(VIDEO_URI);
   });
 });

@@ -17,7 +17,14 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
-import { StyleSheet, Pressable, Text } from "react-native";
+import {
+  StyleSheet,
+  Pressable,
+  Text,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
 import {
   SegmentedSwitch,
   SwitchTrack,
@@ -36,7 +43,9 @@ import {
 
 type Flat = { backgroundColor?: string; color?: string; fontWeight?: string };
 const flat = (style: unknown) =>
-  StyleSheet.flatten((style as unknown[]).filter(Boolean)) as unknown as Flat;
+  StyleSheet.flatten(
+    (style as StyleProp<ViewStyle | TextStyle>[]).filter(Boolean),
+  ) as unknown as Flat;
 
 const OPTIONS: SwitchOption<string>[] = [
   { value: "a", label: "A" },

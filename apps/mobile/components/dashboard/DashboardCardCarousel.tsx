@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
+  type ScrollViewInstance,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { cardSurface } from "@/constants/theme";
@@ -88,7 +89,7 @@ const CarouselPager: React.FC<{ cards: React.ReactElement[]; initialIndex: numbe
   const [index, setIndex] = useState(startIndex);
   const indexRef = useRef(startIndex);
   const startAppliedRef = useRef(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const pageWidth = Math.max(0, width - PEEK);
   const offsets = getSnapOffsets(width, cards.length);

@@ -3,6 +3,7 @@ import {
   View,
   Text,
   TextInput,
+  type TextInputInstance,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -102,7 +103,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
   const focusedIdRef = useRef<string | null>(null);
 
   // 入力フィールドの参照（フォーカス遷移用）
-  const inputRefs = useRef<(TextInput | null)[]>([]);
+  const inputRefs = useRef<(TextInputInstance | null)[]>([]);
 
   // 初期化
   useEffect(() => {
