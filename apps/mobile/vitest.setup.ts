@@ -75,6 +75,12 @@ vi.mock("expo-modules-core", () => {
   };
 });
 
+// expo 本体: SDK 58 から expo-* (expo-calendar・expo-clipboard など) が requireNativeModule などを
+// expo-modules-core ではなく `expo` から import する。本物の `expo` は読み込むと async-require/setupHMR が
+// 拡張子なしの `./hmr` を import し、Node の ESM 解決で `Cannot find module` になる (63 スイートが読み込めなかった)。
+// SDK 55 までと同じ環境にするため、上の expo-modules-core のスタブをそのまま返す
+vi.mock("expo", async () => await import("expo-modules-core"));
+
 // react-native-screens: Flow 構文のまま配布されていて vitest では読み込めない。
 // ホームのベストタイム表の入力モードで使う FullWindowOverlay (アプリ全体より上の層) は、
 // テストではその場に子要素を描くだけにする

@@ -14,6 +14,8 @@ import {
   Keyboard,
   Platform,
   Dimensions,
+  type ScrollViewInstance,
+  type ViewInstance,
 } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -172,8 +174,8 @@ export const DashboardScreen: React.FC = () => {
   //   高さは react-native-keyboard-controller から取る (RN 標準は Android で高さを 1 回しか通知せず、
   //   低い値のまま固まって入力欄の下半分がキーボードに隠れることがあった。こちらはナビゲーションバー込み)
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
-  const containerRef = useRef<View>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const containerRef = useRef<ViewInstance>(null);
   const [iosKeyboardHeight, setIosKeyboardHeight] = useState(0);
   const androidKeyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
   const keyboardHeight = Platform.OS === "android" ? androidKeyboardHeight : iosKeyboardHeight;

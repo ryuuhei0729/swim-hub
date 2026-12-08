@@ -211,10 +211,10 @@ main にネイティブの変更 (runtimeVersion が変わるもの) が入っ�
 
 ## 技術スタック
 
-- **フレームワーク**: React Native + Expo SDK 55
-- **言語**: TypeScript 5.9
-- **React**: 19.2.4
-- **React Native**: 0.83.6
+- **フレームワーク**: React Native + Expo SDK 58
+- **言語**: TypeScript 5.9 (SDK 58 の推奨は 6.0 だが、TypeScript 6 は未対応のため `package.json` の `expo.install.exclude` で `expo install --check` の対象から外している)
+- **React**: 19.3.0
+- **React Native**: 0.88.1
 - **状態管理**: Zustand + React Query
 - **ナビゲーション**: React Navigation
 - **バックエンド**: Supabase

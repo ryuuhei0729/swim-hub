@@ -17,3 +17,15 @@ minimumReleaseAgeExclude:
   - cross-spawn
   # GHSA-7c32-79xj-j3jp ほか high 17 件の修正版 8.0.2 (2026-11-28 公開)。2026-12-05 以降に外す
   - tar
+  # Expo SDK 58 (expo 58.1.1 は 2026-12-02 公開) の解決に必要な Expo 公式パッケージ。公開は 2026-12-02 15:42〜15:48Z なので 2026-12-09 15:48Z (12-10 00:48 JST) 以降に外す。
+  # noxcturnal は expo org の repo (github.com/expo/noxcturnal) で、@expo/metro-config@58 の依存
+  - expo
+  - expo-file-system
+  - babel-preset-expo
+  - expo-modules-core
+  - "@expo/metro-config"
+  - "@expo/cli"
+  - expo-server
+  - "@expo/metro-file-map"
+  - noxcturnal
+  - "@expo/router-server"

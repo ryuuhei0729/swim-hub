@@ -61,7 +61,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   }, [visible, initialIndex, images.length]);
 
   const handleViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
+    ({ viewableItems }: { viewableItems: Array<{ index?: number | null }> }) => {
       const first = viewableItems[0];
       if (first && first.index != null) {
         setCurrentIndex(first.index);

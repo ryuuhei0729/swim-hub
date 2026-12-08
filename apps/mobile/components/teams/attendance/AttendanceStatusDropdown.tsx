@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { View, Text, Pressable, Modal, StyleSheet } from "react-native";
+import { View, Text, Pressable, Modal, StyleSheet, type ViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import type { AttendanceStatusType } from "@swim-hub/shared/types";
@@ -63,7 +63,7 @@ export const AttendanceStatusDropdown: React.FC<AttendanceStatusDropdownProps> =
   testID,
 }) => {
   const { t } = useTranslation();
-  const badgeRef = useRef<View>(null);
+  const badgeRef = useRef<ViewInstance>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const open = anchor !== null;
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { View, Text, Modal, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, Modal, Pressable, ActivityIndicator, StyleSheet, type ViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   GestureHandlerRootView,
@@ -114,7 +114,7 @@ interface DropZoneProps {
   variant: "unassigned" | "group";
   isHovered: boolean;
   draggedUserId: string | null;
-  onRegisterZoneRef: (zoneId: string, ref: View | null) => void;
+  onRegisterZoneRef: (zoneId: string, ref: ViewInstance | null) => void;
   dragX: SharedValue<number>;
   dragY: SharedValue<number>;
   isDragging: SharedValue<boolean>;
@@ -146,7 +146,7 @@ const DropZone = React.memo(function DropZone({
   // 親から呼び出し済みのカリー化関数を渡すと、呼ぶたびに新しい関数参照になり
   // React.memo の浅い比較が常に不一致になってしまうため。
   const handleRef = useCallback(
-    (ref: View | null) => onRegisterZoneRef(zoneId, ref),
+    (ref: ViewInstance | null) => onRegisterZoneRef(zoneId, ref),
     [zoneId, onRegisterZoneRef],
   );
   return (
@@ -254,14 +254,14 @@ export const BulkAssignModal: React.FC<BulkAssignModalProps> = ({
   }, [visible, teamId, supabase, teamMembers, groupIds]);
 
   // ゾーンのView refを保持
-  const zoneRefs = useRef<Map<string, View>>(new Map());
+  const zoneRefs = useRef<Map<string, ViewInstance>>(new Map());
 
   // ゾーン位置を登録（measureInWindow で絶対座標取得）。DropZone 内部の ref コールバック
   // (zoneId ごとに安定) から直接渡される、常に同一参照の関数。
   // ref が null で呼ばれる (アンマウント/差し替え) 場合は、zoneRefs / zoneRects の両方から
   // 該当 zoneId を削除する。削除しないと、消えたグループの古い矩形が findZoneAtPosition に
   // 拾われ続け、存在しないゾーンへのドロップ判定を起こしうる。
-  const handleRegisterZoneRef = useCallback((zoneId: string, ref: View | null) => {
+  const handleRegisterZoneRef = useCallback((zoneId: string, ref: ViewInstance | null) => {
     if (!ref) {
       zoneRefs.current.delete(zoneId);
       zoneRects.current.delete(zoneId);

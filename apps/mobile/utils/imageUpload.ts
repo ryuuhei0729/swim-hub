@@ -19,25 +19,6 @@ export function generateUUID(): string {
 }
 
 /**
- * コンテンツタイプを取得
- */
-function getContentType(fileExtension: string): string {
-  const ext = fileExtension.toLowerCase();
-  switch (ext) {
-    case "png":
-      return "image/png";
-    case "gif":
-      return "image/gif";
-    case "webp":
-      return "image/webp";
-    case "jpg":
-    case "jpeg":
-    default:
-      return "image/jpeg";
-  }
-}
-
-/**
  * 保存する image_paths を「生パス (source of truth)」から算出する。
  *
  * savedImagePaths から削除対象 (deletedImageIds) を除外し、新規アップロード分
@@ -182,6 +163,49 @@ export async function resolveGalleryImages(
 }
 
 /**
+ * base64 の画像を cache の一時ファイルに書き、`File` として multipart の "file" に載せて送る。
+ * SDK 56 から global fetch が expo/fetch になり、RN 独自の `{ uri: "data:…" }` パートは
+ * `Unsupported FormDataPart implementation` で送れない (`bytes()` を持つ `File` / Blob だけ受ける)。
+ * File の type は一時ファイルの拡張子から決まる。練習・大会の経路は先頭のバイト列で種別を判定する
+ * (lib/resource-image-route.ts) が、プロフィールの経路は file.type と file.name の拡張子を見る
+ * (apps/web/app/api/storage/profile/route.ts) ので、一時ファイルには必ず拡張子を付ける。
+ * 一時ファイルは成功・失敗とも送信後に消す。
+ */
+async function postImageFormData(
+  endpoint: string,
+  file: { base64: string; fileExtension: string },
+  fields: Record<string, string>,
+  accessToken: string,
+): Promise<Response> {
+  const { File: LocalFile, Paths } = await import("expo-file-system");
+  const tempFile = new LocalFile(Paths.cache, `upload-${randomUUID()}.${file.fileExtension}`);
+  try {
+    await tempFile.write(file.base64, { encoding: "base64" });
+
+    const formData = new FormData();
+    formData.append("file", tempFile as unknown as Blob);
+    for (const [key, value] of Object.entries(fields)) {
+      formData.append(key, value);
+    }
+
+    // 画像本体の送信は数MBになるため、通常の書き込みより長い上限にする
+    return await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: formData,
+      },
+      UPLOAD_TIMEOUT_MS,
+    );
+  } finally {
+    if (tempFile.exists) tempFile.delete();
+  }
+}
+
+/**
  * Web API 経由で単一の画像をアップロード
  */
 export async function uploadImageViaApi(
@@ -195,31 +219,11 @@ export async function uploadImageViaApi(
       ? `${env.webApiUrl}/api/storage/images/practice`
       : `${env.webApiUrl}/api/storage/images/competition`;
 
-  const formData = new FormData();
-  const mimeType = getContentType(file.fileExtension);
-  formData.append("file", {
-    uri: `data:${mimeType};base64,${file.base64}`,
-    type: mimeType,
-    name: `image.${file.fileExtension}`,
-  } as unknown as Blob);
-
-  if (bucket === "practice-images") {
-    formData.append("practiceId", id);
-  } else {
-    formData.append("competitionId", id);
-  }
-
-  // 画像本体の送信は数MBになるため、通常の書き込みより長い上限にする
-  const res = await fetchWithTimeout(
+  const res = await postImageFormData(
     endpoint,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: formData,
-    },
-    UPLOAD_TIMEOUT_MS,
+    file,
+    bucket === "practice-images" ? { practiceId: id } : { competitionId: id },
+    accessToken,
   );
 
   if (!res.ok) {
@@ -326,26 +330,7 @@ export async function uploadProfileImageViaApi(
 ): Promise<{ path: string }> {
   const endpoint = `${env.webApiUrl}/api/storage/profile`;
 
-  const formData = new FormData();
-  const mimeType = getContentType(file.fileExtension);
-  formData.append("file", {
-    uri: `data:${mimeType};base64,${file.base64}`,
-    type: mimeType,
-    name: `image.${file.fileExtension}`,
-  } as unknown as Blob);
-
-  // 画像本体の送信は数MBになるため、通常の書き込みより長い上限にする
-  const res = await fetchWithTimeout(
-    endpoint,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: formData,
-    },
-    UPLOAD_TIMEOUT_MS,
-  );
+  const res = await postImageFormData(endpoint, file, {}, accessToken);
 
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };

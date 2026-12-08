@@ -1,0 +1,12 @@
+{
+  "description": "SDK 58 の prebuild が生成する ios/Podfile の原本 (expo のテンプレート)。Pods の deployment target 引き上げ plugin (withIosPodsDeploymentTarget) のテスト用。中身は手で編集しない。SDK を上げたら同じ手順で取り直す",
+  "package": "expo-template-bare-minimum",
+  "version": "58.0.37",
+  "distTag": "sdk-58 (= latest, 2026-12-07 時点)",
+  "file": "package/ios/Podfile",
+  "tarballShasum": "3a534d45a5db06049428f30956f76a29c4dfac51",
+  "tarballIntegrity": "sha512-ZB4yQdpQ3nHA8vNbTIijlxYqc4dBZzayXZUIN9HQBptLShxsoP+rainjO4yaucfDwJnsFE6XasggHSuEKsnejw==",
+  "podfileSha256": "e221d5ce3bfd95766efaf431cd33b4e45fc06a92ee22c757084df94a26e989c9",
+  "retrievedAt": "2026-12-07",
+  "howToRetrieve": "npm pack expo-template-bare-minimum@58.0.37 && tar xzf expo-template-bare-minimum-58.0.37.tgz package/ios/Podfile"
+}

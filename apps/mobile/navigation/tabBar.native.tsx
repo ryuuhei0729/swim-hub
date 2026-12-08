@@ -65,7 +65,7 @@ const nativeTabNavigatorScreenOptions = {
   // 既定 (iOS は medium) だとラベルが太く見えるので通常の太さにする
   tabBarLabelStyle: { fontWeight: "400", fontSize: 10 },
   // iOS 26: スクロールしてもバーを小さくしない (2026-11-07 ユーザー指定。以前は onScrollDown)
-  tabBarMinimizeBehavior: "never",
+  tabBarMinimizeBehavior: "none",
   // Android (Material 3): 選択中のタブの背後に出るピルの色
   tabBarActiveIndicatorColor: "#DBEAFE",
   // Android (Material 3): 既定 (auto) は 4 タブ以上だと選択中しかラベルを出さないので、常に出す
@@ -89,8 +89,7 @@ const tabNavigatorScreenOptionsTabBarHidden = {
  * Android のタブバー (BottomNavigationView) はキーボードが出るとその上に乗って残り、
  * ホームのベストタイム入力モードの入力欄や「キャンセル / 登録」を覆っていた (AI テスターで確認)。
  * Android のアプリの一般的な挙動に合わせ、キーボード表示中は tabBarStyle.display = "none" にする
- * (React Navigation 7.10.1 はこれを TabsHost の tabBarHidden に渡さないため、7.21 と同じ受け渡しを
- * patches/@react-navigation__bottom-tabs@7.10.1.patch で足している。7.21 以上に上げたらパッチは不要)。
+ * (@react-navigation/bottom-tabs 7.22.0 の本体が tabBarStyle.display === 'none' を TabsHost の tabBarHidden に渡す)。
  * タブバーを隠すと TabsHost のタブバー分のインセットも 0 になり、画面の中身が下まで広がる。
  */
 function useAndroidKeyboardVisible(): boolean {

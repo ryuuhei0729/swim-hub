@@ -12,6 +12,7 @@ import {
   Keyboard,
   Dimensions,
   Switch,
+  type ViewInstance,
 } from "react-native";
 import { useRoute, useNavigation, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -165,8 +166,8 @@ export const RecordFormScreen: React.FC = () => {
   // ドロップダウンピッカーの状態
   const [showStylePicker, setShowStylePicker] = useState(false);
   const [showCompetitionPicker, setShowCompetitionPicker] = useState(false);
-  const competitionButtonRef = useRef<View>(null);
-  const styleButtonRef = useRef<View>(null);
+  const competitionButtonRef = useRef<ViewInstance>(null);
+  const styleButtonRef = useRef<ViewInstance>(null);
   const [dropdownLayout, setDropdownLayout] = useState({ top: 0, left: 0, width: 0 });
 
   // タイム表示用の状態（入力中は文字列、blur時にパース）

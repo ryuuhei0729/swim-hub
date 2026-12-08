@@ -5,6 +5,7 @@ import {
   type KeyboardAvoidingViewProps,
   type LayoutChangeEvent,
   type View,
+  type ViewInstance,
 } from "react-native";
 import { KeyboardAvoidingView as KeyboardControllerAvoidingView } from "react-native-keyboard-controller";
 import { useKeyboardAvoidingBehavior } from "@/hooks/useKeyboardAvoidingBehavior";
@@ -50,7 +51,7 @@ export const FormKeyboardAvoidingView: React.FC<FormKeyboardAvoidingViewProps> =
 }) => {
   const { behavior, keyboardVerticalOffset } = useKeyboardAvoidingBehavior(hasNativeHeader);
   const statusBarHeight = useSafeInsets().top;
-  const androidViewRef = useRef<View>(null);
+  const androidViewRef = useRef<ViewInstance>(null);
   const [androidOffset, setAndroidOffset] = useState(0);
   const remeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -89,7 +90,8 @@ export const FormKeyboardAvoidingView: React.FC<FormKeyboardAvoidingViewProps> =
     const { contentContainerStyle: _unused, ...androidRest } = rest;
     return (
       <KeyboardControllerAvoidingView
-        ref={androidViewRef}
+        // keyboard-controller 1.22.7 の型は ref を旧 `View` で受ける (RN 0.88 の Strict API では View は関数型で、実体の ViewInstance と合わない)
+        ref={androidViewRef as unknown as React.Ref<View>}
         behavior={behavior}
         keyboardVerticalOffset={androidOffset + keyboardVerticalOffset}
         onLayout={handleAndroidLayout}

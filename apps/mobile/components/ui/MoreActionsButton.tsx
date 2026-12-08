@@ -7,7 +7,7 @@ import {
   Text,
   View,
   useWindowDimensions,
-  type View as ViewType,
+  type ViewInstance,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
@@ -61,7 +61,7 @@ export const MoreActionsButton: React.FC<MoreActionsButtonProps> = ({
 }) => {
   const { t } = useTranslation();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const buttonRef = useRef<ViewType>(null);
+  const buttonRef = useRef<ViewInstance>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [inlineOpen, setInlineOpen] = useState(false);
   // iOS では、メニューの Modal が閉じきる前に次の画面やアラートを出すと出ないことがあるので、
@@ -76,7 +76,7 @@ export const MoreActionsButton: React.FC<MoreActionsButtonProps> = ({
   };
 
   const open = () => {
-    const node = buttonRef.current as (ViewType & { measureInWindow?: unknown }) | null;
+    const node = buttonRef.current as (ViewInstance & { measureInWindow?: unknown }) | null;
     if (node && typeof node.measureInWindow === "function") {
       node.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
       return;

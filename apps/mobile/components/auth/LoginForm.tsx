@@ -8,6 +8,8 @@ import {
   Keyboard,
   StyleSheet,
   ActivityIndicator,
+  type ScrollViewInstance,
+  type TextInputInstance,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -92,8 +94,8 @@ const LoginFormContent: React.FC<LoginFormContentProps> = ({ onSuccess, onResetP
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const passwordInputRef = useRef<TextInput>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const passwordInputRef = useRef<TextInputInstance>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const isPasswordFocusedRef = useRef(false);
 
   // パスワード入力中はログインボタンまでスクロールする。文字を大きくしているとカードが
