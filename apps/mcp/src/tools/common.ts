@@ -1,6 +1,9 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { aggregateBestTimes, type BestTimeSourceRecord } from "@swim-hub/shared/api/records";
+import type { SubscriptionInfo } from "@swim-hub/shared/types/auth";
 import { SWIM_STYLES } from "@swim-hub/shared/types/common";
+import { checkIsPremium } from "@swim-hub/shared/utils/premium";
+import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { z } from "zod";
 
 import { formatEventLabel } from "../format";
@@ -15,6 +18,12 @@ export type ToolResult = {
 
 export const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
+  destructiveHint: false,
+  openWorldHint: false,
+} as const;
+
+export const WRITE_ANNOTATIONS = {
+  readOnlyHint: false,
   destructiveHint: false,
   openWorldHint: false,
 } as const;
@@ -92,6 +101,64 @@ export const idSchema = (field: string) =>
       error: `${field} は ID (8-4-4-4-12 の形) で指定してください。`,
     });
 
+/** UUID (8-4-4-4-12 の16進)。request_id と、DB の uuid 列に渡す ID に使う */
+export const uuidSchema = (field: string) =>
+  z
+    .string({ error: `${field} は UUID で指定してください (例: 123e4567-e89b-42d3-a456-426614174000)。` })
+    .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, {
+      error: `${field} は UUID で指定してください (例: 123e4567-e89b-42d3-a456-426614174000)。`,
+    });
+
+const TIME_MESSAGE = "タイムは 1:02.34 か 62.34 の形で、小数第2位までで指定してください (分があるときの秒は 0〜59)。";
+const TIME_PATTERN = /^(?:(\d{1,3}):([0-5]?\d)|(\d{1,5}))(?:\.(\d{1,2}))?$/;
+
+export function parseTimeInput(value: string): number | null {
+  const m = TIME_PATTERN.exec(value);
+  if (!m) return null;
+  const seconds = m[1] !== undefined ? Number(m[1]) * 60 + Number(m[2]) : Number(m[3]);
+  const total = Number((seconds + (m[4] ? Number(`0.${m[4]}`) : 0)).toFixed(2));
+  return total > 0 ? total : null;
+}
+
+export const timeSchema = z
+  .string({ error: TIME_MESSAGE })
+  .refine((v) => parseTimeInput(v) !== null, { error: TIME_MESSAGE });
+
+/** 呼び出しのたびに user_subscriptions の本人の行を読んで判定する */
+export async function isPremiumUser(ctx: ToolContext): Promise<boolean> {
+  const { data, error } = await ctx.supabase
+    .from("user_subscriptions")
+    .select("plan, status, premium_expires_at")
+    .eq("id", ctx.userId)
+    .maybeSingle();
+  assertNoDbError(error);
+  if (!data) return false;
+  const row = data as { plan: SubscriptionInfo["plan"]; status: SubscriptionInfo["status"]; premium_expires_at: string | null };
+  return checkIsPremium({ plan: row.plan, status: row.status, cancelAtPeriodEnd: false, premiumExpiresAt: row.premium_expires_at, trialEnd: null });
+}
+
+/** RPC の書き込みエラーのうち、利用者に伝えるもの。それ以外は DbError にする (生のエラーは返さない) */
+export function writeErrorResult(error: PostgrestError): ToolResult | null {
+  if (error.code === "42501" && error.hint === "guardian_read_only") {
+    return errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは記録を作成できません。");
+  }
+  if (error.code === "23514" && error.hint === "practice_time_limit") {
+    return errorResult(
+      "plan_limit",
+      `無料プランでは 1 つのメニュー (ログ) に保存できるタイムは ${FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG} 件までです。タイムを絞るか、メニューを分けて登録してください。`,
+      { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG },
+    );
+  }
+  if (error.code === "23514" && error.hint === "split_time_limit") {
+    return errorResult(
+      "plan_limit",
+      `無料プランでは 1 つの記録に保存できるラップは ${FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD} 件まで (ゴールは数えません) です。ラップを絞るか、記録を分けて登録してください。`,
+      { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD },
+    );
+  }
+  return null;
+}
+
 /** ツールの入力。知らない項目は捨てずに拒否する (絞り込みを黙って無視した結果を返さない) */
 export function toolInput<T extends z.ZodRawShape>(shape: T) {
   return z.object(shape).strict();
@@ -107,6 +174,11 @@ export function validateInput<T extends z.ZodRawShape>(
   const issue = parsed.error.issues[0];
   if (issue?.code === "unrecognized_keys") {
     const key = issue.keys[0] ?? "";
+    // 入れ子の中の知らないキーは、field を最上位のキーにして、どの項目の中かを文に書く
+    if (issue.path.length > 0) {
+      const parent = issue.path.join(".");
+      return { ok: false, result: invalidInput(String(issue.path[0]), `${parent} に「${key}」という入力項目はありません。項目名を確かめてください。`) };
+    }
     return {
       ok: false,
       result: invalidInput(key, `「${key}」という入力項目はありません。使える項目は ${Object.keys(shape).join("・")} です。`),

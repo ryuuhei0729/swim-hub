@@ -1,3 +1,5 @@
+import * as createCompetitionResult from "./create/create_competition_result";
+import * as createPracticeLog from "./create/create_practice_log";
 import * as getEventProgress from "./read/get_event_progress";
 import * as getMyBestTimes from "./read/get_my_best_times";
 import * as getMyPractice from "./read/get_my_practice";
@@ -22,6 +24,8 @@ const TOOLS = [
   getMyPractice,
   listMyGoals,
   listMyCompetitions,
+  createPracticeLog,
+  createCompetitionResult,
 ] as unknown as ReadTool[];
 
 export const TOOL_DEFINITIONS = TOOLS.map((t) => t.definition);
