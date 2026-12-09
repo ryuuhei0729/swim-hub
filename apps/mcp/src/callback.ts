@@ -11,6 +11,16 @@ const UNAVAILABLE = "SwimHub に接続できませんでした。しばらくし
 const GUARDIAN = "保護者アカウントでは AI 連携を使えません。";
 
 /**
+ * ライブラリの AuthorizationError (state・grant が無効) は 400、それ以外 (KV の障害など) は一時的な障害として 503 の説明つきの画面にする。
+ * ログに出すのは例外の name と code だけ (URL・トークンは出さない)。
+ */
+function failurePage(e: unknown, headers?: Headers): Response {
+  const code = e instanceof AuthorizationError ? e.code : undefined;
+  console.error("/callback が失敗しました", e instanceof Error ? e.name : "unknown", code);
+  return e instanceof AuthorizationError ? errorPage(400, INVALID, headers) : errorPage(503, UNAVAILABLE, headers);
+}
+
+/**
  * web で本人確認した後の戻り先 (GET /callback)。
  * 受け渡しコードを検証し、Worker 自身が anon キーで verifyOtp して MCP 専用の Supabase セッションを作る
  * (ブラウザには Supabase の refresh token が流れない)。保護者アカウントは grant を作らずに断る。
@@ -25,8 +35,7 @@ export async function callback(req: Request, env: Env): Promise<Response> {
   try {
     upstream = await oauth.finishUpstream(req);
   } catch (e) {
-    if (!(e instanceof AuthorizationError)) throw e;
-    return errorPage(400, INVALID);
+    return failurePage(e);
   }
   const { request: original, headers } = upstream;
 
@@ -76,8 +85,7 @@ export async function callback(req: Request, env: Env): Promise<Response> {
     headers.set("Location", redirectTo);
     return new Response(null, { status: 302, headers });
   } catch (e) {
-    if (!(e instanceof AuthorizationError)) throw e;
-    return errorPage(400, INVALID, headers);
+    return failurePage(e, headers);
   } finally {
     if (!granted) {
       // 失敗しても拒否の画面は返す
