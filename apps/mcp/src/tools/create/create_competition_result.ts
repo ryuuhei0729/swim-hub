@@ -7,14 +7,14 @@ import { formatEventLabel, formatPoolLabel } from "../../format";
 import {
   assertNoDbError,
   bestTimesOf,
-  dateSchema,
+  COMPETITION_MESSAGE,
+  competitionInputSchema,
   errorResult,
   fetchOwnRecords,
   invalidInput,
   isPremiumUser,
   okResult,
   parseTimeInput,
-  poolSchema,
   poolTypeOf,
   REQUEST_ID_REUSED_MESSAGE,
   styleSchema,
@@ -59,32 +59,7 @@ const resultSchema = z
   })
   .strict();
 
-const COMPETITION_MESSAGE =
-  "competition は、既存の大会なら {id}、新しい大会なら {title, date, end_date?, place?, pool} で指定してください (両方は指定できません)。";
-
-const competitionSchema = z
-  .object(
-    {
-      id: uuidSchema("competition.id").optional(),
-      title: z.string({ error: "competition.title は大会名の文字列で指定してください。" }).min(1, { error: "competition.title は大会名を 1 文字以上で指定してください。" }).optional(),
-      date: dateSchema("competition.date").optional(),
-      end_date: dateSchema("competition.end_date").optional(),
-      place: text("competition.place").optional(),
-      pool: poolSchema.optional(),
-    },
-    { error: COMPETITION_MESSAGE },
-  )
-  .strict()
-  .superRefine((c, ctx) => {
-    const isNew = c.title !== undefined || c.date !== undefined || c.end_date !== undefined || c.place !== undefined || c.pool !== undefined;
-    if (c.id !== undefined && isNew) {
-      ctx.addIssue({ code: "custom", message: COMPETITION_MESSAGE });
-    } else if (c.id === undefined && (c.title === undefined || c.date === undefined || c.pool === undefined)) {
-      ctx.addIssue({ code: "custom", message: COMPETITION_MESSAGE });
-    } else if (c.date !== undefined && c.end_date !== undefined && c.end_date < c.date) {
-      ctx.addIssue({ code: "custom", message: "competition.end_date は date と同じかそれより後の日付にしてください。" });
-    }
-  });
+const competitionSchema = competitionInputSchema(uuidSchema("competition.id"));
 
 const inputSchema = {
   request_id: uuidSchema("request_id"),

@@ -287,3 +287,58 @@
 | テスト: `createRpcFake.ts` が本物の RPC と食い違う (他人の id の衝突・並び順・competition_id が null) / Phase A の名残 (`unresolved()`・`ids()` の回り道) | 直す (QA)。実装が入ったので普通の import にする |
 | [Low] PR1 の同意で連携した利用者にも、同意し直しなしで書き込みが開く | PR3 で scope を分けるときに、既存の grant の扱いと一緒に決める |
 | [Low] 期限切れ後の再送で `plan_limit` が先に返る・入力の緩さ (`1:5.00`・長水路の 25m 種目・ラップの整合・文字列の長さ・circle の小数第3位)・pgTAP G-1 の弱さ | 直さない (アプリの入力フォームと同程度、または RLS で足りる) |
+
+## 14. PR2b (修正・削除ツール) の細部 (2026-12-09 PM 裁定)
+
+対象のツールは 4章の「修正」「削除」の表のとおり (`update_my_record`・`update_my_competition`・`update_my_practice_log`・`update_my_practice`・`delete_my_record`・`delete_my_practice`)。
+
+| 項目 | 決定 |
+|---|---|
+| 1つのトランザクションで書く | 修正・削除はそれぞれ RPC (`mcp_update_record`・`mcp_update_competition`・`mcp_update_practice_log`・`mcp_update_practice`・`mcp_delete_record`・`mcp_delete_practice`、引数は `p_payload jsonb`) で行う。`SECURITY INVOKER`・`search_path = public`、authenticated だけが実行できる。ラップ・練習タイムの入れ替えは、消してから入れ直すまでを同じ関数の中で行い、入れ直しが拒否されたら元の行が残る (A10) |
+| 対象にできる行 | 本人の行 (`user_id = auth.uid()`) で、チームに紐づかないもの。記録は `records.team_id` が null かつ (大会があれば) その大会の `team_id` が null。練習は `practices.team_id` が null で作成者が本人。練習ログは、その練習が上の条件を満たすもの。それ以外の id は、存在しても `not_found` (他人やチームのものがあるかを漏らさない)。チームのものには「チームで管理されているデータは SwimHub のアプリから操作してください」を返す区別はしない (`not_found` に統一) |
+| 修正の入力 | 変えたい項目だけを渡す (渡さない項目は変えない)。少なくとも1項目が必要。値の検証は作成ツールと同じ (種目×距離の組み合わせ・タイムの形式・距離・本数・セット数の上限・件数の上限・小数第3位の拒否・知らないキーの拒否) |
+| 種目・距離の変更 | 変更後の距離に合わないラップがあれば、そのラップも同じ呼び出しで渡していない限り `invalid_input` (field `splits`)。渡せば入れ替える (4章) |
+| 水路 | 記録の水路は大会に従う。大会に紐づく記録の水路を `update_my_record` で変える依頼は `invalid_input` (field `pool`、文で `update_my_competition` を案内)。`update_my_competition` で水路を変えると、既存のトリガがその大会の記録の水路を揃える。返り値に、水路が変わった本人の記録の件数を書く |
+| 大会を移す | 移し先は本人の個人の大会の `{id}` か、新しく作る大会の情報。記録の水路は移し先に揃える。元の大会は消さない |
+| 無料プランの上限 | 修正では Worker の事前判定をしない。DB のトリガ (Premium 期間に入れた分の免除を含む) に任せ、RPC ごと巻き戻ったら `plan_limit` を返す。免除の表は利用者から読めないため |
+| 冪等 | 修正は同じ値への上書きなので、そのままで再送しても同じ結果。削除の再送は `not_found` (すでに消えている) |
+| 返り値 | 修正は、変更前と変更後を表示形式で並べた要約 (「100m Br 1:02.34 → 1:02.45」)・対象の id・ベストが変わった種目 (shared の `aggregateBestTimes` で、修正の前と後を比べる)。削除は、消した内容の要約 (記録なら種目・タイム・日付、練習なら日付・メニューの件数) |
+| 注釈 | 修正・削除とも `readOnlyHint: false`・`destructiveHint: true`・`idempotentHint` は修正が true、削除が false でよい |
+| 作成元 | 修正では `created_via` を変えない (誰が作った行か) |
+| 削除の連鎖 | 記録を消すとラップも消える。練習を消すとログ・タイムも消える (既存の外部キー)。外部キーで消せない参照 (タイマーの受け渡しの表など) があれば、RPC はそれを例外にせず、PR 前に QA が実測して PM に報告する |
+| 同意画面 | 「できること」に「修正: 登録済みの記録・練習を直す」「削除: 登録済みの記録・練習を消す」を足す。web の確認画面の説明 (5 言語) にも修正と削除を足す |
+| エラーの code | 既存の `invalid_input`・`plan_limit`・`not_found`・`read_only_account`・`rate_limited` だけを使う |
+| テストの片付け | `definitions.test.ts` の「修正・削除のツールは PR2 ではまだ無い」を消す (13.1 の 11) |
+| 本番への反映 | PR2 と同じく、マージの前に本番 DB に migration を当てる |
+
+### 14.1 PR2b の QA Phase A の論点への裁定 (2026-12-09)
+
+| # | 論点 | 裁定 |
+|---|---|---|
+| 1 | 新しい大会へ移す依頼の再送で大会が増える | 新しい大会の id を依頼から決める (同じ依頼なら同じ id)。RPC は本人の大会として既にあれば作らずにそこへ移す |
+| 2 | ラップを拒否する条件 | 距離が変わるときだけ、変更後の距離を「超える」地点のラップがあれば拒否する (ちょうど変更後の距離のラップはゴールとして残る) |
+| 3 | 練習ログの本数・セット数を減らしたときのタイム | ラップと同じ規則。範囲外のタイムが残るなら `invalid_input` (field `times`)、新しいタイムを一緒に渡せば入れ替える |
+| 4 | `update_my_practice_log` の `swim_category` | 直せる項目に足す |
+| 5 | 削除の返り値の「ベストが変わった種目」 | 入れない |
+| 6 | 大会の水路の同期トリガ (既存) が他人の記録の水路も変える | 記録のみ。PR2b では対応しない |
+
+### 14.2 PR2b の Reviewer 指摘への裁定 (2026-12-10)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Medium] 利用者から見えないチームの大会 (チームを抜けた後など) に入った本人の記録を、修正・削除できる (`LEFT JOIN` の条件が RLS の下で大会を NULL にする) | 直す。記録が大会に紐づくなら、その大会が見えて `team_id` が null のときだけ対象にする (`r.competition_id IS NULL OR (c.id IS NOT NULL AND c.team_id IS NULL)`)。2つの関数とも |
+| [Medium] Google カレンダーの同期: アプリは練習・大会の更新・削除をカレンダーにも反映するが、MCP の修正・削除は反映しない (日付を直しても予定が残る。削除すると予定が取り残され、後から消せない) | 安全側に倒す。`google_event_id` がある練習・大会の修正 (`update_my_practice`・`update_my_competition`) と削除 (`delete_my_practice`) は、何も変えずに `invalid_input` (field は対象の id の項目) と「この練習 (大会) は Google カレンダーと連携しています。カレンダーにも反映されるよう、SwimHub のアプリから変更してください。」を返す。MCP からカレンダーへの同期は作らない |
+| [Low] 16進でない `competition.id` が `record_id` の not_found として返る | 直す。`update_my_record` の移し先の大会の id を `uuidSchema` にする (作成ツールと同じ) |
+| [Low] 保護者が style か distance の片方だけを渡すと、Worker が先に not_found を返す / 大文字の id で片方だけを渡すと not_found | 直す。対象の id は小文字に揃えてから探す。本人の記録に見つからないときは、`is_guardian_account` を呼び、保護者なら `read_only_account`、そうでなければ not_found |
+| [Low] 大会名が null の大会を直すと、本文に `null` と出る | 直す。`(大会名なし)` と出す |
+| [Low] hint `splits` の文が、ラップを渡した場合にも「ラップも一緒に指定してください」になる | 直す。どちらの場合にも通じる文にする |
+| テスト: `updateRpcFake.ts` の食い違い (見えない大会・範囲外の既存タイム・エラーの順序)、`modifyErrorResult.test.ts` の何も検証していない行、competition.id の 22P02・保護者の片方だけの経路・pgTAP の見えないチームの大会のケースが無い | 直す (QA) |
+| [Low] 記録の修正でマイルストーンが更新されない (PR2 の作成ツールにも同じ漏れ)・同じ名前の大会へ移したときの本文・前後で全記録を読む性能・内容から決める大会の id の帰結 | 直さない (任意の改善に載せる) |
+
+### 14.3 PR2b の再確認の指摘への裁定 (2026-12-10)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Low] iOS カレンダーだけと連携した練習・大会 (`ios_calendar_event_id`) は止まらない | 直さない。web から直したときも iOS の予定は直らない (扱うのはモバイルだけ) ので、MCP は web と同じ扱い。任意の改善に載せる |
+| [Low] Google と連携した大会では、カレンダーに載らない水路だけの修正も止まる | 受け入れる (安全側に倒した 14.2 の裁定どおり。最後はアプリへの案内の文が返る) |
+| [Low] `common.ts` の JSDoc の位置のずれ | 直した |

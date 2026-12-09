@@ -262,3 +262,23 @@ describe("確認画面の説明 (confirmLead) — 読み取りと登録の両方
     expect({ lead, read: read.test(lead), write: write.test(lead) }).toEqual({ lead, read: true, write: true });
   });
 });
+
+// =============================================================================
+// 14章 (PR2b): 確認画面の説明 (confirmLead) に修正と削除も書く (Worker の同意画面の「修正」「削除」と合わせる)
+// 語の一覧は、PR2 の文 (読み取りと登録だけ) では当たらないように選んでいる。
+// 「変更」「更新」系は「登録」の言い換えにも使われうるので、修正 (直す) と削除 (消す) に当たる語だけを見る。
+// 読み取りと登録が残っていることは、上の 13.2 のテストが見る
+// =============================================================================
+describe("確認画面の説明 (confirmLead) — 修正と削除も書く (14章)", () => {
+  const WORDS: Array<[string, { mcpAuthorize?: { confirmLead?: string } }, RegExp, RegExp]> = [
+    ["ja", jaMessages, /(修正|直し|直す|編集)/, /(削除|消し|消す)/],
+    ["en", enMessages, /\b(edit|editing|correct|correcting|fix|fixing|modify|modifying)\b/i, /\b(delete|deleting|remove|removing)\b/i],
+    ["de", deMessages, /(bearbeiten|korrigieren|ändern)/i, /(löschen|entfernen)/i],
+    ["ko", koMessages, /(수정|편집|고치)/, /(삭제|지우)/],
+    ["zh", zhMessages, /(修改|编辑|更正)/, /(删除|移除)/],
+  ];
+  it.each(WORDS)("%s の confirmLead は、修正と削除の両方を書いている", (_locale, messages, edit, del) => {
+    const lead = messages.mcpAuthorize?.confirmLead ?? "";
+    expect({ lead, edit: edit.test(lead), delete: del.test(lead) }).toEqual({ lead, edit: true, delete: true });
+  });
+});

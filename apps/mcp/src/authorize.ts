@@ -26,6 +26,8 @@ async function showConsent(req: Request, env: Env): Promise<Response> {
     const body = `<div class="perm"><h2>許可すると、できること</h2><ul>
 <li><span class="check" aria-hidden="true">✓</span><span>読み取り: 記録・ベストタイム・練習・目標・大会を見る</span></li>
 <li><span class="check" aria-hidden="true">✓</span><span>作成: 練習ログ・大会の記録を登録する</span></li>
+<li><span class="check" aria-hidden="true">✓</span><span>修正: 登録済みの記録・練習を直す</span></li>
+<li><span class="check" aria-hidden="true">✓</span><span>削除: 登録済みの記録・練習を消す</span></li>
 </ul></div>
 <form method="post" class="actions">
 <input type="hidden" name="handle" value="${escapeHtml(consent.handle)}">

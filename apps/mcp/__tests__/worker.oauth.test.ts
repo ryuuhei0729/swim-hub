@@ -21,7 +21,10 @@
  *     tools/list は数えない
  *   - 保護者 (裁定1): /callback で本人の JWT を付けて rpc is_guardian_account() を呼び、true なら grant を作らず
  *     「保護者アカウントでは AI 連携を使えません」を含む 4xx の HTML を返す
- *   - 同意画面 (裁定7・13章): PR2 で「作成: 練習ログ・大会の記録を登録する」を足す。修正・削除の文言は PR2b まで出さない
+ *   - 同意画面 (裁定7・13章・14章): 「作成: 練習ログ・大会の記録を登録する」(PR2)・「修正: 登録済みの記録・練習を直す」
+ *     「削除: 登録済みの記録・練習を消す」(PR2b)
+ *   - 修正・削除ツール (PR2b・14章): 書き込みは RPC mcp_update_* / mcp_delete_* (本人の JWT) だけ。P0002 は not_found、
+ *     保護者 (42501・hint guardian_read_only) は対象が見つからなくても read_only_account
  *   - 作成ツール (PR2・13章): 書き込みは RPC mcp_create_practice_log / mcp_create_competition_result (本人の JWT) だけ。
  *     Premium の判定は user_subscriptions (id = 本人) を読む。保護者の拒否 (42501・hint guardian_read_only) は read_only_account
  *   - 不正な入力 (A3) は JSON-RPC の result で isError: true、structuredContent に code (文字列) と field
@@ -68,6 +71,14 @@ const READ_TOOLS = [
   "list_my_competitions",
 ];
 const CREATE_TOOLS = ["create_practice_log", "create_competition_result"];
+const UPDATE_DELETE_TOOLS = [
+  "update_my_record",
+  "update_my_competition",
+  "update_my_practice_log",
+  "update_my_practice",
+  "delete_my_record",
+  "delete_my_practice",
+];
 
 let env: Env;
 let runner: Runner;
@@ -167,7 +178,7 @@ describe("A14 — 未認証の応答とメタデータ", () => {
 // 同意画面 (3章)
 // =============================================================================
 describe("同意画面 (/authorize)", () => {
-  it("クライアント名・戻り先のホスト名・できること (読み取り・作成) を表示し、フレームに埋め込ませない", async () => {
+  it("クライアント名・戻り先のホスト名・できること (読み取り・作成・修正・削除) を表示し、フレームに埋め込ませない", async () => {
     const client = await registerClient(runner, "QA Test Client");
     const jar = new CookieJar();
     const { consentHtml, consentResponse } = await consent(runner, client, jar, "approve");
@@ -175,10 +186,9 @@ describe("同意画面 (/authorize)", () => {
     expect(consentHtml).toContain("QA Test Client");
     expect(consentHtml).toContain("client.example");
     expect(consentHtml).toContain("読み取り");
-    // PR2 で実際にできるのは読み取りと作成 (裁定7・13章)。修正・削除は PR2b で文言を足す
-    expect(consentHtml).toContain("作成: 練習ログ・大会の記録を登録する");
-    for (const word of ["修正", "削除", "変更", "編集"]) {
-      expect({ word, shown: consentHtml.includes(word) }).toEqual({ word, shown: false });
+    // PR2b で修正・削除ができるようになる (裁定7・14章 同意画面)。文言は 14章のとおり
+    for (const line of ["作成: 練習ログ・大会の記録を登録する", "修正: 登録済みの記録・練習を直す", "削除: 登録済みの記録・練習を消す"]) {
+      expect({ line, shown: consentHtml.includes(line) }).toEqual({ line, shown: true });
     }
     const xfo = consentResponse.headers.get("x-frame-options") ?? "";
     const csp = consentResponse.headers.get("content-security-policy") ?? "";
@@ -714,6 +724,105 @@ describe("A3 — 不正な入力 (作成。/mcp を通して)", () => {
   it("結果の中の知らない入力キー (pool) を拒否する", () =>
     expectInvalid("create_competition_result", { ...COMPETITION_ARGS, results: [{ style: "Br", distance: 100, time: "1:02.34", pool: "50m" }] }, "results"));
   it("request_id が無い", () => expectInvalid("create_competition_result", { competition: COMPETITION_ARGS.competition, results: COMPETITION_ARGS.results }, "request_id"));
+});
+
+// =============================================================================
+// PR2b: 修正・削除ツールを /mcp で呼ぶ (Contract 14章)
+//   supabaseHttp のデータの表の GET は空を返す (本人の行が無い)。Worker が RPC の前に対象を読んでも、
+//   保護者は not_found ではなく read_only_account になること (A9) をここでも見る
+// =============================================================================
+const SOME_ID = "aaaaaaaa-0000-4000-8000-0000000000aa";
+const UPDATE_DELETE_ARGS: Array<[string, Record<string, unknown>, string]> = [
+  ["update_my_record", { record_id: SOME_ID, time: "1:02.45" }, "/rest/v1/rpc/mcp_update_record"],
+  ["update_my_competition", { competition_id: SOME_ID, pool: "50m" }, "/rest/v1/rpc/mcp_update_competition"],
+  ["update_my_practice_log", { practice_log_id: SOME_ID, note: "直したメモ" }, "/rest/v1/rpc/mcp_update_practice_log"],
+  ["update_my_practice", { practice_id: SOME_ID, title: "夕練" }, "/rest/v1/rpc/mcp_update_practice"],
+  ["delete_my_record", { record_id: SOME_ID }, "/rest/v1/rpc/mcp_delete_record"],
+  ["delete_my_practice", { practice_id: SOME_ID }, "/rest/v1/rpc/mcp_delete_practice"],
+];
+
+describe("修正・削除ツール (/mcp を通す)", () => {
+  it("tools/list に 6本があり、注釈が readOnlyHint: false・destructiveHint: true のまま届く", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    const body = await rpcBody(await mcpRequest(runner, tokens.access_token, "tools/list"));
+    const tools = (body.result?.tools ?? []) as Array<{ name: string; annotations?: Record<string, unknown> }>;
+    for (const name of UPDATE_DELETE_TOOLS) {
+      const tool = tools.find((t) => t.name === name);
+      expect({ name, annotations: tool?.annotations }).toMatchObject({
+        name,
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      });
+    }
+  });
+
+  it.each(UPDATE_DELETE_ARGS)("%s: 保護者 (RPC が 42501・hint guardian_read_only) は、対象が見つからなくても read_only_account", async (name, args) => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.isGuardian = true;
+    http.behavior.updateRpc = { status: 403, error: GUARDIAN_ERROR };
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    expect((body?.result?.structuredContent as Record<string, unknown> | undefined)?.code).toBe("read_only_account");
+    const text = textOfResult(body?.result);
+    expect(text).toContain("このアカウントは閲覧専用です");
+    expect(text).not.toMatch(/42501|guardian|read-only/);
+    expect(http.tableWrites()).toEqual([]);
+    expect(http.logRows().at(-1)).toMatchObject({ tool: name, status: "error", error_code: "read_only_account" });
+  });
+
+  it.each(UPDATE_DELETE_ARGS)("%s: 見つからない (RPC が P0002) は not_found で、生のエラーを返さない", async (name, args, path) => {
+    const { tokens } = await fullAuthorization(runner);
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    const sc = (body?.result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(sc.code).toBe("not_found");
+    const text = textOfResult(body?.result);
+    expect(text).toMatch(JAPANESE);
+    expect(text).not.toMatch(/P0002|no_data_found|not_found|PGRST/);
+    expect(http.tableWrites()).toEqual([]);
+    // RPC を呼んだなら、本人の JWT で p_payload だけを渡している
+    for (const c of http.updateRpcCalls()) {
+      expect(c.path).toBe(path);
+      expect(c.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS/);
+      expect(Object.keys((c.body ?? {}) as Record<string, unknown>)).toEqual(["p_payload"]);
+    }
+    expect(http.logRows().at(-1)).toMatchObject({ tool: name, status: "error", error_code: "not_found" });
+  });
+
+  it("ログには修正の本文 (メモ・タイトル) を入れない", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    await callToolOverHttp(runner, tokens.access_token, "update_my_practice_log", { practice_log_id: SOME_ID, note: "秘密のメモ" });
+    await callToolOverHttp(runner, tokens.access_token, "update_my_practice", { practice_id: SOME_ID, title: "秘密の練習名" });
+    await runner.drain();
+    // 2本ともツールとして動いた (unknown_tool の空振りではない) うえで、本文が無いこと
+    expect(http.logRows().map((r) => [r.tool, r.error_code])).toEqual([
+      ["update_my_practice_log", "not_found"],
+      ["update_my_practice", "not_found"],
+    ]);
+    const logs = JSON.stringify(http.logRows());
+    for (const s of ["秘密のメモ", "秘密の練習名", SOME_ID]) expect({ s, found: logs.includes(s) }).toEqual({ s, found: false });
+  });
+
+  it.each([
+    ["update_my_record", { record_id: SOME_ID }, null],
+    ["update_my_record", { record_id: SOME_ID, time: "31-2" }, "time"],
+    ["update_my_record", { record_id: SOME_ID, user_id: "22222222-2222-4222-8222-222222222222", note: "x" }, "user_id"],
+    ["delete_my_record", { record_id: SOME_ID, record_ids: [SOME_ID] }, "record_ids"],
+  ] as Array<[string, Record<string, unknown>, string | null]>)("%s: 不正な入力 %j は invalid_input で、RPC を呼ばない", async (name, args, field) => {
+    const { tokens } = await fullAuthorization(runner);
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    const sc = (body?.result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect({ isError: body?.result?.isError, code: sc.code }).toEqual({ isError: true, code: "invalid_input" });
+    if (field !== null) expect(sc.field).toBe(field);
+    expect(textOfResult(body?.result)).toMatch(JAPANESE);
+    expect(http.updateRpcCalls()).toEqual([]);
+    expect(http.tableWrites()).toEqual([]);
+  });
 });
 
 // =============================================================================
