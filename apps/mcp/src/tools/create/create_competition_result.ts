@@ -8,7 +8,6 @@ import {
   assertNoDbError,
   bestTimesOf,
   dateSchema,
-  distanceSchema,
   errorResult,
   fetchOwnRecords,
   invalidInput,
@@ -21,6 +20,7 @@ import {
   timeSchema,
   uuidSchema,
   WRITE_ANNOTATIONS,
+  writeDistanceSchema,
   writeErrorResult,
   type OwnRecord,
   type ToolContext,
@@ -35,7 +35,7 @@ const text = (field: string) => z.string({ error: `${field} は文字列で指�
 
 const splitSchema = z
   .object({
-    distance: distanceSchema,
+    distance: writeDistanceSchema,
     time: timeSchema,
   })
   .strict();
@@ -43,7 +43,7 @@ const splitSchema = z
 const resultSchema = z
   .object({
     style: styleSchema,
-    distance: distanceSchema,
+    distance: writeDistanceSchema,
     time: timeSchema,
     splits: z
       .array(splitSchema, { error: "splits は {distance, time} の配列で指定してください。" })

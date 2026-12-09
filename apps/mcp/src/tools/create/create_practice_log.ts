@@ -5,7 +5,6 @@ import { z } from "zod";
 import {
   assertNoDbError,
   dateSchema,
-  distanceSchema,
   errorResult,
   invalidInput,
   isPremiumUser,
@@ -15,6 +14,7 @@ import {
   timeSchema,
   uuidSchema,
   WRITE_ANNOTATIONS,
+  writeDistanceSchema,
   writeErrorResult,
   type ToolContext,
   type ToolResult,
@@ -25,11 +25,12 @@ import { idsFor } from "./ids";
 const MAX_LOGS = 50;
 const MAX_TIMES = 200;
 
-const positiveInt = (field: string) =>
+const boundedInt = (field: string, max: number) =>
   z
-    .number({ error: `${field} は 1 以上の整数で指定してください。` })
-    .int({ error: `${field} は 1 以上の整数で指定してください。` })
-    .min(1, { error: `${field} は 1 以上の整数で指定してください。` });
+    .number({ error: `${field} は 1 から ${max} の整数で指定してください。` })
+    .int({ error: `${field} は 1 から ${max} の整数で指定してください。` })
+    .min(1, { error: `${field} は 1 から ${max} の整数で指定してください。` })
+    .max(max, { error: `${field} は 1 から ${max} の整数で指定してください。` });
 
 const text = (field: string) => z.string({ error: `${field} は文字列で指定してください。` });
 
@@ -41,9 +42,9 @@ const logSchema = z
         error: "swim_category は Swim・Pull・Kick のどれかで指定してください (ドリルや Choice は note に書いてください)。",
       })
       .default("Swim"),
-    distance: distanceSchema,
-    rep_count: positiveInt("rep_count"),
-    set_count: positiveInt("set_count"),
+    distance: writeDistanceSchema,
+    rep_count: boundedInt("rep_count", 200),
+    set_count: boundedInt("set_count", 50),
     circle: z
       .number({ error: "circle はサークルの秒数 (数値) で指定してください。" })
       .min(0, { error: "circle はサークルの秒数 (0 以上) で指定してください。" })

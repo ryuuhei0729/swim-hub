@@ -5068,7 +5068,7 @@
     "linkFailed": "Die Verbindung konnte nicht vorbereitet werden. Bitte warte einen Moment und verbinde dich erneut über die KI-App.",
     "noEmail": "Für Konten ohne E-Mail-Adresse ist die KI-Verbindung nicht verfügbar.",
     "confirmMessage": "KI-App mit diesem Konto verbinden?",
-    "confirmLead": "Die KI-App kann dann die Einträge dieses Kontos lesen.",
+    "confirmLead": "Die KI-App kann dann die Einträge dieses Kontos lesen sowie Trainings und Wettkampfergebnisse eintragen.",
     "accountLabel": "Angemeldet als",
     "confirmAction": "Verbinden",
     "logoutAndRelogin": "Mit einem anderen Konto anmelden",

@@ -131,6 +131,10 @@ export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext): 
     const { data, error } = await supabase.rpc("reserve_mcp_tool_call");
     if (error) {
       console.error("レート制限の予約に失敗しました", error.code);
+      // 連携後に保護者にされたアカウント: 503 だと AI アプリが再試行し続けるので、ツールのエラーで返す
+      if (error.code === "42501" && error.hint === "guardian_read_only") {
+        return rpcResultResponse(call.id, errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは AI 連携を使えません。"));
+      }
       return unavailable();
     }
     const reservation = (Array.isArray(data) ? data[0] : data) as { allowed?: boolean; limited_by?: string | null } | undefined;
@@ -153,7 +157,7 @@ export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext): 
           result = await tool.handler({ supabase, userId: props.userId, now: new Date() }, input.data as never);
         } catch (e) {
           console.error(`ツール ${name} が失敗しました`, e instanceof DbError ? e.dbCode : e instanceof Error ? e.name : "unknown");
-          result = errorResult("internal_error", "データの取得に失敗しました。しばらくしてからもう一度お試しください。");
+          result = errorResult("internal_error", "処理に失敗しました。時間をおいて、もう一度お試しください。");
         }
       }
     }

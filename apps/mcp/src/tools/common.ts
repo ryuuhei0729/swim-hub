@@ -69,6 +69,9 @@ export const distanceSchema = z
   .int({ error: "distance は距離 (m) を整数で指定してください (例: 100)。" })
   .positive({ error: "distance は距離 (m) を整数で指定してください (例: 100)。" });
 
+/** 書き込みの距離。DB の integer があふれる値を入れさせない */
+export const writeDistanceSchema = distanceSchema.max(10000, { error: "distance は 10000 (m) 以下で指定してください。" });
+
 export const poolSchema = z.enum(["25m", "50m"], {
   error: "pool は 25m (短水路) か 50m (長水路) で指定してください。",
 });

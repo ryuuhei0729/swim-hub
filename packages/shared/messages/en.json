@@ -5065,7 +5065,7 @@
     "linkFailed": "We could not prepare the connection. Please wait a moment and connect again from the AI app.",
     "noEmail": "AI connection is not available for accounts without an email address.",
     "confirmMessage": "Connect the AI app to this account?",
-    "confirmLead": "The AI app will be able to read this account's records.",
+    "confirmLead": "The AI app will be able to read this account's records and register practices and competition results.",
     "accountLabel": "Signed in as",
     "confirmAction": "Connect",
     "logoutAndRelogin": "Sign in with a different account",
