@@ -1,0 +1,237 @@
+// Worker の統合テスト用: Supabase (GoTrue と PostgREST) の HTTP 応答の代役。globalThis.fetch に差し込む。
+// supabase-js は実物を使い、HTTP だけを差し替える (Worker がどう client を作っても同じ経路を通る)。
+//
+// 発行するトークンは、ログ・応答・KV に漏れていないかを探せるよう、目印の文字列 (SBSECRET...) を含める。
+// 応答の振る舞いは behavior で切り替える。
+
+import { STYLES } from "./swimData";
+
+export const SUPABASE_URL = "https://sb.test";
+export const TEST_USER_ID = "11111111-1111-4111-8111-111111111111";
+export const TEST_USER_EMAIL = "me-swimmer@example.test";
+
+export type GetUserBehavior = "ok" | "session_missing" | "bad_jwt" | "network" | "502" | "503";
+export type VerifyBehavior = "ok" | "otp_expired" | "network";
+export type RefreshBehavior = "ok" | "invalid" | "already_used" | "503" | "network";
+export type RateLimitBehavior = { allowed: boolean; limited_by: "minute" | "day" | null } | "network";
+export type GuardianBehavior = boolean | "network";
+
+export type SupabaseCall = { method: string; path: string; search: string; headers: Record<string, string>; body: unknown };
+
+const b64url = (s: string) => Buffer.from(s).toString("base64url");
+
+export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {}) {
+  let counter = 0;
+  const behavior = {
+    getUser: "ok" as GetUserBehavior,
+    verify: "ok" as VerifyBehavior,
+    refresh: "ok" as RefreshBehavior,
+    rateLimit: { allowed: true, limited_by: null } as RateLimitBehavior,
+    /** is_guardian_account() の答え (Contract 11章 裁定1: 保護者アカウントは MCP を使えない) */
+    isGuardian: false as GuardianBehavior,
+    sessionTtlSeconds: options.sessionTtlSeconds ?? 3600,
+  };
+  const calls: SupabaseCall[] = [];
+  /** 発行した Supabase のトークン (漏れの検出用) */
+  const issued: string[] = [];
+  /** DB の CHECK を通って保存されたログの行 */
+  const storedLogRows: Array<Record<string, unknown>> = [];
+  /** 今有効なアクセストークン */
+  const liveAccessTokens = new Set<string>();
+
+  function newSession() {
+    counter += 1;
+    const exp = Math.floor(Date.now() / 1000) + behavior.sessionTtlSeconds;
+    const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+    const payload = b64url(
+      JSON.stringify({ sub: TEST_USER_ID, role: "authenticated", aud: "authenticated", exp, session_id: `sess-${counter}`, email: TEST_USER_EMAIL }),
+    );
+    const access = `${header}.${payload}.SBSECRETACCESS${counter}xyz`;
+    const refresh = `SBSECRETREFRESH${counter}xyz`;
+    issued.push(access, `SBSECRETACCESS${counter}`, refresh);
+    liveAccessTokens.add(access);
+    return {
+      access_token: access,
+      refresh_token: refresh,
+      token_type: "bearer",
+      expires_in: behavior.sessionTtlSeconds,
+      expires_at: exp,
+      user: userJson(),
+    };
+  }
+
+  function userJson() {
+    return {
+      id: TEST_USER_ID,
+      aud: "authenticated",
+      role: "authenticated",
+      email: TEST_USER_EMAIL,
+      app_metadata: { provider: "email" },
+      user_metadata: {},
+      created_at: "2026-01-01T00:00:00Z",
+    };
+  }
+
+  const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
+    new Response(body === undefined ? null : JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json", ...extra },
+    });
+
+  function stylesQuery(url: URL, headers: Record<string, string>): Response {
+    let rows = STYLES;
+    for (const [k, v] of url.searchParams) {
+      if (["select", "limit", "order", "offset"].includes(k)) continue;
+      const m = /^(eq|ilike)\.(.*)$/.exec(v);
+      if (!m) continue;
+      const [, op, value] = m;
+      rows = rows.filter((r) =>
+        op === "eq" ? String(r[k]) === value : String(r[k]).toLowerCase() === String(value).toLowerCase(),
+      );
+    }
+    if ((headers.accept ?? "").includes("vnd.pgrst.object")) {
+      if (rows.length !== 1) return json(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" });
+      return json(200, rows[0]);
+    }
+    return json(200, rows);
+  }
+
+  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const req = input instanceof Request ? input : new Request(String(input), init);
+    const url = new URL(req.url);
+    if (url.origin !== SUPABASE_URL) {
+      throw new Error(`テストの fetch スタブ: Supabase 以外への通信 ${req.method} ${url.href}`);
+    }
+    const headers: Record<string, string> = {};
+    req.headers.forEach((v, k) => {
+      headers[k] = v;
+    });
+    const text = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
+    let body: unknown = text;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      // そのまま文字列
+    }
+    calls.push({ method: req.method, path: url.pathname, search: url.search, headers, body });
+
+    // ---- GoTrue
+    if (url.pathname === "/auth/v1/user" && req.method === "GET") {
+      const token = (headers.authorization ?? "").replace(/^Bearer /, "");
+      switch (behavior.getUser) {
+        case "network":
+          throw new TypeError("fetch failed");
+        case "502":
+          return json(502, { message: "Bad Gateway" });
+        case "503":
+          return json(503, { message: "Service Unavailable" });
+        case "session_missing":
+          return json(403, { code: 403, error_code: "session_not_found", msg: "Session from session_id claim in JWT does not exist" });
+        case "bad_jwt":
+          return json(403, { code: 403, error_code: "bad_jwt", msg: "invalid JWT: unable to parse or verify signature" });
+        default:
+          if (!liveAccessTokens.has(token)) {
+            return json(403, { code: 403, error_code: "bad_jwt", msg: "invalid JWT" });
+          }
+          return json(200, userJson());
+      }
+    }
+    if (url.pathname === "/auth/v1/verify" && req.method === "POST") {
+      switch (behavior.verify) {
+        case "network":
+          throw new TypeError("fetch failed");
+        case "otp_expired":
+          return json(403, { code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" });
+        default:
+          return json(200, newSession());
+      }
+    }
+    if (url.pathname === "/auth/v1/logout" && req.method === "POST") {
+      // signOut: 渡されたアクセストークンのセッションを失効させる (scope=local ならそのセッションだけ)
+      liveAccessTokens.delete((headers.authorization ?? "").replace(/^Bearer /, ""));
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token") {
+      switch (behavior.refresh) {
+        case "network":
+          throw new TypeError("fetch failed");
+        case "503":
+          return json(503, { message: "Service Unavailable" });
+        case "invalid":
+          return json(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token: Refresh Token Not Found" });
+        case "already_used":
+          return json(400, { code: 400, error_code: "refresh_token_already_used", msg: "Invalid Refresh Token: Already Used" });
+        default:
+          return json(200, newSession());
+      }
+    }
+
+    // ---- PostgREST
+    if (url.pathname === "/rest/v1/rpc/reserve_mcp_tool_call" && req.method === "POST") {
+      if (behavior.rateLimit === "network") throw new TypeError("fetch failed");
+      return json(200, [behavior.rateLimit]);
+    }
+    if (url.pathname === "/rest/v1/rpc/is_guardian_account" && req.method === "POST") {
+      if (behavior.isGuardian === "network") throw new TypeError("fetch failed");
+      return json(200, behavior.isGuardian);
+    }
+    if (url.pathname === "/rest/v1/mcp_tool_calls" && req.method === "POST") {
+      // migration 20261209000001 の CHECK を再現する: char_length(tool) <= 64・char_length(client_name) <= 100。
+      // Postgres の char_length はコードポイントで数えるので、[...s].length で数える (UTF-16 の長さではない)
+      const rows = (Array.isArray(body) ? body : [body]) as Array<Record<string, unknown>>;
+      const chars = (v: unknown) => (typeof v === "string" ? [...v].length : 0);
+      const hasLoneSurrogate = (v: unknown) => typeof v === "string" && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(v);
+      for (const row of rows) {
+        if (hasLoneSurrogate(row.tool) || hasLoneSurrogate(row.client_name)) {
+          return json(400, { code: "22P05", message: "unsupported Unicode escape sequence" });
+        }
+        if (chars(row.tool) > 64 || chars(row.client_name) > 100) {
+          return json(400, { code: "23514", message: 'new row for relation "mcp_tool_calls" violates check constraint' });
+        }
+      }
+      storedLogRows.push(...rows);
+      return new Response(null, { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/styles" && req.method === "GET") {
+      return stylesQuery(url, headers);
+    }
+    if (url.pathname.startsWith("/rest/v1/") && req.method === "GET") {
+      if ((headers.accept ?? "").includes("vnd.pgrst.object")) {
+        return json(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" });
+      }
+      return json(200, [], { "content-range": "*/0" });
+    }
+    return json(404, { message: `テストの fetch スタブに無い経路: ${req.method} ${url.pathname}` });
+  };
+
+  return {
+    behavior,
+    calls,
+    issued,
+    fetch: fetchImpl,
+    /** ツールのデータを読みに行った問い合わせ (styles・ログ・レート制限を除く) */
+    dataQueries(): SupabaseCall[] {
+      return calls.filter(
+        (c) =>
+          c.path.startsWith("/rest/v1/") &&
+          !c.path.startsWith("/rest/v1/rpc/") &&
+          c.path !== "/rest/v1/mcp_tool_calls" &&
+          c.path !== "/rest/v1/styles",
+      );
+    },
+    logRows(): Array<Record<string, unknown>> {
+      return calls
+        .filter((c) => c.path === "/rest/v1/mcp_tool_calls" && c.method === "POST")
+        .flatMap((c) => (Array.isArray(c.body) ? c.body : [c.body]) as Array<Record<string, unknown>>);
+    },
+    /** DB の CHECK を通って実際に保存されたログの行 */
+    storedLogRows(): Array<Record<string, unknown>> {
+      return storedLogRows;
+    },
+    count(path: string): number {
+      return calls.filter((c) => c.path === path).length;
+    },
+  };
+}
+
+export type SupabaseHttp = ReturnType<typeof createSupabaseHttp>;

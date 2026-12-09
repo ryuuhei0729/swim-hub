@@ -56,6 +56,9 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   response.headers.set("x-current-path", pathname); // パス情報をヘッダーに設定
+  // /mcp/authorize は query の state で認可の要求を束縛するので、layout のリダイレクトでも残せるよう渡す
+  const currentSearch = stripLocale(pathname).startsWith("/mcp/") ? request.nextUrl.search : "";
+  response.headers.set("x-current-search", currentSearch);
 
   // locale を pathname から取得
   const locale = extractLocale(pathname);
@@ -176,6 +179,8 @@ export async function updateSession(request: NextRequest) {
     "/teams-admin",
     // SwimHub Scanner の解析結果の取り込み (/scanner-import/{id})
     "/scanner-import",
+    // MCP サーバの同意の後の本人確認 (/mcp/authorize?state=...)
+    "/mcp",
   ];
 
   // 認証が不要なルート（認証済みユーザーがアクセスした場合はリダイレクト）
@@ -254,7 +259,9 @@ export async function updateSession(request: NextRequest) {
   // ---------------------------------------------
   if (isProtectedRoute && !user) {
     const redirectUrl = new URL(`/${locale}/login`, request.url);
-    redirectUrl.searchParams.set("redirect_to", pathname);
+    // /mcp/authorize は query の state でどの認可の要求かを束縛するので、ログインの後も残す
+    const returnTo = normalizedPathname.startsWith("/mcp/") ? pathname + request.nextUrl.search : pathname;
+    redirectUrl.searchParams.set("redirect_to", returnTo);
     return NextResponse.redirect(redirectUrl);
   }
 
@@ -288,5 +295,6 @@ export async function updateSession(request: NextRequest) {
   // ログインユーザーの場合: レスポンスを返す
   // ---------------------------------------------
   response.headers.set("x-current-path", pathname);
+  response.headers.set("x-current-search", currentSearch);
   return response;
 }

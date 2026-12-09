@@ -103,7 +103,7 @@ jobs:
       matrix:
         node-version: [ 22.x ]
         # 1 ジョブで順に回すと web と mobile の合計がそのまま待ち時間になるので、パッケージごとに分ける
-        package: [ shared, web, mobile ]
+        package: [ shared, web, mobile, mcp ]
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,6 +131,10 @@ jobs:
     - name: Run web package tests
       if: matrix.package == 'web'
       run: pnpm --filter @swim-hub/web test
+
+    - name: Run mcp package tests
+      if: matrix.package == 'mcp'
+      run: pnpm --filter @swim-hub/mcp test
 
     - name: Run mobile package tests
       # apps/mobile も @ryuuhei0729/swimhub-oauth に依存するようになったため、
@@ -382,6 +386,80 @@ jobs:
         # 暗号化された.env.developmentをリネームしてOpenNextが読まないようにする
         mv .env.development .env.development.skip || true
         pnpm exec wrangler deploy --env preview
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # MCP サーバ (apps/mcp。Cloudflare Worker の swim-hub-mcp)。web とは別の Worker なので build の成果物は使わない。
+  # wrangler.jsonc の KV namespace の id が仮の値 (0000...) の間は、デプロイせずに通す。
+  # 作成と差し替えの手順は docs/ops/mcp.md
+  deploy-mcp:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    concurrency:
+      group: deploy-mcp-production
+      cancel-in-progress: false
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Node.js and Install dependencies
+      uses: ./.github/actions/setup-node
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Check KV namespace id
+      id: kv
+      working-directory: apps/mcp
+      run: |
+        # 本番は top-level の kv_namespaces (env より前) の id だけを見る
+        if awk '/"env": *\{/ {exit} {print}' wrangler.jsonc | grep -q '"id": "0000000000000000000000000000000'; then
+          echo "::warning::apps/mcp/wrangler.jsonc の KV namespace の id が仮の値のため、MCP の Worker はデプロイしません (docs/ops/mcp.md)"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Deploy MCP Worker to Cloudflare
+      if: steps.kv.outputs.skip != 'true'
+      working-directory: apps/mcp
+      run: pnpm exec wrangler deploy
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  deploy-mcp-preview:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # web の deploy-preview と同じ条件
+    if: needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    concurrency:
+      group: deploy-mcp-preview
+      cancel-in-progress: false
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Node.js and Install dependencies
+      uses: ./.github/actions/setup-node
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Check KV namespace id
+      id: kv
+      working-directory: apps/mcp
+      run: |
+        # preview は env.preview の kv_namespaces (env 以降) の id だけを見る
+        if awk 'f {print} /"env": *\{/ {f=1}' wrangler.jsonc | grep -q '"id": "0000000000000000000000000000000'; then
+          echo "::warning::apps/mcp/wrangler.jsonc の KV namespace の id が仮の値のため、MCP の Worker はデプロイしません (docs/ops/mcp.md)"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Deploy MCP Worker to Cloudflare (Preview)
+      if: steps.kv.outputs.skip != 'true'
+      working-directory: apps/mcp
+      run: pnpm exec wrangler deploy --env preview
       env:
         CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

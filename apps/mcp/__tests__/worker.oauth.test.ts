@@ -1,0 +1,850 @@
+/**
+ * Worker (apps/mcp/src/index.ts の default export) の統合テスト — 完了条件 A14・A15 (ログと応答)・A21・A3
+ *
+ * 仕様: docs/specs/mcp-server.md 3章 (構成)・4章「共通」・7章 A3 / A14 / A15 / A21
+ * Contract の検証方法は「統合テスト (wrangler dev)」。ここでは Worker の fetch をプロセスの中で直接呼び、
+ * 本物の @cloudflare/workers-oauth-provider・MCP SDK・supabase-js を通す。差し替えるのは次の3つだけ:
+ *   - OAUTH_KV … メモリの KV (fixtures/memoryKv.ts)
+ *   - Supabase … globalThis.fetch に差し込んだ HTTP の代役 (fixtures/supabaseHttp.ts)
+ *   - web の /mcp/authorize … 本物の signMcpBridgeCode で受け渡しコードを作る代役 (fixtures/oauthClient.ts)
+ * wrangler dev での確認 (preview の実 Supabase を含む) は Phase B で手で行う。
+ *
+ * 前提にするもの (★ QA が決めた。Developer と合わせる):
+ *   - env: OAUTH_KV・SUPABASE_URL・SUPABASE_ANON_KEY・BRIDGE_SECRET (secret) と、PUBLIC_ORIGIN・WEB_AUTHORIZE_URL・
+ *     ACCESS_TTL_SECONDS (vars)。★ 公開の origin は PUBLIC_ORIGIN から取る (本番・preview・ローカルで同じコード)
+ *   - ★ web へは `${WEB_AUTHORIZE_URL}?state=...` で送り、web は `/callback?code=...&state=...` で戻す
+ *   - ★ 同意画面は <button name="decision" value="approve|deny">
+ *   - レート制限は RPC reserve_mcp_tool_call (41 番の pgTAP と同じ)。ログは mcp_tool_calls への INSERT
+ *   - ★ ログの status は成功 'ok'・失敗 'error' (40 番の pgTAP と同じ)
+ *   - レート制限 (Contract 11章 裁定5): 上限なら HTTP 200 のまま isError・code "rate_limited"・★ retry_at (再試行できる時刻、
+ *     ISO 8601)。★ retry_at は分なら次の1分の始まり、日なら日本時間の翌日 0:00。RPC の通信失敗は 503 で通さない。
+ *     tools/list は数えない
+ *   - 保護者 (裁定1): /callback で本人の JWT を付けて rpc is_guardian_account() を呼び、true なら grant を作らず
+ *     「保護者アカウントでは AI 連携を使えません」を含む 4xx の HTML を返す
+ *   - 同意画面 (裁定7): PR1 では「読み取り」だけを表示し、作成・修正・削除の文言を出さない
+ *   - 不正な入力 (A3) は JSON-RPC の result で isError: true、structuredContent に code (文字列) と field
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import worker from "../src/index";
+import {
+  authorizeUrl,
+  BRIDGE_SECRET,
+  callToolOverHttp,
+  CLIENT_REDIRECT_URI,
+  CLIENT_STATE,
+  consent,
+  CookieJar,
+  exchangeCode,
+  fullAuthorization,
+  getCallback,
+  makeEnv,
+  makeRunner,
+  mcpRequest,
+  ORIGIN,
+  refreshTokens,
+  registerClient,
+  rpcBody,
+  TOKEN_HASH,
+  WEB_AUTHORIZE_URL,
+  webIssueCallbackUrl,
+  type Env,
+  type Runner,
+} from "./fixtures/oauthClient";
+import { createSupabaseHttp, type SupabaseHttp, TEST_USER_ID } from "./fixtures/supabaseHttp";
+
+const RESOURCE_METADATA_URL = `${ORIGIN}/.well-known/oauth-protected-resource/mcp`;
+const JAPANESE = /[ぁ-んァ-ヶ一-龠]/;
+const READ_TOOLS = [
+  "list_my_records",
+  "get_my_best_times",
+  "get_event_progress",
+  "list_my_practices",
+  "get_my_practice",
+  "list_my_goals",
+  "list_my_competitions",
+];
+
+let env: Env;
+let runner: Runner;
+let http: SupabaseHttp;
+let consoleOutput: string[];
+
+beforeEach(() => {
+  env = makeEnv();
+  runner = makeRunner(worker as unknown as Parameters<typeof makeRunner>[0], env);
+  http = createSupabaseHttp();
+  vi.stubGlobal("fetch", http.fetch);
+  consoleOutput = [];
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      consoleOutput.push(args.map((a) => (a instanceof Error ? `${a.name}: ${a.message} ${a.stack ?? ""}` : typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+    });
+  }
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** Date だけを止める (Promise・タイマーは本物のまま。OAuth ライブラリとトークンの期限は止めた時刻で数える) */
+function freezeDate(iso: string) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(iso));
+}
+
+function textOfResult(result: Record<string, unknown> | undefined): string {
+  const content = (result?.content ?? []) as Array<{ type: string; text?: string }>;
+  return content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n");
+}
+
+// =============================================================================
+// A14: 未認証・メタデータ
+// =============================================================================
+describe("A14 — 未認証の応答とメタデータ", () => {
+  it("トークン無しの /mcp は 401 で、WWW-Authenticate に Bearer と resource_metadata がある", async () => {
+    const res = await mcpRequest(runner, null, "tools/list");
+    expect(res.status).toBe(401);
+    const www = res.headers.get("www-authenticate") ?? "";
+    expect(www).toMatch(/^Bearer\b/);
+    expect(www).toContain(`resource_metadata="${RESOURCE_METADATA_URL}"`);
+  });
+
+  it("でたらめなトークンは 401 で error=\"invalid_token\"", async () => {
+    const res = await mcpRequest(runner, "not-a-real-token", "tools/list");
+    expect(res.status).toBe(401);
+    const www = res.headers.get("www-authenticate") ?? "";
+    expect(www).toContain('error="invalid_token"');
+    expect(www).toContain(`resource_metadata="${RESOURCE_METADATA_URL}"`);
+  });
+
+  it("/.well-known/oauth-protected-resource/mcp は resource が URL と一致する", async () => {
+    const res = await runner.call(new Request(RESOURCE_METADATA_URL));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { resource: string; authorization_servers: string[] };
+    expect(body.resource).toBe(`${ORIGIN}/mcp`);
+    expect(body.authorization_servers).toContain(ORIGIN);
+  });
+
+  it("パス無しの /.well-known/oauth-protected-resource は 404", async () => {
+    const res = await runner.call(new Request(`${ORIGIN}/.well-known/oauth-protected-resource`));
+    expect(res.status).toBe(404);
+  });
+
+  it("/.well-known/oauth-authorization-server は S256 だけを受け付け、DCR の登録口がある", async () => {
+    const res = await runner.call(new Request(`${ORIGIN}/.well-known/oauth-authorization-server`));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.issuer).toBe(ORIGIN);
+    expect(body.code_challenge_methods_supported).toEqual(["S256"]);
+    expect(String(body.authorization_endpoint)).toBe(`${ORIGIN}/authorize`);
+    expect(String(body.token_endpoint)).toBe(`${ORIGIN}/token`);
+    expect(typeof body.registration_endpoint).toBe("string");
+  });
+
+  it("PKCE の plain は拒否する (同意画面を出さない)", async () => {
+    const client = await registerClient(runner);
+    const url = new URL(`${ORIGIN}/authorize`);
+    url.search = new URLSearchParams({
+      response_type: "code", client_id: client.clientId, redirect_uri: CLIENT_REDIRECT_URI,
+      code_challenge: client.verifier, code_challenge_method: "plain", state: CLIENT_STATE,
+    }).toString();
+    const res = await runner.call(new Request(url, { redirect: "manual" }));
+    const loc = res.headers.get("location") ?? "";
+    const rejected = res.status >= 400 || (res.status >= 300 && loc.includes("error="));
+    expect(rejected).toBe(true);
+    expect(loc.startsWith(WEB_AUTHORIZE_URL)).toBe(false);
+  });
+});
+
+// =============================================================================
+// 同意画面 (3章)
+// =============================================================================
+describe("同意画面 (/authorize)", () => {
+  it("クライアント名・戻り先のホスト名・できること (読み取り) を表示し、フレームに埋め込ませない", async () => {
+    const client = await registerClient(runner, "QA Test Client");
+    const jar = new CookieJar();
+    const { consentHtml, consentResponse } = await consent(runner, client, jar, "approve");
+    expect(consentResponse.status).toBe(200);
+    expect(consentHtml).toContain("QA Test Client");
+    expect(consentHtml).toContain("client.example");
+    expect(consentHtml).toContain("読み取り");
+    // PR1 で実際にできるのは読み取りだけ (裁定7)。作成・修正・削除は PR2・PR2b で文言を足す
+    for (const word of ["作成", "修正", "削除"]) {
+      expect({ word, shown: consentHtml.includes(word) }).toEqual({ word, shown: false });
+    }
+    const xfo = consentResponse.headers.get("x-frame-options") ?? "";
+    const csp = consentResponse.headers.get("content-security-policy") ?? "";
+    expect(/deny/i.test(xfo) || /frame-ancestors\s+'none'/i.test(csp)).toBe(true);
+  });
+
+  it("クライアント名に HTML を入れても、そのまま埋め込まない (エスケープする)", async () => {
+    const client = await registerClient(runner, '<script>alert("x")</script><img src=x onerror=alert(1)>');
+    const page = await runner.call(new Request(authorizeUrl(client)));
+    const html = await page.text();
+    expect(html).not.toContain('<script>alert("x")</script>');
+    expect(html).not.toContain("<img src=x onerror=alert(1)>");
+  });
+
+  it("許可すると web の /mcp/authorize へ state だけを付けて送る (クライアント名を query で渡さない)", async () => {
+    const client = await registerClient(runner, "QA Test Client");
+    const jar = new CookieJar();
+    const { afterConsent, webState } = await consent(runner, client, jar, "approve");
+    expect(afterConsent.status).toBeGreaterThanOrEqual(300);
+    expect(afterConsent.status).toBeLessThan(400);
+    const loc = new URL(afterConsent.headers.get("location") ?? "");
+    expect(`${loc.origin}${loc.pathname}`).toBe(WEB_AUTHORIZE_URL);
+    expect([...loc.searchParams.keys()]).toEqual(["state"]);
+    expect(webState).toBeTruthy();
+    expect(loc.href).not.toContain("QA");
+  });
+
+  it("拒否するとクライアントへ error=access_denied で戻し、web へは送らない", async () => {
+    const client = await registerClient(runner);
+    const jar = new CookieJar();
+    const { afterConsent } = await consent(runner, client, jar, "deny");
+    const loc = afterConsent.headers.get("location") ?? "";
+    expect(loc.startsWith(CLIENT_REDIRECT_URI)).toBe(true);
+    expect(new URL(loc).searchParams.get("error")).toBe("access_denied");
+    expect(loc.startsWith(WEB_AUTHORIZE_URL)).toBe(false);
+  });
+});
+
+// =============================================================================
+// 認可の通し・トークンの寿命・ツールの呼び出し
+// =============================================================================
+describe("認可を通したあとのツール呼び出し", () => {
+  it("Worker が anon キーで verifyOtp し、受け渡しコードの token_hash を使う", async () => {
+    await fullAuthorization(runner);
+    const verify = http.calls.filter((c) => c.path === "/auth/v1/verify");
+    expect(verify).toHaveLength(1);
+    expect(verify[0]?.body).toMatchObject({ token_hash: TOKEN_HASH, type: "magiclink" });
+    expect(verify[0]?.headers.apikey).toBe("qa-anon-key");
+  });
+
+  it("アクセストークンの寿命は min(3000秒, Supabase の JWT の残り - 30秒) — 残り 3600秒なら 3000", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    expect(tokens.expires_in).toBe(3000);
+  });
+
+  it("Supabase の JWT の残りが 600秒なら 570秒前後 (残り - 30)", async () => {
+    http.behavior.sessionTtlSeconds = 600;
+    const { tokens } = await fullAuthorization(runner);
+    expect(tokens.expires_in).toBeGreaterThanOrEqual(568);
+    expect(tokens.expires_in).toBeLessThanOrEqual(570);
+  });
+
+  it("tools/list は読み取りツール 7本を、title と annotations つきで返す (A1)", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    const res = await mcpRequest(runner, tokens.access_token, "tools/list");
+    expect(res.status).toBe(200);
+    const body = await rpcBody(res);
+    const tools = (body.result?.tools ?? []) as Array<{ name: string; title?: string; annotations?: Record<string, unknown> }>;
+    for (const name of READ_TOOLS) {
+      const t = tools.find((x) => x.name === name);
+      expect(t, name).toBeTruthy();
+      expect(t?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
+      expect(typeof (t?.title ?? t?.annotations?.title)).toBe("string");
+    }
+  });
+
+  it("ツールを呼ぶたびに getUser でセッションを確かめ、レート制限を予約し、ログを1行書く", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    const before = http.count("/auth/v1/user");
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError ?? false).toBe(false);
+    expect(http.count("/auth/v1/user")).toBe(before + 1);
+    const getUser = http.calls.filter((c) => c.path === "/auth/v1/user").at(-1);
+    expect(getUser?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS/);
+    expect(http.count("/rest/v1/rpc/reserve_mcp_tool_call")).toBe(1);
+    const logs = http.logRows();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ user_id: TEST_USER_ID, tool: "list_my_records", client_name: "QA Test Client", status: "ok" });
+    expect(logs[0]?.error_code ?? null).toBeNull();
+    expect(typeof logs[0]?.duration_ms).toBe("number");
+  });
+
+  it("ログには本文 (入力・タイム・メモ) を入れない — 列は仕様の6つ (と created_at) だけ", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    await callToolOverHttp(runner, tokens.access_token, "list_my_records", { style: "Br", distance: 100, pool: "25m", from: "2026-01-01" });
+    await runner.drain();
+    for (const row of http.logRows()) {
+      expect(Object.keys(row).filter((k) => !["user_id", "tool", "client_name", "status", "error_code", "duration_ms", "created_at"].includes(k))).toEqual([]);
+      expect(JSON.stringify(row)).not.toContain("2026-01-01");
+    }
+  });
+
+  it("Supabase へのデータの問い合わせは本人の JWT で行う (service_role も anon のままも使わない)", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    const rest = http.calls.filter((c) => c.path.startsWith("/rest/v1/"));
+    expect(rest.length).toBeGreaterThan(0);
+    for (const c of rest) expect(c.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS/);
+  });
+});
+
+// =============================================================================
+// A14: Supabase のセッションの失効 (401) と通信の一時失敗 (503)
+// =============================================================================
+describe("A14 — セッションの失効と一時失敗", () => {
+  it.each(["session_missing", "bad_jwt"] as const)("getUser が %s なら 401 + error=\"invalid_token\" + resource_metadata", async (b) => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.getUser = b;
+    const { res } = await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    expect(res.status).toBe(401);
+    const www = res.headers.get("www-authenticate") ?? "";
+    expect(www).toMatch(/^Bearer\b/);
+    expect(www).toContain('error="invalid_token"');
+    expect(www).toContain(`resource_metadata="${RESOURCE_METADATA_URL}"`);
+    expect(http.dataQueries()).toEqual([]);
+  });
+
+  it.each(["network", "502", "503"] as const)("getUser が %s なら 503 (再認可を強いない)", async (b) => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.getUser = b;
+    const { res } = await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    expect(res.status).toBe(503);
+    expect(res.headers.get("www-authenticate") ?? "").not.toContain("invalid_token");
+    expect(http.dataQueries()).toEqual([]);
+  });
+
+  it("refresh: Supabase の refreshSession が成功すれば新しいトークンで呼べ、新しい Supabase の refresh token が次に使われる", async () => {
+    const { client, tokens } = await fullAuthorization(runner);
+    const r1 = await refreshTokens(runner, client, tokens.refresh_token);
+    expect(r1.status).toBe(200);
+    const t1 = (await r1.json()) as { access_token: string; refresh_token: string };
+    const sent1 = http.calls.filter((c) => c.path === "/auth/v1/token").at(-1)?.body as { refresh_token?: string };
+    expect(sent1.refresh_token).toBe("SBSECRETREFRESH1xyz");
+
+    const { status } = await callToolOverHttp(runner, t1.access_token, "list_my_records", {});
+    expect(status).toBe(200);
+    expect(http.calls.filter((c) => c.path === "/auth/v1/user").at(-1)?.headers.authorization).toContain("SBSECRETACCESS2");
+
+    const r2 = await refreshTokens(runner, client, t1.refresh_token);
+    expect(r2.status).toBe(200);
+    const sent2 = http.calls.filter((c) => c.path === "/auth/v1/token").at(-1)?.body as { refresh_token?: string };
+    expect(sent2.refresh_token).toBe("SBSECRETREFRESH2xyz");
+  });
+
+  it.each(["invalid", "already_used"] as const)("refresh: Supabase が 4xx (%s) なら invalid_grant", async (b) => {
+    const { client, tokens } = await fullAuthorization(runner);
+    http.behavior.refresh = b;
+    const res = await refreshTokens(runner, client, tokens.refresh_token);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("invalid_grant");
+  });
+
+  it.each(["503", "network"] as const)("refresh: Supabase が %s なら temporarily_unavailable (503)", async (b) => {
+    const { client, tokens } = await fullAuthorization(runner);
+    http.behavior.refresh = b;
+    const res = await refreshTokens(runner, client, tokens.refresh_token);
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: string }).error).toBe("temporarily_unavailable");
+  });
+});
+
+// =============================================================================
+// レート制限 (A13 の Worker 側)
+// =============================================================================
+describe("レート制限 (裁定5)", () => {
+  async function limited(nowIso: string, limitedBy: "minute" | "day") {
+    freezeDate(nowIso);
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.rateLimit = { allowed: false, limited_by: limitedBy };
+    const { res, body } = await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    return { res, result: body?.result };
+  }
+
+  it("1分の上限: HTTP 200 のまま isError・code rate_limited・日本語の説明で返し、データを読みに行かない", async () => {
+    const { res, result } = await limited("2026-12-09T03:00:20.000Z", "minute");
+    expect(res.status).toBe(200);
+    expect(result?.isError).toBe(true);
+    const sc = (result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(sc.code).toBe("rate_limited");
+    expect(textOfResult(result)).toMatch(JAPANESE);
+    expect(http.dataQueries()).toEqual([]);
+  });
+
+  it("1分の上限: retry_at は次の1分の始まり (03:00:20Z → 03:01:00Z)", async () => {
+    const { result } = await limited("2026-12-09T03:00:20.000Z", "minute");
+    const sc = (result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(typeof sc.retry_at).toBe("string");
+    expect(Date.parse(String(sc.retry_at))).toBe(Date.parse("2026-12-09T03:01:00.000Z"));
+  });
+
+  it.each([
+    ["JST 12/9 12:00", "2026-12-09T03:00:00.000Z", "2026-12-09T15:00:00.000Z"],
+    ["JST 12/9 23:59:30", "2026-12-09T14:59:30.000Z", "2026-12-09T15:00:00.000Z"],
+    ["JST 12/10 00:00:10 (UTC ではまだ 12/9)", "2026-12-09T15:00:10.000Z", "2026-12-10T15:00:00.000Z"],
+    ["JST 12/10 08:59 (UTC ではまだ 12/9)", "2026-12-09T23:59:00.000Z", "2026-12-10T15:00:00.000Z"],
+  ])("1日の上限: %s の retry_at は日本時間の翌日 0:00", async (_label, now, expected) => {
+    const { res, result } = await limited(now, "day");
+    expect(res.status).toBe(200);
+    const sc = (result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(sc.code).toBe("rate_limited");
+    expect(Date.parse(String(sc.retry_at))).toBe(Date.parse(expected));
+  });
+
+  it("予約の RPC に届かなければ 503 で、制限を通さない (データを読みに行かない)", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.rateLimit = "network";
+    const { res } = await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    expect(res.status).toBe(503);
+    expect(http.dataQueries()).toEqual([]);
+  });
+
+  it("tools/list は数えない (予約の RPC を呼ばない)", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    const res = await mcpRequest(runner, tokens.access_token, "tools/list");
+    expect(res.status).toBe(200);
+    expect(http.count("/rest/v1/rpc/reserve_mcp_tool_call")).toBe(0);
+  });
+
+  it("tools/list は上限に達していても返る", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.rateLimit = { allowed: false, limited_by: "day" };
+    const res = await mcpRequest(runner, tokens.access_token, "tools/list");
+    expect(res.status).toBe(200);
+    expect(((await rpcBody(res)).result?.tools as unknown[] | undefined)?.length).toBeGreaterThan(0);
+  });
+});
+
+// =============================================================================
+// 呼び出しログの切り詰め (Phase B 問題2 の PM 裁定)
+//   DB の CHECK (client_name ≤ 100 字・tool ≤ 64 字) は緩めず、Worker が書く前に先頭から切り詰める。
+//   字数は文字で数える (バイト数ではない)。★ QA の解釈: Postgres の char_length と同じくコードポイントで数え、
+//   サロゲートペア (絵文字) を途中で切らない (切ると不正な文字列になり、DB が行を拒否する)
+//   スタブは CHECK を再現し、通った行だけを storedLogRows() に残す
+// =============================================================================
+describe("呼び出しログの切り詰め (問題2)", () => {
+  const NAME_100 = `${"スイム".repeat(33)}Z`; // 99 + 1 = 100 字
+  const NAME_100_EMOJI = `${"a".repeat(99)}🏊`; // 100 字 (UTF-16 では 101 単位。100 字目が絵文字)
+  const TOOL_64 = `${"ツール".repeat(21)}x`; // 63 + 1 = 64 字
+
+  async function callAs(clientName: string, tool: string) {
+    const client = await registerClient(runner, clientName);
+    const jar = new CookieJar();
+    const c = await consent(runner, client, jar);
+    const cb = await getCallback(runner, await webIssueCallbackUrl(c.webState ?? ""), jar);
+    const code = new URL(cb.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const tokens = (await (await exchangeCode(runner, client, code)).json()) as { access_token: string };
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, tool, {});
+    await runner.drain();
+    return { status, body };
+  }
+
+  it("前提: 用意した文字列の字数", () => {
+    expect([...NAME_100].length).toBe(100);
+    expect([...NAME_100_EMOJI].length).toBe(100);
+    expect(NAME_100_EMOJI.length).toBe(101);
+    expect([...TOOL_64].length).toBe(64);
+  });
+
+  it("144 字 (マルチバイトを含む) のクライアント名は先頭 100 字にして、ログを1行書く", async () => {
+    const { status } = await callAs(`${NAME_100}${"超過分のクライアント名".repeat(4)}XXXX`, "list_my_records");
+    expect(status).toBe(200);
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tool: "list_my_records", client_name: NAME_100, status: "ok" });
+  });
+
+  it("100 字目が絵文字でも途中で切らず、先頭 100 字 (コードポイント) にする", async () => {
+    await callAs(`${NAME_100_EMOJI}${"🏊".repeat(5)}`, "list_my_records");
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.client_name).toBe(NAME_100_EMOJI);
+  });
+
+  it("100 字ちょうどのクライアント名はそのまま", async () => {
+    await callAs(NAME_100, "list_my_records");
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.client_name).toBe(NAME_100);
+  });
+
+  it("80 字の未知のツール名は先頭 64 字にして、エラーのログを1行書く (ツールの応答は unknown_tool のまま)", async () => {
+    const { status, body } = await callAs("QA Test Client", `${TOOL_64}${"y".repeat(16)}`);
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    expect((body?.result?.structuredContent as Record<string, unknown>)?.code).toBe("unknown_tool");
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tool: TOOL_64, client_name: "QA Test Client", status: "error", error_code: "unknown_tool" });
+  });
+
+  it("64 字ちょうどのツール名はそのまま", async () => {
+    await callAs("QA Test Client", TOOL_64);
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.tool).toBe(TOOL_64);
+  });
+
+  it("短い名前は変えない (切り詰めが既存のログを変えない)", async () => {
+    await callAs("QA Test Client", "list_my_records");
+    expect(http.storedLogRows()).toEqual([
+      expect.objectContaining({ tool: "list_my_records", client_name: "QA Test Client", status: "ok", error_code: null }),
+    ]);
+  });
+});
+
+// =============================================================================
+// A3: 読み取りの入力が不正なら、直し方つきの isError (MCP を通して、SDK の検証を含めて見る)
+// =============================================================================
+describe("A3 — 不正な入力 (読み取り)", () => {
+  const RAW_ERROR = /PGRST|violates|syntax error|ZodError|invalid_type|Expected |Invalid input|relation "|42501|23514/;
+
+  async function expectFriendlyError(name: string, args: Record<string, unknown>, fields: string[], mustMention: string[] = []) {
+    const { tokens } = await fullAuthorization(runner);
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    const result = body?.result;
+    expect(result?.isError).toBe(true);
+    const sc = (result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(typeof sc.code).toBe("string");
+    expect(String(sc.code).length).toBeGreaterThan(0);
+    expect(fields).toContain(sc.field);
+    const text = textOfResult(result);
+    expect(text).toMatch(JAPANESE);
+    expect(text).not.toMatch(RAW_ERROR);
+    for (const word of mustMention) expect({ word, found: text.includes(word) }).toEqual({ word, found: true });
+    // 不正な入力ではデータを読みに行かない
+    expect(http.dataQueries()).toEqual([]);
+    // 失敗もログに残し、error_code はツールの返した code
+    const log = http.logRows().at(-1);
+    expect(log).toMatchObject({ tool: name, status: "error", error_code: sc.code });
+  }
+
+  it("存在しない種目と距離の組み合わせ (50m IM)", () => expectFriendlyError("list_my_records", { style: "IM", distance: 50 }, ["distance", "style"]));
+  it("存在しない種目と距離の組み合わせ (400m Br)", () =>
+    expectFriendlyError("get_event_progress", { style: "Br", distance: 400, pool: "25m" }, ["distance", "style"]));
+  it("styles に無い距離 (75m Fr)", () => expectFriendlyError("list_my_records", { style: "Fr", distance: 75 }, ["distance"]));
+  it("種目の略称が不正 (Freestyle) — 使える値を示す", () =>
+    expectFriendlyError("list_my_records", { style: "Freestyle" }, ["style"], ["Fr", "Br", "Ba", "Fly", "IM"]));
+  it("水路が不正 (25) — 使える値を示す", () => expectFriendlyError("list_my_records", { pool: "25" }, ["pool"], ["25m", "50m"]));
+  it("存在しない日付 (2026-02-30)", () => expectFriendlyError("list_my_records", { from: "2026-02-30" }, ["from"]));
+  it("日付の形が違う (2026/12/01)", () =>
+    expectFriendlyError("list_my_practices", { from: "2026/12/01", to: "2026-12-31" }, ["from"]));
+  it("from が to より後", () =>
+    expectFriendlyError("list_my_practices", { from: "2026-12-31", to: "2026-12-01" }, ["from", "to"]));
+  it("limit が上限 (50) を超える", () => expectFriendlyError("list_my_records", { limit: 51 }, ["limit"]));
+  it("limit が 0", () => expectFriendlyError("list_my_records", { limit: 0 }, ["limit"]));
+  it("limit が負数", () => expectFriendlyError("list_my_records", { limit: -1 }, ["limit"]));
+  it("必須の水路が無い (get_event_progress)", () =>
+    expectFriendlyError("get_event_progress", { style: "Br", distance: 100 }, ["pool"]));
+  it("practice_id が UUID でない", () => expectFriendlyError("get_my_practice", { practice_id: "abc" }, ["practice_id"]));
+  it("目標の status が不正", () => expectFriendlyError("list_my_goals", { status: "done" }, ["status"]));
+  it("壊れたカーソル", () => expectFriendlyError("list_my_records", { cursor: "%%%not-a-cursor%%%" }, ["cursor"]));
+
+  // R10 (Contract 12章): list_my_competitions の limit は 1〜50
+  it("list_my_competitions の limit が上限 (50) を超える", () =>
+    expectFriendlyError("list_my_competitions", { limit: 51 }, ["limit"]));
+  it("list_my_competitions の limit が 0", () => expectFriendlyError("list_my_competitions", { limit: 0 }, ["limit"]));
+
+  // R9 (Contract 12章): 知らない入力キーを黙って捨てず invalid_input (捨てると絞り込まれていない結果を返す)
+  it("知らない入力キー (course) は invalid_input で、その名前を field と本文に出す", () =>
+    expectFriendlyError("list_my_records", { style: "Fr", course: "50m" }, ["course"], ["course"]));
+  it.each([
+    ["list_my_records", {}],
+    ["get_my_best_times", {}],
+    ["get_event_progress", { style: "Br", distance: 100, pool: "25m" }],
+    ["list_my_practices", { from: "2026-12-01", to: "2026-12-31" }],
+    ["get_my_practice", { practice_id: "00000000-0000-4000-8000-000000000001" }],
+    ["list_my_goals", {}],
+    ["list_my_competitions", {}],
+  ] as Array<[string, Record<string, unknown>]>)("%s も知らない入力キー (pool_type) を拒否する", (name, args) =>
+    expectFriendlyError(name, { ...args, pool_type: 0 }, ["pool_type"]));
+});
+
+// =============================================================================
+// A21: /callback が受け渡しコードの使い回し・別の state・期限切れ・改ざんを拒否し、説明つきの画面を返す
+// =============================================================================
+describe("A21 — /callback の拒否", () => {
+  async function untilWeb() {
+    const client = await registerClient(runner);
+    const jar = new CookieJar();
+    const c = await consent(runner, client, jar);
+    if (!c.webState) throw new Error("同意の後に web へ送られなかった");
+    return { client, jar, webState: c.webState };
+  }
+
+  async function expectErrorPage(res: Response, allowedStatus: (s: number) => boolean = (s) => s >= 400 && s < 500) {
+    expect(res.status).not.toBe(500);
+    expect(allowedStatus(res.status)).toBe(true);
+    expect(res.headers.get("content-type") ?? "").toMatch(/text\/html/);
+    const html = await res.clone().text();
+    expect(html).toMatch(JAPANESE);
+    const loc = res.headers.get("location") ?? "";
+    expect(loc.includes("code=")).toBe(false);
+    for (const secret of [BRIDGE_SECRET, TOKEN_HASH, "SBSECRET"]) expect(html.includes(secret)).toBe(false);
+  }
+
+  it("R1: web から戻る /callback の URL に token_hash が平文で出ない (コードを base64url で開いても)", async () => {
+    const a = await untilWeb();
+    const url = await webIssueCallbackUrl(a.webState);
+    const code = new URL(url).searchParams.get("code") ?? "";
+    const views = [url, ...[code, ...code.split(".")].flatMap((p) => {
+      const bytes = Buffer.from(p, "base64url");
+      return [bytes.toString("latin1"), bytes.toString("utf8")];
+    })];
+    for (const view of views) expect(view.includes("SBSECRETTOKENHASH")).toBe(false);
+    // 暗号化しても Worker は復号して verifyOtp に token_hash を渡せる
+    const cb = await getCallback(runner, url, a.jar);
+    expect(cb.headers.get("location") ?? "").toContain("code=");
+    expect(http.calls.find((c) => c.path === "/auth/v1/verify")?.body).toMatchObject({ token_hash: TOKEN_HASH });
+  });
+
+  it("使い回し: 成功した /callback の URL をもう一度開いても、2つ目の認可コードは出ない", async () => {
+    const { callbackUrl, jar } = await fullAuthorization(runner);
+    const again = await getCallback(runner, callbackUrl, jar);
+    await expectErrorPage(again);
+    expect(http.count("/auth/v1/verify")).toBe(1);
+  });
+
+  it("使い回し: 別のブラウザ (cookie なし) で同じ URL を開いても通らない", async () => {
+    const { callbackUrl } = await fullAuthorization(runner);
+    const again = await getCallback(runner, callbackUrl, new CookieJar());
+    await expectErrorPage(again);
+    expect(http.count("/auth/v1/verify")).toBe(1);
+  });
+
+  it("別の state: 認可 A の state で署名したコードを、認可 B の /callback に持ち込んでも通らない", async () => {
+    const a = await untilWeb();
+    const b = await untilWeb();
+    const codeForA = new URL(await webIssueCallbackUrl(a.webState)).searchParams.get("code") ?? "";
+    const url = `${ORIGIN}/callback?${new URLSearchParams({ code: codeForA, state: b.webState }).toString()}`;
+    await expectErrorPage(await getCallback(runner, url, b.jar));
+    expect(http.count("/auth/v1/verify")).toBe(0);
+  });
+
+  it("期限切れのコードは通らない", async () => {
+    const a = await untilWeb();
+    const url = await webIssueCallbackUrl(a.webState, { expiresAt: new Date(Date.now() - 1_000) });
+    await expectErrorPage(await getCallback(runner, url, a.jar));
+    expect(http.count("/auth/v1/verify")).toBe(0);
+  });
+
+  it("別の鍵で署名したコード (改ざん) は通らない", async () => {
+    const a = await untilWeb();
+    const url = await webIssueCallbackUrl(a.webState, { secret: "attacker-secret-0123456789abcdef0123456789" });
+    await expectErrorPage(await getCallback(runner, url, a.jar));
+    expect(http.count("/auth/v1/verify")).toBe(0);
+  });
+
+  it("コードの1文字を書き換えると通らない", async () => {
+    const a = await untilWeb();
+    const url = new URL(await webIssueCallbackUrl(a.webState));
+    const code = url.searchParams.get("code") ?? "";
+    const i = Math.floor(code.length / 3);
+    const flipped = code.slice(0, i) + (code[i] === "A" ? "B" : "A") + code.slice(i + 1);
+    url.searchParams.set("code", flipped);
+    await expectErrorPage(await getCallback(runner, url.toString(), a.jar));
+    expect(http.count("/auth/v1/verify")).toBe(0);
+  });
+
+  it("code が無い", async () => {
+    const a = await untilWeb();
+    await expectErrorPage(await getCallback(runner, `${ORIGIN}/callback?state=${encodeURIComponent(a.webState)}`, a.jar));
+  });
+
+  it("state が無い・知らない state (cookie も無い) でも 500 にしない", async () => {
+    await expectErrorPage(await getCallback(runner, `${ORIGIN}/callback?code=abc.def`, new CookieJar()));
+    await expectErrorPage(await getCallback(runner, `${ORIGIN}/callback?code=abc.def&state=unknown-state`, new CookieJar()));
+  });
+
+  it("Supabase の verifyOtp が token_hash を拒否したら (使用済み・期限切れ)、説明つきの画面", async () => {
+    const a = await untilWeb();
+    http.behavior.verify = "otp_expired";
+    await expectErrorPage(await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar));
+  });
+
+  it("Supabase に届かなければ、500 ではない説明つきの画面 (4xx か 503)", async () => {
+    const a = await untilWeb();
+    http.behavior.verify = "network";
+    await expectErrorPage(await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar), (s) => (s >= 400 && s < 500) || s === 503);
+  });
+
+  it("拒否された後に正しいコードで最初からやり直せば通る (拒否が状態を壊さない)", async () => {
+    const a = await untilWeb();
+    await getCallback(runner, await webIssueCallbackUrl(a.webState, { secret: "attacker-secret-0123456789abcdef0123456789" }), a.jar);
+    const { tokens } = await fullAuthorization(runner);
+    expect(tokens.access_token).toBeTruthy();
+  });
+
+  it("認可コードは1回しか交換できない", async () => {
+    const client = await registerClient(runner);
+    const jar = new CookieJar();
+    const c = await consent(runner, client, jar);
+    const cb = await getCallback(runner, await webIssueCallbackUrl(c.webState ?? ""), jar);
+    const code = new URL(cb.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    expect((await exchangeCode(runner, client, code)).status).toBe(200);
+    expect((await exchangeCode(runner, client, code)).status).toBe(400);
+  });
+});
+
+// =============================================================================
+// 保護者アカウントは MCP を使えない (Contract 11章 裁定1)
+// =============================================================================
+describe("保護者アカウント (裁定1)", () => {
+  const MESSAGE = "保護者アカウントでは AI 連携を使えません";
+
+  async function untilWeb() {
+    const client = await registerClient(runner);
+    const jar = new CookieJar();
+    const c = await consent(runner, client, jar);
+    if (!c.webState) throw new Error("同意の後に web へ送られなかった");
+    return { client, jar, webState: c.webState };
+  }
+
+  it("/callback で保護者と分かったら、grant を作らず (認可コードを出さず) 説明つきの 4xx の HTML を返す", async () => {
+    http.behavior.isGuardian = true;
+    const a = await untilWeb();
+    const res = await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBeLessThan(500);
+    expect(res.headers.get("content-type") ?? "").toMatch(/text\/html/);
+    expect(await res.clone().text()).toContain(MESSAGE);
+    const loc = res.headers.get("location") ?? "";
+    expect(loc.startsWith(CLIENT_REDIRECT_URI)).toBe(false);
+    expect(loc.includes("code=")).toBe(false);
+  });
+
+  it("判定は verifyOtp で作った本人のセッションの JWT で is_guardian_account を呼んで行う", async () => {
+    http.behavior.isGuardian = true;
+    const a = await untilWeb();
+    await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    const calls = http.calls.filter((c) => c.path === "/rest/v1/rpc/is_guardian_account");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS1/);
+  });
+
+  it("保護者で拒否された後、同じ /callback をもう一度開いても通らない (grant は残っていない)", async () => {
+    http.behavior.isGuardian = true;
+    const a = await untilWeb();
+    const url = await webIssueCallbackUrl(a.webState);
+    await getCallback(runner, url, a.jar);
+    http.behavior.isGuardian = false;
+    const again = await getCallback(runner, url, a.jar);
+    expect(again.status).not.toBe(500);
+    expect((again.headers.get("location") ?? "").includes("code=")).toBe(false);
+  });
+
+  it("保護者かどうかを確かめられない (RPC に届かない) ときも grant を作らない (500 にしない)", async () => {
+    http.behavior.isGuardian = "network";
+    const a = await untilWeb();
+    const res = await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    expect(res.status).not.toBe(500);
+    expect(res.headers.get("content-type") ?? "").toMatch(/text\/html/);
+    expect((res.headers.get("location") ?? "").includes("code=")).toBe(false);
+  });
+
+  it("保護者で拒否したら、verifyOtp で作ったそのセッションだけを signOut (scope=local) で消す (裁定1b)", async () => {
+    http.behavior.isGuardian = true;
+    const a = await untilWeb();
+    await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    const logouts = http.calls.filter((c) => c.path === "/auth/v1/logout");
+    expect(logouts).toHaveLength(1);
+    expect(new URLSearchParams(logouts[0]?.search).get("scope")).toBe("local");
+    expect(logouts[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS1/);
+  });
+
+  // R15 (Contract 12章): /callback が verifyOtp の後で失敗したら、作ったそのセッションだけを scope=local で消す。
+  // あわせて A21「/callback のエラーは 500 ではなく説明つきの画面」も、ライブラリ・KV の失敗で崩れないことを見る
+  const R15_FAILURES: Array<[string, (a: Awaited<ReturnType<typeof untilWeb>>) => Promise<void>, () => void]> = [
+    ["同意の後でクライアントが消えていて grant を作れない", async (a) => { await env.OAUTH_KV.delete(`client:${a.client.clientId}`); }, () => {}],
+    ["クライアントの情報を読めない (KV の get の障害)", async () => { env.OAUTH_KV.failOn.get = "client:"; }, () => { env.OAUTH_KV.failOn.get = null; }],
+    ["grant を保存できない (KV の put の障害)", async () => { env.OAUTH_KV.failOn.put = "grant:"; }, () => { env.OAUTH_KV.failOn.put = null; }],
+  ];
+
+  async function callbackAfterFailure(arrange: (a: Awaited<ReturnType<typeof untilWeb>>) => Promise<void>, restore: () => void) {
+    const a = await untilWeb();
+    await arrange(a);
+    try {
+      return await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    } catch (e) {
+      return e instanceof Error ? e : new Error(String(e));
+    } finally {
+      restore();
+    }
+  }
+
+  it.each(R15_FAILURES)("R15: %s とき、作ったセッションだけを scope=local で消す", async (_label, arrange, restore) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await callbackAfterFailure(arrange, restore);
+    const logouts = http.calls.filter((c) => c.path === "/auth/v1/logout");
+    expect(logouts).toHaveLength(1);
+    expect(new URLSearchParams(logouts[0]?.search).get("scope")).toBe("local");
+    expect(logouts[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS1/);
+  });
+
+  it.each(R15_FAILURES)("A21: %s ときも 500 (例外) にせず、説明つきの画面を返し、認可コードを出さない", async (_label, arrange, restore) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await callbackAfterFailure(arrange, restore);
+    expect(res instanceof Error ? `例外: ${res.message}` : "応答").toBe("応答");
+    if (res instanceof Error) return;
+    expect(res.status).not.toBe(500);
+    expect(res.headers.get("content-type") ?? "").toMatch(/text\/html/);
+    expect(await res.clone().text()).toMatch(JAPANESE);
+    expect((res.headers.get("location") ?? "").includes("code=")).toBe(false);
+  });
+
+  it("保護者でなければ signOut しない (MCP 用のセッションを残す)", async () => {
+    await fullAuthorization(runner);
+    expect(http.count("/auth/v1/logout")).toBe(0);
+  });
+
+  it("保護者でなければ通常どおりトークンが出る (判定は false を拒否しない)", async () => {
+    http.behavior.isGuardian = false;
+    const { tokens } = await fullAuthorization(runner);
+    expect(tokens.access_token).toBeTruthy();
+    expect(http.count("/rest/v1/rpc/is_guardian_account")).toBe(1);
+  });
+});
+
+// =============================================================================
+// A15: ログ・応答・ブラウザ・KV に Supabase の JWT と MCP のトークンが出ない
+// =============================================================================
+describe("A15 — トークンを漏らさない", () => {
+  it("認可・ツール呼び出し・refresh・失敗を通して、ログに Supabase の JWT・refresh token・MCP のトークン・受け渡しの秘密が出ない", async () => {
+    const { client, tokens } = await fullAuthorization(runner);
+    await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    await callToolOverHttp(runner, tokens.access_token, "list_my_records", { style: "Freestyle" });
+    const r = await refreshTokens(runner, client, tokens.refresh_token);
+    const t2 = (await r.json()) as { access_token: string; refresh_token: string };
+    http.behavior.getUser = "session_missing";
+    await callToolOverHttp(runner, t2.access_token, "list_my_records", {});
+    http.behavior.refresh = "invalid";
+    await refreshTokens(runner, client, t2.refresh_token);
+    await runner.drain();
+
+    const secrets = [...http.issued, tokens.access_token, tokens.refresh_token, t2.access_token, t2.refresh_token, BRIDGE_SECRET, TOKEN_HASH];
+    const logs = consoleOutput.join("\n");
+    for (const s of secrets) expect({ secret: s.slice(0, 24), inLogs: logs.includes(s) }).toEqual({ secret: s.slice(0, 24), inLogs: false });
+  });
+
+  it("ブラウザへの応答 (同意画面・redirect・cookie) と /mcp の応答に Supabase のトークンが出ない", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    const nonToken = runner.seen.filter((s) => !s.url.endsWith("/token"));
+    const everything = nonToken.map((s) => `${JSON.stringify(s.headers)}\n${s.body}`).join("\n");
+    for (const s of http.issued) expect({ secret: s.slice(0, 24), exposed: everything.includes(s) }).toEqual({ secret: s.slice(0, 24), exposed: false });
+  });
+
+  it("/token の応答 (AI に渡るもの) に Supabase のトークンが出ない", async () => {
+    await fullAuthorization(runner);
+    const tokenResponses = runner.seen.filter((s) => s.url.endsWith("/token")).map((s) => s.body).join("\n");
+    expect(tokenResponses.length).toBeGreaterThan(0);
+    for (const s of http.issued) expect({ secret: s.slice(0, 24), exposed: tokenResponses.includes(s) }).toEqual({ secret: s.slice(0, 24), exposed: false });
+  });
+
+  it("KV に Supabase のトークンが平文で残らない (props は暗号化される)", async () => {
+    await fullAuthorization(runner);
+    const raw = env.OAUTH_KV.rawValues().join("\n");
+    expect(env.OAUTH_KV.size()).toBeGreaterThan(0);
+    for (const s of http.issued) expect({ secret: s.slice(0, 24), inKv: raw.includes(s) }).toEqual({ secret: s.slice(0, 24), inKv: false });
+  });
+});
