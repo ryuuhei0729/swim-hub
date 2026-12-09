@@ -25,7 +25,7 @@ function McpCard({ title, lead, children }: { title: string; lead?: string; chil
       <div className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl sm:p-8">
         <div className="flex flex-col items-center gap-3 text-center">
           <Image src="/favicon.png" alt="SwimHub" width={56} height={56} className="rounded-[14px]" />
-          <h1 className="text-xl font-extrabold text-gray-900 sm:text-2xl">{title}</h1>
+          <h1 className="text-balance text-xl font-extrabold text-gray-900 sm:text-2xl">{title}</h1>
           {lead && <p className="text-xs text-gray-600 sm:text-sm">{lead}</p>}
         </div>
         {children}

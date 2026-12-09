@@ -4,7 +4,7 @@ import type { Env } from "./env";
 import { escapeHtml, htmlPage } from "./html";
 
 export function errorPage(status: number, message: string, headers?: Headers): Response {
-  const res = new Response(htmlPage("AI 連携", escapeHtml(message)), { status });
+  const res = new Response(htmlPage("AI との連携", escapeHtml(message)), { status });
   headers?.forEach((value, key) => {
     if (key.toLowerCase() === "set-cookie") res.headers.append(key, value);
   });
