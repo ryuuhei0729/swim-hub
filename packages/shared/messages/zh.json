@@ -5068,7 +5068,7 @@
     "linkFailed": "连接准备失败。请稍后在 AI 应用中重新连接。",
     "noEmail": "没有电子邮件地址的账号无法使用 AI 连接。",
     "confirmMessage": "要用此账号连接 AI 应用吗？",
-    "confirmLead": "AI 应用将可以读取此账号的记录，并登记训练和比赛成绩。",
+    "confirmLead": "AI 应用将可以读取此账号的记录，并登记、修改和删除训练和比赛成绩。",
     "accountLabel": "当前登录的账号",
     "confirmAction": "连接",
     "logoutAndRelogin": "使用其他账号重新登录",

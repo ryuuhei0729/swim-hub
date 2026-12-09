@@ -5068,7 +5068,7 @@
     "linkFailed": "연동 준비에 실패했습니다. 잠시 후 AI 앱에서 다시 연결해 주세요.",
     "noEmail": "이메일 주소가 없는 계정은 AI 연동을 사용할 수 없습니다.",
     "confirmMessage": "이 계정으로 AI를 연동하시겠습니까?",
-    "confirmLead": "AI 앱이 이 계정의 기록을 읽고, 연습과 대회 기록을 등록할 수 있게 됩니다.",
+    "confirmLead": "AI 앱이 이 계정의 기록을 읽고, 연습과 대회 기록을 등록, 수정, 삭제할 수 있게 됩니다.",
     "accountLabel": "로그인 중인 계정",
     "confirmAction": "연동하기",
     "logoutAndRelogin": "다른 계정으로 다시 로그인",

@@ -2,11 +2,12 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { aggregateBestTimes, type BestTimeSourceRecord } from "@swim-hub/shared/api/records";
 import type { SubscriptionInfo } from "@swim-hub/shared/types/auth";
 import { SWIM_STYLES } from "@swim-hub/shared/types/common";
+import { formatTime } from "@swim-hub/shared/utils/time";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { z } from "zod";
 
-import { formatEventLabel } from "../format";
+import { formatEventLabel, formatPoolLabel } from "../format";
 
 export type ToolContext = { supabase: SupabaseClient; userId: string; now: Date };
 
@@ -25,6 +26,20 @@ export const READ_ONLY_ANNOTATIONS = {
 export const WRITE_ANNOTATIONS = {
   readOnlyHint: false,
   destructiveHint: false,
+  openWorldHint: false,
+} as const;
+
+export const UPDATE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+export const DELETE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
   openWorldHint: false,
 } as const;
 
@@ -112,6 +127,37 @@ export const uuidSchema = (field: string) =>
       error: `${field} は UUID で指定してください。`,
     });
 
+export const COMPETITION_MESSAGE =
+  "competition は、既存の大会なら {id}、新しい大会なら {title, date, end_date?, place?, pool} で指定してください (両方は指定できません)。";
+
+/** 記録を入れる大会の指定。id は既存の大会、それ以外の項目は新しい大会 (id の形は呼び出し側が決める) */
+export function competitionInputSchema(id: z.ZodType<string>) {
+  const text = (field: string) => z.string({ error: `${field} は文字列で指定してください。` });
+  return z
+    .object(
+      {
+        id: id.optional(),
+        title: z.string({ error: "competition.title は大会名の文字列で指定してください。" }).min(1, { error: "competition.title は大会名を 1 文字以上で指定してください。" }).optional(),
+        date: dateSchema("competition.date").optional(),
+        end_date: dateSchema("competition.end_date").optional(),
+        place: text("competition.place").optional(),
+        pool: poolSchema.optional(),
+      },
+      { error: COMPETITION_MESSAGE },
+    )
+    .strict()
+    .superRefine((c, ctx) => {
+      const isNew = c.title !== undefined || c.date !== undefined || c.end_date !== undefined || c.place !== undefined || c.pool !== undefined;
+      if (c.id !== undefined && isNew) {
+        ctx.addIssue({ code: "custom", message: COMPETITION_MESSAGE });
+      } else if (c.id === undefined && (c.title === undefined || c.date === undefined || c.pool === undefined)) {
+        ctx.addIssue({ code: "custom", message: COMPETITION_MESSAGE });
+      } else if (c.date !== undefined && c.end_date !== undefined && c.end_date < c.date) {
+        ctx.addIssue({ code: "custom", message: "competition.end_date は date と同じかそれより後の日付にしてください。" });
+      }
+    });
+}
+
 const TIME_MESSAGE = "タイムは 1:02.34 か 62.34 の形で、小数第2位までで指定してください (分があるときの秒は 0〜59)。";
 const TIME_PATTERN = /^(?:(\d{1,3}):([0-5]?\d)|(\d{1,5}))(?:\.(\d{1,2}))?$/;
 
@@ -145,7 +191,7 @@ export async function isPremiumUser(ctx: ToolContext): Promise<boolean> {
 /** RPC の書き込みエラーのうち、利用者に伝えるもの。それ以外は DbError にする (生のエラーは返さない) */
 export function writeErrorResult(error: PostgrestError): ToolResult | null {
   if (error.code === "42501" && error.hint === "guardian_read_only") {
-    return errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは記録を作成できません。");
+    return errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは登録・修正・削除ができません。");
   }
   if (error.code === "23514" && error.hint === "practice_time_limit") {
     return errorResult(
@@ -162,6 +208,69 @@ export function writeErrorResult(error: PostgrestError): ToolResult | null {
     );
   }
   return null;
+}
+
+const RECORD_NOT_FOUND_MESSAGE = "その ID の記録は見つかりませんでした。list_my_records で、自分の個人の記録の ID を確かめてください。";
+
+const NOT_FOUND_MESSAGES: Record<string, string> = {
+  record_id: RECORD_NOT_FOUND_MESSAGE,
+  competition_id: "その ID の大会は見つかりませんでした。list_my_competitions で、自分の個人の大会の ID を確かめてください。",
+  competition:
+    "移し先の大会は見つかりませんでした。自分の個人の大会の ID を list_my_competitions で確かめるか、competition に title・date・pool を指定して新しい大会を作ってください。",
+  practice_id: "その ID の練習は見つかりませんでした。list_my_practices で、自分の個人の練習の ID を確かめてください。",
+  practice_log_id: "その ID の練習ログは見つかりませんでした。get_my_practice で、自分の個人の練習のログの ID を確かめてください。",
+};
+
+const INVALID_MESSAGES: Record<string, string> = {
+  splits: "変更後の距離を超える地点のラップがあります。ラップも一緒に指定してください (距離は変更後の種目の距離以下にします)。",
+  times: "本数×セット数に収まらないタイムがあります。タイムも一緒に指定してください (件数は本数×セット数以下にします)。",
+  pool: "大会に紐づく記録の水路は、大会の水路に従います。水路を変えるときは update_my_competition で大会の水路を変えてください (その大会の他の記録も一緒に変わります)。",
+  end_date: "終了日は開始日と同じかそれより後の日付にしてください。",
+};
+
+/** 修正・削除の RPC のエラーのうち、利用者に伝えるもの (対象が無い・成り立たない依頼・保護者・無料の上限)。それ以外は null */
+export function modifyErrorResult(error: PostgrestError): ToolResult | null {
+  const known = writeErrorResult(error);
+  if (known) return known;
+  const hint = error.hint ?? "";
+  const notFound = NOT_FOUND_MESSAGES[hint];
+  if (error.code === "P0002" && notFound) return errorResult("not_found", notFound, { field: hint });
+  const invalid = INVALID_MESSAGES[hint];
+  if (error.code === "22023" && invalid) return invalidInput(hint, invalid);
+  return null;
+}
+
+export function recordNotFound(): ToolResult {
+  return errorResult("not_found", RECORD_NOT_FOUND_MESSAGE, { field: "record_id" });
+}
+
+/** 修正の前後で本人の記録のベスト (種目×水路) が変わったもの。引き継ぎは除く */
+export function bestChanges(
+  before: OwnRecord[],
+  after: OwnRecord[],
+): Array<{ event: string; pool: string; before: string | null; after: string | null }> {
+  const bestMap = (records: OwnRecord[]) =>
+    new Map(bestTimesOf(records).filter((b) => !b.is_relaying).map((b) => [`${b.style_id}|${b.pool_type}`, b.time]));
+  const events = new Map<string, { event: string; poolType: number }>();
+  for (const r of [...before, ...after]) events.set(`${r.style_id}|${r.pool_type}`, { event: eventLabelOf(r), poolType: r.pool_type });
+  const [was, now] = [bestMap(before), bestMap(after)];
+  return [...events]
+    .filter(([key]) => was.get(key) !== now.get(key))
+    .map(([key, { event, poolType }]) => {
+      const [prev, next] = [was.get(key), now.get(key)];
+      return {
+        event,
+        pool: formatPoolLabel(poolType),
+        before: prev === undefined ? null : formatTime(prev),
+        after: next === undefined ? null : formatTime(next),
+      };
+    });
+}
+
+/** 変わった項目だけ「ラベル: 前 → 後」の行にする */
+export function diffLines(items: Array<[label: string, before: unknown, after: unknown]>): string[] {
+  const show = (v: unknown) => (v === null || v === undefined || v === "" ? "(なし)" : String(v));
+  return items.filter(([, b, a]) => show(b) !== show(a)).map(([label, b, a]) => `${label}: ${show(b)} → ${show(a)}`);
 }
 
 /** ツールの入力。知らない項目は捨てずに拒否する (絞り込みを黙って無視した結果を返さない) */
