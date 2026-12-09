@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useActionState, useState } from "react";
+import React, { useActionState, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
 import { useRouter } from "@/i18n/navigation";
 import Button from "@/components/ui/Button";
 import { issueMcpBridgeCode, type McpAuthorizeFormState } from "../actions";
+
+const subscribeNothing = () => () => {};
 
 interface McpAuthorizeConfirmProps {
   email: string;
@@ -20,6 +22,9 @@ export default function McpAuthorizeConfirm({ email, state, authorizePath }: Mcp
   const { signOut } = useAuth();
   const router = useRouter();
   const [formState, formAction, pending] = useActionState<McpAuthorizeFormState, FormData>(issueMcpBridgeCode, null);
+  // hydration が終わるまで [連携する] を押せなくする。前に押すと素の form POST になり、
+  // Server Action の redirect (外部の MCP の Worker) が CSP の form-action 'self' で止められうる
+  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
@@ -43,7 +48,7 @@ export default function McpAuthorizeConfirm({ email, state, authorizePath }: Mcp
       {logoutFailed && <p className="text-sm text-red-600">{t("logoutFailed")}</p>}
       <form action={formAction}>
         <input type="hidden" name="state" value={state} />
-        <Button type="submit" loading={pending}>
+        <Button type="submit" loading={pending} disabled={!hydrated}>
           {t("confirmAction")}
         </Button>
       </form>
