@@ -31,21 +31,20 @@ web の Worker に、同じ `BRIDGE_SECRET` を `MCP_BRIDGE_SECRET` として se
 
 preview の `WEB_AUTHORIZE_URL` (`https://dev.swim-hub.app/mcp/authorize`) と `PUBLIC_ORIGIN` (`https://mcp-dev.swim-hub.app`) は仮の値。preview の web と MCP の実際のドメインに合わせて直す。
 
-## KV namespace の作成とデプロイの有効化 (未実施)
+## KV namespace の作成とデプロイの有効化
 
-`apps/mcp/wrangler.jsonc` の KV namespace の id は仮の値 (`0000…0001` が本番、`0000…0002` が preview)。作成はまだしていない。
+本番は 2026-12-09 に作成済み (KV namespace `swim-hub-mcp-oauth`、カスタムドメイン `mcp.swim-hub.app` は `wrangler.jsonc` の `routes` でデプロイ時に割り当てる)。preview は使っておらず、id は仮の値 (`0000…0002`) のまま。preview を使うときは次の手順で作る。
 
 1. namespace を作る
 
    ```bash
    cd apps/mcp
-   pnpm exec wrangler kv namespace create OAUTH_KV                 # 本番。出た id を控える
-   pnpm exec wrangler kv namespace create OAUTH_KV --env preview   # preview
+   pnpm exec wrangler kv namespace create swim-hub-mcp-oauth-preview   # preview。出た id を控える (「OAUTH_KV」という名前の別プロジェクトの namespace があるので、その名前は使わない)
    ```
 
 2. `wrangler.jsonc` の `kv_namespaces` の id を、控えた値に差し替えてコミットする
 3. secret を入れる (上の表)
-4. カスタムドメイン `mcp.swim-hub.app` (preview は `mcp-dev.swim-hub.app`) を Cloudflare のダッシュボードで Worker `swim-hub-mcp` (preview は `swim-hub-mcp-preview`) に割り当てる
+4. カスタムドメインは `wrangler.jsonc` の `routes` (`custom_domain: true`) に書く (本番は `mcp.swim-hub.app`。preview は `routes: []` なので、使うときに足す)
 5. CI の `deploy-mcp` (main への push) と `deploy-mcp-preview` (feature ブランチの手動実行) は、それぞれ対象の環境 (本番は top-level の `kv_namespaces`、preview は `env.preview` の `kv_namespaces`) の id だけを見る。その id が仮の値のあいだは、警告を出してデプロイを飛ばす。差し替えた後の最初の実行から実際にデプロイされる
 
 ## 手元で動かす

@@ -13,8 +13,9 @@
     "WEB_AUTHORIZE_URL": "https://swim-hub.app/mcp/authorize",
     "ACCESS_TTL_SECONDS": "3000"
   },
-  // ⚠️ 仮の id。KV namespace はまだ作っていない。作成後に docs/ops/mcp.md の手順で実際の id に差し替えること
-  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000001" }],
+  // KV namespace "swim-hub-mcp-oauth" (2026-12-09 作成)
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "2d0deb74e52c414f9e9a4cb0ec280e2e" }],
+  "routes": [{ "pattern": "mcp.swim-hub.app", "custom_domain": true }],
 
   "env": {
     "preview": {
@@ -24,8 +25,9 @@
         "WEB_AUTHORIZE_URL": "https://dev.swim-hub.app/mcp/authorize",
         "ACCESS_TTL_SECONDS": "3000"
       },
-      // ⚠️ 仮の id (同上)
-      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000002" }]
+      // ⚠️ 仮の id。preview は使っていない (2026-12-09 の判断で本番で確かめた)。使うときは docs/ops/mcp.md の手順で作る
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000002" }],
+      "routes": []
     }
   }
 }
