@@ -229,3 +229,18 @@
 | テスト | middleware の query 保持・確認画面・1000件を超えるページ送り・窓の巻き戻りのテストが無い | QA が足す |
 
 直さない (最終報告の任意の改善に載せる): R8 (Node 20 で mcp のテストが落ちる。CI は 22)・R12 (サークルの表示がアプリと違う)・R13 (週次レポートの表示名)・R14 (/authorize の GET と POST のエラーの扱い)・R16 (日の区切りを TS と SQL で二重に計算)・R17 (Supabase Auth の IP 単位の制限)・R18 (同意画面が日本語だけ)・R19 (batch のレート制限の応答形)・R20 (ツール定義の型検査が `as unknown as` で外れている)・テストの部分一致 (実害なし)
+
+## 13. PR2 (作成ツール) の細部 (2026-12-09 PM 裁定)
+
+| 項目 | 決定 |
+|---|---|
+| 1つのトランザクションで書く | RPC `mcp_create_practice_log(p_payload jsonb) returns jsonb` と `mcp_create_competition_result(p_payload jsonb) returns jsonb` を新しく作る。`SECURITY INVOKER`・`search_path = public` にして、RLS と無料上限トリガ・保護者トリガをそのまま効かせる。親と子を1つの関数の中で書くので、途中で拒否されたら親も残らない (A22) |
+| 冪等 | Worker が `UUIDv5(namespace, userId + ":" + request_id)` で親の id を、`UUIDv5(親の id, 子の通し番号)` で子の id を決めて payload に入れる。RPC は親の id が本人の行として既にあれば、何も書かずに既存の内容を `already_saved: true` で返す (上書きしない) |
+| 作成元 | RPC が書く行は全部 `created_via = 'mcp'`・`user_id = auth.uid()` |
+| 練習 | 個人の練習として作る (`team_id` は null)。`practice_logs.style` は canonical (`Fr`/`Br`/`Ba`/`Fly`/`IM`) だけを受け付ける。`swim_category` は `Swim`/`Pull`/`Kick` (省略時 `Swim`)。ドリルや Choice などはメモ (`note`) に書く |
+| 大会 | `competition` が `{id}` なら、本人の個人の大会 (`user_id = 本人` かつ `team_id` が null) に限る。それ以外は `not_found`。`{title, date, ...}` なら個人の大会を新しく作る。記録の水路は大会の水路にそろえる |
+| 無料プランの上限 | Worker が書く前に件数を確かめ、上限 (練習タイム 18件/ログ・ラップ 3件/記録) を超える依頼は何も書かずに `code: "plan_limit"` と、上限と直し方 (絞る・分ける) を書いた文を返す。DB のトリガは二重の防御として残る (判定の直後に解約された場合も、RPC ごと巻き戻る) |
+| エラーの code | `invalid_input` (field つき)・`plan_limit`・`not_found`・`read_only_account` (保護者)・既存の `rate_limited` |
+| 返り値 | 保存した内容の要約 (表示形式)・作った行の id・`already_saved`。大会の記録は、ベストを更新したかも返す (判定はアプリの shared の計算) |
+| 同意画面 | 「できること」に「作成: 練習ログ・大会の記録を登録する」を足す (修正・削除の文言は PR2b まで出さない) |
+| CI の時間切れ | `read.test.ts` の「記録が 1000 件を超えても next_cursor で全件をたどれる」が CI で 5 秒の制限を超えて落ちた (#369、手元では通る)。このテストに個別の制限時間 (30 秒) を付ける。読み取りのたびに全件を取る性能の改善は任意の改善のまま |
