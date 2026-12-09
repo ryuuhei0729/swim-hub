@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { issueBridgeCode } from "@/lib/mcp/issueBridgeCode";
-import { createAdminClient } from "@/lib/supabase-server";
 import { getServerUser } from "@/lib/supabase-server-auth";
+import McpAuthorizeConfirm from "./_client/McpAuthorizeConfirm";
 
 export async function generateMetadata({
   params,
@@ -16,16 +14,20 @@ export async function generateMetadata({
   return { title: `${t("pageTitle")} | SwimHub` };
 }
 
-const REASON_MESSAGE_KEYS = {
-  invalid_state: "invalidState",
-  no_email: "noEmail",
-  link_failed: "linkFailed",
-} as const;
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mx-auto max-w-2xl p-4 sm:p-6">
+      <div className="rounded-lg bg-white p-6 shadow text-gray-800" role="alert">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 /**
- * MCP サーバ (apps/mcp) の同意の後に開かれる本人確認のページ (Server Component)。
- * ログイン済みの本人から受け渡しコードを作り、Worker の固定の /callback へ戻す。
- * 戻り先は環境変数の MCP_CALLBACK_URL だけで、query からは受け取らない。
+ * MCP サーバ (apps/mcp) の同意の後に開かれる確認画面 (Server Component)。
+ * ここでは何も発行しない (GET で開くだけで連携が進まないように)。
+ * 「連携する」を押すと Server Action (actions.ts) が受け渡しコードを作って Worker の /callback へ戻す。
  */
 export default async function McpAuthorizePage({
   params,
@@ -39,33 +41,17 @@ export default async function McpAuthorizePage({
   const t = await getTranslations({ locale, namespace: "mcpAuthorize" });
 
   const user = await getServerUser();
-  const callbackUrl = process.env.MCP_CALLBACK_URL;
-  const secret = process.env.MCP_BRIDGE_SECRET;
-  if (!user || !callbackUrl || !secret) {
-    if (user) console.error("MCP_CALLBACK_URL・MCP_BRIDGE_SECRET が設定されていません");
-    return <Notice>{t("linkFailed")}</Notice>;
-  }
+  if (!user) return <Notice>{t("linkFailed")}</Notice>;
+  if (typeof state !== "string" || state.trim() === "") return <Notice>{t("invalidState")}</Notice>;
+  if (!user.email) return <Notice>{t("noEmail")}</Notice>;
 
-  const result = await issueBridgeCode(
-    {
-      user: { id: user.id, email: user.email },
-      state: typeof state === "string" ? state : null,
-      now: new Date(),
-    },
-    { admin: createAdminClient(), secret, callbackUrl },
-  );
-  if (!result.ok) {
-    return <Notice>{t(REASON_MESSAGE_KEYS[result.reason])}</Notice>;
-  }
-  redirect(result.redirectTo);
-}
-
-function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl p-4 sm:p-6">
-      <div className="rounded-lg bg-white p-6 shadow text-gray-800" role="alert">
-        {children}
-      </div>
-    </div>
+    <Notice>
+      <McpAuthorizeConfirm
+        email={user.email}
+        state={state}
+        authorizePath={`/${locale}/mcp/authorize?state=${encodeURIComponent(state)}`}
+      />
+    </Notice>
   );
 }

@@ -46,27 +46,25 @@ export async function callback(req: Request, env: Env): Promise<Response> {
   }
   const session = data.session;
 
-  const { data: isGuardian, error: guardianError } = await createSupabase(env, session.access_token).rpc(
-    "is_guardian_account",
-  );
-  if (guardianError || isGuardian === true) {
-    // 拒否したら、この連携のために作ったセッションだけを消す (失敗しても拒否の画面は返す)
-    const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
-    if (signOutError) console.error("セッションを消せませんでした", signOutError.name, signOutError.status);
-    return guardianError ? errorPage(503, UNAVAILABLE, headers) : errorPage(403, GUARDIAN, headers);
-  }
-
-  const clientName = (await oauth.lookupClient(original.clientId))?.clientName ?? "";
-  const props: Props = {
-    userId: data.user.id,
-    clientName,
-    sb: {
-      access_token: session.access_token,
-      refresh_token: session.refresh_token,
-      expires_at: session.expires_at ?? 0,
-    },
-  };
+  // ここから先で grant を作れなかったら (保護者・失敗・例外のどれでも)、この連携のために作ったセッションだけを消す
+  let granted = false;
   try {
+    const { data: isGuardian, error: guardianError } = await createSupabase(env, session.access_token).rpc(
+      "is_guardian_account",
+    );
+    if (guardianError) return errorPage(503, UNAVAILABLE, headers);
+    if (isGuardian === true) return errorPage(403, GUARDIAN, headers);
+
+    const clientName = (await oauth.lookupClient(original.clientId))?.clientName ?? "";
+    const props: Props = {
+      userId: data.user.id,
+      clientName,
+      sb: {
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+        expires_at: session.expires_at ?? 0,
+      },
+    };
     const { redirectTo } = await oauth.completeAuthorization({
       request: original,
       userId: data.user.id,
@@ -74,10 +72,17 @@ export async function callback(req: Request, env: Env): Promise<Response> {
       scope: original.scope,
       props,
     });
+    granted = true;
     headers.set("Location", redirectTo);
     return new Response(null, { status: 302, headers });
   } catch (e) {
     if (!(e instanceof AuthorizationError)) throw e;
     return errorPage(400, INVALID, headers);
+  } finally {
+    if (!granted) {
+      // 失敗しても拒否の画面は返す
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+      if (signOutError) console.error("セッションを消せませんでした", signOutError.name, signOutError.status);
+    }
   }
 }

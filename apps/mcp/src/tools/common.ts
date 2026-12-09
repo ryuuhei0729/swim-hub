@@ -92,16 +92,27 @@ export const idSchema = (field: string) =>
       error: `${field} は ID (8-4-4-4-12 の形) で指定してください。`,
     });
 
+/** ツールの入力。知らない項目は捨てずに拒否する (絞り込みを黙って無視した結果を返さない) */
+export function toolInput<T extends z.ZodRawShape>(shape: T) {
+  return z.object(shape).strict();
+}
+
 /** 入力を検証し、直し方つきの isError にする。field は最初の問題の項目 */
 export function validateInput<T extends z.ZodRawShape>(
   shape: T,
   args: unknown,
 ): { ok: true; data: z.infer<z.ZodObject<T>> } | { ok: false; result: ToolResult } {
-  const parsed = z.object(shape).safeParse(args ?? {});
+  const parsed = toolInput(shape).safeParse(args ?? {});
   if (parsed.success) return { ok: true, data: parsed.data };
   const issue = parsed.error.issues[0];
-  const field = String(issue?.path[0] ?? "");
-  return { ok: false, result: invalidInput(field, issue?.message ?? "入力が正しくありません。") };
+  if (issue?.code === "unrecognized_keys") {
+    const key = issue.keys[0] ?? "";
+    return {
+      ok: false,
+      result: invalidInput(key, `「${key}」という入力項目はありません。使える項目は ${Object.keys(shape).join("・")} です。`),
+    };
+  }
+  return { ok: false, result: invalidInput(String(issue?.path[0] ?? ""), issue?.message ?? "入力が正しくありません。") };
 }
 
 export function poolTypeOf(pool: "25m" | "50m"): 0 | 1 {

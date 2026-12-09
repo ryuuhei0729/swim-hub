@@ -1,4 +1,4 @@
-import { formatSignedSeconds, formatTime } from "@swim-hub/shared/utils/time";
+import { formatTime, formatTimeDiff } from "@swim-hub/shared/utils/time";
 import { toStyleCode } from "@swim-hub/shared/utils/swimStyles";
 import { z } from "zod";
 
@@ -54,9 +54,10 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
       if (date === null || r.is_relaying || r.pool_type !== poolType) return [];
       if (toStyleCode(style?.style) !== input.style || style?.distance !== input.distance) return [];
       if ((input.from && date < input.from) || (input.to && date > input.to)) return [];
-      return [{ id: r.id, date, time: r.time, competitionName: one(r.competitions)?.title ?? null }];
+      return [{ id: r.id, date, createdAt: r.created_at, time: r.time, competitionName: one(r.competitions)?.title ?? null }];
     })
-    .sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1));
+    // 同じ日は登録順 (created_at)。UUID の順では「最新」が不定になる
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 
   const latest = series[series.length - 1];
   const previous = series[series.length - 2];
@@ -65,7 +66,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     pool: formatPoolLabel(poolType),
     count: series.length,
     best: series.length > 0 ? formatTime(Math.min(...series.map((s) => s.time))) : null,
-    latest_diff: latest && previous ? formatSignedSeconds(Math.round((latest.time - previous.time) * 100) / 100) : null,
+    latest_diff: latest && previous ? formatTimeDiff(latest.time, previous.time) : null,
     records: series.map((s) => ({ date: s.date, time: formatTime(s.time), competition_name: s.competitionName })),
   };
 

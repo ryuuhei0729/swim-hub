@@ -56,6 +56,9 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const pathname = request.nextUrl.pathname;
   response.headers.set("x-current-path", pathname); // パス情報をヘッダーに設定
+  // /mcp/authorize は query の state で認可の要求を束縛するので、layout のリダイレクトでも残せるよう渡す
+  const currentSearch = stripLocale(pathname).startsWith("/mcp/") ? request.nextUrl.search : "";
+  response.headers.set("x-current-search", currentSearch);
 
   // locale を pathname から取得
   const locale = extractLocale(pathname);
@@ -292,5 +295,6 @@ export async function updateSession(request: NextRequest) {
   // ログインユーザーの場合: レスポンスを返す
   // ---------------------------------------------
   response.headers.set("x-current-path", pathname);
+  response.headers.set("x-current-search", currentSearch);
   return response;
 }

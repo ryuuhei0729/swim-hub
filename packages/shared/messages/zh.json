@@ -5066,7 +5066,11 @@
     "pageTitle": "AI 连接",
     "invalidState": "无法开始连接。请返回 AI 应用后重新连接。",
     "linkFailed": "连接准备失败。请稍后在 AI 应用中重新连接。",
-    "noEmail": "没有电子邮件地址的账号无法使用 AI 连接。"
+    "noEmail": "没有电子邮件地址的账号无法使用 AI 连接。",
+    "confirmMessage": "要使用 {email} 连接 AI 应用吗？",
+    "confirmAction": "连接",
+    "logoutAndRelogin": "退出登录并使用其他账号登录",
+    "logoutFailed": "退出登录失败，请重试。"
   },
   "scannerHandoff": {
     "pageTitle": "导入分析结果",

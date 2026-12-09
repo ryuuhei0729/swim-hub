@@ -40,6 +40,7 @@ export default async function AuthenticatedGroupLayout({
   const currentPath = headersList.get("x-current-path") ?? "";
   const normalizedPath = stripLocale(currentPath);
   const isOnboardingPath = normalizedPath.startsWith("/onboarding");
+  const isMcpPath = normalizedPath.startsWith("/mcp/");
 
   // プロフィール (オンボーディング判定用) とサブスクリプションと保護者かどうかは
   // 互いに依存しないので、順番に待たずに同時に取得する。オンボーディング未完了で
@@ -60,7 +61,9 @@ export default async function AuthenticatedGroupLayout({
   if (!isOnboardingPath && (!profile || !profile.onboarding_completed)) {
     // 元のパス (SwimHub Scanner の取り込み画面など) をオンボーディング完了後に戻れるよう載せる。
     // locale を剥がしてから検証する (getSafeRedirectUrl は "/ja//evil.com" を通すため)
-    const returnTo = currentPath ? resolveSafeLocalRedirect(currentPath) : null;
+    // /mcp/authorize は query の state を失うと認可がやり直しになるので、query も載せる
+    const currentSearch = isMcpPath ? (headersList.get("x-current-search") ?? "") : "";
+    const returnTo = currentPath ? resolveSafeLocalRedirect(`${currentPath}${currentSearch}`) : null;
     redirect(
       returnTo && returnTo !== "/dashboard"
         ? `/${locale}/onboarding?redirect_to=${encodeURIComponent(`/${locale}${returnTo}`)}`

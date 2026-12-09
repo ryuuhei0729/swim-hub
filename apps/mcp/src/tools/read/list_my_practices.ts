@@ -2,7 +2,6 @@ import { toStyleCode } from "@swim-hub/shared/utils/swimStyles";
 import { z } from "zod";
 
 import {
-  assertNoDbError,
   checkDateOrder,
   dateSchema,
   fetchAllPages,
@@ -57,14 +56,17 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   if (dateError) return dateError;
 
   // 本人が作った個人の練習 (ログが無くても本人の行)
-  const own = await ctx.supabase
-    .from("practices")
-    .select("id, date, title, place")
-    .eq("user_id", ctx.userId)
-    .is("team_id", null)
-    .gte("date", input.from)
-    .lte("date", input.to);
-  assertNoDbError(own.error);
+  const own = await fetchAllPages<PracticeRow>((from, to) =>
+    ctx.supabase
+      .from("practices")
+      .select("id, date, title, place")
+      .eq("user_id", ctx.userId)
+      .is("team_id", null)
+      .gte("date", input.from)
+      .lte("date", input.to)
+      .order("id")
+      .range(from, to),
+  );
 
   // 本人のログがある練習 (チームの練習の入れ物として)
   const logs = await fetchAllPages<LogRow>((from, to) =>
@@ -81,7 +83,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   );
 
   const practices = new Map<string, PracticeRow>();
-  for (const p of (own.data ?? []) as PracticeRow[]) practices.set(p.id, p);
+  for (const p of own) practices.set(p.id, p);
   const summaries = new Map<string, LogRow[]>();
   for (const log of logs) {
     const practice = one(log.practices);
@@ -90,8 +92,9 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     summaries.set(practice.id, [...(summaries.get(practice.id) ?? []), log]);
   }
 
-  const list = [...practices.values()]
-    .sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? 1 : -1))
+  const sorted = [...practices.values()].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  const hasMore = sorted.length > input.limit;
+  const list = sorted
     .slice(0, input.limit)
     .map((p) => {
       const own = (summaries.get(p.id) ?? []).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
@@ -113,6 +116,6 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
               `${p.date} ${p.title ?? "(タイトルなし)"}${p.place ? ` @${p.place}` : ""}` +
               `${p.menu_summary ? ` ${p.menu_summary}` : ""} [ID: ${p.id}]`,
           )
-          .join("\n");
-  return okResult(text, { practices: list });
+          .join("\n") + (hasMore ? `\n他にもあります。from・to を狭めて取り直してください (limit は最大 50 件)。` : "");
+  return okResult(text, { practices: list, has_more: hasMore });
 }

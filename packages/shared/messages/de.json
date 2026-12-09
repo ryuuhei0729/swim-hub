@@ -5066,7 +5066,11 @@
     "pageTitle": "KI-Verbindung",
     "invalidState": "Die Verbindung konnte nicht gestartet werden. Gehe zurück zur KI-App und verbinde dich erneut.",
     "linkFailed": "Die Verbindung konnte nicht vorbereitet werden. Bitte warte einen Moment und verbinde dich erneut über die KI-App.",
-    "noEmail": "Für Konten ohne E-Mail-Adresse ist die KI-Verbindung nicht verfügbar."
+    "noEmail": "Für Konten ohne E-Mail-Adresse ist die KI-Verbindung nicht verfügbar.",
+    "confirmMessage": "KI-App mit {email} verbinden?",
+    "confirmAction": "Verbinden",
+    "logoutAndRelogin": "Abmelden und mit einem anderen Konto anmelden",
+    "logoutFailed": "Abmelden fehlgeschlagen. Bitte versuche es erneut."
   },
   "scannerHandoff": {
     "pageTitle": "Analyseergebnis importieren",

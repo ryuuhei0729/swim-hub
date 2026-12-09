@@ -9,7 +9,7 @@
 | Worker | `apps/mcp` (web の Worker とは別) |
 | OAuth のトークン・同意の状態 | Workers KV `OAUTH_KV` (本番と preview で別の namespace) |
 | 本人確認 | Worker の `/authorize` (同意) → web の `/{locale}/mcp/authorize` (ログイン済みページ) → Worker の `/callback` |
-| 受け渡しコード | `packages/shared/utils/mcpBridgeCode.ts` (HMAC-SHA256・state に束縛・300 秒・1 回限り) |
+| 受け渡しコード | `packages/shared/utils/mcpBridgeCode.ts`。`BRIDGE_SECRET` から HKDF で導いた鍵の AES-GCM で暗号化 (token_hash は URL に平文で出ず、Worker だけが取り出せる)・state に束縛・300 秒。1 回限りの保証は Worker の KV ではなく、(1) ライブラリの upstream トランザクション (state。`finishUpstream` が消費する) と (2) GoTrue の token_hash (`verifyOtp` で消費される) の2つ |
 | ツール呼び出しログ | `mcp_tool_calls` (本文は保存しない。90 日で pg_cron が消す) |
 | レート制限 | RPC `reserve_mcp_tool_call()` (1 分 30 回・1 日 500 回。日は日本時間の暦日) |
 
@@ -27,7 +27,7 @@ vars (`wrangler.jsonc` に平文): `PUBLIC_ORIGIN`・`WEB_AUTHORIZE_URL`・`ACCE
 
 ## web 側の設定
 
-web の Worker に、同じ `BRIDGE_SECRET` を `MCP_BRIDGE_SECRET` として secret に入れる。`MCP_CALLBACK_URL` は `apps/web/wrangler.jsonc` の vars (本番 `https://mcp.swim-hub.app/callback`、preview `https://mcp-dev.swim-hub.app/callback`)。`/mcp/authorize` が `SUPABASE_SERVICE_ROLE_KEY` で `auth.admin.generateLink` を呼ぶ (既存の secret)。
+web の Worker に、同じ `BRIDGE_SECRET` を `MCP_BRIDGE_SECRET` として secret に入れる (暗号化の鍵の元なので、web と Worker で必ず同じ値)。`/mcp/authorize` は GET では確認画面 (「{メール} で AI 連携しますか？」) を出すだけで、「連携する」を押したときの Server Action だけが `generateLink` を呼ぶ。`MCP_CALLBACK_URL` は `apps/web/wrangler.jsonc` の vars (本番 `https://mcp.swim-hub.app/callback`、preview `https://mcp-dev.swim-hub.app/callback`)。`/mcp/authorize` が `SUPABASE_SERVICE_ROLE_KEY` で `auth.admin.generateLink` を呼ぶ (既存の secret)。
 
 preview の `WEB_AUTHORIZE_URL` (`https://dev.swim-hub.app/mcp/authorize`) と `PUBLIC_ORIGIN` (`https://mcp-dev.swim-hub.app`) は仮の値。preview の web と MCP の実際のドメインに合わせて直す。
 
@@ -46,7 +46,7 @@ preview の `WEB_AUTHORIZE_URL` (`https://dev.swim-hub.app/mcp/authorize`) と `
 2. `wrangler.jsonc` の `kv_namespaces` の id を、控えた値に差し替えてコミットする
 3. secret を入れる (上の表)
 4. カスタムドメイン `mcp.swim-hub.app` (preview は `mcp-dev.swim-hub.app`) を Cloudflare のダッシュボードで Worker `swim-hub-mcp` (preview は `swim-hub-mcp-preview`) に割り当てる
-5. CI の `deploy-mcp` (main への push)・`deploy-mcp-preview` (feature ブランチの手動実行) は、id が仮の値のあいだは警告を出してデプロイを飛ばす。差し替えた後の最初の push から実際にデプロイされる
+5. CI の `deploy-mcp` (main への push) と `deploy-mcp-preview` (feature ブランチの手動実行) は、それぞれ対象の環境 (本番は top-level の `kv_namespaces`、preview は `env.preview` の `kv_namespaces`) の id だけを見る。その id が仮の値のあいだは、警告を出してデプロイを飛ばす。差し替えた後の最初の実行から実際にデプロイされる
 
 ## 手元で動かす
 

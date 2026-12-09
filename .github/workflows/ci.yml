@@ -414,7 +414,8 @@ jobs:
       id: kv
       working-directory: apps/mcp
       run: |
-        if grep -q '"id": "0000000000000000000000000000000' wrangler.jsonc; then
+        # 本番は top-level の kv_namespaces (env より前) の id だけを見る
+        if awk '/"env": *\{/ {exit} {print}' wrangler.jsonc | grep -q '"id": "0000000000000000000000000000000'; then
           echo "::warning::apps/mcp/wrangler.jsonc の KV namespace の id が仮の値のため、MCP の Worker はデプロイしません (docs/ops/mcp.md)"
           echo "skip=true" >> "$GITHUB_OUTPUT"
         fi
@@ -449,7 +450,8 @@ jobs:
       id: kv
       working-directory: apps/mcp
       run: |
-        if grep -q '"id": "0000000000000000000000000000000' wrangler.jsonc; then
+        # preview は env.preview の kv_namespaces (env 以降) の id だけを見る
+        if awk 'f {print} /"env": *\{/ {f=1}' wrangler.jsonc | grep -q '"id": "0000000000000000000000000000000'; then
           echo "::warning::apps/mcp/wrangler.jsonc の KV namespace の id が仮の値のため、MCP の Worker はデプロイしません (docs/ops/mcp.md)"
           echo "skip=true" >> "$GITHUB_OUTPUT"
         fi

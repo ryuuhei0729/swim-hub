@@ -1,7 +1,10 @@
 /**
  * web から MCP の Worker へ渡す受け渡しコード。
- * `base64url(payload).base64url(HMAC-SHA256(payload))`。payload は token_hash・state・期限。
- * 1回限りの検証は Worker が KV で行う (docs/specs/mcp-server.md 3章)。
+ * `base64url(iv).base64url(AES-GCM(payload))`。payload は token_hash・state・期限の JSON。
+ * 鍵は BRIDGE_SECRET から HKDF-SHA256 で導く。token_hash は暗号文の中にあり、BRIDGE_SECRET を持つ Worker だけが取り出せる
+ * (URL・ブラウザの履歴・ログには平文で出ない)。AES-GCM の認証タグが改ざんを検出する。
+ * 同じコードで使えるのは、ライブラリの upstream トランザクション (state) の1回と、GoTrue の token_hash の1回
+ * (docs/specs/mcp-server.md 3章)。
  */
 
 export type McpBridgeCodeInput = {
@@ -16,6 +19,7 @@ export type McpBridgeCodeResult =
 
 type Payload = { t: string; s: string; e: number };
 
+const IV_BYTES = 12;
 const encoder = new TextEncoder();
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -34,8 +38,15 @@ function fromBase64Url(value: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-function importKey(secret: string, usage: "sign" | "verify"): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [usage]);
+async function deriveKey(secret: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: encoder.encode("swim-hub mcp bridge code v1") },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    [usage],
+  );
 }
 
 export async function signMcpBridgeCode(input: McpBridgeCodeInput, secret: string): Promise<string> {
@@ -46,12 +57,16 @@ export async function signMcpBridgeCode(input: McpBridgeCodeInput, secret: strin
   if (Number.isNaN(expiresAtMs)) throw new Error("expiresAt is invalid");
 
   const payload: Payload = { t: input.tokenHash, s: input.state, e: expiresAtMs };
-  const body = toBase64Url(encoder.encode(JSON.stringify(payload)));
-  const signature = await crypto.subtle.sign("HMAC", await importKey(secret, "sign"), encoder.encode(body));
-  return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    await deriveKey(secret, "encrypt"),
+    encoder.encode(JSON.stringify(payload)),
+  );
+  return `${toBase64Url(iv)}.${toBase64Url(new Uint8Array(ciphertext))}`;
 }
 
-function parsePayload(bytes: Uint8Array): Payload | null {
+function parsePayload(bytes: ArrayBuffer): Payload | null {
   try {
     const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (typeof value !== "object" || value === null) return null;
@@ -71,16 +86,18 @@ export async function verifyMcpBridgeCode(
   if (!secret) return { ok: false, reason: "bad_signature" };
   const parts = code.split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) return { ok: false, reason: "malformed" };
-  const [body, signatureText] = parts;
 
-  const signature = fromBase64Url(signatureText);
-  if (!signature) return { ok: false, reason: "malformed" };
+  const iv = fromBase64Url(parts[0]);
+  const ciphertext = fromBase64Url(parts[1]);
+  if (!iv || !ciphertext || iv.length !== IV_BYTES) return { ok: false, reason: "malformed" };
 
-  const valid = await crypto.subtle.verify("HMAC", await importKey(secret, "verify"), signature, encoder.encode(body));
-  if (!valid) return { ok: false, reason: "bad_signature" };
-
-  const bodyBytes = fromBase64Url(body);
-  const payload = bodyBytes ? parsePayload(bodyBytes) : null;
+  let plaintext: ArrayBuffer;
+  try {
+    plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await deriveKey(secret, "decrypt"), ciphertext);
+  } catch {
+    return { ok: false, reason: "bad_signature" };
+  }
+  const payload = parsePayload(plaintext);
   if (!payload) return { ok: false, reason: "malformed" };
 
   if (payload.s !== expected.state) return { ok: false, reason: "state_mismatch" };

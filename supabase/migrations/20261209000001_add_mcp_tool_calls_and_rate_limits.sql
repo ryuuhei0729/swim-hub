@@ -101,6 +101,7 @@ CREATE TRIGGER "guardian_read_only_guard"
 --   20260803000001_atomic_usage_reservation_rpc.sql と同じ、INSERT ... ON CONFLICT DO UPDATE ... WHERE の1文。
 --   対象は auth.uid() だけ (他人の枠は消費させない)。上限は関数内定数で、呼び出し側から渡させない。
 --   1分の上限で拒否した呼び出しは日の枠を消費しない。日の上限で拒否したときは、先に数えた分の枠を戻す。
+--   窓の始まりは GREATEST で単調にする (呼び出し元のずれで過去の窓に巻き戻って、数え直しにならないように)。
 --   初回の INSERT 経路では WHERE が評価されないが、上限は 1 以上の定数なので初回は必ず通ってよい。
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION "public"."reserve_mcp_tool_call"()
@@ -127,7 +128,7 @@ BEGIN
   ON CONFLICT (user_id, window_type)
   DO UPDATE SET
     count = CASE WHEN r.window_start < EXCLUDED.window_start THEN 1 ELSE r.count + 1 END,
-    window_start = EXCLUDED.window_start
+    window_start = GREATEST(r.window_start, EXCLUDED.window_start)
   WHERE r.window_start < EXCLUDED.window_start OR r.count < v_minute_limit
   RETURNING r.count INTO v_count;
 
@@ -142,7 +143,7 @@ BEGIN
   ON CONFLICT (user_id, window_type)
   DO UPDATE SET
     count = CASE WHEN r.window_start < EXCLUDED.window_start THEN 1 ELSE r.count + 1 END,
-    window_start = EXCLUDED.window_start
+    window_start = GREATEST(r.window_start, EXCLUDED.window_start)
   WHERE r.window_start < EXCLUDED.window_start OR r.count < v_day_limit
   RETURNING r.count INTO v_count;
 

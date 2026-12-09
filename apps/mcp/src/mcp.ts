@@ -9,7 +9,7 @@ import { z } from "zod";
 import { classifySessionError } from "./auth/session";
 import type { Env, Props } from "./env";
 import { createSupabase } from "./supabase";
-import { DbError, errorResult, validateInput, type ToolResult } from "./tools/common";
+import { DbError, errorResult, toolInput, validateInput, type ToolResult } from "./tools/common";
 import { findTool, TOOL_DEFINITIONS } from "./tools/definitions";
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -70,7 +70,7 @@ type JsonRpcMessage = { id?: unknown; method?: unknown };
 
 function toolsListJson() {
   return TOOL_DEFINITIONS.map((d) => {
-    const { $schema: _schema, ...inputSchema } = z.toJSONSchema(z.object(d.inputSchema), { io: "input" }) as Record<string, unknown>;
+    const { $schema: _schema, ...inputSchema } = z.toJSONSchema(toolInput(d.inputSchema), { io: "input" }) as Record<string, unknown>;
     return {
       name: d.name,
       title: d.title,

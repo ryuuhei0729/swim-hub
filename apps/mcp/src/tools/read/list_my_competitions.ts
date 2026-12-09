@@ -6,10 +6,10 @@ import { z } from "zod";
 import { todayInTokyo } from "../../date";
 import { formatEventLabel, formatPoolLabel } from "../../format";
 import {
-  assertNoDbError,
   checkDateOrder,
   dateSchema,
   fetchAllPages,
+  limitSchema,
   NO_DATA_TEXT,
   okResult,
   one,
@@ -21,6 +21,7 @@ import {
 const inputSchema = {
   from: dateSchema("from").optional(),
   to: dateSchema("to").optional(),
+  limit: limitSchema,
   upcoming: z.boolean({ error: "upcoming は true か false で指定してください。" }).optional(),
 };
 
@@ -28,7 +29,7 @@ export const definition = {
   name: "list_my_competitions",
   title: "自分の大会を一覧する",
   description:
-    "自分の大会を、出場種目と結果つきで返す。期間 (from・to) か upcoming: true (今日以降の大会。日本時間で今日を含む) で絞れる。" +
+    "自分の大会を、出場種目と結果つきで返す。期間 (from・to) か upcoming: true (今日以降の大会。日本時間で今日を含む) で絞れる。1回に limit 件 (既定 20・最大 50)。続きがあるときは has_more: true。" +
     "自分が作った個人の大会と、自分の記録があるチームの大会が対象。結果は自分の記録だけ。",
   annotations: READ_ONLY_ANNOTATIONS,
   inputSchema,
@@ -58,15 +59,16 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   const to = input.to;
 
   // 本人が作った個人の大会 (記録が無くても本人の行)
-  let ownQuery = ctx.supabase
-    .from("competitions")
-    .select("id, title, date, end_date, place, pool_type")
-    .eq("user_id", ctx.userId)
-    .is("team_id", null);
-  if (from) ownQuery = ownQuery.gte("date", from);
-  if (to) ownQuery = ownQuery.lte("date", to);
-  const own = await ownQuery;
-  assertNoDbError(own.error);
+  const own = await fetchAllPages<CompetitionRow>((rangeFrom, rangeTo) => {
+    let query = ctx.supabase
+      .from("competitions")
+      .select("id, title, date, end_date, place, pool_type")
+      .eq("user_id", ctx.userId)
+      .is("team_id", null);
+    if (from) query = query.gte("date", from);
+    if (to) query = query.lte("date", to);
+    return query.order("id").range(rangeFrom, rangeTo);
+  });
 
   // 本人の記録がある大会 (チームの大会の入れ物として)。結果は本人の記録だけ
   const records = await fetchAllPages<RecordRow>((rangeFrom, rangeTo) => {
@@ -82,7 +84,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   });
 
   const competitions = new Map<string, CompetitionRow>();
-  for (const c of (own.data ?? []) as CompetitionRow[]) competitions.set(c.id, c);
+  for (const c of own) competitions.set(c.id, c);
   const resultsById = new Map<string, RecordRow[]>();
   for (const r of records) {
     const c = one(r.competitions);
@@ -91,11 +93,13 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     resultsById.set(c.id, [...(resultsById.get(c.id) ?? []), r]);
   }
 
-  const list = [...competitions.values()]
-    .sort((a, b) => {
-      const byDate = a.date === b.date ? 0 : a.date < b.date ? -1 : 1;
-      return (input.upcoming ? byDate : -byDate) || a.id.localeCompare(b.id);
-    })
+  const sorted = [...competitions.values()].sort((a, b) => {
+    const byDate = a.date === b.date ? 0 : a.date < b.date ? -1 : 1;
+    return (input.upcoming ? byDate : -byDate) || a.id.localeCompare(b.id);
+  });
+  const hasMore = sorted.length > input.limit;
+  const list = sorted
+    .slice(0, input.limit)
     .map((c) => ({
       id: c.id,
       title: c.title,
@@ -129,6 +133,6 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
               `${c.date}${c.end_date ? `〜${c.end_date}` : ""} ${c.title}${c.place ? ` @${c.place}` : ""} (${c.pool}) [ID: ${c.id}]` +
               c.results.map((r) => `\n  ${r.event} ${r.time}${r.relaying ? " 引き継ぎ" : ""}`).join(""),
           )
-          .join("\n");
-  return okResult(text, { competitions: list });
+          .join("\n") + (hasMore ? `\n他にもあります。from・to を狭めて取り直してください (limit は最大 50 件)。` : "");
+  return okResult(text, { competitions: list, has_more: hasMore });
 }

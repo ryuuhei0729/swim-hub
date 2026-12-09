@@ -85,7 +85,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
         if (db === null) return -1;
         return da < db ? 1 : -1;
       }
-      return a.id < b.id ? -1 : 1;
+      return b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
     });
 
   const page = matched.slice(offset, offset + input.limit);
