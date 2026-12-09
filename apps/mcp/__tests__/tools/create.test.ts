@@ -30,6 +30,7 @@
  *               入れ子のオブジェクトも知らないキーを拒否する (例: results[].pool。水路は大会の属性)
  *               件数の上限 (13.1 裁定6): logs・results は 50 件、1ログの times は 200 件、1記録の splits は 100 件。超えたら invalid_input
  *               タイムは小数第2位まで (13.1 裁定7: 62.345 は拒否)。request_id は小文字に揃えてから id を作る (裁定10)
+ *               練習ログの distance は 1〜10000、rep_count は 1〜200、set_count は 1〜50 (13.2)
  *   structuredContent
  *     create_practice_log       { already_saved, practice: { id, date, title, place, note },
  *                                 logs: [{ id, style, swim_category, distance, rep_count, set_count, circle, note,
@@ -642,6 +643,42 @@ describe("冪等 — request_id (A6)", () => {
     expect(counts(tables)).toEqual(afterFirst);
   });
 
+  // ---- 13.2: 同じ request_id のまま大会の指定を変えた再送。返す大会とベストの比べる元は、記録が実際に入っている大会
+  it("既存の長水路の大会で作った後、新しい大会の指定で再送: 記録の入っている長水路の大会を返し、ベストは長水路と比べる", async () => {
+    const { ctx, tables } = setup();
+    const first = ok(await callTool("create_competition_result", { request_id: REQ2, competition: { id: C.JAPAN }, results: [{ style: "Br", distance: 100, time: "1:03.50" }] }, ctx));
+    const afterFirst = counts(tables);
+    const sc = ok(await callTool("create_competition_result", {
+      request_id: REQ2,
+      competition: { title: "言い直した大会", date: "2026-07-20", pool: "25m" },
+      results: [{ style: "Br", distance: 100, time: "1:03.50" }],
+    }, ctx));
+    expect(counts(tables)).toEqual(afterFirst);
+    expect(sc).toEqual({
+      already_saved: true,
+      competition: { id: C.JAPAN, title: "日本選手権予選", date: "2026-07-20", end_date: null, place: "横浜国際プール", pool: "長水路" },
+      results: [{ id: (first.results as Obj[])[0]?.id, event: "100m Br", time: "1:03.50", reaction_time: null, splits: [], note: null, is_best: true, previous_best: "1:04.00" }],
+    });
+  });
+
+  it("新しい短水路の大会で作った後、既存の長水路の大会の id で再送: 記録の入っている短水路の大会を返し、ベストは短水路と比べる", async () => {
+    const { ctx, tables } = setup();
+    const first = ok(await callTool("create_competition_result", {
+      request_id: REQ2,
+      competition: { title: "短水路の新しい大会", date: "2026-12-06", pool: "25m" },
+      results: [{ style: "Br", distance: 100, time: "1:02.10" }],
+    }, ctx));
+    const afterFirst = counts(tables);
+    const sc = ok(await callTool("create_competition_result", { request_id: REQ2, competition: { id: C.JAPAN }, results: [{ style: "Br", distance: 100, time: "1:02.10" }] }, ctx));
+    expect(counts(tables)).toEqual(afterFirst);
+    expect(sc).toEqual({
+      already_saved: true,
+      competition: first.competition,
+      results: [{ id: (first.results as Obj[])[0]?.id, event: "100m Br", time: "1:02.10", reaction_time: null, splits: [], note: null, is_best: true, previous_best: "1:02.34" }],
+    });
+    expect((sc.competition as Obj).pool).toBe("短水路");
+  });
+
   it("別の request_id なら別の id", async () => {
     const { fake, ctx } = setup();
     ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
@@ -872,13 +909,17 @@ describe("A3 — create_practice_log の不正な入力は invalid_input で、R
     ["タイムの秒が 60 以上 (1:75.00)", practiceWith({}, { times: ["1:75.00"] }), "logs"],
     ["タイムが小数第3位まである (62.345。13.1 裁定7)", practiceWith({}, { times: ["62.345"] }), "logs"],
     ["ログが 51 件 (上限 50。13.1 裁定6)", practiceWith({ logs: Array.from({ length: 51 }, () => LOG) }), "logs"],
-    ["1ログのタイムが 201 件 (上限 200。無料の上限より先に入力の誤り)", practiceWith({}, { rep_count: 201, set_count: 1, times: Array.from({ length: 201 }, () => "31.00") }), "logs"],
+    ["1ログのタイムが 201 件 (上限 200。無料の上限より先に入力の誤り)", practiceWith({}, { rep_count: 101, set_count: 2, times: Array.from({ length: 201 }, () => "31.00") }), "logs"],
     ["タイムが rep_count × set_count より多い (2本×1セットに3件)", practiceWith({}, { times: ["31.00", "31.10", "31.20"] }), "logs"],
     ["距離が 0", practiceWith({}, { distance: 0 }), "logs"],
     ["距離が負数", practiceWith({}, { distance: -50 }), "logs"],
     ["距離が小数", practiceWith({}, { distance: 50.5 }), "logs"],
     ["本数が 0", practiceWith({}, { rep_count: 0 }), "logs"],
     ["セット数が 0", practiceWith({}, { set_count: 0 }), "logs"],
+    ["距離が 10001 (上限 10000。13.2)", practiceWith({}, { distance: 10001 }), "logs"],
+    ["距離が 30 億 (integer のあふれ。Phase B で internal_error になった値)", practiceWith({}, { distance: 3000000000 }), "logs"],
+    ["本数が 201 (上限 200。13.2)", practiceWith({}, { rep_count: 201 }), "logs"],
+    ["セット数が 51 (上限 50。13.2)", practiceWith({}, { set_count: 51 }), "logs"],
     ["ログが空", practiceWith({ logs: [] }), "logs"],
     ["ログが無い", { request_id: REQ1, date: "2026-12-09" }, "logs"],
     ["存在しない日付 (2026-02-30)", practiceWith({ date: "2026-02-30" }), "date"],
@@ -972,9 +1013,9 @@ describe("配列の件数の上限 — logs・results 50 件、times 200 件、s
     expect((((payloadOf(fake, PRACTICE_RPC).logs as Obj[])[0]?.times ?? []) as Obj[]).length).toBe(200);
   });
 
-  it("1ログのタイム 201 件は Premium でも invalid_input で、RPC を呼ばない", async () => {
+  it("1ログのタイム 201 件は Premium でも invalid_input で、RPC を呼ばない (本数 101 × セット 2 で、本数・セット数の上限には当たらない)", async () => {
     const { fake, ctx } = setup(PREMIUM);
-    expectInvalid(await callToolRaw("create_practice_log", practiceWith({}, { rep_count: 201, set_count: 1, times: Array.from({ length: 201 }, () => "31.00") }), ctx), "logs");
+    expectInvalid(await callToolRaw("create_practice_log", practiceWith({}, { rep_count: 101, set_count: 2, times: Array.from({ length: 201 }, () => "31.00") }), ctx), "logs");
     expect(rpcCallsOf(fake, PRACTICE_RPC)).toEqual([]);
   });
 
@@ -994,5 +1035,23 @@ describe("配列の件数の上限 — logs・results 50 件、times 200 件、s
     const { fake, ctx } = setup(PREMIUM);
     expectInvalid(await callToolRaw("create_competition_result", mile(101), ctx), "results");
     expect(rpcCallsOf(fake, COMPETITION_RPC)).toEqual([]);
+  });
+});
+
+// =============================================================================
+// 13.2: 練習ログの distance 1〜10000・rep_count 1〜200・set_count 1〜50 (超えたら invalid_input。上は A3 の一覧)
+// =============================================================================
+describe("練習ログの距離・本数・セット数の上限 (13.2)", () => {
+  it("距離 10000・本数 200・セット数 50 ちょうどは保存できる (境界)", async () => {
+    const { fake, ctx } = setup();
+    ok(await callToolRaw("create_practice_log", practiceWith({}, { distance: 10000, rep_count: 200, set_count: 50 }), ctx));
+    const log = (payloadOf(fake, PRACTICE_RPC).logs as Obj[])[0];
+    expect({ distance: log?.distance, rep_count: log?.rep_count, set_count: log?.set_count }).toEqual({ distance: 10000, rep_count: 200, set_count: 50 });
+  });
+
+  it("距離 1・本数 1・セット数 1 も保存できる (下の境界)", async () => {
+    const { fake, ctx } = setup();
+    ok(await callToolRaw("create_practice_log", practiceWith({}, { distance: 1, rep_count: 1, set_count: 1 }), ctx));
+    expect(rpcCallsOf(fake, PRACTICE_RPC)).toHaveLength(1);
   });
 });

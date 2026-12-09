@@ -35,7 +35,10 @@
 //     それ以外 (他人の大会・チームの大会・無い id) は ERRCODE 'P0002' で拒否し、何も書かない
 //   - 記録の水路 (pool_type) は大会の水路。記録は team_id null・is_relaying false・created_via 'mcp'。新しい大会も created_via 'mcp'
 //   - payload の記録の id のどれか (mode "new" なら大会の id も) が本人の行として既にあれば、何も書かずに
-//     DB にある今の内容を already_saved: true で返す (上書きしない)
+//     DB にある今の内容を already_saved: true で返す (上書きしない)。返す大会は payload の大会ではなく、
+//     保存済みの記録が実際に入っている大会 (13.2: 再送で大会の指定が変わっても、null や別の大会を返さない)
+//   - 同時に届いた2本目が主キーの重複 (23505) になっても、例外にせず保存済みの内容を already_saved: true で返す
+//     (13.2。実 DB での確かめは supabase/tests/fixtures/mcp_create_concurrency.sh)
 //
 // エラー (PostgREST の error の code / hint):
 //   保護者           code 42501・hint guardian_read_only (guardian_read_only_guard。RPC が先に判定しても同じ code と hint)
@@ -185,10 +188,12 @@ export function createRpcFake(options: CreateRpcOptions = {}): Record<string, Rp
         return { data: null, error: COMPETITION_NOT_FOUND_ERROR };
       }
     }
-    const savedRecord = tables.records.some((r) => recordIds.includes(String(r.id)) && r.user_id === uid);
+    const savedRecord = tables.records.find((r) => recordIds.includes(String(r.id)) && r.user_id === uid);
     const savedCompetition = competition.mode === "new" && existing !== undefined && existing.user_id === uid;
     if (savedRecord || savedCompetition) {
-      return { data: { already_saved: true, ...competitionContent(tables, String(competition.id), recordIds, uid) }, error: null };
+      // 記録が保存済みなら、その記録が入っている大会を返す (payload の大会ではない)
+      const savedIn = savedRecord ? String(savedRecord.competition_id) : String(competition.id);
+      return { data: { already_saved: true, ...competitionContent(tables, savedIn, recordIds, uid) }, error: null };
     }
 
     let poolType: unknown;

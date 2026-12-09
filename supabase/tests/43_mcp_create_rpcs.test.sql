@@ -40,7 +40,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(80);
+select plan(88);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -499,6 +499,51 @@ select ok(public.qa_created_in_order('public.split_times',
     array[public.qa_id('43435000', 63), public.qa_id('43435000', 66), public.qa_id('43435000', 61),
           public.qa_id('43435000', 64), public.qa_id('43435000', 62), public.qa_id('43435000', 65)]),
   'H-4: ラップの created_at が入力の順 (記録 63 の 50m・100m → 記録 61 → 記録 62) に厳密に増える');
+
+-- =============================================================================
+-- I. 同じ id の記録のまま大会の指定を変えた再送 (13.2 の2行目) (8)
+--   保存済みのときは、payload の大会ではなく、保存済みの記録が実際に入っている大会 (と水路) を返す。
+--   Phase B で、既存→新規は大会が null (Worker が TypeError)、新規→既存は記録の入っていない大会を返した
+-- =============================================================================
+select public.qa_login_as(public.qa_id('43430000', 1));
+-- I1: 本人の長水路の大会 (43431000-001) に記録 91 を作る → 同じ記録 91 を「新しい大会 091」の指定で再送
+select public.qa_call('i1a', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('mode', 'existing', 'id', public.qa_id('43431000', 1)),
+  'records', jsonb_build_array(jsonb_build_object('id', public.qa_id('43432000', 91), 'style_id', 10, 'time', 63.0,
+      'reaction_time', null, 'note', null, 'splits', '[]'::jsonb)))) is not null;
+select public.qa_call('i1b', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('mode', 'new', 'id', public.qa_id('43431000', 91), 'title', 'QA 言い直した大会',
+                                    'date', '2026-11-01', 'end_date', null, 'place', null, 'pool_type', 0),
+  'records', jsonb_build_array(jsonb_build_object('id', public.qa_id('43432000', 91), 'style_id', 10, 'time', 63.0,
+      'reaction_time', null, 'note', null, 'splits', '[]'::jsonb)))) is not null;
+-- I2: 新しい短水路の大会 092 に記録 92 を作る → 同じ記録 92 を「既存の長水路の大会 001」の指定で再送
+select public.qa_call('i2a', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('mode', 'new', 'id', public.qa_id('43431000', 92), 'title', 'QA 短水路の新しい大会',
+                                    'date', '2026-12-06', 'end_date', null, 'place', null, 'pool_type', 0),
+  'records', jsonb_build_array(jsonb_build_object('id', public.qa_id('43432000', 92), 'style_id', 10, 'time', 62.1,
+      'reaction_time', null, 'note', null, 'splits', '[]'::jsonb)))) is not null;
+select public.qa_call('i2b', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('mode', 'existing', 'id', public.qa_id('43431000', 1)),
+  'records', jsonb_build_array(jsonb_build_object('id', public.qa_id('43432000', 92), 'style_id', 10, 'time', 62.1,
+      'reaction_time', null, 'note', null, 'splits', '[]'::jsonb)))) is not null;
+select public.qa_logout();
+
+select is(array[public.qa_ret('i1a') ->> 'already_saved', public.qa_ret('i1b') ->> 'error', public.qa_ret('i1b') ->> 'already_saved'],
+  array['false', null, 'true'], 'I-1: 既存の大会で作った記録を、新しい大会の指定で再送すると already_saved: true (例外にしない)');
+select is(public.qa_ret('i1b') #>> '{competition,id}', public.qa_id('43431000', 1)::text,
+  'I-2: 返す大会は、記録が実際に入っている既存の大会 (payload の新しい大会でも null でもない)');
+select is(public.qa_ret('i1b') #>> '{competition,pool_type}', '1', 'I-3: 返す水路は、記録が入っている大会の水路 (長水路)');
+select is(
+  array[(select count(*)::text from public.competitions where id = public.qa_id('43431000', 91)),
+        (select competition_id::text from public.records where id = public.qa_id('43432000', 91))],
+  array['0', public.qa_id('43431000', 1)::text], 'I-4: 新しい大会は作らず、記録も動かさない');
+select is(array[public.qa_ret('i2a') ->> 'already_saved', public.qa_ret('i2b') ->> 'error', public.qa_ret('i2b') ->> 'already_saved'],
+  array['false', null, 'true'], 'I-5: 新しい大会で作った記録を、既存の大会の指定で再送すると already_saved: true');
+select is(public.qa_ret('i2b') #>> '{competition,id}', public.qa_id('43431000', 92)::text,
+  'I-6: 返す大会は、記録が実際に入っている新しい大会 (payload の既存の大会ではない)');
+select is(public.qa_ret('i2b') #>> '{competition,pool_type}', '0', 'I-7: 返す水路は、記録が入っている大会の水路 (短水路)');
+select is((select competition_id::text from public.records where id = public.qa_id('43432000', 92)),
+  public.qa_id('43431000', 92)::text, 'I-8: 記録は元の大会のまま (既存の大会へ移さない)');
 
 -- =============================================================================
 -- G. 本人が分からない呼び出し (5)

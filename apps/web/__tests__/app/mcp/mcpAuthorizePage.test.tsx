@@ -17,6 +17,10 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import jaMessages from "@apps/shared/messages/ja.json";
+import enMessages from "@apps/shared/messages/en.json";
+import deMessages from "@apps/shared/messages/de.json";
+import koMessages from "@apps/shared/messages/ko.json";
+import zhMessages from "@apps/shared/messages/zh.json";
 import { renderWithI18n } from "@/__tests__/utils/render";
 
 const mocks = vi.hoisted(() => ({
@@ -231,5 +235,30 @@ describe("[連携する] は画面が操作可能になるまで押せない", (
   it("ブラウザで描き終えた (hydration の後の) 画面では [連携する] を押せる", async () => {
     await renderPage(STATE);
     await waitFor(() => expect(confirmButton()).toBeEnabled());
+  });
+});
+
+// =============================================================================
+// 13.2: 確認画面の説明 (confirmLead) は、読み取りと登録の両方を書く (Worker の同意画面の「読み取り」「作成」と合わせる)
+// PR2 で作成ツールが増えたのに「記録を読めるようになります」のままだった (Phase B)。
+// 文言そのものは messages を正とし、ここでは「読む」と「登録する」に当たる語が両方あるかだけを言語ごとに見る。
+// 語の一覧は、修正前の文 (読み取りだけ) では「登録」側が当たらないように選んでいる (en の records・zh の 记录 は使わない)
+// =============================================================================
+describe("確認画面の説明 (confirmLead) — 読み取りと登録の両方 (13.2)", () => {
+  it("確認画面に messages の confirmLead を出す", async () => {
+    await renderPage(STATE);
+    expect(screen.getByText(t("confirmLead"))).toBeInTheDocument();
+  });
+
+  const WORDS: Array<[string, { mcpAuthorize?: { confirmLead?: string } }, RegExp, RegExp]> = [
+    ["ja", jaMessages, /読/, /登録/],
+    ["en", enMessages, /\bread\b/i, /\b(add|adding|register|registering|create|creating|log|logging|save|saving|enter|entering|upload|uploading)\b/i],
+    ["de", deMessages, /lesen/i, /(eintragen|anlegen|hinzufügen|hinzuzufügen|erstellen|speichern|registrieren|erfassen)/i],
+    ["ko", koMessages, /읽/, /(등록|추가|저장|입력|작성)/],
+    ["zh", zhMessages, /(读取|查看|阅读)/, /(登记|添加|录入|创建|保存|上传|新增)/],
+  ];
+  it.each(WORDS)("%s の confirmLead は、読み取りと登録の両方を書いている", (_locale, messages, read, write) => {
+    const lead = messages.mcpAuthorize?.confirmLead ?? "";
+    expect({ lead, read: read.test(lead), write: write.test(lead) }).toEqual({ lead, read: true, write: true });
   });
 });

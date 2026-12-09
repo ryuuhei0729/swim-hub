@@ -717,6 +717,71 @@ describe("A3 — 不正な入力 (作成。/mcp を通して)", () => {
 });
 
 // =============================================================================
+// 13.2: 連携後に保護者にされたアカウント (予約の 42501) と、internal_error の文言
+// =============================================================================
+describe("13.2 — 予約が保護者で拒否されたときと、internal_error の文言", () => {
+  it.each([
+    ["list_my_records", {}],
+    ["create_practice_log", PRACTICE_ARGS],
+  ] as Array<[string, Record<string, unknown>]>)(
+    "%s: 予約が 42501 + hint guardian_read_only なら HTTP 200 の read_only_account で、データにも書き込みにも行かない",
+    async (name, args) => {
+      const { tokens } = await fullAuthorization(runner);
+      http.behavior.rateLimit = { status: 403, error: GUARDIAN_ERROR };
+      const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+      await runner.drain();
+      expect(status).toBe(200);
+      expect(body?.result?.isError).toBe(true);
+      expect((body?.result?.structuredContent as Record<string, unknown> | undefined)?.code).toBe("read_only_account");
+      const text = textOfResult(body?.result);
+      expect(text).toContain("このアカウントは閲覧専用です");
+      expect(text).not.toMatch(/42501|guardian|read-only/);
+      expect(http.dataQueries()).toEqual([]);
+      expect(http.createRpcCalls()).toEqual([]);
+    },
+  );
+
+  it("予約の 42501 でも hint が guardian_read_only でなければ (RLS など)、これまでどおり 503 で通さない", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.rateLimit = { status: 403, error: { code: "42501", message: "permission denied for function reserve_mcp_tool_call" } };
+    const { res } = await callToolOverHttp(runner, tokens.access_token, "list_my_records", {});
+    expect(res.status).toBe(503);
+    expect(http.dataQueries()).toEqual([]);
+  });
+
+  async function internalError(name: string, args: Record<string, unknown>) {
+    const { tokens } = await fullAuthorization(runner);
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    expect((body?.result?.structuredContent as Record<string, unknown> | undefined)?.code).toBe("internal_error");
+    return textOfResult(body?.result);
+  }
+
+  it("読み取りで DB が失敗したときの internal_error は、日本語で、生のエラーを出さない", async () => {
+    http.behavior.failDataReads = true;
+    const text = await internalError("list_my_records", {});
+    expect(text).toMatch(JAPANESE);
+    expect(text).not.toMatch(/57014|statement timeout|PGRST/);
+  });
+
+  it("書き込みで DB が失敗したときの internal_error は「取得」と言わない (書き込みの失敗を読み取りの失敗と取り違えさせない)", async () => {
+    http.behavior.createRpc = { status: 500, error: { code: "XX000", message: "internal error" } };
+    const text = await internalError("create_practice_log", PRACTICE_ARGS);
+    expect(text).toMatch(JAPANESE);
+    expect(text).not.toContain("取得");
+    expect(text).not.toMatch(/XX000|internal error/);
+  });
+
+  it("internal_error の文言は読み取りと書き込みで同じでもよいが、どちらでも「取得」と言わない", async () => {
+    http.behavior.failDataReads = true;
+    const readText = await internalError("list_my_records", {});
+    expect(readText).not.toContain("取得");
+  });
+});
+
+// =============================================================================
 // A21: /callback が受け渡しコードの使い回し・別の state・期限切れ・改ざんを拒否し、説明つきの画面を返す
 // =============================================================================
 describe("A21 — /callback の拒否", () => {

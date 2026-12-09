@@ -13,7 +13,11 @@ export const TEST_USER_EMAIL = "me-swimmer@example.test";
 export type GetUserBehavior = "ok" | "session_missing" | "bad_jwt" | "network" | "502" | "503";
 export type VerifyBehavior = "ok" | "otp_expired" | "network";
 export type RefreshBehavior = "ok" | "invalid" | "already_used" | "503" | "network";
-export type RateLimitBehavior = { allowed: boolean; limited_by: "minute" | "day" | null } | "network";
+/** 予約の RPC の応答。{ status, error } は PostgREST のエラー (保護者のトリガの 42501 など。13.2) */
+export type RateLimitBehavior =
+  | { allowed: boolean; limited_by: "minute" | "day" | null }
+  | "network"
+  | { status: number; error: { code: string; message: string; details?: string | null; hint?: string | null } };
 export type GuardianBehavior = boolean | "network";
 /** 作成の RPC (mcp_create_*) の応答。echo は payload から返り値の形 (fixtures/createRpcFake.ts の冒頭) を組んで返す */
 export type CreateRpcBehavior = "echo" | "network" | { status: number; error: { code: string; message: string; details?: string | null; hint?: string | null } };
@@ -65,6 +69,8 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     rateLimit: { allowed: true, limited_by: null } as RateLimitBehavior,
     /** is_guardian_account() の答え (Contract 11章 裁定1: 保護者アカウントは MCP を使えない) */
     isGuardian: false as GuardianBehavior,
+    /** true なら、データの表 (styles・user_subscriptions・ログを除く) の GET を 500 にする (internal_error の文言の確認。13.2) */
+    failDataReads: false,
     /** 作成の RPC の応答 (PR2) */
     createRpc: "echo" as CreateRpcBehavior,
     /** 本人の user_subscriptions の行 (null なら行が無い)。既定は無料 */
@@ -208,8 +214,10 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
 
     // ---- PostgREST
     if (url.pathname === "/rest/v1/rpc/reserve_mcp_tool_call" && req.method === "POST") {
-      if (behavior.rateLimit === "network") throw new TypeError("fetch failed");
-      return json(200, [behavior.rateLimit]);
+      const rl = behavior.rateLimit;
+      if (rl === "network") throw new TypeError("fetch failed");
+      if ("status" in rl) return json(rl.status, { details: null, hint: null, ...rl.error });
+      return json(200, [rl]);
     }
     if (url.pathname === "/rest/v1/rpc/is_guardian_account" && req.method === "POST") {
       if (behavior.isGuardian === "network") throw new TypeError("fetch failed");
@@ -252,6 +260,9 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
       return stylesQuery(url, headers);
     }
     if (url.pathname.startsWith("/rest/v1/") && req.method === "GET") {
+      if (behavior.failDataReads) {
+        return json(500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
+      }
       if ((headers.accept ?? "").includes("vnd.pgrst.object")) {
         return json(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" });
       }
