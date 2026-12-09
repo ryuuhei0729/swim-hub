@@ -11,7 +11,8 @@
  * 受け渡しコードの発行 (issueBridgeCode) と署名は本物を通し、generateLink だけを service_role のフェイクで数える。
  * 文言は本物の messages (ja) から取る。
  */
-import { createTranslator } from "next-intl";
+import { createTranslator, NextIntlClientProvider } from "next-intl";
+import { renderToString } from "react-dom/server";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +128,8 @@ describe("POST — [連携する] を押したときだけ発行して Worker �
   async function pressConfirm() {
     const button = confirmButton();
     if (!button) throw new Error("[連携する] が無い");
+    // 操作可能になる (hydration が終わる) のを待ってから押す (下の「hydration の前は押せない」を参照)
+    await waitFor(() => expect(button).toBeEnabled());
     await act(async () => {
       fireEvent.click(button);
     });
@@ -154,12 +157,10 @@ describe("POST — [連携する] を押したときだけ発行して Worker �
     delete process.env[key];
     vi.spyOn(console, "error").mockImplementation(() => {});
     await renderPage(STATE);
-    if (confirmButton()) {
-      await pressConfirm();
-      await waitFor(() => expect(screen.getByText(t("linkFailed"))).toBeInTheDocument());
-    } else {
-      expect(screen.getByText(t("linkFailed"))).toBeInTheDocument();
-    }
+    // 確認画面は env を見ずに出る (env は押したときの Server Action で確かめる)
+    expect(confirmButton()).toBeInTheDocument();
+    await pressConfirm();
+    await waitFor(() => expect(screen.getByText(t("linkFailed"))).toBeInTheDocument());
     expect(mocks.generateLink).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
@@ -180,5 +181,53 @@ describe("POST — [連携する] を押したときだけ発行して Worker �
     await waitFor(() => expect(screen.getByText(t("linkFailed"))).toBeInTheDocument());
     expect(mocks.generateLink).not.toHaveBeenCalled();
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================
+// hydration の前は [連携する] を押せない (Reviewer の Low 4。PM 裁定で直す)
+//   読み込み直後 (JS が動く前) に押すと素の form POST になり、CSP の form-action 'self' が
+//   Server Action の 303 による外部の Worker (mcp.swim-hub.app) への移動を止めうる。
+//   サーバーで描いた HTML (renderToString = effect が走らない) では disabled、ブラウザで描き終えた後は押せる、を見る
+// =============================================================================
+describe("[連携する] は画面が操作可能になるまで押せない", () => {
+  async function serverHtmlButton(): Promise<HTMLButtonElement | undefined> {
+    const element = await McpAuthorizePage({
+      params: Promise.resolve({ locale: "ja" }),
+      searchParams: Promise.resolve({ state: STATE }),
+    });
+    const html = renderToString(
+      <NextIntlClientProvider locale="ja" messages={jaMessages}>
+        {element}
+      </NextIntlClientProvider>,
+    );
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return [...doc.querySelectorAll("button")].find((b) => b.textContent?.includes(t("confirmAction")));
+  }
+
+  it("サーバーで描いた HTML (hydration の前) では [連携する] が disabled", async () => {
+    const button = await serverHtmlButton();
+    expect(button, "サーバーの HTML に [連携する] が無い").toBeTruthy();
+    expect(button?.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("サーバーの HTML のメールアドレスの表示は出ている (押せないだけで、確認の文言は先に見える)", async () => {
+    const element = await McpAuthorizePage({
+      params: Promise.resolve({ locale: "ja" }),
+      searchParams: Promise.resolve({ state: STATE }),
+    });
+    const html = renderToString(
+      <NextIntlClientProvider locale="ja" messages={jaMessages}>
+        {element}
+      </NextIntlClientProvider>,
+    );
+    expect(new DOMParser().parseFromString(html, "text/html").body.textContent).toContain(
+      t("confirmMessage", { email: USER.email }),
+    );
+  });
+
+  it("ブラウザで描き終えた (hydration の後の) 画面では [連携する] を押せる", async () => {
+    await renderPage(STATE);
+    await waitFor(() => expect(confirmButton()).toBeEnabled());
   });
 });

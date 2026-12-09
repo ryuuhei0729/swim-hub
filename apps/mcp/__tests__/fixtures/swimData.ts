@@ -278,24 +278,25 @@ const isoDate = (base: Date, plusDays: number) => {
 
 /**
  * ME の個人の練習を n 件だけ持つデータ (ページ送り・has_more の検証用。Contract 12章 R10)。
- * 日付は 2026-01-01 から1日ずつ進み、配列の後ろほど新しい (= DB の先頭 1000 件に新しい練習が入らない)。
- * id は日付と逆順にして、id 順の先頭 1000 件にも最新が入らないようにする。
+ * 日付は 2026-01-01 から1日ずつ進み、配列の後ろほど新しい。id も日付と同じ順に振り、最新ほど id が大きい。
+ * → 配列の順でも id の順でも、最新は末尾に来て、先頭 1000 件 (PostgREST の max_rows の1ページ目) に入らない。
+ *   「order("id") で1ページだけ取る」実装は最新を取りこぼし、R10 の 1000 件超のテストが赤になる
  */
 export function buildManyPracticesTables(n: number): Tables {
   const base = buildTables();
   const practices: Row[] = Array.from({ length: n }, (_, i) => ({
-    id: id("pp000000", n - i), user_id: ME, created_by: ME, team_id: null, date: isoDate(new Date(Date.UTC(2026, 0, 1)), i),
+    id: id("pp000000", i + 1), user_id: ME, created_by: ME, team_id: null, date: isoDate(new Date(Date.UTC(2026, 0, 1)), i),
     title: `練習${i + 1}`, place: null, note: null, attendance_status: null, google_event_id: null, image_paths: [],
     ios_calendar_event_id: null, ...STAMP,
   }));
   return { ...base, practices, practice_logs: [], practice_times: [] };
 }
 
-/** ME の個人の大会を n 件だけ持つデータ (limit・has_more の検証用。並びは buildManyPracticesTables と同じ) */
+/** ME の個人の大会を n 件だけ持つデータ (limit・has_more の検証用。日付と id の振り方は buildManyPracticesTables と同じ) */
 export function buildManyCompetitionsTables(n: number): Tables {
   const base = buildTables();
   const competitions: Row[] = Array.from({ length: n }, (_, i) =>
-    competition(id("cc000000", n - i), ME, `大会${i + 1}`, isoDate(new Date(Date.UTC(2026, 0, 1)), i), 0),
+    competition(id("cc000000", i + 1), ME, `大会${i + 1}`, isoDate(new Date(Date.UTC(2026, 0, 1)), i), 0),
   );
   return { ...base, competitions, records: [], split_times: [], goals: [] };
 }
