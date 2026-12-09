@@ -278,7 +278,7 @@
 
 | 指摘 | 裁定 |
 |---|---|
-| [Medium] 同じ request_id で別の内容を送ると、新しい内容が保存されないまま `already_saved` と返る (LLM は例の UUID を使い回しがち) | 直す。`already_saved` のとき、Worker が保存済みの内容と依頼を比べる (練習: 日付・ログの件数と各ログの種目・距離・本数・セット数。大会: 記録の件数と各記録の種目・距離・タイム)。食い違えば何も返さず `invalid_input` (field `request_id`)、文は「この request_id は別の内容の登録に使われています。新しい UUID で送ってください。」。request_id のエラー文から具体的な UUID の例を外す |
+| [Medium] 同じ request_id で別の内容を送ると、新しい内容が保存されないまま `already_saved` と返る (LLM は例の UUID を使い回しがち) | 直す。`already_saved` のとき、Worker が保存済みの内容と依頼を比べる (練習: 日付・ログの件数と各ログの種目・距離・本数・セット数・タイム。大会: 記録の件数と各記録の種目・距離・タイム。練習のタイムは再確認のレビューを受けて足した)。食い違えば何も返さず `invalid_input` (field `request_id`)、文は「この request_id は別の内容の登録に使われています。新しい UUID で送ってください。」。request_id のエラー文から具体的な UUID の例を外す |
 | [Low] 大会だけが消え、記録 (competition_id が null) が残ったあとの再送で `competition: null` が返り、Worker が TypeError で落ちる | 直す。Worker は `competition` が null でも落ちずに返す (大会は null、`is_best` は false・`previous_best` は null) |
 | [Low] 記録だけが消えたあとの再送が、記録0件のまま `already_saved` | 上の内容の比較で、件数の食い違いとして `invalid_input` になる |
 | [Low] RPC が `competition.mode` を確かめていない | 直す。`existing`・`new` 以外は例外 (`invalid_parameter_value`) |

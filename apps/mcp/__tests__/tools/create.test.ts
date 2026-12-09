@@ -584,7 +584,7 @@ describe("冪等 — request_id (A6)", () => {
   });
 
   // ---- 13.3: 同じ request_id で別の内容を送ったら、保存済みとは返さず invalid_input (field request_id)。何も書かない
-  //   比べる項目: 練習は日付・ログの件数と各ログの種目・距離・本数・セット数。大会は記録の件数と各記録の種目・距離・タイム
+  //   比べる項目: 練習は日付・ログの件数と各ログの種目・距離・本数・セット数・タイム。大会は記録の件数と各記録の種目・距離・タイム
   //   (LLM は例の UUID を使い回しがちで、新しい内容が保存されないまま「保存済み」と返っていた)
   const REUSED = "この request_id は別の内容の登録に使われています。新しい UUID で送ってください。";
   function expectReused(result: ToolResult) {
@@ -608,6 +608,8 @@ describe("冪等 — request_id (A6)", () => {
     ["ログの距離", withLog(0, { distance: 200 })],
     ["ログの本数", withLog(0, { rep_count: 5 })],
     ["ログのセット数", withLog(1, { set_count: 2 })],
+    ["ログのタイムの件数", withLog(0, { times: PRACTICE_INPUT.logs[0]?.times?.slice(0, 7) })],
+    ["ログのタイム (0.01 秒)", withLog(0, { times: ["1:10.13", ...(PRACTICE_INPUT.logs[0]?.times?.slice(1) ?? [])] })],
   ] as Array<[string, Obj]>)("練習: 同じ request_id で%sが違う依頼は invalid_input (request_id) で、何も書かない", async (_label, second) => {
     const { ctx, tables } = setup();
     ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
@@ -616,11 +618,11 @@ describe("冪等 — request_id (A6)", () => {
     expect(JSON.stringify(tables)).toBe(saved);
   });
 
-  it("練習: 比べない項目 (タイトル・場所・メモ・サークル・タイム) だけが違う再送は、これまでどおり already_saved", async () => {
+  it("練習: 比べない項目 (タイトル・場所・メモ・サークル) だけが違う再送は、これまでどおり already_saved", async () => {
     const { ctx } = setup();
     const first = ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
     const second = ok(await callTool("create_practice_log", {
-      ...withLog(0, { circle: 95, note: "言い直し", times: ["1:10.00"] }),
+      ...withLog(0, { circle: 95, note: "言い直し" }),
       title: "言い直した練習", place: "別のプール", note: "メモ",
     }, ctx));
     expect(second.already_saved).toBe(true);

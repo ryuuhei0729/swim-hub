@@ -126,7 +126,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   const { parentId, childId } = await idsFor(ctx.userId, input.request_id);
   // 通し番号はログを先 (1..L)、タイムをその後に数える。タイムの件数が変わっても、ログの id は変わらない
   let timeNumber = input.logs.length;
-  const logs = [];
+  const logs: Array<Omit<SavedLog, "times"> & { times: Array<{ id: string; set_number: number; rep_number: number; time: number | null }> }> = [];
   for (const [logIndex, log] of input.logs.entries()) {
     const id = await childId(logIndex + 1);
     const times = [];
@@ -170,7 +170,16 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
       saved.logs.length === input.logs.length &&
       saved.logs.every((l, i) => {
         const req = input.logs[i];
-        return req && l.style === req.style && l.distance === req.distance && l.rep_count === req.rep_count && l.set_count === req.set_count;
+        const reqTimes = logs[i]?.times ?? [];
+        return (
+          req &&
+          l.style === req.style &&
+          l.distance === req.distance &&
+          l.rep_count === req.rep_count &&
+          l.set_count === req.set_count &&
+          l.times.length === reqTimes.length &&
+          l.times.every((t, j) => Number(t.time) === reqTimes[j]?.time)
+        );
       });
     if (!same) return invalidInput("request_id", REQUEST_ID_REUSED_MESSAGE);
   }
