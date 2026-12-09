@@ -12,11 +12,15 @@
 //   - 最初に保護者を判定する: 保護者なら、対象が見つからなくても 42501・hint guardian_read_only (not_found より先。A9)
 //   - 対象にできるのは本人の個人の行だけ (Contract 14章)。それ以外 (他人・チーム・存在しない) は、どれも同じ
 //     ERRCODE P0002 (no_data_found)・message 'not_found'・hint = 原因になった入力の項目名で拒否し、内容を返さない
-//       記録     user_id = 本人・team_id null・(大会があれば) 大会の team_id null           hint 'record_id'
+//       記録     user_id = 本人・team_id null・(大会があれば) その大会が見えて team_id null  hint 'record_id'
+//                (見えない大会 = RLS で読めない大会。チームを抜けた後のチームの大会など。この代役では表に無い大会。14.2)
 //       大会     user_id = 本人・team_id null                                              hint 'competition_id' (移し先は 'competition')
 //       練習     user_id = 本人・team_id null                                              hint 'practice_id'
 //       練習ログ user_id = 本人・その練習が上の条件を満たす                                hint 'practice_log_id'
 //   - 入れ替え・変更の結果が成り立たない依頼は ERRCODE 22023 (invalid_parameter_value)・hint = 入力の項目名で拒否し、何も書かない
+//   - Google カレンダーと連携した練習・大会 (google_event_id あり) の修正 (mcp_update_practice・mcp_update_competition) と
+//     削除 (mcp_delete_practice) は、本人の行かを確かめた後で ERRCODE 22023・hint 'google_calendar' で拒否し、何も書かない (14.2)。
+//     他人・チームの行は先に P0002 になる (連携しているかを漏らさない)。記録・練習ログはカレンダーに送らないので拒否しない
 //   - 無料プランの上限は DB のトリガ (免除の表を含む) に任せ、拒否されたら関数ごと巻き戻る (23514・hint split_time_limit / practice_time_limit)
 //
 // mcp_update_record(p_payload jsonb) returns jsonb
@@ -28,6 +32,7 @@
 //     Rec = { id, style_id, time, reaction_time, note, pool_type,
 //             competition: { id, title, date, end_date, place, pool_type } | null,
 //             splits: [{ distance, split_time }] (距離の順) }
+//   - set.pool_type の拒否 (22023・hint 'pool') は、移し先の大会を探す (P0002・hint 'competition') より先に判定する
 //   - 移し先 existing は本人の個人の大会だけ (それ以外は P0002・hint 'competition')。new は個人の大会を created_via 'mcp' で作る。
 //     new の id が本人の個人の大会として既にあれば、作らずにその大会へ移す (同じ依頼の再送で大会を増やさない)。
 //     他人・チームの大会の id なら P0002・hint 'competition'。移した後も元の大会は消さない
@@ -54,7 +59,7 @@
 //             times: [{ set_number, rep_number, time }] (セット・本数の順) }
 //   - times の i 番目 (0 始まり) は set_number = i / rep_count + 1、rep_number = i % rep_count + 1 (rep_count は変更後)
 //   - times の件数が 変更後の rep_count × set_count を超えたら 22023・hint 'times'
-//   - 本数・セット数を減らして、既存のタイムが変更後の範囲 (rep_number ≤ rep_count・set_number ≤ set_count) に収まらず、
+//   - 本数・セット数を減らした (どちらかが前より小さい) ときだけ、既存のタイムが変更後の範囲 (rep_number ≤ rep_count・set_number ≤ set_count) に収まらず、
 //     times を渡していなければ 22023・hint 'times'
 //
 // mcp_update_practice(p_payload jsonb) returns jsonb
@@ -106,15 +111,18 @@ export type UpdateRpcOptions = {
 type Obj = Record<string, unknown>;
 
 const has = (o: Obj, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+/** uuid の比較 (Postgres の uuid 型は大文字・小文字を区別しない) */
+const sameId = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
 
 export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, RpcImpl> {
   const uid = options.userId ?? ME;
   let seq = 0;
   const newId = (prefix: string) => `${prefix}-ffff-4fff-8fff-${String((seq += 1)).padStart(12, "0")}`;
 
-  const comp = (t: Tables, cid: unknown) => (cid === null || cid === undefined ? undefined : (t.competitions ?? []).find((c) => c.id === cid));
+  const comp = (t: Tables, cid: unknown) => (cid === null || cid === undefined ? undefined : (t.competitions ?? []).find((c) => sameId(c.id, cid)));
   const styleOf = (t: Tables, sid: unknown) => (t.styles ?? []).find((s) => s.id === sid);
   const ownPersonalCompetition = (c: Row | undefined) => Boolean(c && c.user_id === uid && c.team_id === null);
+  // 大会に紐づく記録は、その大会が見えて (表にあって) team_id が null のときだけ対象 (14.2)
   const usableRecord = (t: Tables, r: Row | undefined) =>
     Boolean(r && r.user_id === uid && r.team_id === null && (r.competition_id === null || comp(t, r.competition_id)?.team_id === null));
   const usablePractice = (p: Row | undefined) => Boolean(p && p.user_id === uid && p.team_id === null);
@@ -161,9 +169,12 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     if (g) return g;
     const payload = (args.p_payload ?? {}) as Obj;
     const set = (payload.set ?? {}) as Obj;
-    const r = (t.records ?? []).find((x) => x.id === payload.id);
+    const r = (t.records ?? []).find((x) => sameId(x.id, payload.id));
     if (!r || !usableRecord(t, r)) return fail(notFoundError("record_id"));
     const before = recordSnap(t, r);
+
+    // 水路は大会に従う: 大会に入っている記録・移す依頼と一緒の set.pool_type は、移し先を探す前に拒否する (本物と同じ順序)
+    if (has(set, "pool_type") && (r.competition_id !== null || has(payload, "competition"))) return fail(invalidParameterError("pool"));
 
     // 移し先
     let targetId: unknown = r.competition_id;
@@ -192,10 +203,7 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
 
     // 水路
     let pool = targetComp ? targetComp.pool_type : r.pool_type;
-    if (has(set, "pool_type")) {
-      if (targetId !== null || has(payload, "competition")) return fail(invalidParameterError("pool"));
-      pool = set.pool_type;
-    }
+    if (has(set, "pool_type")) pool = set.pool_type;
 
     // 種目とラップ
     const styleId = has(set, "style_id") ? set.style_id : r.style_id;
@@ -243,6 +251,7 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     const set = (payload.set ?? {}) as Obj;
     const c = comp(t, payload.id);
     if (!c || !ownPersonalCompetition(c)) return fail(notFoundError("competition_id"));
+    if (c.google_event_id !== null && c.google_event_id !== undefined) return fail(invalidParameterError("google_calendar"));
     const before = compSnap(c);
     const next = { ...c };
     for (const k of ["title", "date", "end_date", "place", "pool_type"]) if (has(set, k)) next[k] = set[k];
@@ -266,7 +275,7 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     if (g) return g;
     const payload = (args.p_payload ?? {}) as Obj;
     const set = (payload.set ?? {}) as Obj;
-    const l = (t.practice_logs ?? []).find((x) => x.id === payload.id);
+    const l = (t.practice_logs ?? []).find((x) => sameId(x.id, payload.id));
     if (!l || !usableLog(t, l)) return fail(notFoundError("practice_log_id"));
     const before = logSnap(t, l);
     const rep = Number(has(set, "rep_count") ? set.rep_count : l.rep_count);
@@ -275,7 +284,8 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     const replacing = has(payload, "times");
     const times = replacing ? (payload.times as number[]) : [];
     if (replacing && times.length > rep * sets) return fail(invalidParameterError("times"));
-    if (!replacing && existing.some((x) => Number(x.rep_number) > rep || Number(x.set_number) > sets)) {
+    const shrinking = rep < Number(l.rep_count) || sets < Number(l.set_count);
+    if (!replacing && shrinking && existing.some((x) => Number(x.rep_number) > rep || Number(x.set_number) > sets)) {
       return fail(invalidParameterError("times"));
     }
     if (replacing) {
@@ -301,8 +311,9 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     if (g) return g;
     const payload = (args.p_payload ?? {}) as Obj;
     const set = (payload.set ?? {}) as Obj;
-    const p = (t.practices ?? []).find((x) => x.id === payload.id);
+    const p = (t.practices ?? []).find((x) => sameId(x.id, payload.id));
     if (!p || !usablePractice(p)) return fail(notFoundError("practice_id"));
+    if (p.google_event_id !== null && p.google_event_id !== undefined) return fail(invalidParameterError("google_calendar"));
     const before = practiceSnap(p);
     for (const k of ["date", "title", "place", "note"]) if (has(set, k)) p[k] = set[k];
     p.updated_at = UPDATED_AT;
@@ -313,7 +324,7 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     const g = guard();
     if (g) return g;
     const payload = (args.p_payload ?? {}) as Obj;
-    const r = (t.records ?? []).find((x) => x.id === payload.id);
+    const r = (t.records ?? []).find((x) => sameId(x.id, payload.id));
     if (!r || !usableRecord(t, r)) return fail(notFoundError("record_id"));
     const deleted = recordSnap(t, r);
     t.records = (t.records ?? []).filter((x) => x.id !== r.id);
@@ -326,8 +337,9 @@ export function updateRpcFake(options: UpdateRpcOptions = {}): Record<string, Rp
     const g = guard();
     if (g) return g;
     const payload = (args.p_payload ?? {}) as Obj;
-    const p = (t.practices ?? []).find((x) => x.id === payload.id);
+    const p = (t.practices ?? []).find((x) => sameId(x.id, payload.id));
     if (!p || !usablePractice(p)) return fail(notFoundError("practice_id"));
+    if (p.google_event_id !== null && p.google_event_id !== undefined) return fail(invalidParameterError("google_calendar"));
     const logIds = (t.practice_logs ?? []).filter((l) => l.practice_id === p.id).map((l) => l.id);
     const timeCount = (t.practice_times ?? []).filter((x) => logIds.includes(x.practice_log_id)).length;
     const deleted = { ...practiceSnap(p), log_count: logIds.length, time_count: timeCount };

@@ -361,14 +361,29 @@ const STAMP_SUB = {
 
 // -----------------------------------------------------------------------------
 // 修正・削除ツール (PR2b) 用。buildCreateTables に次の行を足す (読み取り・作成のテストの期待値は変えない)
-//   R.NOCOMP        ME の大会に紐づかない記録 50m Fr 27.50 短水路 (水路を update_my_record で直接変えられる唯一の形)
-//   R.IN_TEAM_COMP  ME の記録 (team_id は null) だが、入っている大会がチームの大会 (C.TEAM_MEET) → 対象外 (Contract 14章)
-//   timer_handoffs  R.BR1 を作ったタイマーの受け渡し (consumed_record_id = R.BR1)。記録を消すと参照が NULL になり行は残る
+//   大会の google_event_id は null にする (Google カレンダーと連携した大会・練習は MCP から直せない。14.2)。連携しているのは C2.GCAL・P2.GCAL だけ
+//   R2.NOCOMP          ME の大会に紐づかない記録 50m Fr 27.50 短水路 (水路を update_my_record で直接変えられる唯一の形)
+//   R2.IN_TEAM_COMP    ME の記録 (team_id は null) だが、入っている大会がチームの大会 (C.TEAM_MEET) → 対象外 (Contract 14章)
+//   R2.IN_HIDDEN_COMP  ME の記録 (team_id は null) だが、入っている大会が利用者から見えない (チームを抜けた後など。RLS で
+//                      読めないので、この表にも無い) → 対象外 (14.2)
+//   C2.GCAL / P2.GCAL  Google カレンダーと連携した本人の個人の大会 (記録 R2.IN_GCAL_COMP) と練習 (ログ L2.IN_GCAL)
+//   C2.NOTITLE         大会名が null の本人の個人の大会 (14.2: 本文に null と出さない)
+//   timer_handoffs     R.BR1 を作ったタイマーの受け渡し (consumed_record_id = R.BR1)。記録を消すと参照が NULL になり行は残る
 // -----------------------------------------------------------------------------
 export const R2 = {
   NOCOMP: id("r0000000", 21),
   IN_TEAM_COMP: id("r0000000", 22),
+  IN_HIDDEN_COMP: id("r0000000", 23),
+  IN_GCAL_COMP: id("r0000000", 24),
 } as const;
+export const C2 = {
+  GCAL: id("c0000000", 21),
+  NOTITLE: id("c0000000", 22),
+  /** 利用者から見えないチームの大会 (表に無い) */
+  HIDDEN: id("c0000000", 23),
+} as const;
+export const P2 = { GCAL: id("p0000000", 21) } as const;
+export const L2 = { IN_GCAL: id("l0000000", 21) } as const;
 export const TIMER_HANDOFF = id("h0000000", 1);
 /** 保護者アカウント (自分の水泳データを持たない) */
 export const GUARDIAN = "44444444-4444-4444-8444-444444444444";
@@ -377,10 +392,27 @@ export function buildUpdateTables(sub: SubscriptionRow | null = FREE): Tables {
   const base = buildCreateTables(sub);
   return {
     ...base,
+    competitions: [
+      ...(base.competitions ?? []).map((c) => ({ ...c, google_event_id: null })),
+      competition(C2.GCAL, ME, "カレンダー連携の大会", "2026-12-13", 0, { google_event_id: "gcal-qa-competition" }),
+      competition(C2.NOTITLE, ME, "", "2026-10-10", 0, { title: null, google_event_id: null }),
+    ],
     records: [
       ...(base.records ?? []),
       record(R2.NOCOMP, ME, null, 2, 27.5, 0),
       record(R2.IN_TEAM_COMP, ME, C.TEAM_MEET, 14, 65.0, 0),
+      record(R2.IN_HIDDEN_COMP, ME, C2.HIDDEN, 15, 140.0, 0),
+      record(R2.IN_GCAL_COMP, ME, C2.GCAL, 13, 33.0, 0),
+    ],
+    practices: [
+      ...(base.practices ?? []),
+      { id: P2.GCAL, user_id: ME, created_by: ME, team_id: null, date: "2026-12-07", title: "カレンダー連携の練習", place: null,
+        note: null, attendance_status: null, google_event_id: "gcal-qa-practice", image_paths: [], ios_calendar_event_id: null, ...STAMP },
+    ],
+    practice_logs: [
+      ...(base.practice_logs ?? []),
+      { id: L2.IN_GCAL, user_id: ME, practice_id: P2.GCAL, style: "Fr", swim_category: "Swim", rep_count: 2, set_count: 1,
+        distance: 50, circle: null, note: null, video_path: null, video_thumbnail_path: null, ...STAMP },
     ],
     timer_handoffs: [
       { id: TIMER_HANDOFF, user_id: ME, race_distance: 100, finish_time: 62.34, splits: [], finish_memo: null, video_path: null,

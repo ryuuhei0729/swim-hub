@@ -51,12 +51,15 @@ import type { Row, Tables } from "../fixtures/supabaseFake";
 import {
   buildUpdateTables,
   C,
+  C2,
   FREE,
   GUARDIAN,
   L,
+  L2,
   ME,
   OTHER,
   P,
+  P2,
   PREMIUM,
   R,
   R2,
@@ -185,6 +188,12 @@ const M_FR_BEFORE = {
     { set_number: 2, rep_number: 4, time: "1:10.05" },
   ],
 };
+/** hint splits の文 (14.2: ラップを渡さなかった場合にも、渡した場合にも通じる文) */
+const SPLITS_MESSAGE = "変更後の距離を超える地点のラップがあります。ラップを、変更後の種目の距離以下の地点だけで指定し直してください。";
+/** Google カレンダーと連携した練習・大会の拒否の文 (14.2。一字一句) */
+const GCAL_PRACTICE_MESSAGE = "この練習は Google カレンダーと連携しています。カレンダーにも反映されるよう、SwimHub のアプリから変更してください。";
+const GCAL_COMPETITION_MESSAGE = "この大会は Google カレンダーと連携しています。カレンダーにも反映されるよう、SwimHub のアプリから変更してください。";
+
 const MORNING_BEFORE = { date: "2026-12-01", title: "朝練", place: "市民プール", note: "調子よし" };
 
 // =============================================================================
@@ -299,7 +308,9 @@ describe("update_my_record — 種目・距離の変更とラップ (A18)", () =
   it("100m → 50m で、変更後の距離を超えるラップ (100m) があり splits を渡さなければ invalid_input (splits) で何も変えない", async () => {
     const { ctx, tables } = setup();
     const before = snapshot(tables);
-    expectInvalid(await callTool("update_my_record", { record_id: R.BR1, distance: 50 }, ctx), "splits", ["ラップも一緒に指定してください"]);
+    const result = await callTool("update_my_record", { record_id: R.BR1, distance: 50 }, ctx);
+    expectInvalid(result, "splits");
+    expect(textOf(result)).toBe(SPLITS_MESSAGE);
     expect(snapshot(tables)).toBe(before);
   });
 
@@ -354,7 +365,10 @@ describe("update_my_record — 種目・距離の変更とラップ (A18)", () =
   it("渡したラップが種目の距離を超える (100m に 150m) なら invalid_input (splits) で何も変えない", async () => {
     const { ctx, tables } = setup();
     const before = snapshot(tables);
-    expectInvalid(await callToolRaw("update_my_record", { record_id: R.BR1, splits: [{ distance: 150, time: "1:30.00" }] }, ctx), "splits");
+    const result = await callToolRaw("update_my_record", { record_id: R.BR1, splits: [{ distance: 150, time: "1:30.00" }] }, ctx);
+    expectInvalid(result, "splits");
+    // ラップを渡した場合にも通じる文 (「ラップも一緒に指定してください」と言わない。14.2)
+    expect(textOf(result)).toBe(SPLITS_MESSAGE);
     expect(snapshot(tables)).toBe(before);
   });
 
@@ -419,6 +433,13 @@ describe("update_my_record — 水路 (A19)", () => {
       after: { event: "50m Fr", time: "27.50", reaction_time: null, note: null, pool: "長水路", competition: null, splits: [] },
       best_changes: [{ event: "50m Fr", pool: "長水路", before: null, after: "27.50" }],
     });
+  });
+
+  it("水路を一緒に渡した移動は、移し先が他人の大会でも not_found ではなく invalid_input (pool) が先 (本物の RPC の順序)", async () => {
+    const { ctx, tables } = setup();
+    const before = snapshot(tables);
+    expectInvalid(await callToolRaw("update_my_record", { record_id: R2.NOCOMP, competition: { id: C.OTHERS }, pool: "25m" }, ctx), "pool");
+    expect(snapshot(tables)).toBe(before);
   });
 
   it("別の大会へ移す依頼と水路を一緒に渡すと invalid_input (pool。水路は移し先の大会に従う)", async () => {
@@ -710,6 +731,7 @@ describe("記録の対象外 — 他人・チームの記録は not_found (A7・
     ["本人のチームの記録 (records.team_id あり)", R.TEAM],
     ["他人が作ったチームの大会の本人の記録", R.TEAM2],
     ["本人の記録 (team_id なし) だがチームの大会に入っている", R2.IN_TEAM_COMP],
+    ["本人の記録 (team_id なし) だが、入っている大会が見えない (チームを抜けた後など。14.2)", R2.IN_HIDDEN_COMP],
     ["存在しない記録", MISSING_RECORD],
   ];
 
@@ -833,6 +855,9 @@ describe("delete_my_practice", () => {
 describe("保護者アカウント — read_only_account (A9)", () => {
   const CALLS: Array<[string, Obj]> = [
     ["update_my_record", { record_id: R.BR1, time: "1:00.00" }],
+    // 種目・距離の片方だけ: Worker が今の記録を探して見つからなくても、not_found ではなく閲覧専用 (14.2)
+    ["update_my_record", { record_id: R.BR1, style: "Fr" }],
+    ["update_my_record", { record_id: R.BR1, distance: 200 }],
     ["update_my_competition", { competition_id: C.WINTER, title: "x" }],
     ["update_my_practice_log", { practice_log_id: L.M_FR, note: "x" }],
     ["update_my_practice", { practice_id: P.MORNING, title: "x" }],
@@ -894,6 +919,7 @@ const INVALID: Array<[string, string, Obj, string, string[]?]> = [
   ["update_my_record", "ラップの中の知らない入力キー (lap)", { record_id: R.BR1, splits: [{ distance: 50, time: "29.50", lap: 1 }] }, "splits"],
   ["update_my_record", "リアクションタイムが負数", { record_id: R.BR1, reaction_time: -0.1 }, "reaction_time"],
   ["update_my_record", "移し先の大会の id が UUID でない", { record_id: R.BR1, competition: { id: "abc" } }, "competition"],
+  ["update_my_record", "移し先の大会の id が 8-4-4-4-12 だが16進でない (14.2: DB の型エラーにしない)", { record_id: R.BR1, competition: { id: "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz" } }, "competition"],
   ["update_my_record", "移し先に id と新しい大会の情報を両方渡す", { record_id: R.BR1, competition: { id: C.JAPAN, title: "記録会" } }, "competition"],
   ["update_my_record", "新しい大会の水路が無い", { record_id: R.BR1, competition: { title: "記録会", date: "2026-12-06" } }, "competition"],
   ["update_my_record", "新しい大会の日付が実在しない", { record_id: R.BR1, competition: { ...NEW_COMP_OK, date: "2026-13-01" } }, "competition"],
@@ -954,5 +980,100 @@ describe("A3 — 修正・削除の不正な入力は invalid_input で、RPC �
     const { fake, ctx } = setup();
     expectError(await callToolRaw(name, input, ctx), "invalid_input");
     expect(writeRpcCalls(fake)).toEqual([]);
+  });
+});
+
+// =============================================================================
+// 14.2: Google カレンダーと連携した練習・大会は、修正・削除しない (予定が取り残されるので、アプリから変更してもらう)
+//   記録・練習ログはカレンダーに送らない (apps/web/lib/google-calendar.ts は練習・大会のタイトル・日付・場所・メモだけ) ので拒否しない
+// =============================================================================
+describe("Google カレンダーと連携した練習・大会 (14.2)", () => {
+  it.each([
+    ["update_my_practice: タイトル", "update_my_practice", { practice_id: P2.GCAL, title: "書き換え" }, "practice_id", GCAL_PRACTICE_MESSAGE],
+    ["update_my_practice: 日付", "update_my_practice", { practice_id: P2.GCAL, date: "2026-12-08" }, "practice_id", GCAL_PRACTICE_MESSAGE],
+    ["delete_my_practice", "delete_my_practice", { practice_id: P2.GCAL }, "practice_id", GCAL_PRACTICE_MESSAGE],
+    ["update_my_competition: 大会名", "update_my_competition", { competition_id: C2.GCAL, title: "書き換え" }, "competition_id", GCAL_COMPETITION_MESSAGE],
+    ["update_my_competition: 水路", "update_my_competition", { competition_id: C2.GCAL, pool: "50m" }, "competition_id", GCAL_COMPETITION_MESSAGE],
+  ] as Array<[string, string, Obj, string, string]>)("%s は何も変えずに invalid_input で、アプリから変更するよう案内する", async (_label, name, input, field, message) => {
+    const { ctx, tables } = setup();
+    const before = snapshot(tables);
+    const result = await callTool(name, input, ctx);
+    expect({ isError: result.isError, sc: result.structuredContent, text: textOf(result) }).toEqual({
+      isError: true,
+      sc: { code: "invalid_input", field, message },
+      text: message,
+    });
+    expect(snapshot(tables)).toBe(before);
+  });
+
+  it("連携していない練習 (google_event_id が null) は、これまでどおり直せる・消せる (上の拒否が「何でも拒否」でないことの対)", async () => {
+    const a = setup();
+    ok(await callTool("update_my_practice", { practice_id: P.MORNING, title: "夕練" }, a.ctx));
+    const b = setup();
+    ok(await callTool("delete_my_practice", { practice_id: P.MORNING }, b.ctx));
+    expect(row(b.tables, "practices", P.MORNING)).toBeUndefined();
+  });
+
+  it("連携していない大会は、これまでどおり直せる", async () => {
+    const { ctx } = setup();
+    ok(await callTool("update_my_competition", { competition_id: C.WINTER, title: "冬季記録会 (公認)" }, ctx));
+  });
+
+  it("連携した大会に入っている記録のタイムは直せる (記録はカレンダーに送らない)", async () => {
+    const { ctx, tables } = setup();
+    const sc = ok(await callTool("update_my_record", { record_id: R2.IN_GCAL_COMP, time: "32.80" }, ctx));
+    expect((sc.after as Obj).time).toBe("32.80");
+    expect(row(tables, "records", R2.IN_GCAL_COMP)?.time).toBe(32.8);
+  });
+
+  it("連携した練習の中の練習ログは直せる (練習ログはカレンダーに送らない)", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("update_my_practice_log", { practice_log_id: L2.IN_GCAL, note: "フォーム重視" }, ctx));
+    expect((sc.after as Obj).note).toBe("フォーム重視");
+  });
+});
+
+// =============================================================================
+// 14.2: 対象の id の大文字・小文字、大会名が null の大会、範囲外の既存タイム
+// =============================================================================
+describe("14.2 の細部", () => {
+  it("大文字の record_id で種目だけを渡しても、本人の記録なら直せる (今の距離を引き継いで style_id 3)", async () => {
+    const { fake, ctx } = setup();
+    const sc = ok(await callTool("update_my_record", { record_id: R.BR1.toUpperCase(), style: "Fr" }, ctx));
+    const payload = payloadOf(fake, "mcp_update_record");
+    expect({ id: String(payload.id).toLowerCase(), set: payload.set }).toEqual({ id: R.BR1, set: { style_id: 3 } });
+    expect((sc.after as Obj).event).toBe("100m Fr");
+  });
+
+  it("大文字の record_id で距離だけを渡しても、本人の記録なら直せる (今の種目を引き継いで style_id 11)", async () => {
+    const { fake, ctx } = setup();
+    ok(await callTool("update_my_record", { record_id: R.BR1.toUpperCase(), distance: 200 }, ctx));
+    expect(payloadOf(fake, "mcp_update_record").set).toEqual({ style_id: 11 });
+  });
+
+  it("保護者でない利用者が、本人のものでない記録に種目だけを渡すと not_found (閲覧専用にしない)", async () => {
+    const { ctx } = setup();
+    const sc = expectError(await callTool("update_my_record", { record_id: R.O1, style: "Fr" }, ctx), "not_found");
+    expect(sc.field).toBe("record_id");
+  });
+
+  it("大会名が null の大会を直すと、本文に null と出さず「(大会名なし)」と出す", async () => {
+    const { ctx } = setup();
+    const result = await callTool("update_my_competition", { competition_id: C2.NOTITLE, place: "QA 会場" }, ctx);
+    ok(result);
+    const text = textOf(result);
+    expect(text).toContain("(大会名なし)");
+    expect(hasToken(text, "null")).toBe(false);
+  });
+
+  it("本数・セット数を減らさない修正は、範囲外の既存タイムが (古いデータに) あっても拒否しない (本物の RPC と同じ)", async () => {
+    const { ctx, tables } = setup();
+    // L.M_FR は 4本×2セット。範囲外の 5本目のタイムが既にある古いデータ
+    tables.practice_times?.push({
+      id: "t0000000-0000-4000-8000-000000000099", user_id: ME, practice_log_id: L.M_FR, rep_number: 5, set_number: 1, time: 72.5,
+      created_at: "2026-11-16T01:23:45.000Z", updated_at: "2026-11-16T01:23:45.000Z",
+    });
+    const sc = ok(await callTool("update_my_practice_log", { practice_log_id: L.M_FR, note: "メモだけ直す" }, ctx));
+    expect((sc.after as Obj).note).toBe("メモだけ直す");
   });
 });

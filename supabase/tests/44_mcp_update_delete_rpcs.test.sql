@@ -43,6 +43,10 @@
 -- mcp_delete_practice(p_payload jsonb) returns jsonb     p_payload = { "id" }
 --   返り値 = { "deleted": { "id", "date", "title", "place", "note", "log_count", "time_count" } }
 --
+--   Google カレンダーと連携した練習・大会 (google_event_id あり) の修正 (mcp_update_practice・mcp_update_competition) と
+--   削除 (mcp_delete_practice) は、本人の行かを確かめた後で 22023・hint 'google_calendar' (14.2)
+--   記録が大会に紐づくなら、その大会が見えて team_id が null のときだけ対象 (見えないチームの大会に入った記録は P0002。14.2)
+--
 -- 外部キーの実測 (2026-12-09、ローカル DB): records・practices・practice_logs を参照する外部キーは全部 CASCADE か SET NULL で、
 -- 削除を止める参照は無い。timer_handoffs.consumed_record_id・scanner_handoffs.consumed_practice_id・
 -- milestone_achievements・relay_record_legs は SET NULL、split_times・practice_times・practice_logs・免除の表・
@@ -58,7 +62,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(177);
+select plan(195);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -255,6 +259,30 @@ insert into public.scanner_handoffs (id, user_id, menu, swimmers, consumed_at, c
    jsonb_build_object('distance', 100, 'repCount', 6, 'setCount', 3, 'circle', 90, 'description', '6x3x100'), '[]'::jsonb,
    now(), public.qa_p(4));
 
+-- 14.2 のフィクスチャ
+--   チーム T2 (作成者 02。01 はメンバーでない) の大会 c10 に、本人 (01) の記録 r23 (team_id null) が入っている → 01 から大会が見えない
+--   c11 本人の大会・p06 本人の練習は Google カレンダーと連携 (google_event_id あり)。r24 は c11 の記録、l08 は p06 のログ
+--   p07 他人の練習 (連携あり)。l10 本人のログ (2本×1) に範囲外の 3本目のタイムがある古いデータ。r25 は O 章の水路と移し先の順序用
+insert into public.teams (id, name, invite_code, created_by) values
+  (public.qa_id('44448000', 2), 'QA MCP UPDATE T2', 'QA-MCP-UPDATE-T2', public.qa_u(2));
+insert into public.team_memberships (team_id, user_id, role, status, is_active, joined_at, is_swimmer) values
+  (public.qa_id('44448000', 2), public.qa_u(2), 'admin', 'approved', true, '2026-01-01', true);
+insert into public.competitions (id, user_id, created_by, team_id, title, date, pool_type, google_event_id) values
+  (public.qa_c(10), public.qa_u(2), public.qa_u(2), public.qa_id('44448000', 2), 'QA 見えないチームの大会', '2026-11-10', 0, null),
+  (public.qa_c(11), public.qa_u(1), public.qa_u(1), null, 'QA カレンダー連携の大会', '2026-11-11', 0, 'qa-gcal-c11');
+insert into public.records (id, user_id, competition_id, style_id, time, pool_type, team_id) values
+  (public.qa_r(23), public.qa_u(1), public.qa_c(10), 10, 65.00, 0, null),
+  (public.qa_r(24), public.qa_u(1), public.qa_c(11), 2,  28.00, 0, null),
+  (public.qa_r(25), public.qa_u(1), public.qa_c(1),  10, 63.60, 0, null);
+insert into public.practices (id, user_id, created_by, team_id, date, title, google_event_id) values
+  (public.qa_p(6), public.qa_u(1), public.qa_u(1), null, '2026-12-06', 'QA カレンダー連携の練習', 'qa-gcal-p06'),
+  (public.qa_p(7), public.qa_u(2), public.qa_u(2), null, '2026-12-07', 'QA 他人の連携の練習', 'qa-gcal-p07');
+insert into public.practice_logs (id, user_id, practice_id, style, swim_category, distance, rep_count, set_count) values
+  (public.qa_l(8),  public.qa_u(1), public.qa_p(6), 'Fr', 'Swim', 50, 2, 1),
+  (public.qa_l(10), public.qa_u(1), public.qa_p(1), 'Fr', 'Swim', 50, 2, 1);
+insert into public.practice_times (user_id, practice_log_id, set_number, rep_number, time)
+select public.qa_u(1), public.qa_l(10), 1, n, 30 + n from generate_series(1, 3) n;
+
 -- =============================================================================
 -- A. 関数の定義 (36)
 -- =============================================================================
@@ -312,7 +340,7 @@ select ok((select reaction_time = 0.62 and time = 62.45 from public.records wher
 select is(public.qa_ret('b3') ->> 'error', null, 'B-12: created_via mcp の記録も直せる');
 
 -- =============================================================================
--- C. 対象外の記録は存在しても P0002 で、内容を返さない (A7・A11) (13)
+-- C. 対象外の記録は存在しても P0002 で、内容を返さない (A7・A11) (17)
 -- =============================================================================
 select public.qa_login_as(public.qa_u(1));
 select public.qa_call('c1', 'mcp_update_record', jsonb_build_object('id', public.qa_r(2), 'set', jsonb_build_object('time', 70))) is not null;
@@ -340,6 +368,19 @@ select is(public.qa_err('c6'), '{"error": "P0002", "hint": "record_id"}'::jsonb,
 select is(public.qa_err('c7'), '{"error": "P0002", "hint": "record_id"}'::jsonb, 'C-12: チームの大会の記録の削除は P0002');
 select is((select count(*)::int from public.records where id in (public.qa_r(2), public.qa_r(3), public.qa_r(4))), 3,
   'C-13: 対象外の記録は消えない');
+
+-- 14.2: 本人がメンバーでないチームの大会 (RLS で見えない) に入った本人の記録 (team_id null)
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('c8', 'mcp_update_record', jsonb_build_object('id', public.qa_r(23), 'set', jsonb_build_object('time', 70))) is not null;
+select public.qa_logout();
+select is(public.qa_err('c8'), '{"error": "P0002", "hint": "record_id"}'::jsonb,
+  'C-14: 見えないチームの大会に入った本人の記録 (team_id null) の修正は P0002 (14.2)');
+select is((select time from public.records where id = public.qa_r(23)), 65.00::numeric, 'C-15: その記録は変わらない');
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('c9', 'mcp_delete_record', jsonb_build_object('id', public.qa_r(23))) is not null;
+select public.qa_logout();
+select is(public.qa_err('c9'), '{"error": "P0002", "hint": "record_id"}'::jsonb, 'C-16: 見えないチームの大会に入った本人の記録の削除も P0002');
+select is((select count(*)::int from public.records where id = public.qa_r(23)), 1, 'C-17: その記録は消えない');
 
 -- =============================================================================
 -- D. ラップの入れ替え: 入れ直しが拒否されたら元のラップが残る (A10)・免除・Premium (14)
@@ -659,6 +700,55 @@ select ok((select count(*) = 2 from public.practices where id in (public.qa_p(2)
           and (select count(*) = 2 from public.practice_logs where id in (public.qa_l(3), public.qa_l(4)))
           and (select count(*) = 4 from public.practice_times where practice_log_id in (public.qa_l(3), public.qa_l(4))),
   'K-10: チーム・他人の練習とそのログ・タイム (他のメンバーの分を含む) は消えない');
+
+-- =============================================================================
+-- N. Google カレンダーと連携した練習・大会は、修正・削除しない (14.2) (10)
+--    記録・練習ログはカレンダーに送らないので、連携した大会の記録・連携した練習のログは直せる
+-- =============================================================================
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('n1', 'mcp_update_competition', jsonb_build_object('id', public.qa_c(11), 'set', jsonb_build_object('title', 'QA 書き換え'))) is not null;
+select public.qa_call('n2', 'mcp_update_competition', jsonb_build_object('id', public.qa_c(11), 'set', jsonb_build_object('pool_type', 1))) is not null;
+select public.qa_call('n3', 'mcp_update_practice', jsonb_build_object('id', public.qa_p(6), 'set', jsonb_build_object('date', '2026-12-08'))) is not null;
+select public.qa_call('n4', 'mcp_delete_practice', jsonb_build_object('id', public.qa_p(6))) is not null;
+select public.qa_call('n5', 'mcp_update_practice', jsonb_build_object('id', public.qa_p(7), 'set', jsonb_build_object('title', 'QA'))) is not null;
+select public.qa_call('n6', 'mcp_delete_practice', jsonb_build_object('id', public.qa_p(7))) is not null;
+select public.qa_logout();
+select is(public.qa_err('n1'), '{"error": "22023", "hint": "google_calendar"}'::jsonb, 'N-1: 連携した大会の大会名の修正は 22023・hint google_calendar');
+select is(public.qa_err('n2'), '{"error": "22023", "hint": "google_calendar"}'::jsonb, 'N-2: 連携した大会の水路の修正も 22023');
+select ok((select title = 'QA カレンダー連携の大会' and pool_type = 0 from public.competitions where id = public.qa_c(11))
+          and (select pool_type = 0 from public.records where id = public.qa_r(24)),
+  'N-3: 連携した大会も、その記録の水路も変わらない');
+select is(public.qa_err('n3'), '{"error": "22023", "hint": "google_calendar"}'::jsonb, 'N-4: 連携した練習の日付の修正は 22023・hint google_calendar');
+select is(public.qa_err('n4'), '{"error": "22023", "hint": "google_calendar"}'::jsonb, 'N-5: 連携した練習の削除も 22023');
+select ok((select date = '2026-12-06' from public.practices where id = public.qa_p(6))
+          and (select count(*) = 1 from public.practice_logs where id = public.qa_l(8)),
+  'N-6: 連携した練習は変わらず、消えず、ログも残る');
+select ok(public.qa_err('n5') = '{"error": "P0002", "hint": "practice_id"}'::jsonb and public.qa_err('n6') = '{"error": "P0002", "hint": "practice_id"}'::jsonb,
+  'N-7: 他人の連携した練習は P0002 (連携しているかを漏らさない)');
+select ok((select title = 'QA 他人の連携の練習' from public.practices where id = public.qa_p(7)), 'N-8: 他人の練習は変わらない');
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('n7', 'mcp_update_record', jsonb_build_object('id', public.qa_r(24), 'set', jsonb_build_object('time', 27.80))) is not null;
+select public.qa_call('n8', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(8), 'set', jsonb_build_object('note', 'QA 連携した練習のログ'))) is not null;
+select public.qa_logout();
+select ok(public.qa_ret('n7') ->> 'error' is null and (select time = 27.80 from public.records where id = public.qa_r(24)),
+  'N-9: 連携した大会に入っている記録のタイムは直せる (記録はカレンダーに送らない)');
+select ok(public.qa_ret('n8') ->> 'error' is null and (select note = 'QA 連携した練習のログ' from public.practice_logs where id = public.qa_l(8)),
+  'N-10: 連携した練習のログは直せる (練習ログはカレンダーに送らない)');
+
+-- =============================================================================
+-- O. 範囲外の既存タイムの拒否は本数・セット数を減らしたときだけ / 水路の拒否は移し先を探すより先 (4)
+-- =============================================================================
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('o1', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(10), 'set', jsonb_build_object('note', 'QA メモだけ'))) is not null;
+select public.qa_call('o2', 'mcp_update_record', jsonb_build_object('id', public.qa_r(25), 'set', jsonb_build_object('pool_type', 1),
+  'competition', jsonb_build_object('mode', 'existing', 'id', public.qa_c(3)))) is not null;
+select public.qa_logout();
+select is(public.qa_ret('o1') ->> 'error', null, 'O-1: 本数・セット数を減らさない修正は、範囲外の既存タイム (古いデータ) があっても通る');
+select ok((select note = 'QA メモだけ' and rep_count = 2 from public.practice_logs where id = public.qa_l(10)) and public.qa_times(public.qa_l(10)) = '1-1:31.00,1-2:32.00,1-3:33.00',
+  'O-2: メモだけが変わり、既存のタイムは残る');
+select is(public.qa_err('o2'), '{"error": "22023", "hint": "pool"}'::jsonb,
+  'O-3: 水路と一緒に他人の大会へ移す依頼は、P0002 (移し先) より先に 22023・hint pool');
+select ok((select competition_id = public.qa_c(1) and pool_type = 0 from public.records where id = public.qa_r(25)), 'O-4: 記録は移らず、水路も変わらない');
 
 -- =============================================================================
 -- L. 保護者アカウント: 対象が無くても、まず 42501・guardian_read_only (A9) (7)

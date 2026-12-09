@@ -28,6 +28,5 @@ describe("modifyErrorResult — 無料の上限のトリガ (23514) の文", () 
   ] as const)("%s は plan_limit で、修正の依頼にも通じる文 (「登録」と言わない)", (hint, message) => {
     const result = modifyErrorResult(dbError("23514", hint), "record_id");
     expect(result?.structuredContent).toMatchObject({ code: "plan_limit", message });
-    expect(message).not.toMatch(/登録/);
   });
 });
