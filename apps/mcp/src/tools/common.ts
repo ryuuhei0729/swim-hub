@@ -188,11 +188,11 @@ export async function isPremiumUser(ctx: ToolContext): Promise<boolean> {
   return checkIsPremium({ plan: row.plan, status: row.status, cancelAtPeriodEnd: false, premiumExpiresAt: row.premium_expires_at, trialEnd: null });
 }
 
-/** RPC の書き込みエラーのうち、利用者に伝えるもの。それ以外は DbError にする (生のエラーは返さない) */
 export function readOnlyResult(): ToolResult {
   return errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは登録・修正・削除ができません。");
 }
 
+/** RPC の書き込みエラーのうち、利用者に伝えるもの。それ以外は DbError にする (生のエラーは返さない) */
 export function writeErrorResult(error: PostgrestError): ToolResult | null {
   if (error.code === "42501" && error.hint === "guardian_read_only") {
     return readOnlyResult();
