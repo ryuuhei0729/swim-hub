@@ -34,12 +34,28 @@ export function shouldShowRightFade(params: {
   return isScrollable && !isAtEnd;
 }
 
+/**
+ * フェードの透明側の色。"#RRGGBB" と同じ RGB で不透明度 0 にする。
+ * "transparent" (= 黒の透明) や白の透明から背景色へ向かうと、途中が灰色や白に濁って帯に見えるため
+ */
+export function transparentOf(hex: string): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return "rgba(255,255,255,0)";
+  const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h ?? "ff", 16));
+  return `rgba(${r},${g},${b},0)`;
+}
+
 export interface ChipScrollRowProps {
   children: React.ReactNode;
   /** ScrollView 自体のスタイル。下線などスクロールしても動かない装飾に使う */
   style?: StyleProp<ViewStyle>;
   /** 既定の chipRow (横並び + gap 6) にマージされる */
   contentContainerStyle?: StyleProp<ViewStyle>;
+  /**
+   * 右端のフェードの色 ("#RRGGBB")。行を置いた場所の背景色に合わせる (既定は白いカードの上の #FFFFFF)。
+   * 背景と違う色だと、右端に帯が見える (2026-12-08 記録タブの種目のボタンで白い帯が見えた)
+   */
+  fadeColor?: string;
 }
 
 /** 横スクロール可能なチップ行。スクロール可能な間だけ右端にフェードを重ねてスクロール可能であることを示す */
@@ -47,6 +63,7 @@ export const ChipScrollRow: React.FC<ChipScrollRowProps> = ({
   children,
   style,
   contentContainerStyle,
+  fadeColor = "#FFFFFF",
 }) => {
   const [containerWidth, setContainerWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
@@ -78,7 +95,7 @@ export const ChipScrollRow: React.FC<ChipScrollRowProps> = ({
       </ScrollView>
       {showRightFade && (
         <LinearGradient
-          colors={["rgba(255,255,255,0)", "#FFFFFF"]}
+          colors={[transparentOf(fadeColor), fadeColor]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={styles.edgeFade}

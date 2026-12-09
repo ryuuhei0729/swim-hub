@@ -10,7 +10,7 @@
 // =============================================================================
 
 import { describe, it, expect } from "vitest";
-import { shouldShowRightFade } from "../ChipScrollRow";
+import { shouldShowRightFade, transparentOf } from "../ChipScrollRow";
 
 describe("shouldShowRightFade", () => {
   it("中身が可視幅に収まっているときは出さない", () => {
@@ -70,5 +70,16 @@ describe("shouldShowRightFade", () => {
     expect(
       shouldShowRightFade({ containerWidth: 0, contentWidth: 0, scrollX: 0 }),
     ).toBe(false);
+  });
+});
+
+describe("transparentOf", () => {
+  it("フェードの透明側は、背景色と同じ RGB で不透明度 0 にする (白の透明だと灰色の背景で白い帯に見える)", () => {
+    expect(transparentOf("#F1F5F9")).toBe("rgba(241,245,249,0)");
+    expect(transparentOf("#FFFFFF")).toBe("rgba(255,255,255,0)");
+  });
+
+  it("#RRGGBB 以外は白の透明にする", () => {
+    expect(transparentOf("white")).toBe("rgba(255,255,255,0)");
   });
 });
