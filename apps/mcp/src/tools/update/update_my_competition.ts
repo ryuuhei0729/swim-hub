@@ -43,7 +43,7 @@ export const definition = {
 
 type Input = z.infer<z.ZodObject<typeof inputSchema>>;
 
-type Snapshot = { title: string; date: string; end_date: string | null; place: string | null; pool_type: number };
+type Snapshot = { title: string | null; date: string; end_date: string | null; place: string | null; pool_type: number };
 
 function present(c: Snapshot) {
   return { title: c.title, date: c.date, end_date: c.end_date, place: c.place, pool: formatPoolLabel(c.pool_type) };
@@ -80,7 +80,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   const count = saved.pool_changed_record_count;
   const lines = [
     "大会を修正しました。",
-    `${now.title} ${now.date}${now.end_date ? `〜${now.end_date}` : ""} ${now.pool} [ID: ${competition_id}]`,
+    `${now.title ?? "(大会名なし)"} ${now.date}${now.end_date ? `〜${now.end_date}` : ""} ${now.pool} [ID: ${competition_id}]`,
     ...diffLines([
       ["大会名", was.title, now.title],
       ["日付", was.date, now.date],

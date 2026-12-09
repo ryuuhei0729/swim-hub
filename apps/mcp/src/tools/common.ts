@@ -189,9 +189,13 @@ export async function isPremiumUser(ctx: ToolContext): Promise<boolean> {
 }
 
 /** RPC の書き込みエラーのうち、利用者に伝えるもの。それ以外は DbError にする (生のエラーは返さない) */
+export function readOnlyResult(): ToolResult {
+  return errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは登録・修正・削除ができません。");
+}
+
 export function writeErrorResult(error: PostgrestError): ToolResult | null {
   if (error.code === "42501" && error.hint === "guardian_read_only") {
-    return errorResult("read_only_account", "このアカウントは閲覧専用です。保護者アカウントでは登録・修正・削除ができません。");
+    return readOnlyResult();
   }
   if (error.code === "23514" && error.hint === "practice_time_limit") {
     return errorResult(
@@ -222,7 +226,7 @@ const NOT_FOUND_MESSAGES = {
 };
 
 const INVALID_MESSAGES: Record<string, string> = {
-  splits: "変更後の距離を超える地点のラップがあります。ラップも一緒に指定してください (距離は変更後の種目の距離以下にします)。",
+  splits: "変更後の距離を超える地点のラップがあります。ラップを、変更後の種目の距離以下の地点だけで指定し直してください。",
   times: "本数×セット数に収まらないタイムがあります。タイムも一緒に指定してください (件数は本数×セット数以下にします)。",
   pool: "大会に紐づく記録の水路は、大会の水路に従います。水路を変えるときは update_my_competition で大会の水路を変えてください (その大会の他の記録も一緒に変わります)。",
   end_date: "終了日は開始日と同じかそれより後の日付にしてください。",
@@ -236,6 +240,10 @@ export function modifyErrorResult(error: PostgrestError, idField: keyof typeof N
   const known = writeErrorResult(error);
   if (known) return known;
   if (error.code === "22P02") return errorResult("not_found", NOT_FOUND_MESSAGES[idField], { field: idField });
+  if (error.code === "22023" && error.hint === "google_calendar") {
+    const target = idField === "competition_id" ? "大会" : "練習";
+    return invalidInput(idField, `この${target}は Google カレンダーと連携しています。カレンダーにも反映されるよう、SwimHub のアプリから変更してください。`);
+  }
   const hint = error.hint ?? "";
   const notFound = Object.hasOwn(NOT_FOUND_MESSAGES, hint) ? NOT_FOUND_MESSAGES[hint as keyof typeof NOT_FOUND_MESSAGES] : undefined;
   if (error.code === "P0002" && notFound) return errorResult("not_found", notFound, { field: hint });

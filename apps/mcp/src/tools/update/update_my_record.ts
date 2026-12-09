@@ -17,10 +17,12 @@ import {
   parseTimeInput,
   poolSchema,
   poolTypeOf,
+  readOnlyResult,
   recordNotFound,
   styleSchema,
   timeSchema,
   UPDATE_ANNOTATIONS,
+  uuidSchema,
   writeDistanceSchema,
   type ToolContext,
   type ToolResult,
@@ -49,7 +51,7 @@ const inputSchema = {
     .max(MAX_SPLITS, { error: `splits は 1 つの記録に ${MAX_SPLITS} 件までです。` })
     .optional(),
   pool: poolSchema.optional(),
-  competition: competitionInputSchema(idSchema("competition.id")).optional(),
+  competition: competitionInputSchema(uuidSchema("competition.id")).optional(),
 };
 
 export const definition = {
@@ -112,8 +114,13 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
 
   if (style !== undefined || distance !== undefined) {
     // 片方だけの指定は、もう片方を今の記録から補う
-    const current = one(before.find((r) => r.id === record_id)?.styles);
-    if ((style === undefined || distance === undefined) && !current) return recordNotFound();
+    const current = one(before.find((r) => r.id === record_id.toLowerCase())?.styles);
+    if ((style === undefined || distance === undefined) && !current) {
+      // 本人の記録に無い: 保護者なら閲覧専用、そうでなければ対象が無い
+      const { data: isGuardian, error: guardianError } = await ctx.supabase.rpc("is_guardian_account");
+      assertNoDbError(guardianError);
+      return isGuardian === true ? readOnlyResult() : recordNotFound();
+    }
     const code = style ?? toStyleCode(current?.style);
     const meters = distance ?? current?.distance;
     const found = styles.find((s) => toStyleCode(s.style) === code && s.distance === meters);

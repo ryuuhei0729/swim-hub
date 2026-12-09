@@ -7,6 +7,7 @@
 --   保護者は対象を探す前に 42501 + hint guardian_read_only。成り立たない依頼は 22023 + hint (splits・times・pool・end_date)。
 -- payload の set は、キーがある項目だけを変える (null でもそのキーの値にする)。
 --   user_id・team_id・created_via・created_by・id は set にあっても使わない (created_via は変えない)。
+-- Google カレンダーと連携している練習・大会 (google_event_id あり) の修正・削除は、予定が取り残されるので 22023 + hint google_calendar で拒否する。
 -- ラップ・タイムを入れ替えるときは、種目・本数を変える前に古い行を消し、変えた後に入れ直す
 --   (古いラップが既存の種目変更のトリガに数えられて拒否されない)。
 -- =============================================================================
@@ -88,7 +89,7 @@ BEGIN
   SELECT r.style_id, r.competition_id, r.pool_type INTO v_old_style_id, v_old_competition_id, v_pool_type
     FROM public.records r
     LEFT JOIN public.competitions c ON c.id = r.competition_id
-   WHERE r.id = v_id AND r.user_id = v_uid AND r.team_id IS NULL AND (r.competition_id IS NULL OR c.team_id IS NULL)
+   WHERE r.id = v_id AND r.user_id = v_uid AND r.team_id IS NULL AND (r.competition_id IS NULL OR (c.id IS NOT NULL AND c.team_id IS NULL))
    FOR UPDATE OF r;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002', HINT = 'record_id';
@@ -198,6 +199,9 @@ BEGIN
   SELECT * INTO v_old FROM public.competitions c WHERE c.id = v_id AND c.user_id = v_uid AND c.team_id IS NULL FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002', HINT = 'competition_id';
+  END IF;
+  IF v_old.google_event_id IS NOT NULL THEN
+    RAISE EXCEPTION 'competition is linked to Google Calendar' USING ERRCODE = '22023', HINT = 'google_calendar';
   END IF;
   v_before := jsonb_build_object('id', v_old.id, 'title', v_old.title, 'date', v_old.date, 'end_date', v_old.end_date,
                                  'place', v_old.place, 'pool_type', v_old.pool_type);
@@ -327,6 +331,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002', HINT = 'practice_id';
   END IF;
+  IF v_old.google_event_id IS NOT NULL THEN
+    RAISE EXCEPTION 'practice is linked to Google Calendar' USING ERRCODE = '22023', HINT = 'google_calendar';
+  END IF;
 
   UPDATE public.practices p
      SET date = CASE WHEN v_set ? 'date' THEN (v_set ->> 'date')::date ELSE p.date END,
@@ -366,7 +373,7 @@ BEGIN
   PERFORM 1
     FROM public.records r
     LEFT JOIN public.competitions c ON c.id = r.competition_id
-   WHERE r.id = v_id AND r.user_id = v_uid AND r.team_id IS NULL AND (r.competition_id IS NULL OR c.team_id IS NULL)
+   WHERE r.id = v_id AND r.user_id = v_uid AND r.team_id IS NULL AND (r.competition_id IS NULL OR (c.id IS NOT NULL AND c.team_id IS NULL))
    FOR UPDATE OF r;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002', HINT = 'record_id';
@@ -401,6 +408,9 @@ BEGIN
   SELECT * INTO v_old FROM public.practices p WHERE p.id = v_id AND p.user_id = v_uid AND p.team_id IS NULL FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0002', HINT = 'practice_id';
+  END IF;
+  IF v_old.google_event_id IS NOT NULL THEN
+    RAISE EXCEPTION 'practice is linked to Google Calendar' USING ERRCODE = '22023', HINT = 'google_calendar';
   END IF;
 
   SELECT count(*) INTO v_log_count FROM public.practice_logs l WHERE l.practice_id = v_id;
