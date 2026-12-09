@@ -172,11 +172,14 @@ function extractRun(job: string, stepName: string): string {
 /** wrangler.jsonc の本番・preview の KV id を差し替えた写しの上で、job の判定を走らせ、デプロイを飛ばすかを返す */
 function skipsDeploy(job: "deploy-mcp" | "deploy-mcp-preview", ids: { production: string; preview: string }): boolean {
   const original = readFileSync(path.join(APP, "wrangler.jsonc"), "utf8");
-  expect(original.split(PLACEHOLDER.production)).toHaveLength(2);
-  expect(original.split(PLACEHOLDER.preview)).toHaveLength(2);
+  // 実際の wrangler.jsonc の id が仮の値か本物かによらず、本番 (先に現れる top-level) と preview (env.preview) の順に差し替える
+  const kvId = /("binding": "OAUTH_KV", "id": ")([0-9a-f]{32})(")/g;
+  expect(original.match(kvId)).toHaveLength(2);
+  const replaced = [ids.production, ids.preview];
+  let n = 0;
   const dir = mkdtempSync(path.join(os.tmpdir(), "qa-mcp-kv-"));
   try {
-    writeFileSync(path.join(dir, "wrangler.jsonc"), original.replace(PLACEHOLDER.production, ids.production).replace(PLACEHOLDER.preview, ids.preview));
+    writeFileSync(path.join(dir, "wrangler.jsonc"), original.replace(kvId, (_m, head: string, _id: string, tail: string) => `${head}${replaced[n++]}${tail}`));
     const output = path.join(dir, "github_output");
     writeFileSync(output, "");
     execFileSync("bash", ["-e", "-c", extractRun(job, "Check KV namespace id")], {
