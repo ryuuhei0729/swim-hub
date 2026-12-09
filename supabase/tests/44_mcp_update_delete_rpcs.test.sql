@@ -58,7 +58,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(175);
+select plan(177);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -173,6 +173,7 @@ insert into public.competitions (id, user_id, created_by, team_id, title, date, 
 --   09 本人 c01 100m Br ゴールのラップ 100 だけ (E)                  10〜12 本人 c05 / 13 他人 c05 (G)
 --   14 本人 c01 100m Br ラップ 50・100 (E)                           15〜18 本人 c01 (F の移動)
 --   19 premium c08 100m Br (D)                                       20 本人 c01 (B の混ぜもの)    21 本人 c01 created_via 'mcp' (B)
+--   22 本人 c01 100m Br ラップ 25・50 (E。50m に変えると 50m のラップがゴールになる)
 insert into public.records (id, user_id, competition_id, style_id, time, pool_type, note, team_id, created_via) values
   (public.qa_r(1),  public.qa_u(1), public.qa_c(1), 10, 62.34,  0, 'QA メモ', null, 'app'),
   (public.qa_r(2),  public.qa_u(2), public.qa_c(3), 10, 59.99,  0, '他人のメモ', null, 'app'),
@@ -194,7 +195,8 @@ insert into public.records (id, user_id, competition_id, style_id, time, pool_ty
   (public.qa_r(18), public.qa_u(1), public.qa_c(1), 10, 62.90,  0, null, null, 'app'),
   (public.qa_r(19), public.qa_u(4), public.qa_c(8), 10, 61.50,  0, null, null, 'app'),
   (public.qa_r(20), public.qa_u(1), public.qa_c(1), 10, 63.20,  0, null, null, 'app'),
-  (public.qa_r(21), public.qa_u(1), public.qa_c(1), 10, 63.30,  0, null, null, 'mcp');
+  (public.qa_r(21), public.qa_u(1), public.qa_c(1), 10, 63.30,  0, null, null, 'mcp'),
+  (public.qa_r(22), public.qa_u(1), public.qa_c(1), 10, 63.40,  0, null, null, 'app');
 
 insert into public.split_times (record_id, distance, split_time)
 select public.qa_r(r), d, t from (values
@@ -203,7 +205,8 @@ select public.qa_r(r), d, t from (values
   (7, 25, 14.00), (7, 50, 30.00), (7, 75, 47.00), (7, 100, 64.00), (7, 125, 81.00),
   (8, 50, 29.00),
   (9, 100, 64.00),
-  (14, 50, 29.70), (14, 100, 62.50)
+  (14, 50, 29.70), (14, 100, 62.50),
+  (22, 25, 14.50), (22, 50, 29.90)
 ) v(r, d, t);
 
 insert into public.record_split_limit_exemptions (record_id, allowed_count) values
@@ -378,7 +381,7 @@ select is((select allowed_count from public.record_split_limit_exemptions where 
   'D-14: Premium で入れた分は免除として残る (既存のトリガ。解約後も入れ直せる)');
 
 -- =============================================================================
--- E. 種目・距離の変更とラップ (A18) (11)
+-- E. 種目・距離の変更とラップ (A18) (13)
 -- =============================================================================
 select public.qa_login_as(public.qa_u(1));
 -- 14: 100m Br・ラップ 50・100 → 50m Br。ラップを渡さないと 100m が距離を超える
@@ -392,6 +395,8 @@ select public.qa_call('e4', 'mcp_update_record', jsonb_build_object('id', public
 -- 新しいラップを一緒に渡せば、種目を変える前に古いラップを消すので、古いラップで上限に当たらない
 select public.qa_call('e5', 'mcp_update_record', jsonb_build_object('id', public.qa_r(6), 'set', jsonb_build_object('style_id', 11, 'time', 130),
   'splits', '[{"distance": 50, "split_time": 30}, {"distance": 100, "split_time": 63}, {"distance": 150, "split_time": 97}, {"distance": 200, "split_time": 130}]'::jsonb)) is not null;
+-- 22: 100m Br・ラップ 25・50 → 50m Br。50m を超えるラップは無いので、ちょうど 50m のラップはゴールとして残る (14.1 裁定2)
+select public.qa_call('e6', 'mcp_update_record', jsonb_build_object('id', public.qa_r(22), 'set', jsonb_build_object('style_id', 9))) is not null;
 select public.qa_logout();
 
 select is(public.qa_err('e1'), '{"error": "22023", "hint": "splits"}'::jsonb,
@@ -410,6 +415,10 @@ select is((select style_id from public.records where id = public.qa_r(6)), 10, '
 select is(public.qa_ret('e5') ->> 'error', null, 'E-10: 新しいラップ (ゴール以外 3件) と一緒なら、無料でも 200m に変えられる (古いラップを先に消す)');
 select ok((select style_id = 11 from public.records where id = public.qa_r(6)) and public.qa_splits(public.qa_r(6)) = '50:30.00,100:63.00,150:97.00,200:130.00',
   'E-11: 種目とラップが入れ替わる');
+select is(public.qa_ret('e6') ->> 'error', null,
+  'E-12: 100m → 50m で、ちょうど 50m のラップしか無ければ (超える地点が無い) splits を渡さなくても通る (14.1 裁定2)');
+select ok((select style_id = 9 from public.records where id = public.qa_r(22)) and public.qa_splits(public.qa_r(22)) = '25:14.50,50:29.90',
+  'E-13: 種目が 50m Br になり、50m のラップはゴールとして残る');
 
 -- =============================================================================
 -- F. 水路と大会の移動 (A19・A20) (20)

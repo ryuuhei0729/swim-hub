@@ -21,7 +21,8 @@
  *                              competition? ({id} | {title, date, end_date?, place?, pool}) }
  *                            style・distance は片方だけでもよい (もう片方は今の記録のもの)
  *     update_my_competition  { competition_id, title?, date?, end_date? (string|null), place? (string|null), pool? }
- *     update_my_practice_log { practice_log_id, style?, distance?, rep_count?, set_count?, circle? (number|null), note? (string|null),
+ *     update_my_practice_log { practice_log_id, style?, swim_category? (Swim|Pull|Kick), distance?, rep_count?, set_count?,
+ *                              circle? (number|null), note? (string|null),
  *                              times? (["1:02.34" | "62.34", ...] 1 本目から。全部入れ替える) }
  *     update_my_practice     { practice_id, date?, title? (string|null), place? (string|null), note? (string|null) }
  *     delete_my_record       { record_id }
@@ -300,6 +301,19 @@ describe("update_my_record — 種目・距離の変更とラップ (A18)", () =
     const before = snapshot(tables);
     expectInvalid(await callTool("update_my_record", { record_id: R.BR1, distance: 50 }, ctx), "splits", ["ラップも一緒に指定してください"]);
     expect(snapshot(tables)).toBe(before);
+  });
+
+  it("100m → 50m で、ちょうど 50m のラップはゴールとして残り、拒否しない (14.1 裁定2: 変更後の距離を「超える」ラップだけが拒否の理由)", async () => {
+    const { fake, ctx, tables } = setup();
+    // R.BR4 (100m Br 1:02.80) にラップ 25m・50m を足す (50m を超えるラップは無い)
+    tables.split_times?.push(
+      { id: "s0000000-0000-4000-8000-000000000041", record_id: R.BR4, distance: 25, split_time: 14.5, created_at: "2026-12-08T03:00:00.000Z", updated_at: "2026-12-08T03:00:00.000Z" },
+      { id: "s0000000-0000-4000-8000-000000000042", record_id: R.BR4, distance: 50, split_time: 29.9, created_at: "2026-12-08T03:00:00.000Z", updated_at: "2026-12-08T03:00:00.000Z" },
+    );
+    const sc = ok(await callTool("update_my_record", { record_id: R.BR4, distance: 50 }, ctx));
+    expect(payloadOf(fake, "mcp_update_record")).toEqual({ id: R.BR4, set: { style_id: 9 } });
+    expect((sc.after as Obj).event).toBe("50m Br");
+    expect((sc.after as Obj).splits).toEqual([{ distance: 25, time: "14.50" }, { distance: 50, time: "29.90" }]);
   });
 
   it("100m → 50m で新しいラップを一緒に渡せば、種目とラップを1回の RPC で入れ替える", async () => {
@@ -609,6 +623,13 @@ describe("update_my_practice_log", () => {
     expect(sc.after).toEqual({ ...M_FR_BEFORE, style: "Ba", distance: 50, circle: null, note: "フォーム重視" });
   });
 
+  it("swim_category を直せる (14.1 裁定4): Swim → Kick", async () => {
+    const { fake, ctx } = setup();
+    const sc = ok(await callTool("update_my_practice_log", { practice_log_id: L.M_FR, swim_category: "Kick" }, ctx));
+    expect(payloadOf(fake, "mcp_update_practice_log")).toEqual({ id: L.M_FR, set: { swim_category: "Kick" } });
+    expect(sc.after).toEqual({ ...M_FR_BEFORE, swim_category: "Kick" });
+  });
+
   it("無料で 19 本のタイムは、RPC (DB のトリガ) が拒否して plan_limit (上限の 18 を書く)。元のタイムが残る", async () => {
     const { fake, ctx, tables } = setup(FREE);
     const before = snapshot(tables);
@@ -891,6 +912,8 @@ const INVALID: Array<[string, string, Obj, string, string[]?]> = [
   // update_my_practice_log
   ["update_my_practice_log", "practice_log_id が無い", { note: "x" }, "practice_log_id"],
   ["update_my_practice_log", "種目がホワイトボードの略記 (S1)", { practice_log_id: L.M_FR, style: "S1" }, "style", ["Fr", "Br", "Ba", "Fly", "IM"]],
+  ["update_my_practice_log", "swim_category が Drill — 使える値を示す (14.1 裁定4)", { practice_log_id: L.M_FR, swim_category: "Drill" }, "swim_category", ["Swim", "Pull", "Kick"]],
+  ["update_my_practice_log", "swim_category が小文字 (kick)", { practice_log_id: L.M_FR, swim_category: "kick" }, "swim_category"],
   ["update_my_practice_log", "距離が 10001", { practice_log_id: L.M_FR, distance: 10001 }, "distance"],
   ["update_my_practice_log", "本数が 0", { practice_log_id: L.M_FR, rep_count: 0 }, "rep_count"],
   ["update_my_practice_log", "本数が 201", { practice_log_id: L.M_FR, rep_count: 201 }, "rep_count"],
