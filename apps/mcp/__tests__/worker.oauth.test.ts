@@ -21,7 +21,9 @@
  *     tools/list は数えない
  *   - 保護者 (裁定1): /callback で本人の JWT を付けて rpc is_guardian_account() を呼び、true なら grant を作らず
  *     「保護者アカウントでは AI 連携を使えません」を含む 4xx の HTML を返す
- *   - 同意画面 (裁定7): PR1 では「読み取り」だけを表示し、作成・修正・削除の文言を出さない
+ *   - 同意画面 (裁定7・13章): PR2 で「作成: 練習ログ・大会の記録を登録する」を足す。修正・削除の文言は PR2b まで出さない
+ *   - 作成ツール (PR2・13章): 書き込みは RPC mcp_create_practice_log / mcp_create_competition_result (本人の JWT) だけ。
+ *     Premium の判定は user_subscriptions (id = 本人) を読む。保護者の拒否 (42501・hint guardian_read_only) は read_only_account
  *   - 不正な入力 (A3) は JSON-RPC の result で isError: true、structuredContent に code (文字列) と field
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +54,7 @@ import {
   type Runner,
 } from "./fixtures/oauthClient";
 import { createSupabaseHttp, type SupabaseHttp, TEST_USER_ID } from "./fixtures/supabaseHttp";
+import { GUARDIAN_ERROR } from "./fixtures/createRpcFake";
 
 const RESOURCE_METADATA_URL = `${ORIGIN}/.well-known/oauth-protected-resource/mcp`;
 const JAPANESE = /[ぁ-んァ-ヶ一-龠]/;
@@ -64,6 +67,7 @@ const READ_TOOLS = [
   "list_my_goals",
   "list_my_competitions",
 ];
+const CREATE_TOOLS = ["create_practice_log", "create_competition_result"];
 
 let env: Env;
 let runner: Runner;
@@ -163,7 +167,7 @@ describe("A14 — 未認証の応答とメタデータ", () => {
 // 同意画面 (3章)
 // =============================================================================
 describe("同意画面 (/authorize)", () => {
-  it("クライアント名・戻り先のホスト名・できること (読み取り) を表示し、フレームに埋め込ませない", async () => {
+  it("クライアント名・戻り先のホスト名・できること (読み取り・作成) を表示し、フレームに埋め込ませない", async () => {
     const client = await registerClient(runner, "QA Test Client");
     const jar = new CookieJar();
     const { consentHtml, consentResponse } = await consent(runner, client, jar, "approve");
@@ -171,8 +175,9 @@ describe("同意画面 (/authorize)", () => {
     expect(consentHtml).toContain("QA Test Client");
     expect(consentHtml).toContain("client.example");
     expect(consentHtml).toContain("読み取り");
-    // PR1 で実際にできるのは読み取りだけ (裁定7)。作成・修正・削除は PR2・PR2b で文言を足す
-    for (const word of ["作成", "修正", "削除"]) {
+    // PR2 で実際にできるのは読み取りと作成 (裁定7・13章)。修正・削除は PR2b で文言を足す
+    expect(consentHtml).toContain("作成: 練習ログ・大会の記録を登録する");
+    for (const word of ["修正", "削除", "変更", "編集"]) {
       expect({ word, shown: consentHtml.includes(word) }).toEqual({ word, shown: false });
     }
     const xfo = consentResponse.headers.get("x-frame-options") ?? "";
@@ -247,6 +252,19 @@ describe("認可を通したあとのツール呼び出し", () => {
       expect(t, name).toBeTruthy();
       expect(t?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
       expect(typeof (t?.title ?? t?.annotations?.title)).toBe("string");
+    }
+  });
+
+  it("tools/list は作成ツール 2本を readOnlyHint: false・destructiveHint: false で返す (A1)", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    const body = await rpcBody(await mcpRequest(runner, tokens.access_token, "tools/list"));
+    const tools = (body.result?.tools ?? []) as Array<{ name: string; title?: string; annotations?: Record<string, unknown>; inputSchema?: Record<string, unknown> }>;
+    for (const name of CREATE_TOOLS) {
+      const t = tools.find((x) => x.name === name);
+      expect(t, name).toBeTruthy();
+      expect(t?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+      expect(typeof (t?.title ?? t?.annotations?.title)).toBe("string");
+      expect(t?.inputSchema?.required).toContain("request_id");
     }
   });
 
@@ -558,6 +576,144 @@ describe("A3 — 不正な入力 (読み取り)", () => {
     ["list_my_competitions", {}],
   ] as Array<[string, Record<string, unknown>]>)("%s も知らない入力キー (pool_type) を拒否する", (name, args) =>
     expectFriendlyError(name, { ...args, pool_type: 0 }, ["pool_type"]));
+});
+
+// =============================================================================
+// PR2: 作成ツールを /mcp で呼ぶ (Contract 13章)
+// =============================================================================
+const PRACTICE_ARGS = {
+  request_id: "aaaaaaaa-0000-4000-8000-000000000001",
+  date: "2026-12-09",
+  title: "朝練",
+  logs: [{ style: "Fr", distance: 100, rep_count: 2, set_count: 1, note: "ハード", times: ["1:10.12", "1:11.00"] }],
+};
+const COMPETITION_ARGS = {
+  request_id: "aaaaaaaa-0000-4000-8000-000000000002",
+  competition: { title: "冬季公認記録会", date: "2026-12-06", pool: "25m" },
+  results: [{ style: "Br", distance: 100, time: "1:02.34", note: "後半バテた" }],
+};
+
+describe("作成ツール (/mcp を通す)", () => {
+  it.each([
+    ["create_practice_log", PRACTICE_ARGS, "/rest/v1/rpc/mcp_create_practice_log"],
+    ["create_competition_result", COMPETITION_ARGS, "/rest/v1/rpc/mcp_create_competition_result"],
+  ] as Array<[string, Record<string, unknown>, string]>)("%s は本人の JWT で RPC を1回呼んで保存し、ログに ok を1行書く", async (name, args, path) => {
+    const { tokens } = await fullAuthorization(runner);
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError ?? false).toBe(false);
+    expect((body?.result?.structuredContent as Record<string, unknown> | undefined)?.already_saved).toBe(false);
+    const rpc = http.createRpcCalls();
+    expect(rpc.map((c) => c.path)).toEqual([path]);
+    expect(rpc[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS/);
+    expect(Object.keys((rpc[0]?.body ?? {}) as Record<string, unknown>)).toEqual(["p_payload"]);
+    expect(http.tableWrites()).toEqual([]);
+    const logs = http.logRows();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ user_id: TEST_USER_ID, tool: name, status: "ok" });
+    expect(logs[0]?.error_code ?? null).toBeNull();
+  });
+
+  it("ログには作成の本文 (タイム・メモ・大会名) を入れない", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    await callToolOverHttp(runner, tokens.access_token, "create_practice_log", PRACTICE_ARGS);
+    await callToolOverHttp(runner, tokens.access_token, "create_competition_result", COMPETITION_ARGS);
+    await runner.drain();
+    // 2本とも保存まで通ったうえで (空振りの ok ではない) 本文が無いこと
+    expect(http.logRows().map((r) => [r.tool, r.status])).toEqual([["create_practice_log", "ok"], ["create_competition_result", "ok"]]);
+    const logs = JSON.stringify(http.logRows());
+    for (const s of ["1:10.12", "70.12", "ハード", "1:02.34", "62.34", "後半バテた", "冬季公認記録会", "朝練"]) {
+      expect({ s, found: logs.includes(s) }).toEqual({ s, found: false });
+    }
+  });
+
+  it("保護者 (RPC が 42501・hint guardian_read_only で拒否) は read_only_account で「このアカウントは閲覧専用です」", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.createRpc = { status: 403, error: GUARDIAN_ERROR };
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, "create_practice_log", PRACTICE_ARGS);
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    const sc = (body?.result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(sc.code).toBe("read_only_account");
+    const text = textOfResult(body?.result);
+    expect(text).toContain("このアカウントは閲覧専用です");
+    expect(text).not.toMatch(/42501|guardian|read-only/);
+    expect(http.logRows().at(-1)).toMatchObject({ tool: "create_practice_log", status: "error", error_code: "read_only_account" });
+  });
+
+  it("無料で 19件のタイムは plan_limit で、RPC を呼ばない (user_subscriptions を本人の id で読む)", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    const args = { ...PRACTICE_ARGS, logs: [{ style: "Fr", distance: 50, rep_count: 19, set_count: 1, times: Array.from({ length: 19 }, () => "31.00") }] };
+    const { body } = await callToolOverHttp(runner, tokens.access_token, "create_practice_log", args);
+    await runner.drain();
+    expect(body?.result?.isError).toBe(true);
+    expect((body?.result?.structuredContent as Record<string, unknown> | undefined)?.code).toBe("plan_limit");
+    expect(http.createRpcCalls()).toEqual([]);
+    const sub = http.calls.filter((c) => c.path === "/rest/v1/user_subscriptions");
+    expect(sub.length).toBeGreaterThanOrEqual(1);
+    for (const c of sub) {
+      expect(new URLSearchParams(c.search).get("id")).toBe(`eq.${TEST_USER_ID}`);
+      expect(c.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS/);
+    }
+    expect(http.logRows().at(-1)).toMatchObject({ tool: "create_practice_log", status: "error", error_code: "plan_limit" });
+  });
+
+  it("Premium なら 19件のタイムも RPC で保存する", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.subscription = { plan: "premium", status: "active", premium_expires_at: null };
+    const args = { ...PRACTICE_ARGS, logs: [{ style: "Fr", distance: 50, rep_count: 19, set_count: 1, times: Array.from({ length: 19 }, () => "31.00") }] };
+    const { body } = await callToolOverHttp(runner, tokens.access_token, "create_practice_log", args);
+    expect(body?.result?.isError ?? false).toBe(false);
+    expect(http.createRpcCalls()).toHaveLength(1);
+  });
+
+  it("RPC に届かなければ (通信失敗) 生のエラーを返さず、書けたことにもしない", async () => {
+    const { tokens } = await fullAuthorization(runner);
+    http.behavior.createRpc = "network";
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, "create_practice_log", PRACTICE_ARGS);
+    await runner.drain();
+    expect(http.createRpcCalls().length).toBeGreaterThanOrEqual(1);
+    expect((body?.result?.structuredContent as Record<string, unknown> | undefined)?.code).not.toBe("unknown_tool");
+    if (status === 200) {
+      expect(body?.result?.isError).toBe(true);
+      expect(textOfResult(body?.result)).toMatch(JAPANESE);
+      expect(textOfResult(body?.result)).not.toMatch(/fetch failed|TypeError/);
+    } else {
+      expect(status).toBe(503);
+    }
+  });
+});
+
+describe("A3 — 不正な入力 (作成。/mcp を通して)", () => {
+  async function expectInvalid(name: string, args: Record<string, unknown>, field: string) {
+    const { tokens } = await fullAuthorization(runner);
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, name, args);
+    await runner.drain();
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    const sc = (body?.result?.structuredContent ?? {}) as Record<string, unknown>;
+    expect(sc.code).toBe("invalid_input");
+    const f = String(sc.field ?? "");
+    expect({ f, ok: f === field || f.startsWith(`${field}.`) || f.startsWith(`${field}[`) }).toEqual({ f, ok: true });
+    const text = textOfResult(body?.result);
+    expect(text).toMatch(JAPANESE);
+    expect(text).not.toMatch(/PGRST|violates|ZodError|invalid_type|Expected |Invalid input/);
+    // 不正な入力では書かない
+    expect(http.createRpcCalls()).toEqual([]);
+    expect(http.tableWrites()).toEqual([]);
+    expect(http.logRows().at(-1)).toMatchObject({ tool: name, status: "error", error_code: "invalid_input" });
+  }
+
+  it("知らない入力キー (user_id) を拒否する", () => expectInvalid("create_practice_log", { ...PRACTICE_ARGS, user_id: "22222222-2222-4222-8222-222222222222" }, "user_id"));
+  it("タイムの略記 (31-2) を拒否する", () =>
+    expectInvalid("create_practice_log", { ...PRACTICE_ARGS, logs: [{ style: "Fr", distance: 50, rep_count: 1, set_count: 1, times: ["31-2"] }] }, "logs"));
+  it("存在しない種目と距離の組み合わせ (50m IM) を拒否する", () =>
+    expectInvalid("create_competition_result", { ...COMPETITION_ARGS, results: [{ style: "IM", distance: 50, time: "30.00" }] }, "results"));
+  it("結果の中の知らない入力キー (pool) を拒否する", () =>
+    expectInvalid("create_competition_result", { ...COMPETITION_ARGS, results: [{ style: "Br", distance: 100, time: "1:02.34", pool: "50m" }] }, "results"));
+  it("request_id が無い", () => expectInvalid("create_competition_result", { competition: COMPETITION_ARGS.competition, results: COMPETITION_ARGS.results }, "request_id"));
 });
 
 // =============================================================================

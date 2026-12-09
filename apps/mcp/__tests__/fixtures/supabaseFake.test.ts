@@ -135,6 +135,26 @@ describe("supabaseFake", () => {
 
   it("書き込みは落ちる", () => {
     const fake = createSupabaseFake(buildTables());
-    expect(() => q(fake, "records").insert({})).toThrow(/読み取りツールが records に insert/);
+    expect(() => q(fake, "records").insert({})).toThrow(/records に直接 insert/);
+  });
+
+  it("代役の無い rpc は落ちる (読み取りツールは rpc を使わない)", () => {
+    const fake = createSupabaseFake(buildTables());
+    const rpc = fake.client.rpc as (name: string, args?: unknown) => unknown;
+    expect(() => rpc("mcp_create_practice_log", {})).toThrow(/代役が無い/);
+    expect(fake.rpcCalls).toEqual([]);
+  });
+
+  it("代役のある rpc は引数を記録し、代役の { data, error } を返す。連鎖 (single など) を挟んでも同じ", async () => {
+    const fake = createSupabaseFake(buildTables(), {
+      rpc: { echo: (args) => ({ data: { got: args.p_payload }, error: null }) },
+    });
+    const rpc = fake.client.rpc as (name: string, args?: unknown) => PromiseLike<unknown> & { single: () => PromiseLike<unknown> };
+    expect(await rpc("echo", { p_payload: { a: 1 } })).toEqual({ data: { got: { a: 1 } }, error: null });
+    expect(await rpc("echo", { p_payload: { a: 2 } }).single()).toEqual({ data: { got: { a: 2 } }, error: null });
+    expect(fake.rpcCalls).toEqual([
+      { name: "echo", args: { p_payload: { a: 1 } } },
+      { name: "echo", args: { p_payload: { a: 2 } } },
+    ]);
   });
 });
