@@ -42,19 +42,38 @@ export default function McpAuthorizeConfirm({ email, state, authorizePath }: Mcp
   };
 
   return (
-    <div className="space-y-4">
-      <p>{t("confirmMessage", { email })}</p>
+    <div className="space-y-5">
+      <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-3">
+        <span
+          aria-hidden="true"
+          className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-blue-100 font-bold text-blue-800"
+        >
+          {email.charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs text-gray-500">{t("accountLabel")}</p>
+          <p className="wrap-anywhere text-sm font-semibold text-gray-900">{email}</p>
+        </div>
+      </div>
       {formState && <p className="text-sm text-red-600">{t(formState.error)}</p>}
       {logoutFailed && <p className="text-sm text-red-600">{t("logoutFailed")}</p>}
-      <form action={formAction}>
-        <input type="hidden" name="state" value={state} />
-        <Button type="submit" loading={pending} disabled={!hydrated}>
-          {t("confirmAction")}
+      <div className="flex flex-col gap-2.5">
+        <form action={formAction}>
+          <input type="hidden" name="state" value={state} />
+          <Button type="submit" loading={pending} disabled={!hydrated} className="h-11 w-full rounded-xl text-sm! font-semibold sm:h-12">
+            {t("confirmAction")}
+          </Button>
+        </form>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleLogout}
+          loading={loggingOut}
+          className="h-11 w-full rounded-xl text-sm! font-semibold sm:h-12"
+        >
+          {t("logoutAndRelogin")}
         </Button>
-      </form>
-      <Button type="button" variant="outline" onClick={handleLogout} loading={loggingOut}>
-        {t("logoutAndRelogin")}
-      </Button>
+      </div>
     </div>
   );
 }

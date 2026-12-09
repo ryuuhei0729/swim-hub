@@ -52,7 +52,8 @@ preview の `WEB_AUTHORIZE_URL` (`https://dev.swim-hub.app/mcp/authorize`) と `
 ```bash
 cd apps/mcp
 pnpm test        # vitest。Node 20.19.5 か 22.16.0 (Node 22 が要る: supabase-js が WebSocket を使う)
-pnpm dev         # wrangler dev (Node 22.12 以上)。.dev.vars に上の 3 つの secret と、ローカル用の vars を置く
+pnpm dev         # wrangler dev (Node 22.12 以上)。.dev.vars に上の 3 つの secret と、ローカル用の vars を置く。
+                 # --local-upstream を付けているのは、routes のカスタムドメイン (mcp.swim-hub.app) にホストが書き換えられて PUBLIC_ORIGIN と合わなくなるのを防ぐため
 ```
 
 ## 既知の挙動

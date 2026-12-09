@@ -5064,9 +5064,11 @@
     "invalidState": "We could not start the connection. Go back to the AI app and connect again.",
     "linkFailed": "We could not prepare the connection. Please wait a moment and connect again from the AI app.",
     "noEmail": "AI connection is not available for accounts without an email address.",
-    "confirmMessage": "Connect the AI app with {email}?",
+    "confirmMessage": "Connect the AI app to this account?",
+    "confirmLead": "The AI app will be able to read this account's records.",
+    "accountLabel": "Signed in as",
     "confirmAction": "Connect",
-    "logoutAndRelogin": "Log out and sign in with another account",
+    "logoutAndRelogin": "Sign in with a different account",
     "logoutFailed": "Failed to log out. Please try again."
   },
   "scannerHandoff": {

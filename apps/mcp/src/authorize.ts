@@ -4,7 +4,7 @@ import type { Env } from "./env";
 import { escapeHtml, htmlPage } from "./html";
 
 export function errorPage(status: number, message: string, headers?: Headers): Response {
-  const res = new Response(htmlPage("AI 連携", `<h1>AI 連携</h1><p>${escapeHtml(message)}</p>`), { status });
+  const res = new Response(htmlPage("AI との連携", escapeHtml(message)), { status });
   headers?.forEach((value, key) => {
     if (key.toLowerCase() === "set-cookie") res.headers.append(key, value);
   });
@@ -22,16 +22,17 @@ async function showConsent(req: Request, env: Env): Promise<Response> {
     const authRequest = await oauth.parseAuthRequest(req);
     const details = await oauth.describeConsent(authRequest);
     const consent = await oauth.beginConsent(authRequest);
-    const body = `<h1>AI アプリとの連携</h1>
-<p>AI アプリ「<span class="host">${escapeHtml(details.clientName)}</span>」が、あなたの SwimHub につなごうとしています。</p>
-<p>戻り先: <span class="host">${escapeHtml(details.redirectHost)}</span></p>
-<p>許可すると、この AI アプリができること:</p>
-<ul><li>読み取り: あなたの記録・練習・目標・大会を見る</li></ul>
-<form method="post">
+    const lead = `<b>${escapeHtml(details.clientName)}</b> が、あなたの SwimHub のデータを使えるようにしようとしています。`;
+    const body = `<div class="perm"><h2>許可すると、できること</h2><ul>
+<li><span class="check" aria-hidden="true">✓</span><span>読み取り: 記録・ベストタイム・練習・目標・大会を見る</span></li>
+</ul></div>
+<form method="post" class="actions">
 <input type="hidden" name="handle" value="${escapeHtml(consent.handle)}">
-<div class="actions"><button type="submit" name="decision" value="deny">許可しない</button><button type="submit" name="decision" value="approve">許可する</button></div>
-</form>`;
-    const res = new Response(htmlPage("AI アプリとの連携", body), { headers: consent.headers });
+<button type="submit" name="decision" value="approve" class="primary">許可する</button>
+<button type="submit" name="decision" value="deny" class="ghost">許可しない</button>
+</form>
+<p class="meta">許可したあとは <b>${escapeHtml(details.redirectHost)}</b> に戻ります。<br>連携の解除は AI アプリの設定からできます。</p>`;
+    const res = new Response(htmlPage("AI アプリとの連携", lead, body), { headers: consent.headers });
     res.headers.set("Content-Type", "text/html; charset=utf-8");
     res.headers.set("Cache-Control", "no-store");
     return res;

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port 8799",
+    "dev": "wrangler dev --port 8799 --local-upstream localhost:8799",
     "deploy": "wrangler deploy",
     "deploy:preview": "wrangler deploy --env preview",
     "lint": "eslint .",
