@@ -31,11 +31,6 @@ export function toZodObject(schema: unknown): z.ZodType {
 
 type Handler = (ctx: unknown, input: unknown) => Promise<ToolResult>;
 
-/** 動的 import のパスを式にする (tsc はモジュールを解決せず、vitest は実行時に読み込む) */
-function unresolved(path: string): string {
-  return `${path}`;
-}
-
 const LOADERS: Record<string, () => Promise<{ handler: Handler }>> = {
   list_my_records: () => import("../../src/tools/read/list_my_records") as Promise<{ handler: Handler }>,
   get_my_best_times: () => import("../../src/tools/read/get_my_best_times") as Promise<{ handler: Handler }>,
@@ -46,16 +41,13 @@ const LOADERS: Record<string, () => Promise<{ handler: Handler }>> = {
   list_my_competitions: () => import("../../src/tools/read/list_my_competitions") as Promise<{ handler: Handler }>,
   create_practice_log: () => import("../../src/tools/create/create_practice_log") as Promise<{ handler: Handler }>,
   create_competition_result: () => import("../../src/tools/create/create_competition_result") as Promise<{ handler: Handler }>,
-  // 修正・削除 (PR2b) は src/tools/update/<ツール名>.ts・src/tools/delete/<ツール名>.ts に同じ形で置く (★ QA が決めた)。
-  // Phase A の時点で未実装なので、パスを式にして tsc・vite に解決させない (PR2 と同じ。実装が入ったら普通の import に戻す)
-  update_my_record: () => import(/* @vite-ignore */ unresolved("../../src/tools/update/update_my_record")) as Promise<{ handler: Handler }>,
-  update_my_competition: () =>
-    import(/* @vite-ignore */ unresolved("../../src/tools/update/update_my_competition")) as Promise<{ handler: Handler }>,
-  update_my_practice_log: () =>
-    import(/* @vite-ignore */ unresolved("../../src/tools/update/update_my_practice_log")) as Promise<{ handler: Handler }>,
-  update_my_practice: () => import(/* @vite-ignore */ unresolved("../../src/tools/update/update_my_practice")) as Promise<{ handler: Handler }>,
-  delete_my_record: () => import(/* @vite-ignore */ unresolved("../../src/tools/delete/delete_my_record")) as Promise<{ handler: Handler }>,
-  delete_my_practice: () => import(/* @vite-ignore */ unresolved("../../src/tools/delete/delete_my_practice")) as Promise<{ handler: Handler }>,
+  // 修正・削除 (PR2b) は src/tools/update/<ツール名>.ts・src/tools/delete/<ツール名>.ts に同じ形で置く (★ QA が決めた)
+  update_my_record: () => import("../../src/tools/update/update_my_record") as Promise<{ handler: Handler }>,
+  update_my_competition: () => import("../../src/tools/update/update_my_competition") as Promise<{ handler: Handler }>,
+  update_my_practice_log: () => import("../../src/tools/update/update_my_practice_log") as Promise<{ handler: Handler }>,
+  update_my_practice: () => import("../../src/tools/update/update_my_practice") as Promise<{ handler: Handler }>,
+  delete_my_record: () => import("../../src/tools/delete/delete_my_record") as Promise<{ handler: Handler }>,
+  delete_my_practice: () => import("../../src/tools/delete/delete_my_practice") as Promise<{ handler: Handler }>,
 };
 
 /** 2026-12-09 12:00 JST */

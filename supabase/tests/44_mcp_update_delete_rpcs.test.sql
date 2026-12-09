@@ -383,26 +383,25 @@ select is((select allowed_count from public.record_split_limit_exemptions where 
 -- =============================================================================
 -- E. 種目・距離の変更とラップ (A18) (13)
 -- =============================================================================
-select public.qa_login_as(public.qa_u(1));
+-- 拒否の検査は、同じ行を変える成功の呼び出しより前に評価する (拒否 → すぐ検査 → 成功の順)。
+-- 後に評価すると、拒否の検査が成功の後の状態を見て、拒否が効いていなくても通ってしまう (Phase B で 2件が落ちた)
 -- 14: 100m Br・ラップ 50・100 → 50m Br。ラップを渡さないと 100m が距離を超える
+select public.qa_login_as(public.qa_u(1));
 select public.qa_call('e1', 'mcp_update_record', jsonb_build_object('id', public.qa_r(14), 'set', jsonb_build_object('style_id', 9))) is not null;
+select public.qa_logout();
+select is(public.qa_err('e1'), '{"error": "22023", "hint": "splits"}'::jsonb,
+  'E-1: 100m → 50m で、変更後の距離を超えるラップがあり splits を渡さなければ 22023・hint splits');
+select ok((select style_id = 10 from public.records where id = public.qa_r(14)) and public.qa_splits(public.qa_r(14)) = '50:29.70,100:62.50',
+  'E-2: 拒否されたら種目もラップも変わらない');
+
+select public.qa_login_as(public.qa_u(1));
 select public.qa_call('e2', 'mcp_update_record', jsonb_build_object('id', public.qa_r(14), 'set', jsonb_build_object('style_id', 9, 'time', 29.80),
   'splits', '[{"distance": 25, "split_time": 14}, {"distance": 50, "split_time": 29.80}]'::jsonb)) is not null;
 -- 09: 100m Br・ゴールのラップ 100 だけ → 100m Fr (距離は同じ)。ゴールのラップは残ってよい
 select public.qa_call('e3', 'mcp_update_record', jsonb_build_object('id', public.qa_r(9), 'set', jsonb_build_object('style_id', 3))) is not null;
 -- 06: 100m Br・ラップ 25・50・75・100 (ゴール以外 3件) → 200m Br。元のゴール 100 も数えに入って 4件になる
 select public.qa_call('e4', 'mcp_update_record', jsonb_build_object('id', public.qa_r(6), 'set', jsonb_build_object('style_id', 11))) is not null;
--- 新しいラップを一緒に渡せば、種目を変える前に古いラップを消すので、古いラップで上限に当たらない
-select public.qa_call('e5', 'mcp_update_record', jsonb_build_object('id', public.qa_r(6), 'set', jsonb_build_object('style_id', 11, 'time', 130),
-  'splits', '[{"distance": 50, "split_time": 30}, {"distance": 100, "split_time": 63}, {"distance": 150, "split_time": 97}, {"distance": 200, "split_time": 130}]'::jsonb)) is not null;
--- 22: 100m Br・ラップ 25・50 → 50m Br。50m を超えるラップは無いので、ちょうど 50m のラップはゴールとして残る (14.1 裁定2)
-select public.qa_call('e6', 'mcp_update_record', jsonb_build_object('id', public.qa_r(22), 'set', jsonb_build_object('style_id', 9))) is not null;
 select public.qa_logout();
-
-select is(public.qa_err('e1'), '{"error": "22023", "hint": "splits"}'::jsonb,
-  'E-1: 100m → 50m で、変更後の距離を超えるラップがあり splits を渡さなければ 22023・hint splits');
-select ok((select style_id = 10 from public.records where id = public.qa_r(14)) and public.qa_splits(public.qa_r(14)) = '50:29.70,100:62.50',
-  'E-2: 拒否されたら種目もラップも変わらない');
 select is(public.qa_ret('e2') ->> 'error', null, 'E-3: 新しいラップを一緒に渡せば種目を変えられる');
 select ok((select style_id = 9 and time = 29.80 from public.records where id = public.qa_r(14)), 'E-4: 種目とタイムが変わる');
 select is(public.qa_splits(public.qa_r(14)), '25:14.00,50:29.80', 'E-5: ラップが同じトランザクションで入れ替わる');
@@ -411,7 +410,16 @@ select ok((select style_id = 3 from public.records where id = public.qa_r(9)) an
   'E-7: 種目が変わり、ゴールのラップは残る');
 select is(public.qa_err('e4'), '{"error": "23514", "hint": "split_time_limit"}'::jsonb,
   'E-8: 無料で 100m → 200m にすると元のゴールも数えに入り 4件になるので、既存のトリガで拒否');
-select is((select style_id from public.records where id = public.qa_r(6)), 10, 'E-9: 拒否されたら種目は変わらない');
+select ok((select style_id = 10 from public.records where id = public.qa_r(6)) and public.qa_splits(public.qa_r(6)) = '25:14.00,50:29.80,75:46.00,100:63.00',
+  'E-9: 拒否されたら種目もラップも変わらない');
+
+-- 新しいラップを一緒に渡せば、種目を変える前に古いラップを消すので、古いラップで上限に当たらない
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('e5', 'mcp_update_record', jsonb_build_object('id', public.qa_r(6), 'set', jsonb_build_object('style_id', 11, 'time', 130),
+  'splits', '[{"distance": 50, "split_time": 30}, {"distance": 100, "split_time": 63}, {"distance": 150, "split_time": 97}, {"distance": 200, "split_time": 130}]'::jsonb)) is not null;
+-- 22: 100m Br・ラップ 25・50 → 50m Br。50m を超えるラップは無いので、ちょうど 50m のラップはゴールとして残る (14.1 裁定2)
+select public.qa_call('e6', 'mcp_update_record', jsonb_build_object('id', public.qa_r(22), 'set', jsonb_build_object('style_id', 9))) is not null;
+select public.qa_logout();
 select is(public.qa_ret('e5') ->> 'error', null, 'E-10: 新しいラップ (ゴール以外 3件) と一緒なら、無料でも 200m に変えられる (古いラップを先に消す)');
 select ok((select style_id = 11 from public.records where id = public.qa_r(6)) and public.qa_splits(public.qa_r(6)) = '50:30.00,100:63.00,150:97.00,200:130.00',
   'E-11: 種目とラップが入れ替わる');
@@ -522,9 +530,26 @@ select is((select end_date from public.competitions where id = public.qa_c(6)), 
 -- =============================================================================
 -- H. mcp_update_practice_log: タイムの入れ替えの原子性・本数の範囲・免除 (A10) (18)
 -- =============================================================================
+-- E 章と同じく、拒否の検査は同じ行 (ログ 1) を変える成功の呼び出しより前に評価する
 select public.qa_login_as(public.qa_u(1));
 select public.qa_call('h1', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(1), 'set', '{}'::jsonb, 'times', '[40, 41, 42, 43]'::jsonb)) is not null;
+select public.qa_logout();
+select is(public.qa_ret('h1') ->> 'error', null, 'H-1: 練習タイムを入れ替えられる');
+select is(public.qa_times(public.qa_l(1)), '1-1:40.00,1-2:41.00,1-3:42.00,1-4:43.00', 'H-2: 入れ替えた後のタイムは渡したものだけ (並びの順に本数を振る)');
+select is(public.qa_keys(public.qa_ret('h1') -> 'after'),
+  array['circle', 'distance', 'id', 'note', 'practice_id', 'rep_count', 'set_count', 'style', 'swim_category', 'times'],
+  'H-3: 練習ログの形');
+select is(public.qa_ret('h1') -> 'before' -> 'times' -> 0, '{"set_number": 1, "rep_number": 1, "time": 30.00}'::jsonb, 'H-4: before のタイムは入れ替える前のもの');
+
+select public.qa_login_as(public.qa_u(1));
 select public.qa_call('h2', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(1), 'set', jsonb_build_object('rep_count', 2))) is not null;
+select public.qa_logout();
+select is(public.qa_err('h2'), '{"error": "22023", "hint": "times"}'::jsonb,
+  'H-5: 本数を減らして既存のタイムが範囲に収まらず、times を渡さなければ 22023・hint times');
+select ok((select rep_count = 4 from public.practice_logs where id = public.qa_l(1)) and public.qa_times(public.qa_l(1)) = '1-1:40.00,1-2:41.00,1-3:42.00,1-4:43.00',
+  'H-6: 拒否されたら本数もタイムも変わらない');
+
+select public.qa_login_as(public.qa_u(1));
 select public.qa_call('h3', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(1), 'set', jsonb_build_object('rep_count', 2, 'set_count', 2),
   'times', '[50, 51, 52, 53]'::jsonb)) is not null;
 select public.qa_call('h4', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(1), 'set', '{}'::jsonb, 'times', '[60, 61, 62, 63, 64]'::jsonb)) is not null;
@@ -537,19 +562,7 @@ select public.qa_call('h7', 'mcp_update_practice_log', jsonb_build_object('id', 
 select public.qa_call('h8', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(3), 'set', jsonb_build_object('note', 'QA'))) is not null;
 select public.qa_call('h9', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(4), 'set', jsonb_build_object('note', 'QA'))) is not null;
 select public.qa_call('h10', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(2), 'set', jsonb_build_object('note', 'QA'))) is not null;
-select public.qa_call('h11', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(1), 'set', jsonb_build_object(
-  'style', 'Ba', 'swim_category', 'Kick', 'circle', null, 'note', 'QA 直したメモ', 'created_via', 'mcp', 'user_id', public.qa_u(2)))) is not null;
 select public.qa_logout();
-
-select is(public.qa_ret('h1') ->> 'error', null, 'H-1: 練習タイムを入れ替えられる');
-select is(public.qa_times(public.qa_l(1)), '1-1:40.00,1-2:41.00,1-3:42.00,1-4:43.00', 'H-2: 入れ替えた後のタイムは渡したものだけ (並びの順に本数を振る)');
-select is(public.qa_keys(public.qa_ret('h1') -> 'after'),
-  array['circle', 'distance', 'id', 'note', 'practice_id', 'rep_count', 'set_count', 'style', 'swim_category', 'times'],
-  'H-3: 練習ログの形');
-select is(public.qa_ret('h1') -> 'before' -> 'times' -> 0, '{"set_number": 1, "rep_number": 1, "time": 30.00}'::jsonb, 'H-4: before のタイムは入れ替える前のもの');
-select is(public.qa_err('h2'), '{"error": "22023", "hint": "times"}'::jsonb,
-  'H-5: 本数を減らして既存のタイムが範囲に収まらず、times を渡さなければ 22023・hint times');
-select is((select rep_count from public.practice_logs where id = public.qa_l(1)), 4, 'H-6: 拒否されたら本数は変わらない');
 select is(public.qa_ret('h3') ->> 'error', null, 'H-7: 本数・セット数と新しいタイムを一緒に渡せば変えられる');
 select is(public.qa_times(public.qa_l(1)), '1-1:50.00,1-2:51.00,2-1:52.00,2-2:53.00', 'H-8: セット・本数は変更後の rep_count で振る');
 select is(public.qa_err('h4'), '{"error": "22023", "hint": "times"}'::jsonb, 'H-9: 本数×セット数 (4) を超えるタイム (5件) は 22023・hint times');
@@ -560,11 +573,17 @@ select ok((select rep_count = 2 and set_count = 2 from public.practice_logs wher
   'H-12: 入れ直しが拒否されたら、本数の変更も元のタイムの削除も巻き戻る (A10)');
 select is(public.qa_ret('h6') ->> 'error', null, 'H-13: 無料でも、免除 (allowed 20) のあるログは 20件に入れ直せる');
 select is(public.qa_err('h7'), '{"error": "23514", "hint": "practice_time_limit"}'::jsonb, 'H-14: 免除の件数を超える 21件は拒否');
-select is((select count(*)::int from public.practice_times where practice_log_id = public.qa_l(7) and time > 40 and time <= 60), 20,
-  'H-15: 拒否されたら前の 20件 (h6 で入れたもの) が残る');
+select ok((select count(*) = 20 and min(time) = 41 and max(time) = 60 from public.practice_times where practice_log_id = public.qa_l(7))
+          and (select rep_count = 20 from public.practice_logs where id = public.qa_l(7)),
+  'H-15: 拒否されたら前の 20件 (h6 で入れたもの) だけが残り、本数も変わらない');
 select is((select array_agg(public.qa_err(k) ->> 'error' order by k) from unnest(array['h10', 'h8', 'h9']) k), array['P0002', 'P0002', 'P0002'],
   'H-16: 他人のログ・チームの練習の本人のログ・チームの練習の他人のログは P0002');
 select is(public.qa_err('h8') ->> 'hint', 'practice_log_id', 'H-17: hint は practice_log_id');
+
+select public.qa_login_as(public.qa_u(1));
+select public.qa_call('h11', 'mcp_update_practice_log', jsonb_build_object('id', public.qa_l(1), 'set', jsonb_build_object(
+  'style', 'Ba', 'swim_category', 'Kick', 'circle', null, 'note', 'QA 直したメモ', 'created_via', 'mcp', 'user_id', public.qa_u(2)))) is not null;
+select public.qa_logout();
 select ok((select style = 'Ba' and swim_category = 'Kick' and circle is null and note = 'QA 直したメモ' and created_via = 'app' and user_id = public.qa_u(1)
              from public.practice_logs where id = public.qa_l(1)),
   'H-18: 種目・区分・サークル (null)・メモを直せ、created_via・user_id は set で変わらない');
