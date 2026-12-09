@@ -5067,9 +5067,11 @@
     "invalidState": "連携を開始できませんでした。AI アプリに戻って、もう一度つなぎ直してください。",
     "linkFailed": "連携の用意に失敗しました。時間をおいて、AI アプリからもう一度つなぎ直してください。",
     "noEmail": "メールアドレスの無いアカウントでは AI 連携を使えません。",
-    "confirmMessage": "{email} で AI 連携しますか？",
+    "confirmMessage": "このアカウントで AI 連携しますか？",
+    "confirmLead": "AI アプリが、このアカウントの記録を読めるようになります。",
+    "accountLabel": "ログイン中のアカウント",
     "confirmAction": "連携する",
-    "logoutAndRelogin": "ログアウトして別のアカウントでログイン",
+    "logoutAndRelogin": "別のアカウントでログインし直す",
     "logoutFailed": "ログアウトに失敗しました。もう一度お試しください。"
   },
   "scannerHandoff": {

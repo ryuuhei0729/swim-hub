@@ -92,7 +92,9 @@ function confirmButton(): HTMLElement | null {
 describe("GET — 開くだけでは発行しない確認画面 (R4・R5)", () => {
   it("ログイン中のメールアドレスと [連携する] を出す", async () => {
     await renderPage(STATE);
-    expect(screen.getByText(t("confirmMessage", { email: USER.email }))).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: t("confirmMessage") })).toBeInTheDocument();
+    expect(screen.getByText(t("accountLabel"))).toBeInTheDocument();
+    expect(screen.getByText(USER.email)).toBeInTheDocument();
     expect(confirmButton()).toBeInTheDocument();
   });
 
@@ -221,9 +223,9 @@ describe("[連携する] は画面が操作可能になるまで押せない", (
         {element}
       </NextIntlClientProvider>,
     );
-    expect(new DOMParser().parseFromString(html, "text/html").body.textContent).toContain(
-      t("confirmMessage", { email: USER.email }),
-    );
+    const text = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+    expect(text).toContain(t("confirmMessage"));
+    expect(text).toContain(USER.email);
   });
 
   it("ブラウザで描き終えた (hydration の後の) 画面では [連携する] を押せる", async () => {

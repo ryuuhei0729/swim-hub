@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { getTranslations } from "next-intl/server";
 
 import { getServerUser } from "@/lib/supabase-server-auth";
@@ -14,13 +15,32 @@ export async function generateMetadata({
   return { title: `${t("pageTitle")} | SwimHub` };
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
+/**
+ * ログイン画面と同じ見た目の1枚のカード (淡い青の背景・白い角丸のカード・SwimHub のアイコン)。
+ * オンボーディングと同じく、アプリの枠 (ヘッダー・サイドバー) の上に全画面で重ねる
+ */
+function McpCard({ title, lead, children }: { title: string; lead?: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl p-4 sm:p-6">
-      <div className="rounded-lg bg-white p-6 shadow text-gray-800" role="alert">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-blue-50 px-4 py-12">
+      <div className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Image src="/favicon.png" alt="SwimHub" width={56} height={56} className="rounded-[14px]" />
+          <h1 className="text-xl font-extrabold text-gray-900 sm:text-2xl">{title}</h1>
+          {lead && <p className="text-xs text-gray-600 sm:text-sm">{lead}</p>}
+        </div>
         {children}
       </div>
     </div>
+  );
+}
+
+function Notice({ title, message }: { title: string; message: string }) {
+  return (
+    <McpCard title={title}>
+      <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+        {message}
+      </p>
+    </McpCard>
   );
 }
 
@@ -41,17 +61,17 @@ export default async function McpAuthorizePage({
   const t = await getTranslations({ locale, namespace: "mcpAuthorize" });
 
   const user = await getServerUser();
-  if (!user) return <Notice>{t("linkFailed")}</Notice>;
-  if (typeof state !== "string" || state.trim() === "") return <Notice>{t("invalidState")}</Notice>;
-  if (!user.email) return <Notice>{t("noEmail")}</Notice>;
+  if (!user) return <Notice title={t("pageTitle")} message={t("linkFailed")} />;
+  if (typeof state !== "string" || state.trim() === "") return <Notice title={t("pageTitle")} message={t("invalidState")} />;
+  if (!user.email) return <Notice title={t("pageTitle")} message={t("noEmail")} />;
 
   return (
-    <Notice>
+    <McpCard title={t("confirmMessage")} lead={t("confirmLead")}>
       <McpAuthorizeConfirm
         email={user.email}
         state={state}
         authorizePath={`/${locale}/mcp/authorize?state=${encodeURIComponent(state)}`}
       />
-    </Notice>
+    </McpCard>
   );
 }

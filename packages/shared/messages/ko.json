@@ -5067,9 +5067,11 @@
     "invalidState": "연동을 시작할 수 없습니다. AI 앱으로 돌아가 다시 연결해 주세요.",
     "linkFailed": "연동 준비에 실패했습니다. 잠시 후 AI 앱에서 다시 연결해 주세요.",
     "noEmail": "이메일 주소가 없는 계정은 AI 연동을 사용할 수 없습니다.",
-    "confirmMessage": "{email} 계정으로 AI를 연동하시겠습니까?",
+    "confirmMessage": "이 계정으로 AI를 연동하시겠습니까?",
+    "confirmLead": "AI 앱이 이 계정의 기록을 읽을 수 있게 됩니다.",
+    "accountLabel": "로그인 중인 계정",
     "confirmAction": "연동하기",
-    "logoutAndRelogin": "로그아웃하고 다른 계정으로 로그인",
+    "logoutAndRelogin": "다른 계정으로 다시 로그인",
     "logoutFailed": "로그아웃에 실패했습니다. 다시 시도해 주세요."
   },
   "scannerHandoff": {
