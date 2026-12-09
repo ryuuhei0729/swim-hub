@@ -1,0 +1,15 @@
+{
+  // スパイク用。本番の KV id・ドメイン・secret は入れない (ローカルの wrangler dev だけ)
+  "name": "swim-hub-mcp-spike",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "vars": {
+    "PUBLIC_ORIGIN": "http://localhost:8799",
+    "WEB_AUTHORIZE_URL": "http://localhost:8798/mcp/authorize",
+    "SUPABASE_URL": "http://127.0.0.1:54321",
+    "ACCESS_TTL_SECONDS": "3000",
+    "CHECK_SESSION": "1"
+  }
+}
