@@ -5,7 +5,8 @@
  *   全ツールに title・readOnlyHint・destructiveHint・openWorldHint を明示し、名前は 64 字以内。修正・削除は destructiveHint: true。
  *   読み取り (readOnlyHint: true) / 作成 (readOnlyHint: false・destructiveHint: false) / 修正・削除 (readOnlyHint: false・destructiveHint: true)
  *
- * PR1 の範囲は読み取り 7本。作成・修正・削除 (PR2・PR2b) の規則は、ツールが足された時点で同じテストが効く。
+ * PR1 の範囲は読み取り 7本。PR2 で作成 2本 (create_practice_log・create_competition_result) を足す。
+ * 修正・削除 (PR2b) の規則は、ツールが足された時点で同じテストが効く。
  *
  * 前提にする形 (PM 指定 + ★ QA が決めた細部):
  *   export const TOOL_DEFINITIONS: Array<{ name; title; description?; annotations; inputSchema }>
@@ -113,6 +114,43 @@ describe.each(defs.map((d) => [String(d.name), d] as const))("ツール %s", (na
     for (const forbidden of ["as_user_id", "unfiltered", "one_by_one", "user_id"]) {
       expect(keys).not.toContain(forbidden);
     }
+  });
+});
+
+describe("TOOL_DEFINITIONS — PR2 の作成ツール (A1)", () => {
+  const find = (name: string): Record<string, unknown> | undefined => defs.find((d) => d.name === name);
+
+  it.each(CREATE_TOOLS)("%s がある", (name) => {
+    expect(find(name)).toBeTruthy();
+  });
+
+  it.each(CREATE_TOOLS)("%s は readOnlyHint: false・destructiveHint: false・openWorldHint: false", (name) => {
+    const def = find(name);
+    expect(def ? annotationsOf(def) : null).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+  });
+
+  it.each(CREATE_TOOLS)("%s は request_id (UUID) が必須", (name) => {
+    const def = find(name);
+    if (!def) throw new Error(`${name} が無い`);
+    const shape = (toZodObject(def.inputSchema) as unknown as { shape?: Record<string, { safeParse: (v: unknown) => { success: boolean } }> }).shape ?? {};
+    const requestId = shape.request_id;
+    expect(requestId).toBeTruthy();
+    expect(requestId?.safeParse(undefined).success).toBe(false);
+    expect(requestId?.safeParse("abc").success).toBe(false);
+    expect(requestId?.safeParse("aaaaaaaa-0000-4000-8000-000000000001").success).toBe(true);
+  });
+
+  it("create_competition_result の説明文に is_best の意味 (今回の登録でベストを更新したか・同タイムは更新にしない) を書く (13.3)", () => {
+    // 読み取りツールの is_best は同タイムも true なので、作成ツールの違いを AI に伝える
+    const description = String(find("create_competition_result")?.description ?? "");
+    for (const phrase of ["is_best", "同タイムは更新にしない"]) {
+      expect({ phrase, found: description.includes(phrase) }).toEqual({ phrase, found: true });
+    }
+  });
+
+  it("修正・削除のツールは PR2 ではまだ無い", () => {
+    const names = defs.map((d) => String(d.name));
+    expect(names.filter((n) => UPDATE_DELETE_TOOLS.includes(n))).toEqual([]);
   });
 });
 

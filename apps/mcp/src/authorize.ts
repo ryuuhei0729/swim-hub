@@ -25,6 +25,7 @@ async function showConsent(req: Request, env: Env): Promise<Response> {
     const lead = `<b>${escapeHtml(details.clientName)}</b> が、あなたの SwimHub のデータを使えるようにしようとしています。`;
     const body = `<div class="perm"><h2>許可すると、できること</h2><ul>
 <li><span class="check" aria-hidden="true">✓</span><span>読み取り: 記録・ベストタイム・練習・目標・大会を見る</span></li>
+<li><span class="check" aria-hidden="true">✓</span><span>作成: 練習ログ・大会の記録を登録する</span></li>
 </ul></div>
 <form method="post" class="actions">
 <input type="hidden" name="handle" value="${escapeHtml(consent.handle)}">

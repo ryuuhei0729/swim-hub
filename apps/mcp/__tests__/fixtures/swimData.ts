@@ -331,3 +331,30 @@ export function buildSameDayTables(times: { day1: number; prelim: number; final:
     split_times: [],
   };
 }
+
+// -----------------------------------------------------------------------------
+// 作成ツール (PR2) 用: user_subscriptions (Premium の判定。Contract 2章・A5)
+// 列は実スキーマと同じ (id = 利用者の id)。判定はアプリの checkIsPremium と同じ
+// (plan = premium かつ status が active / trialing かつ premium_expires_at が無いか未来)
+// -----------------------------------------------------------------------------
+export type SubscriptionRow = { plan: string; status: string | null; premium_expires_at: string | null };
+
+export const FREE: SubscriptionRow = { plan: "free", status: null, premium_expires_at: null };
+export const PREMIUM: SubscriptionRow = { plan: "premium", status: "active", premium_expires_at: null };
+export const PREMIUM_TRIAL: SubscriptionRow = { plan: "premium", status: "trialing", premium_expires_at: "2099-01-01T00:00:00.000Z" };
+/** 期限切れ (実時計の now より十分前。checkIsPremium は実時計で比べる) */
+export const PREMIUM_EXPIRED: SubscriptionRow = { plan: "premium", status: "active", premium_expires_at: "2020-01-01T00:00:00.000Z" };
+export const PREMIUM_CANCELED: SubscriptionRow = { plan: "premium", status: "canceled", premium_expires_at: null };
+
+/** buildTables() に ME (と OTHER) の user_subscriptions を足す。sub が null なら ME の行が無い */
+export function buildCreateTables(sub: SubscriptionRow | null = FREE): Tables {
+  const base = buildTables();
+  const rows: Row[] = [{ id: OTHER, ...PREMIUM, ...STAMP_SUB }];
+  if (sub) rows.unshift({ id: ME, ...sub, ...STAMP_SUB });
+  return { ...base, user_subscriptions: rows };
+}
+
+const STAMP_SUB = {
+  created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z", provider: null,
+  provider_subscription_id: null, cancel_at_period_end: false, stripe_customer_id: null,
+};

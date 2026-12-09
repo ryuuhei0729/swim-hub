@@ -9,7 +9,10 @@
 //
 // ツールの実装がこのフェイクの知らない書き方 (未対応の演算子・リレーション) を使うと、
 // `FakeUnsupportedError` で落ちる。そのときはフェイク (QA の所有) を足す。実装を合わせる必要はない。
-// 書き込み (insert / update / upsert / delete) と rpc は、読み取りツールが呼んではいけないので常に落とす。
+// 書き込み (insert / update / upsert / delete) は常に落とす。作成ツール (PR2) も表へは直接書かず、
+// 1つのトランザクションの RPC (mcp_create_*) だけで書く (Contract 13章)。
+// rpc は、options.rpc に名前ごとの代役を渡したものだけを受け、呼び出し (名前と引数) を `rpcCalls` に残す。
+// 代役の無い rpc は落とす (読み取りツールは rpc を使わない)。
 
 export type Row = Record<string, unknown>;
 export type Tables = Record<string, Row[]>;
@@ -372,16 +375,28 @@ function pathOf(column: string): { path: string[]; column: string } {
   return { path: segs, column: col };
 }
 
+export type RpcError = { code: string; message: string; details?: string | null; hint?: string | null };
+export type RpcResponse = { data: unknown; error: RpcError | null };
+/** rpc の代役。tables は同じフェイクの表 (代役が行を足せば、その後の from() の問い合わせに出る) */
+export type RpcImpl = (args: Record<string, unknown>, tables: Tables) => RpcResponse;
+export type RecordedRpc = { name: string; args: Record<string, unknown> };
+
 export type SupabaseFake = {
   client: Record<string, unknown>;
   calls: RecordedQuery[];
+  /** rpc の呼び出し (名前と引数。引数は捨てない) */
+  rpcCalls: RecordedRpc[];
   /** 引数を含めて ops を検索する */
   findOps(table: string, method: string): RecordedOp[];
 };
 
-export function createSupabaseFake(tables: Tables, options: { maxRows?: number } = {}): SupabaseFake {
+export function createSupabaseFake(
+  tables: Tables,
+  options: { maxRows?: number; rpc?: Record<string, RpcImpl> } = {},
+): SupabaseFake {
   const maxRows = options.maxRows ?? DEFAULT_MAX_ROWS;
   const calls: RecordedQuery[] = [];
+  const rpcCalls: RecordedRpc[] = [];
 
   const from = (table: string) => {
     const rec: RecordedQuery = { table, select: null, ops: [] };
@@ -468,7 +483,7 @@ export function createSupabaseFake(tables: Tables, options: { maxRows?: number }
     for (const m of ["insert", "update", "upsert", "delete"]) {
       builder[m] = (...args: unknown[]) => {
         rec.ops.push({ method: m, args });
-        throw new Error(`[supabaseFake] 読み取りツールが ${table} に ${m} した`);
+        throw new Error(`[supabaseFake] ツールが ${table} に直接 ${m} した (書き込みは RPC だけで行う)`);
       };
     }
     builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => {
@@ -484,8 +499,28 @@ export function createSupabaseFake(tables: Tables, options: { maxRows?: number }
   const client: Record<string, unknown> = {
     from,
     schema: () => client,
-    rpc: (name: string) => {
-      throw new Error(`[supabaseFake] 読み取りツールが rpc(${name}) を呼んだ (読み取りツールは rpc を使わない想定。必要ならフェイクに足す)`);
+    rpc: (name: string, args?: Record<string, unknown>) => {
+      const impl = options.rpc?.[name];
+      if (!impl) {
+        throw new Error(`[supabaseFake] rpc(${name}) の代役が無い (読み取りツールは rpc を使わない。作成ツールは createRpcFake を渡す)`);
+      }
+      rpcCalls.push({ name, args: structuredClone(args ?? {}) });
+      let settled: RpcResponse | null = null;
+      const result = (): RpcResponse => (settled ??= impl(args ?? {}, tables));
+      // supabase-js の rpc() は PostgrestFilterBuilder を返す。jsonb を返す関数なので連鎖は素通しにする
+      const builder: Record<string, unknown> = {};
+      for (const m of ["single", "maybeSingle", "abortSignal", "returns", "select"]) builder[m] = () => builder;
+      builder.throwOnError = () => {
+        throw new FakeUnsupportedError("rpc の throwOnError は未対応");
+      };
+      builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => {
+        try {
+          return Promise.resolve(result()).then(resolve, reject);
+        } catch (e) {
+          return Promise.reject(e).then(resolve, reject);
+        }
+      };
+      return builder;
     },
     auth: {
       getUser: () => {
@@ -497,6 +532,7 @@ export function createSupabaseFake(tables: Tables, options: { maxRows?: number }
   return {
     client,
     calls,
+    rpcCalls,
     findOps(table, method) {
       return calls.filter((c) => c.table === table).flatMap((c) => c.ops.filter((o) => o.method === method));
     },

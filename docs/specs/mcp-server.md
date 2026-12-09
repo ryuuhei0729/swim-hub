@@ -229,3 +229,61 @@
 | テスト | middleware の query 保持・確認画面・1000件を超えるページ送り・窓の巻き戻りのテストが無い | QA が足す |
 
 直さない (最終報告の任意の改善に載せる): R8 (Node 20 で mcp のテストが落ちる。CI は 22)・R12 (サークルの表示がアプリと違う)・R13 (週次レポートの表示名)・R14 (/authorize の GET と POST のエラーの扱い)・R16 (日の区切りを TS と SQL で二重に計算)・R17 (Supabase Auth の IP 単位の制限)・R18 (同意画面が日本語だけ)・R19 (batch のレート制限の応答形)・R20 (ツール定義の型検査が `as unknown as` で外れている)・テストの部分一致 (実害なし)
+
+## 13. PR2 (作成ツール) の細部 (2026-12-09 PM 裁定)
+
+| 項目 | 決定 |
+|---|---|
+| 1つのトランザクションで書く | RPC `mcp_create_practice_log(p_payload jsonb) returns jsonb` と `mcp_create_competition_result(p_payload jsonb) returns jsonb` を新しく作る。`SECURITY INVOKER`・`search_path = public` にして、RLS と無料上限トリガ・保護者トリガをそのまま効かせる。親と子を1つの関数の中で書くので、途中で拒否されたら親も残らない (A22) |
+| 冪等 | Worker が `UUIDv5(namespace, userId + ":" + request_id)` で親の id を、`UUIDv5(親の id, 子の通し番号)` で子の id を決めて payload に入れる。RPC は親の id が本人の行として既にあれば、何も書かずに既存の内容を `already_saved: true` で返す (上書きしない) |
+| 作成元 | RPC が書く行は全部 `created_via = 'mcp'`・`user_id = auth.uid()` |
+| 練習 | 個人の練習として作る (`team_id` は null)。`practice_logs.style` は canonical (`Fr`/`Br`/`Ba`/`Fly`/`IM`) だけを受け付ける。`swim_category` は `Swim`/`Pull`/`Kick` (省略時 `Swim`)。ドリルや Choice などはメモ (`note`) に書く |
+| 大会 | `competition` が `{id}` なら、本人の個人の大会 (`user_id = 本人` かつ `team_id` が null) に限る。それ以外は `not_found`。`{title, date, ...}` なら個人の大会を新しく作る。記録の水路は大会の水路にそろえる |
+| 無料プランの上限 | Worker が書く前に件数を確かめ、上限 (練習タイム 18件/ログ・ラップ 3件/記録) を超える依頼は何も書かずに `code: "plan_limit"` と、上限と直し方 (絞る・分ける) を書いた文を返す。DB のトリガは二重の防御として残る (判定の直後に解約された場合も、RPC ごと巻き戻る) |
+| エラーの code | `invalid_input` (field つき)・`plan_limit`・`not_found`・`read_only_account` (保護者)・既存の `rate_limited` |
+| 返り値 | 保存した内容の要約 (表示形式)・作った行の id・`already_saved`。大会の記録は、ベストを更新したかも返す (判定はアプリの shared の計算) |
+| 同意画面 | 「できること」に「作成: 練習ログ・大会の記録を登録する」を足す (修正・削除の文言は PR2b まで出さない) |
+| CI の時間切れ | `read.test.ts` の「記録が 1000 件を超えても next_cursor で全件をたどれる」が CI で 5 秒の制限を超えて落ちた (#369、手元では通る)。このテストに個別の制限時間 (30 秒) を付ける。読み取りのたびに全件を取る性能の改善は任意の改善のまま |
+
+### 13.1 QA Phase A の論点への裁定 (2026-12-09)
+
+| # | 論点 | 裁定 |
+|---|---|---|
+| 1 | 既存の大会に付けるときの冪等の鍵 | payload の記録の id のどれかが本人の行として既にあれば `already_saved` (冪等用の表は作らない) |
+| 2 | ラップの上限の数え方 | ゴール (種目の距離と同じラップ) は数えない。DB のトリガ・アプリと同じ |
+| 3 | 「ベスト更新」の定義 | 同タイムは更新にしない。同じ呼び出しに同じ種目が複数あるとき (予選と決勝) は、保存後のベストの1本だけを `is_best: true` にする |
+| 4 | 練習ログの種目×距離 | 確かめない (練習の距離は自由) |
+| 5 | 練習タイムの入力の形 | PR2 は文字列の平坦な配列のまま |
+| 6 | 配列の件数の上限 | `logs`・`results` は 50 件まで、1 ログの `times` は 200 件まで、1 記録の `splits` は 100 件まで。超えたら `invalid_input` |
+| 7 | タイムの細部 | 小数第3位 (`62.345`) は拒否。秒が 60 以上の `1:75.00` も拒否 |
+| 8 | アプリでのログの並び順 | RPC が入力の順に `created_at` を `clock_timestamp()` で入れ、並びを入力どおりにする。M3 で実機の並びを見る |
+| 9 | OAuth の scope | PR2 は `mcp:read` のまま。書き込みの scope を分けるかは、ディレクトリ申請 (PR3) の前に決める |
+| 10 | request_id の大文字・小文字 | Worker で小文字に揃えてから id を作る |
+| 11 | PR2b で消すテスト | `definitions.test.ts` の「修正・削除のツールは PR2 ではまだ無い」は PR2b で消す |
+
+### 13.2 PR2 の QA Phase B の指摘への裁定 (2026-12-09)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Medium] 同じ依頼を同時に2本送ると、後の1本が主キーの重複 (23505) で `internal_error` | 直す。RPC は親・子の INSERT が主キーの重複になったら、保存済みの内容を `already_saved: true` で返す (例外にしない) |
+| [Medium] 同じ request_id のまま大会の指定を変えて再送すると、返り値が壊れる・別の大会を返す | 直す。保存済みのときは、payload の大会ではなく、保存済みの記録が実際に入っている大会を返す。ベストの比べる元もその大会の水路 |
+| [Low] 連携後に保護者にされたアカウントは、レート制限の予約が 42501 になり毎回 503 | 直す。予約の 42501 + hint `guardian_read_only` は HTTP 200 の `read_only_account` にする (AI アプリが再試行し続けないように) |
+| [Low] distance・rep_count・set_count に上限が無く、極端な値で integer があふれて `internal_error` | 直す。`distance` は 1〜10000、`rep_count` は 1〜200、`set_count` は 1〜50。超えたら `invalid_input` |
+| [Low] web の確認画面の説明が読み取りだけ (`confirmLead`) | 直す。登録もできることを書く (5 言語) |
+| [Low] 書き込みの失敗の文言が「データの取得に失敗しました」 | 直す (PR2b から前倒し)。読み取りと書き込みのどちらでも正しい文にする |
+| [Low・既存] カレンダーの同じ日の中の並びが決まっていない | 直さない (MCP 以前から。スコープ外) |
+| [Low] `list_my_competitions` で個人の大会とチームの大会を区別できない | 直さない (チームの大会を渡しても `not_found` と案内が返る) |
+
+### 13.3 PR2 の Reviewer 指摘への裁定 (2026-12-09)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Medium] 同じ request_id で別の内容を送ると、新しい内容が保存されないまま `already_saved` と返る (LLM は例の UUID を使い回しがち) | 直す。`already_saved` のとき、Worker が保存済みの内容と依頼を比べる (練習: 日付・ログの件数と各ログの種目・距離・本数・セット数・タイム。大会: 記録の件数と各記録の種目・距離・タイム。練習のタイムは再確認のレビューを受けて足した)。食い違えば何も返さず `invalid_input` (field `request_id`)、文は「この request_id は別の内容の登録に使われています。新しい UUID で送ってください。」。request_id のエラー文から具体的な UUID の例を外す |
+| [Low] 大会だけが消え、記録 (competition_id が null) が残ったあとの再送で `competition: null` が返り、Worker が TypeError で落ちる | 直す。Worker は `competition` が null でも落ちずに返す (大会は null、`is_best` は false・`previous_best` は null) |
+| [Low] 記録だけが消えたあとの再送が、記録0件のまま `already_saved` | 上の内容の比較で、件数の食い違いとして `invalid_input` になる |
+| [Low] RPC が `competition.mode` を確かめていない | 直す。`existing`・`new` 以外は例外 (`invalid_parameter_value`) |
+| [Low] `create_competition_result.ts` の発火しない `?? "25m"` (TS 規約違反) | 直す。フォールバックを外し、型で絞る |
+| [Low] `is_best` の意味が読み取りツール (同タイムも true) と作成ツール (同タイムは false) で違う | 直す。作成ツールの説明文に「is_best は今回の登録でベストを更新したか (同タイムは更新にしない)」と書く |
+| テスト: `createRpcFake.ts` が本物の RPC と食い違う (他人の id の衝突・並び順・competition_id が null) / Phase A の名残 (`unresolved()`・`ids()` の回り道) | 直す (QA)。実装が入ったので普通の import にする |
+| [Low] PR1 の同意で連携した利用者にも、同意し直しなしで書き込みが開く | PR3 で scope を分けるときに、既存の grant の扱いと一緒に決める |
+| [Low] 期限切れ後の再送で `plan_limit` が先に返る・入力の緩さ (`1:5.00`・長水路の 25m 種目・ラップの整合・文字列の長さ・circle の小数第3位)・pgTAP G-1 の弱さ | 直さない (アプリの入力フォームと同程度、または RLS で足りる) |

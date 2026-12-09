@@ -13,8 +13,48 @@ export const TEST_USER_EMAIL = "me-swimmer@example.test";
 export type GetUserBehavior = "ok" | "session_missing" | "bad_jwt" | "network" | "502" | "503";
 export type VerifyBehavior = "ok" | "otp_expired" | "network";
 export type RefreshBehavior = "ok" | "invalid" | "already_used" | "503" | "network";
-export type RateLimitBehavior = { allowed: boolean; limited_by: "minute" | "day" | null } | "network";
+/** 予約の RPC の応答。{ status, error } は PostgREST のエラー (保護者のトリガの 42501 など。13.2) */
+export type RateLimitBehavior =
+  | { allowed: boolean; limited_by: "minute" | "day" | null }
+  | "network"
+  | { status: number; error: { code: string; message: string; details?: string | null; hint?: string | null } };
 export type GuardianBehavior = boolean | "network";
+/** 作成の RPC (mcp_create_*) の応答。echo は payload から返り値の形 (fixtures/createRpcFake.ts の冒頭) を組んで返す */
+export type CreateRpcBehavior = "echo" | "network" | { status: number; error: { code: string; message: string; details?: string | null; hint?: string | null } };
+export type SubscriptionBehavior = { plan: string; status: string | null; premium_expires_at: string | null } | null;
+
+export const CREATE_RPC_PATHS = ["/rest/v1/rpc/mcp_create_practice_log", "/rest/v1/rpc/mcp_create_competition_result"];
+
+type Obj = Record<string, unknown>;
+
+function echoPractice(payload: Obj): Obj {
+  const p = (payload.practice ?? {}) as Obj;
+  return {
+    already_saved: false,
+    practice: { id: p.id, date: p.date, title: p.title ?? null, place: p.place ?? null, note: p.note ?? null },
+    logs: ((payload.logs ?? []) as Obj[]).map((l) => ({
+      id: l.id, style: l.style, swim_category: l.swim_category, distance: l.distance, rep_count: l.rep_count,
+      set_count: l.set_count, circle: l.circle ?? null, note: l.note ?? null,
+      times: ((l.times ?? []) as Obj[]).map((t) => ({ set_number: t.set_number, rep_number: t.rep_number, time: t.time })),
+    })),
+  };
+}
+
+function echoCompetition(payload: Obj): Obj {
+  const c = (payload.competition ?? {}) as Obj;
+  const competition =
+    c.mode === "new"
+      ? { id: c.id, title: c.title, date: c.date, end_date: c.end_date ?? null, place: c.place ?? null, pool_type: c.pool_type }
+      : { id: c.id, title: "既存の大会", date: "2026-11-15", end_date: null, place: null, pool_type: 0 };
+  return {
+    already_saved: false,
+    competition,
+    records: ((payload.records ?? []) as Obj[]).map((r) => ({
+      id: r.id, style_id: r.style_id, time: r.time, reaction_time: r.reaction_time ?? null, note: r.note ?? null,
+      splits: ((r.splits ?? []) as Obj[]).map((s) => ({ distance: s.distance, split_time: s.split_time })),
+    })),
+  };
+}
 
 export type SupabaseCall = { method: string; path: string; search: string; headers: Record<string, string>; body: unknown };
 
@@ -29,6 +69,12 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     rateLimit: { allowed: true, limited_by: null } as RateLimitBehavior,
     /** is_guardian_account() の答え (Contract 11章 裁定1: 保護者アカウントは MCP を使えない) */
     isGuardian: false as GuardianBehavior,
+    /** true なら、データの表 (styles・user_subscriptions・ログを除く) の GET を 500 にする (internal_error の文言の確認。13.2) */
+    failDataReads: false,
+    /** 作成の RPC の応答 (PR2) */
+    createRpc: "echo" as CreateRpcBehavior,
+    /** 本人の user_subscriptions の行 (null なら行が無い)。既定は無料 */
+    subscription: { plan: "free", status: null, premium_expires_at: null } as SubscriptionBehavior,
     sessionTtlSeconds: options.sessionTtlSeconds ?? 3600,
   };
   const calls: SupabaseCall[] = [];
@@ -168,12 +214,30 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
 
     // ---- PostgREST
     if (url.pathname === "/rest/v1/rpc/reserve_mcp_tool_call" && req.method === "POST") {
-      if (behavior.rateLimit === "network") throw new TypeError("fetch failed");
-      return json(200, [behavior.rateLimit]);
+      const rl = behavior.rateLimit;
+      if (rl === "network") throw new TypeError("fetch failed");
+      if ("status" in rl) return json(rl.status, { details: null, hint: null, ...rl.error });
+      return json(200, [rl]);
     }
     if (url.pathname === "/rest/v1/rpc/is_guardian_account" && req.method === "POST") {
       if (behavior.isGuardian === "network") throw new TypeError("fetch failed");
       return json(200, behavior.isGuardian);
+    }
+    if (CREATE_RPC_PATHS.includes(url.pathname) && req.method === "POST") {
+      const b = behavior.createRpc;
+      if (b === "network") throw new TypeError("fetch failed");
+      if (b !== "echo") return json(b.status, { details: null, hint: null, ...b.error });
+      const payload = ((body ?? {}) as Obj).p_payload as Obj;
+      return json(200, url.pathname.endsWith("practice_log") ? echoPractice(payload) : echoCompetition(payload));
+    }
+    if (url.pathname === "/rest/v1/user_subscriptions" && req.method === "GET") {
+      const idFilter = url.searchParams.get("id");
+      const row = behavior.subscription && idFilter === `eq.${TEST_USER_ID}` ? [{ id: TEST_USER_ID, ...behavior.subscription }] : [];
+      if ((headers.accept ?? "").includes("vnd.pgrst.object")) {
+        if (row.length !== 1) return json(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" });
+        return json(200, row[0]);
+      }
+      return json(200, row);
     }
     if (url.pathname === "/rest/v1/mcp_tool_calls" && req.method === "POST") {
       // migration 20261209000001 の CHECK を再現する: char_length(tool) <= 64・char_length(client_name) <= 100。
@@ -196,6 +260,9 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
       return stylesQuery(url, headers);
     }
     if (url.pathname.startsWith("/rest/v1/") && req.method === "GET") {
+      if (behavior.failDataReads) {
+        return json(500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
+      }
       if ((headers.accept ?? "").includes("vnd.pgrst.object")) {
         return json(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" });
       }
@@ -227,6 +294,21 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     /** DB の CHECK を通って実際に保存されたログの行 */
     storedLogRows(): Array<Record<string, unknown>> {
       return storedLogRows;
+    },
+    /** 作成の RPC の呼び出し (body は { p_payload }) */
+    createRpcCalls(): SupabaseCall[] {
+      return calls.filter((c) => CREATE_RPC_PATHS.includes(c.path));
+    },
+    /** 表への書き込み (ログ以外の POST・PATCH・DELETE。rpc を除く) */
+    tableWrites(): SupabaseCall[] {
+      return calls.filter(
+        (c) =>
+          c.path.startsWith("/rest/v1/") &&
+          !c.path.startsWith("/rest/v1/rpc/") &&
+          c.path !== "/rest/v1/mcp_tool_calls" &&
+          c.method !== "GET" &&
+          c.method !== "HEAD",
+      );
     },
     count(path: string): number {
       return calls.filter((c) => c.path === path).length;

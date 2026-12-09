@@ -6,12 +6,16 @@
 //
 // 前提にする形 (PM 指定): apps/mcp/src/tools/read/<ツール名>.ts の `handler(ctx: ToolContext, input)`、
 // ToolContext = { supabase, userId, now }。返り値は MCP の CallToolResult ({ content, structuredContent, isError? })。
+// 作成ツール (PR2) は apps/mcp/src/tools/create/<ツール名>.ts に同じ形で置く (★ QA が決めた)。
+//
+// callToolRaw は /mcp と同じ経路 (src/mcp.ts の runTool): findTool → validateInput (strict) → handler。
+// 不正な入力を渡して、直し方つきの invalid_input が返ること・RPC を呼ばないことを単体で見るのに使う。
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { expect } from "vitest";
 import { z } from "zod";
 
-import { createSupabaseFake, parseSelect, type RecordedQuery, type SupabaseFake, type Tables } from "./supabaseFake";
+import { createSupabaseFake, parseSelect, type RecordedQuery, type RpcImpl, type SupabaseFake, type Tables } from "./supabaseFake";
 import { ME } from "./swimData";
 
 export type ToolResult = {
@@ -26,6 +30,7 @@ export function toZodObject(schema: unknown): z.ZodType {
 }
 
 type Handler = (ctx: unknown, input: unknown) => Promise<ToolResult>;
+
 const LOADERS: Record<string, () => Promise<{ handler: Handler }>> = {
   list_my_records: () => import("../../src/tools/read/list_my_records") as Promise<{ handler: Handler }>,
   get_my_best_times: () => import("../../src/tools/read/get_my_best_times") as Promise<{ handler: Handler }>,
@@ -34,14 +39,20 @@ const LOADERS: Record<string, () => Promise<{ handler: Handler }>> = {
   get_my_practice: () => import("../../src/tools/read/get_my_practice") as Promise<{ handler: Handler }>,
   list_my_goals: () => import("../../src/tools/read/list_my_goals") as Promise<{ handler: Handler }>,
   list_my_competitions: () => import("../../src/tools/read/list_my_competitions") as Promise<{ handler: Handler }>,
+  create_practice_log: () => import("../../src/tools/create/create_practice_log") as Promise<{ handler: Handler }>,
+  create_competition_result: () => import("../../src/tools/create/create_competition_result") as Promise<{ handler: Handler }>,
 };
 
 /** 2026-12-09 12:00 JST */
 export const DEFAULT_NOW = new Date("2026-12-09T03:00:00.000Z");
 
-export function makeCtx(tables: Tables, now: Date = DEFAULT_NOW): { fake: SupabaseFake; ctx: { supabase: SupabaseClient; userId: string; now: Date } } {
-  const fake = createSupabaseFake(tables);
-  return { fake, ctx: { supabase: fake.client as unknown as SupabaseClient, userId: ME, now } };
+export function makeCtx(
+  tables: Tables,
+  now: Date = DEFAULT_NOW,
+  options: { rpc?: Record<string, RpcImpl>; userId?: string } = {},
+): { fake: SupabaseFake; ctx: { supabase: SupabaseClient; userId: string; now: Date } } {
+  const fake = createSupabaseFake(tables, { rpc: options.rpc });
+  return { fake, ctx: { supabase: fake.client as unknown as SupabaseClient, userId: options.userId ?? ME, now } };
 }
 
 export async function callTool(name: string, input: Record<string, unknown>, ctx: unknown): Promise<ToolResult> {
@@ -56,6 +67,17 @@ export async function callTool(name: string, input: Record<string, unknown>, ctx
   if (!loader) throw new Error(`${name} のローダーが無い`);
   const mod = await loader();
   return mod.handler(ctx, parsed.data);
+}
+
+/** /mcp と同じ経路 (findTool → validateInput → handler) で呼ぶ。入力が不正なら handler を呼ばずに検証の結果を返す */
+export async function callToolRaw(name: string, input: unknown, ctx: unknown): Promise<ToolResult> {
+  const { findTool } = await import("../../src/tools/definitions");
+  const { validateInput } = await import("../../src/tools/common");
+  const tool = findTool(name) as unknown as { definition: { inputSchema: Record<string, z.ZodType> }; handler: Handler } | undefined;
+  if (!tool) throw new Error(`findTool(${name}) が見つからない (definitions.ts の TOOLS に登録する)`);
+  const validated = validateInput(tool.definition.inputSchema as z.ZodRawShape, input);
+  if (!validated.ok) return validated.result;
+  return tool.handler(ctx, validated.data);
 }
 
 export function textOf(result: ToolResult): string {
