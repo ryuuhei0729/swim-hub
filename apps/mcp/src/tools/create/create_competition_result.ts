@@ -157,7 +157,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     }
   }
 
-  const { parentId, nextChildId } = await idsFor(ctx.userId, input.request_id);
+  const { parentId, childId } = await idsFor(ctx.userId, input.request_id);
   const { id: existingId, title, date, end_date, place, pool } = input.competition;
   let competition;
   if (existingId !== undefined) {
@@ -175,11 +175,13 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     note: string | null;
     splits: Array<{ id: string; distance: number; split_time: number | null }>;
   }> = [];
+  // 通し番号は記録を先 (1..R)、ラップをその後に数える。ラップの件数が変わっても、記録の id は変わらない
+  let splitNumber = input.results.length;
   for (const [i, r] of input.results.entries()) {
-    const id = await nextChildId();
+    const id = await childId(i + 1);
     const splits = [];
     for (const s of r.splits ?? []) {
-      splits.push({ id: await nextChildId(), distance: s.distance, split_time: parseTimeInput(s.time) });
+      splits.push({ id: await childId((splitNumber += 1)), distance: s.distance, split_time: parseTimeInput(s.time) });
     }
     records.push({
       id,
@@ -210,10 +212,21 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   const saved = data as Saved;
 
   // 同じ request_id で別の内容が送られた (AI が request_id を使い回した) ときは、保存済みの内容を返さない
+  // RPC が返すのは payload の id の記録だけなので、この依頼で作りうる記録 (1..MAX_RESULTS 番) を全部読んで比べる (記録を減らした再送を見逃さない)
   if (saved.already_saved) {
+    const candidates = await Promise.all(Array.from({ length: MAX_RESULTS }, (_, i) => childId(i + 1)));
+    const { data: savedRows, error: savedError } = await ctx.supabase
+      .from("records")
+      .select("id, style_id, time")
+      .eq("user_id", ctx.userId)
+      .in("id", candidates);
+    assertNoDbError(savedError);
+    const own = ((savedRows ?? []) as Array<{ id: string; style_id: number; time: number }>).sort(
+      (a, b) => candidates.indexOf(a.id) - candidates.indexOf(b.id),
+    );
     const same =
-      saved.records.length === records.length &&
-      saved.records.every((r, i) => r.style_id === records[i]?.style_id && r.time === records[i]?.time);
+      own.length === records.length &&
+      own.every((r, i) => r.style_id === records[i]?.style_id && Number(r.time) === records[i]?.time);
     if (!same) return invalidInput("request_id", REQUEST_ID_REUSED_MESSAGE);
   }
   const savedCompetition = saved.competition;

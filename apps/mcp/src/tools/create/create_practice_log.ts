@@ -123,14 +123,16 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     }
   }
 
-  const { parentId, nextChildId } = await idsFor(ctx.userId, input.request_id);
+  const { parentId, childId } = await idsFor(ctx.userId, input.request_id);
+  // 通し番号はログを先 (1..L)、タイムをその後に数える。タイムの件数が変わっても、ログの id は変わらない
+  let timeNumber = input.logs.length;
   const logs = [];
-  for (const log of input.logs) {
-    const id = await nextChildId();
+  for (const [logIndex, log] of input.logs.entries()) {
+    const id = await childId(logIndex + 1);
     const times = [];
     for (const [i, t] of (log.times ?? []).entries()) {
       times.push({
-        id: await nextChildId(),
+        id: await childId((timeNumber += 1)),
         set_number: Math.floor(i / log.rep_count) + 1,
         rep_number: (i % log.rep_count) + 1,
         time: parseTimeInput(t),

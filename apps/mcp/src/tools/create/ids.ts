@@ -15,9 +15,8 @@ export async function uuidV5(namespace: string, name: string): Promise<string> {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** 親の id (本人 + request_id) と、子の id を決める関数 (通し番号 1 から) */
-export async function idsFor(userId: string, requestId: string): Promise<{ parentId: string; nextChildId: () => Promise<string> }> {
+/** 親の id (本人 + request_id) と、子の id を決める関数 (通し番号 1 から)。通し番号は種類ごとに分けて数える (ログ → タイム、記録 → ラップ) */
+export async function idsFor(userId: string, requestId: string): Promise<{ parentId: string; childId: (n: number) => Promise<string> }> {
   const parentId = await uuidV5(MCP_ID_NAMESPACE, `${userId}:${requestId.toLowerCase()}`);
-  let n = 0;
-  return { parentId, nextChildId: () => uuidV5(parentId, String((n += 1))) };
+  return { parentId, childId: (n) => uuidV5(parentId, String(n)) };
 }
