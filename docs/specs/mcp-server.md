@@ -287,3 +287,26 @@
 | テスト: `createRpcFake.ts` が本物の RPC と食い違う (他人の id の衝突・並び順・competition_id が null) / Phase A の名残 (`unresolved()`・`ids()` の回り道) | 直す (QA)。実装が入ったので普通の import にする |
 | [Low] PR1 の同意で連携した利用者にも、同意し直しなしで書き込みが開く | PR3 で scope を分けるときに、既存の grant の扱いと一緒に決める |
 | [Low] 期限切れ後の再送で `plan_limit` が先に返る・入力の緩さ (`1:5.00`・長水路の 25m 種目・ラップの整合・文字列の長さ・circle の小数第3位)・pgTAP G-1 の弱さ | 直さない (アプリの入力フォームと同程度、または RLS で足りる) |
+
+## 14. PR2b (修正・削除ツール) の細部 (2026-12-09 PM 裁定)
+
+対象のツールは 4章の「修正」「削除」の表のとおり (`update_my_record`・`update_my_competition`・`update_my_practice_log`・`update_my_practice`・`delete_my_record`・`delete_my_practice`)。
+
+| 項目 | 決定 |
+|---|---|
+| 1つのトランザクションで書く | 修正・削除はそれぞれ RPC (`mcp_update_record`・`mcp_update_competition`・`mcp_update_practice_log`・`mcp_update_practice`・`mcp_delete_record`・`mcp_delete_practice`、引数は `p_payload jsonb`) で行う。`SECURITY INVOKER`・`search_path = public`、authenticated だけが実行できる。ラップ・練習タイムの入れ替えは、消してから入れ直すまでを同じ関数の中で行い、入れ直しが拒否されたら元の行が残る (A10) |
+| 対象にできる行 | 本人の行 (`user_id = auth.uid()`) で、チームに紐づかないもの。記録は `records.team_id` が null かつ (大会があれば) その大会の `team_id` が null。練習は `practices.team_id` が null で作成者が本人。練習ログは、その練習が上の条件を満たすもの。それ以外の id は、存在しても `not_found` (他人やチームのものがあるかを漏らさない)。チームのものには「チームで管理されているデータは SwimHub のアプリから操作してください」を返す区別はしない (`not_found` に統一) |
+| 修正の入力 | 変えたい項目だけを渡す (渡さない項目は変えない)。少なくとも1項目が必要。値の検証は作成ツールと同じ (種目×距離の組み合わせ・タイムの形式・距離・本数・セット数の上限・件数の上限・小数第3位の拒否・知らないキーの拒否) |
+| 種目・距離の変更 | 変更後の距離に合わないラップがあれば、そのラップも同じ呼び出しで渡していない限り `invalid_input` (field `splits`)。渡せば入れ替える (4章) |
+| 水路 | 記録の水路は大会に従う。大会に紐づく記録の水路を `update_my_record` で変える依頼は `invalid_input` (field `pool`、文で `update_my_competition` を案内)。`update_my_competition` で水路を変えると、既存のトリガがその大会の記録の水路を揃える。返り値に、水路が変わった本人の記録の件数を書く |
+| 大会を移す | 移し先は本人の個人の大会の `{id}` か、新しく作る大会の情報。記録の水路は移し先に揃える。元の大会は消さない |
+| 無料プランの上限 | 修正では Worker の事前判定をしない。DB のトリガ (Premium 期間に入れた分の免除を含む) に任せ、RPC ごと巻き戻ったら `plan_limit` を返す。免除の表は利用者から読めないため |
+| 冪等 | 修正は同じ値への上書きなので、そのままで再送しても同じ結果。削除の再送は `not_found` (すでに消えている) |
+| 返り値 | 修正は、変更前と変更後を表示形式で並べた要約 (「100m Br 1:02.34 → 1:02.45」)・対象の id・ベストが変わった種目 (shared の `aggregateBestTimes` で、修正の前と後を比べる)。削除は、消した内容の要約 (記録なら種目・タイム・日付、練習なら日付・メニューの件数) |
+| 注釈 | 修正・削除とも `readOnlyHint: false`・`destructiveHint: true`・`idempotentHint` は修正が true、削除が false でよい |
+| 作成元 | 修正では `created_via` を変えない (誰が作った行か) |
+| 削除の連鎖 | 記録を消すとラップも消える。練習を消すとログ・タイムも消える (既存の外部キー)。外部キーで消せない参照 (タイマーの受け渡しの表など) があれば、RPC はそれを例外にせず、PR 前に QA が実測して PM に報告する |
+| 同意画面 | 「できること」に「修正: 登録済みの記録・練習を直す」「削除: 登録済みの記録・練習を消す」を足す。web の確認画面の説明 (5 言語) にも修正と削除を足す |
+| エラーの code | 既存の `invalid_input`・`plan_limit`・`not_found`・`read_only_account`・`rate_limited` だけを使う |
+| テストの片付け | `definitions.test.ts` の「修正・削除のツールは PR2 ではまだ無い」を消す (13.1 の 11) |
+| 本番への反映 | PR2 と同じく、マージの前に本番 DB に migration を当てる |
