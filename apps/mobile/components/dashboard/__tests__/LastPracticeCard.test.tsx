@@ -93,6 +93,42 @@ describe("LastPracticeCard", () => {
     expect(getAllByText(/^1:0\d\.\d\d$/)).toHaveLength(3);
   });
 
+  it("メニューはタイムの本数が多い順に先頭3件だけ出し、残りは「他 N 件」にまとめる", () => {
+    const log = (id: string, distance: number, times: number[]): LastPractice["practice_logs"][number] => ({
+      id,
+      style: "Fr",
+      swim_category: "Swim",
+      distance,
+      rep_count: Math.max(1, times.length),
+      set_count: 1,
+      circle: null,
+      created_at: `2026-11-24T07:0${id.slice(1)}:00Z`,
+      practice_times: times.map((time, i) => ({ set_number: 1, rep_number: i + 1, time })),
+    });
+    const { container, getAllByText } = render(
+      <LastPracticeCard
+        practice={practice({
+          practice_logs: [
+            log("l1", 25, []),
+            log("l2", 50, [30.1]),
+            log("l3", 100, [61, 62, 63]),
+            log("l4", 200, [130, 131]),
+            log("l5", 400, []),
+          ],
+        })}
+        onOpenDay={vi.fn()}
+      />,
+    );
+    const menus = getAllByText(/^自由形 \d+×\d+/).map((el) => el.textContent?.split(" ")[1]);
+    expect(menus).toEqual(["100×3", "200×2", "50×1"]);
+    expect(container.querySelector('[testid="last-practice-more"]')?.textContent).toBe("他 2 件");
+  });
+
+  it("メニューが3件以下なら「他 N 件」を出さない", () => {
+    const { container } = render(<LastPracticeCard practice={practice()} onOpenDay={vi.fn()} />);
+    expect(container.querySelector('[testid="last-practice-more"]')).toBeNull();
+  });
+
   it("カードを押すとその練習日の詳細を開く", () => {
     const onOpenDay = vi.fn();
     const { container } = render(<LastPracticeCard practice={practice()} onOpenDay={onOpenDay} />);

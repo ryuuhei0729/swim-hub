@@ -120,7 +120,6 @@ describe("NextCompetitionCard", () => {
 
     expect(getByText(`次の大会（${format(addDays(new Date(), 12), "yyyy/MM/dd")}）`)).toBeTruthy();
     expect(getByText("区民秋季水泳記録会")).toBeTruthy();
-    expect(getByText("区立総合体育館（長水路）")).toBeTruthy();
     expect(getByText("12")).toBeTruthy();
     expect(getByText("ベスト 56.12")).toBeTruthy();
     // エントリータイムは種目名の下に添え、未入力の種目 (e2) には出さない
@@ -190,10 +189,53 @@ describe("NextCompetitionCard", () => {
     expect(getByText("目標 55.50")).toBeTruthy();
   });
 
-  it("場所が無い大会は水路だけを出す", () => {
-    setData({ competition: competition({ place: null, pool_type: 0 }), entries: [], goals: [] });
-    const { getByText } = render(<NextCompetitionCard hasTeams={false} onOpenDay={mocks.onOpenDay} />);
-    expect(getByText("短水路")).toBeTruthy();
+  it("見出しは「次の大会（日付）」と大会名の2行で、場所と水路は出さない (縦を詰めるため。web と同じ)", () => {
+    setData({ competition: competition(), entries: [], goals: [] });
+    const { getByText, queryByText } = render(<NextCompetitionCard hasTeams={false} onOpenDay={mocks.onOpenDay} />);
+    expect(getByText("区民秋季水泳記録会")).toBeTruthy();
+    expect(queryByText("区立総合体育館", { exact: false })).toBeNull();
+    expect(queryByText("長水路", { exact: false })).toBeNull();
+  });
+
+  it("種目は目標あり → ベストあり → どちらも無しの順に先頭3件だけ出し、残りは「他 N 種目」にまとめる", () => {
+    const style = (id: number, distance: number, code: "Fr" | "Ba" | "Br" | "Fly" | "IM") => ({
+      id,
+      name_jp: "",
+      distance,
+      style: code,
+    });
+    setData({
+      competition: competition(),
+      entries: [
+        { id: "e1", style_id: 1, entry_time: null, is_relaying: false, style: style(1, 50, "Fr") },
+        { id: "e2", style_id: 2, entry_time: null, is_relaying: false, style: style(2, 100, "Fr") },
+        { id: "e3", style_id: 3, entry_time: null, is_relaying: false, style: style(3, 50, "Ba") },
+        { id: "e4", style_id: 4, entry_time: null, is_relaying: false, style: style(4, 50, "Br") },
+        { id: "e5", style_id: 5, entry_time: null, is_relaying: false, style: style(5, 50, "Fly") },
+      ],
+      // 目標は 50m Fly、ベストは 50m Br にだけある
+      goals: [{ id: "g1", style_id: 5, target_time: 28.5 }],
+    });
+    mocks.bestTimes = [
+      { id: "b1", time: 35.1, pool_type: 1, is_relaying: false, style_id: 4, created_at: "", style: { name_jp: "", distance: 50 } },
+    ];
+    const { container, getAllByText, queryByText } = render(
+      <NextCompetitionCard hasTeams={false} onOpenDay={mocks.onOpenDay} />,
+    );
+    const events = getAllByText(/^\d+m (Fr|Ba|Br|Fly|IM)$/).map((el) => el.textContent);
+    expect(events).toEqual(["50m Fly", "50m Br", "50m Fr"]);
+    expect(queryByText("100m Fr")).toBeNull();
+    expect(container.querySelector('[testid="next-competition-more"]')?.textContent).toBe("他 2 種目");
+  });
+
+  it("種目が3件以下なら「他 N 種目」を出さない", () => {
+    setData({
+      competition: competition(),
+      entries: [{ id: "e1", style_id: 2, entry_time: null, is_relaying: false, style: fr100 }],
+      goals: [],
+    });
+    const { container } = render(<NextCompetitionCard hasTeams={false} onOpenDay={mocks.onOpenDay} />);
+    expect(container.querySelector('[testid="next-competition-more"]')).toBeNull();
   });
 
   it("開催中の複数日大会は「開催中」を出す", () => {

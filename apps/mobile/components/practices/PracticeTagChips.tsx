@@ -24,7 +24,8 @@ export const PracticeTagChips: React.FC<PracticeTagChipsProps> = ({
 }) => {
   return (
     <View style={styles.container}>
-      <ChipScrollRow contentContainerStyle={styles.row}>
+      {/* 画面の背景 (グレー) の上に置くので、右端のフェードも背景色にする (白だと帯に見える) */}
+      <ChipScrollRow contentContainerStyle={styles.row} fadeColor={colors.background}>
         {tags.map((tag) => (
           <Chip
             key={tag.id}

@@ -44,7 +44,8 @@ export const RecordEventChips: React.FC<RecordEventChipsProps> = ({
   return (
     <View style={styles.bar}>
       <View style={styles.scroll}>
-        <ChipScrollRow contentContainerStyle={styles.row}>
+        {/* 種目のボタンは画面の背景 (グレー) の上に置くので、右端のフェードも背景色にする */}
+        <ChipScrollRow contentContainerStyle={styles.row} fadeColor={colors.background}>
           {chips.map((event) => (
             <Chip
               key={event.styleId}

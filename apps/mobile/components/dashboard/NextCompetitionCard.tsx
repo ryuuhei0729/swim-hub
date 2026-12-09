@@ -21,6 +21,7 @@ import {
   entryStatusOn,
   formatNextCompetitionEvent,
   resolveNextCompetitionState,
+  sortNextCompetitionRows,
   type NextCompetitionRow,
 } from "@apps/shared/utils/dashboardNextCompetition";
 import { useNextCompetitionQuery } from "@apps/shared/hooks/queries/dashboard";
@@ -29,6 +30,8 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { useDateLocale } from "@/hooks/useDateLocale";
 import { cardSurface } from "@/constants/theme";
 import type { MainStackParamList } from "@/navigation/types";
+import { DashboardCardFooter, DashboardCardFooterText } from "./DashboardCardFooter";
+import { DASHBOARD_CARD_MAX_ROWS } from "./dashboardCardLimits";
 
 interface NextCompetitionCardProps {
   hasTeams: boolean;
@@ -44,6 +47,8 @@ interface NextCompetitionCardProps {
  * entries のときは種目ごとにベストと目標までの差を出す (エントリータイムがあれば種目名の下に添える)。
  * 目標が無い種目は「＋ 目標」に置き換え、
  * 押すとその大会・種目を選んだ状態で目標フォームを開く。
+ * 種目は目標がある → ベストがある順に先頭の DASHBOARD_CARD_MAX_ROWS 件だけ出し、残りは「他 N 種目」の1行にまとめる
+ * (2026-12-08 ユーザー指定。web のカードに揃えた)。
  */
 export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTeams, onOpenDay, style }) => {
   const { supabase, user } = useAuth();
@@ -58,7 +63,10 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
   const rows = useMemo<NextCompetitionRow[]>(
     () =>
       data
-        ? buildNextCompetitionRows(data.entries, data.goals, bestTimes, data.competition.pool_type)
+        ? // 目標がある種目 → ベストがある種目の順に並べる (web と同じ)。上限の数件にこの順で入る
+          sortNextCompetitionRows(
+            buildNextCompetitionRows(data.entries, data.goals, bestTimes, data.competition.pool_type),
+          )
         : [],
     [data, bestTimes],
   );
@@ -67,6 +75,7 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
     return (
       <View style={[styles.card, styles.loading, style]} testID="next-competition-loading">
         <ActivityIndicator color="#2563EB" />
+        <DashboardCardFooter />
       </View>
     );
   }
@@ -76,6 +85,7 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
       <View style={[styles.card, style]}>
         <Text style={styles.kicker}>{t("dashboard.nextCompetition.title")}</Text>
         <Text style={styles.errorText}>{t("dashboard.nextCompetition.loadError")}</Text>
+        <DashboardCardFooter />
       </View>
     );
   }
@@ -116,6 +126,7 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
             )}
           </View>
         </View>
+        <DashboardCardFooter />
       </View>
     );
   }
@@ -123,8 +134,8 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
   const { competition } = data;
   const days = daysUntilCompetition(competition.date, today);
   const isOngoing = competition.date < today;
-  const poolLabel =
-    competition.pool_type === 1 ? t("common.poolTypeLong") : t("common.poolTypeShort");
+  const visibleRows = rows.slice(0, DASHBOARD_CARD_MAX_ROWS);
+  const hiddenCount = rows.length - visibleRows.length;
   const isTeamCompetition = !!competition.team_id;
   const entryStatus = entryStatusOn(competition.date, competition.entry_status, today);
   const openEntry = () =>
@@ -147,7 +158,8 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
     >
       <View style={styles.top}>
         <View style={styles.topText}>
-          {/* 「次の大会（YYYY/MM/DD）」「大会名」「場所（水路）」の3行 (2026-11-07 ユーザー指定) */}
+          {/* 「次の大会（YYYY/MM/DD）」「大会名」の2行 (2026-11-07 ユーザー指定。
+              3行目の「場所（水路）」は縦を詰めるため 2026-12-08 に外した。web と同じ。ユーザー指定) */}
           <Text style={styles.kicker}>
             {t("dashboard.nextCompetition.titleWithDate", {
               date: formatDate(competition.date, "numeric", locale),
@@ -155,14 +167,6 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
           </Text>
           <Text style={styles.name} numberOfLines={1}>
             {competition.title ?? ""}
-          </Text>
-          <Text style={styles.place} numberOfLines={1}>
-            {competition.place
-              ? t("dashboard.nextCompetition.placeWithPool", {
-                  place: competition.place,
-                  pool: poolLabel,
-                })
-              : poolLabel}
           </Text>
         </View>
         <View style={styles.countdown}>
@@ -207,7 +211,7 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
         </View>
       ) : (
         <>
-          {rows.map((row) => (
+          {visibleRows.map((row) => (
             <View key={row.entryId} style={styles.row}>
               <View style={styles.rowEventColumn}>
                 <View style={styles.rowEvent}>
@@ -266,6 +270,16 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
           ))}
         </>
       )}
+      {/* 「他 N 種目」は一番下の行の左。カルーセルの中では右に ‹ ● › が重なる。
+          ボタンにはせず、カードを押して開くその大会日の詳細で全種目を見る。
+          mobile の種目の行は上にだけ線を引くので、表の下端の線としてフッターに線を付ける (web は各行の下に線がある) */}
+      <DashboardCardFooter style={state === "entries" && styles.footerDivider}>
+        {state === "entries" && hiddenCount > 0 && (
+          <DashboardCardFooterText testID="next-competition-more">
+            {t("dashboard.nextCompetition.moreEvents", { count: hiddenCount })}
+          </DashboardCardFooterText>
+        )}
+      </DashboardCardFooter>
     </Pressable>
   );
 };
@@ -345,11 +359,6 @@ const styles = StyleSheet.create({
     color: "#111827",
     marginTop: 1,
   },
-  place: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginTop: 1,
-  },
   countdown: {
     backgroundColor: "#EFF6FF",
     borderRadius: 10,
@@ -378,6 +387,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 9,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+  footerDivider: {
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },

@@ -6,12 +6,15 @@ import { formatCircle, formatTimeBest } from "@apps/shared/utils/time";
 import {
   buildLastPracticeRows,
   formatLastPracticeMenu,
+  sortLastPracticeRows,
   type LastPractice,
   type LastPracticeRow,
 } from "@apps/shared/utils/dashboardLastPractice";
 import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
 import { useDateLocale } from "@/hooks/useDateLocale";
 import { cardSurface } from "@/constants/theme";
+import { DashboardCardFooter, DashboardCardFooterText } from "./DashboardCardFooter";
+import { DASHBOARD_CARD_MAX_ROWS } from "./dashboardCardLimits";
 
 interface LastPracticeCardProps {
   practice: LastPractice;
@@ -27,6 +30,8 @@ const STYLE_KEYS = ["Fr", "Ba", "Br", "Fly", "IM"] as const;
  * 見出しは「前回の練習（日付）」と「タイトル @場所」の2行。
  * メニューごとに1行目へ種類・種目・距離×本数・サークル・平均、2行目へ1本ごとのタイムを並べ、
  * 最速の1本を緑にする。タイムが入りきらないときは横にスクロールでき、右端を薄くして示す。
+ * メニューはタイムの本数が多い順に先頭の DASHBOARD_CARD_MAX_ROWS 件だけ出し、残りは「他 N 件」の1行にまとめる
+ * (2026-12-08 ユーザー指定。web のカードに揃えた)。
  */
 export const LastPracticeCard: React.FC<LastPracticeCardProps> = ({
   practice,
@@ -36,9 +41,12 @@ export const LastPracticeCard: React.FC<LastPracticeCardProps> = ({
   const { t } = useTranslation();
   const locale = useDateLocale();
   const rows = useMemo(
-    () => buildLastPracticeRows(practice.practice_logs),
+    // タイムの本数が多いメニューから並べる (web と同じ)。上限の数件にこの順で入る
+    () => sortLastPracticeRows(buildLastPracticeRows(practice.practice_logs)),
     [practice.practice_logs],
   );
+  const visibleRows = rows.slice(0, DASHBOARD_CARD_MAX_ROWS);
+  const hiddenCount = rows.length - visibleRows.length;
   const date = formatDate(practice.date, "numeric", locale);
   const title = practice.title || t("practice.client.practiceTitle");
 
@@ -56,10 +64,18 @@ export const LastPracticeCard: React.FC<LastPracticeCardProps> = ({
         {practice.place ? <Text style={styles.place}>{` @${practice.place}`}</Text> : null}
       </Text>
       <View style={styles.rows}>
-        {rows.map((row) => (
+        {visibleRows.map((row) => (
           <MenuRow key={row.logId} row={row} />
         ))}
       </View>
+      {/* 「他 N 件」は一番下の行の左。カルーセルの中では右に ‹ ● › が重なる */}
+      <DashboardCardFooter style={styles.footerDivider}>
+        {hiddenCount > 0 && (
+          <DashboardCardFooterText testID="last-practice-more">
+            {t("dashboard.lastPractice.moreRows", { count: hiddenCount })}
+          </DashboardCardFooterText>
+        )}
+      </DashboardCardFooter>
     </Pressable>
   );
 };
@@ -145,6 +161,10 @@ const styles = StyleSheet.create({
   },
   rows: {
     marginTop: 6,
+  },
+  footerDivider: {
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
   },
   row: {
     paddingVertical: 8,
