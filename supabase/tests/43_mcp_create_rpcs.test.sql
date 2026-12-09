@@ -26,7 +26,9 @@
 --   payload に user_id・team_id・created_via・pool_type (記録) が入っていても使わない
 --   エラーは例外で返す (PostgREST の error の code / hint を Worker が plan_limit などに読み替える):
 --     保護者 42501 (hint guardian_read_only)・無料の上限 23514 (hint practice_time_limit / split_time_limit)・使えない大会 P0002
---   返り値の配列の並びは問わない (同じトランザクションの行は created_at が同じ)。このテストは id で引いて見る
+--   返り値の配列の並びは問わない。このテストは id で引いて見る
+--   created_at (13.1 裁定8): RPC が入力の順に clock_timestamp() で入れ、練習ログ・タイム・記録・ラップとも入力の順に厳密に増える
+--   (アプリは created_at で並べる。同じトランザクションの now() のままだと並びが決まらない)
 --
 -- 呼び出しは public.qa_call で包む: 例外を {"error": SQLSTATE, "hint": ...} にして返し、PostgREST と同じく
 -- 関数の中の書き込みを全部巻き戻す (例外のサブトランザクション)。関数がまだ無くても (42883) ファイルは止まらない。
@@ -38,7 +40,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(76);
+select plan(80);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -118,6 +120,20 @@ create function public.qa_new_competition(p_tag int, p_style_id int, p_splits in
                     from generate_series(1, array_length(p_splits, 2)) s where p_splits[r][s] > 0), '[]'::jsonb)) order by r)
       from generate_series(1, array_length(p_splits, 1)) r))
 $$;
+
+-- p_ids の順 (= 入力の順) に並べたとき、その表の created_at が厳密に増えていて、行が p_ids の数だけあるか
+create function public.qa_created_in_order(p_table regclass, p_ids uuid[]) returns boolean language plpgsql as $$
+declare
+  v_n int;
+  v_ok boolean;
+begin
+  execute format(
+    'select count(*)::int, coalesce(bool_and(prev < created_at), true)
+       from (select created_at, lag(created_at) over (order by array_position($1, id)) prev
+               from %s where id = any($1)) t', p_table)
+    into v_n, v_ok using p_ids;
+  return v_n = array_length(p_ids, 1) and v_ok;
+end $$;
 
 -- -----------------------------------------------------------------------------
 -- フィクスチャ (postgres)   ID: 4343xxxx-0000-4000-a000-0000000000NN
@@ -441,6 +457,48 @@ select is(public.qa_ret('f7') ->> 'already_saved', 'true', 'F-18: 既存の大�
 select is((select row(count(*), max(time)::float8)::text from public.records where competition_id = public.qa_id('43431000', 1)),
   row(1::bigint, 58::float8)::text, 'F-19: 既存の大会の記録は増えず、タイムも上書きしない');
 select is((select count(*)::int from public.competitions where title = 'QA 書き換え'), 0, 'F-20: 再送の依頼の大会名はどこにも書かれない');
+
+-- =============================================================================
+-- H. created_at は入力の順に厳密に増える (13.1 裁定8) (4)
+--   id の順と入力の順をわざと食い違わせる (入力: 63 → 61 → 62)。id 順や同じ now() では赤になる
+-- =============================================================================
+select public.qa_login_as(public.qa_id('43430000', 1));
+select public.qa_call('h1', 'mcp_create_practice_log', jsonb_build_object(
+  'practice', jsonb_build_object('id', public.qa_id('43433000', 61), 'date', '2026-12-11', 'title', 'QA 並び順', 'place', null, 'note', null),
+  'logs', (select jsonb_agg(jsonb_build_object(
+      'id', public.qa_id('43434000', l), 'style', 'Fr', 'swim_category', 'Swim', 'distance', 50,
+      'rep_count', 2, 'set_count', 1, 'circle', null, 'note', null,
+      'times', jsonb_build_array(
+        jsonb_build_object('id', public.qa_id('43436000', l + 10), 'set_number', 1, 'rep_number', 1, 'time', 31.0),
+        jsonb_build_object('id', public.qa_id('43436000', l + 13), 'set_number', 1, 'rep_number', 2, 'time', 31.5)))
+      order by o)
+    from unnest(array[63, 61, 62]) with ordinality u(l, o)))) is not null;
+select public.qa_call('h2', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('mode', 'new', 'id', public.qa_id('43431000', 61), 'title', 'QA 並び順の大会',
+                                    'date', '2026-12-11', 'end_date', null, 'place', null, 'pool_type', 0),
+  'records', (select jsonb_agg(jsonb_build_object(
+      'id', public.qa_id('43432000', r), 'style_id', 10, 'time', 60 + o, 'reaction_time', null, 'note', null,
+      'splits', jsonb_build_array(
+        jsonb_build_object('id', public.qa_id('43435000', r), 'distance', 50, 'split_time', 29.0),
+        jsonb_build_object('id', public.qa_id('43435000', r + 3), 'distance', 100, 'split_time', 60 + o)))
+      order by o)
+    from unnest(array[63, 61, 62]) with ordinality u(r, o)))) is not null;
+select public.qa_logout();
+
+select ok(public.qa_created_in_order('public.practice_logs',
+    array[public.qa_id('43434000', 63), public.qa_id('43434000', 61), public.qa_id('43434000', 62)]),
+  'H-1: 練習ログの created_at が入力の順 (63 → 61 → 62) に厳密に増える');
+select ok(public.qa_created_in_order('public.practice_times',
+    array[public.qa_id('43436000', 73), public.qa_id('43436000', 76), public.qa_id('43436000', 71),
+          public.qa_id('43436000', 74), public.qa_id('43436000', 72), public.qa_id('43436000', 75)]),
+  'H-2: 練習タイムの created_at が入力の順 (ログ 63 の 1本目・2本目 → ログ 61 → ログ 62) に厳密に増える');
+select ok(public.qa_created_in_order('public.records',
+    array[public.qa_id('43432000', 63), public.qa_id('43432000', 61), public.qa_id('43432000', 62)]),
+  'H-3: 記録の created_at が入力の順 (63 → 61 → 62) に厳密に増える');
+select ok(public.qa_created_in_order('public.split_times',
+    array[public.qa_id('43435000', 63), public.qa_id('43435000', 66), public.qa_id('43435000', 61),
+          public.qa_id('43435000', 64), public.qa_id('43435000', 62), public.qa_id('43435000', 65)]),
+  'H-4: ラップの created_at が入力の順 (記録 63 の 50m・100m → 記録 61 → 記録 62) に厳密に増える');
 
 -- =============================================================================
 -- G. 本人が分からない呼び出し (5)

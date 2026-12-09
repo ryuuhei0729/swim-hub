@@ -28,6 +28,8 @@
  *                 { request_id, competition: { id } | { title, date, end_date?, place?, pool },
  *                   results: [{ style, distance, time, splits? ([{ distance, time }]), reaction_time? (秒の数値), note? }] (1件以上) }
  *               入れ子のオブジェクトも知らないキーを拒否する (例: results[].pool。水路は大会の属性)
+ *               件数の上限 (13.1 裁定6): logs・results は 50 件、1ログの times は 200 件、1記録の splits は 100 件。超えたら invalid_input
+ *               タイムは小数第2位まで (13.1 裁定7: 62.345 は拒否)。request_id は小文字に揃えてから id を作る (裁定10)
  *   structuredContent
  *     create_practice_log       { already_saved, practice: { id, date, title, place, note },
  *                                 logs: [{ id, style, swim_category, distance, rep_count, set_count, circle, note,
@@ -35,7 +37,9 @@
  *     create_competition_result { already_saved, competition: { id, title, date, end_date, place, pool },
  *                                 results: [{ id, event, time, reaction_time, splits: [{ distance, time }], note,
  *                                             is_best, previous_best }] }
- *       is_best       … 保存した後のベスト (shared の aggregateBestTimes。同じ種目・水路・引き継ぎ除外) がこの記録
+ *       is_best       … 保存した後のベスト (shared の aggregateBestTimes。同じ種目・水路・引き継ぎ除外) がこの記録。
+ *                       前のベストと同タイムは更新にしない (false)。同じ呼び出しに同じ種目が複数あれば、true は保存後のベストの1本だけ
+ *                       (Contract 13.1 裁定3)
  *       previous_best … この呼び出しの前のベスト (表示形式)。無ければ null
  *     エラー  { code, field?, message } (既存の errorResult)。invalid_input は field = 入力の最上位のキー
  *            (入れ子は "logs" / "logs.0.times" のどちらでもよい)。not_found の field は "competition"
@@ -74,6 +78,8 @@ type Obj = Record<string, unknown>;
 const REQ1 = "aaaaaaaa-0000-4000-8000-000000000001";
 const REQ2 = "aaaaaaaa-0000-4000-8000-000000000002";
 const REQ3 = "aaaaaaaa-0000-4000-8000-000000000003";
+/** REQ1 の大文字 (13.1 裁定10: 小文字に揃えてから id を作る) */
+const REQ1_UPPER = "AAAAAAAA-0000-4000-8000-000000000001";
 const JAPANESE = /[ぁ-んァ-ヶ一-龠]/;
 const RAW_ERROR = /PGRST|violates|row-level|syntax error|ZodError|invalid_type|Expected |Invalid input|relation "|42501|23514|P0002|PREMIUM_REQUIRED/;
 const UUID_V5 = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -390,6 +396,68 @@ describe("create_competition_result — 保存と返り値", () => {
     expect((sc.results as Obj[]).map((r) => ({ is_best: r.is_best, previous_best: r.previous_best }))).toEqual([{ is_best: false, previous_best: "1:02.34" }]);
   });
 
+  // ---- 13.1 裁定3: 同タイムは更新にしない。同じ種目が複数あれば、保存後のベストの1本だけが true
+  const bestFlags = (sc: Obj) => (sc.results as Obj[]).map((r) => ({ time: r.time, is_best: r.is_best, previous_best: r.previous_best }));
+  const winterBr = (times: string[]) => ({
+    request_id: REQ2,
+    competition: { title: "予選と決勝の大会", date: "2026-12-06", pool: "25m" },
+    results: times.map((time) => ({ style: "Br", distance: 100, time })),
+  });
+
+  it("前のベストと同タイム (1:02.34) は更新にしない (is_best: false)", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("create_competition_result", { request_id: REQ2, competition: { id: C.WINTER }, results: [{ style: "Br", distance: 100, time: "1:02.34" }] }, ctx));
+    expect(bestFlags(sc)).toEqual([{ time: "1:02.34", is_best: false, previous_best: "1:02.34" }]);
+  });
+
+  it("予選 1:02.20・決勝 1:02.10 (どちらも前のベストより速い) は、決勝だけが is_best: true", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("create_competition_result", winterBr(["1:02.20", "1:02.10"]), ctx));
+    expect(bestFlags(sc)).toEqual([
+      { time: "1:02.20", is_best: false, previous_best: "1:02.34" },
+      { time: "1:02.10", is_best: true, previous_best: "1:02.34" },
+    ]);
+  });
+
+  it("速い方が先 (予選 1:02.10・決勝 1:02.20) なら、先の1本だけが is_best: true (並び順ではなくタイムで決まる)", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("create_competition_result", winterBr(["1:02.10", "1:02.20"]), ctx));
+    expect(bestFlags(sc)).toEqual([
+      { time: "1:02.10", is_best: true, previous_best: "1:02.34" },
+      { time: "1:02.20", is_best: false, previous_best: "1:02.34" },
+    ]);
+  });
+
+  it("2本とも前のベストより遅ければ、どちらも is_best: false", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("create_competition_result", winterBr(["1:03.00", "1:02.90"]), ctx));
+    expect(bestFlags(sc)).toEqual([
+      { time: "1:03.00", is_best: false, previous_best: "1:02.34" },
+      { time: "1:02.90", is_best: false, previous_best: "1:02.34" },
+    ]);
+  });
+
+  it("前のベストより速い同タイムの2本 (1:02.00・1:02.00) は、is_best: true がちょうど1本", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("create_competition_result", winterBr(["1:02.00", "1:02.00"]), ctx));
+    const flags = bestFlags(sc);
+    expect(flags.filter((f) => f.is_best === true)).toHaveLength(1);
+    expect(flags.map((f) => f.previous_best)).toEqual(["1:02.34", "1:02.34"]);
+  });
+
+  it("初めての種目を2本 (2:12.00・2:10.00) 入れると、速い方だけが is_best: true で、前のベストは null", async () => {
+    const { ctx } = setup();
+    const sc = ok(await callTool("create_competition_result", {
+      request_id: REQ2,
+      competition: { title: "予選と決勝の大会", date: "2026-12-06", pool: "25m" },
+      results: [{ style: "Fr", distance: 200, time: "2:12.00" }, { style: "Fr", distance: 200, time: "2:10.00" }],
+    }, ctx));
+    expect(bestFlags(sc)).toEqual([
+      { time: "2:12.00", is_best: false, previous_best: null },
+      { time: "2:10.00", is_best: true, previous_best: null },
+    ]);
+  });
+
   it("ベストの判定に読むのは本人の記録だけ (records への問い合わせに user_id = 本人。A7)", async () => {
     const { fake, ctx, tables } = setup();
     ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
@@ -544,6 +612,34 @@ describe("冪等 — request_id (A6)", () => {
       practice: { id: pid, date: "2026-12-08", title: "保存済みの練習", place: null, note: null },
       logs: [],
     });
+  });
+
+  // ---- 13.1 裁定10: request_id は小文字に揃えてから id を作る
+  it("大文字の request_id でも、練習の id は小文字の request_id で作った値になる", async () => {
+    const { MCP_ID_NAMESPACE, uuidV5 } = await ids();
+    const { fake, ctx } = setup();
+    ok(await callTool("create_practice_log", { ...PRACTICE_INPUT, request_id: REQ1_UPPER }, ctx));
+    expect((payloadOf(fake, PRACTICE_RPC).practice as Obj).id).toBe(await uuidV5(MCP_ID_NAMESPACE, `${ME}:${REQ1}`));
+  });
+
+  it("練習: 小文字で送った後に大文字で再送すると、同じ id の payload で already_saved: true (行は増えない)", async () => {
+    const { fake, ctx, tables } = setup();
+    ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
+    const afterFirst = counts(tables);
+    const second = ok(await callTool("create_practice_log", { ...PRACTICE_INPUT, request_id: REQ1_UPPER }, ctx));
+    expect(payloadOf(fake, PRACTICE_RPC, 1)).toEqual(payloadOf(fake, PRACTICE_RPC, 0));
+    expect(second.already_saved).toBe(true);
+    expect(counts(tables)).toEqual(afterFirst);
+  });
+
+  it("大会: 大文字で送った後に小文字で再送すると、同じ id の payload で already_saved: true (行は増えない)", async () => {
+    const { fake, ctx, tables } = setup();
+    ok(await callTool("create_competition_result", { ...COMPETITION_INPUT, request_id: REQ2.toUpperCase() }, ctx));
+    const afterFirst = counts(tables);
+    const second = ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
+    expect(payloadOf(fake, COMPETITION_RPC, 1)).toEqual(payloadOf(fake, COMPETITION_RPC, 0));
+    expect(second.already_saved).toBe(true);
+    expect(counts(tables)).toEqual(afterFirst);
   });
 
   it("別の request_id なら別の id", async () => {
@@ -774,6 +870,9 @@ describe("A3 — create_practice_log の不正な入力は invalid_input で、R
     ["タイムが 0", practiceWith({}, { times: ["0.00"] }), "logs"],
     ["タイムが負数", practiceWith({}, { times: ["-31.20"] }), "logs"],
     ["タイムの秒が 60 以上 (1:75.00)", practiceWith({}, { times: ["1:75.00"] }), "logs"],
+    ["タイムが小数第3位まである (62.345。13.1 裁定7)", practiceWith({}, { times: ["62.345"] }), "logs"],
+    ["ログが 51 件 (上限 50。13.1 裁定6)", practiceWith({ logs: Array.from({ length: 51 }, () => LOG) }), "logs"],
+    ["1ログのタイムが 201 件 (上限 200。無料の上限より先に入力の誤り)", practiceWith({}, { rep_count: 201, set_count: 1, times: Array.from({ length: 201 }, () => "31.00") }), "logs"],
     ["タイムが rep_count × set_count より多い (2本×1セットに3件)", practiceWith({}, { times: ["31.00", "31.10", "31.20"] }), "logs"],
     ["距離が 0", practiceWith({}, { distance: 0 }), "logs"],
     ["距離が負数", practiceWith({}, { distance: -50 }), "logs"],
@@ -809,6 +908,9 @@ describe("A3 — create_competition_result の不正な入力は invalid_input �
     ["タイムが略記 (1-02-3)", competitionWith({}, { time: "1-02-3" }), "results"],
     ["タイムのピリオド区切り (1.02.34)", competitionWith({}, { time: "1.02.34" }), "results"],
     ["タイムが空", competitionWith({}, { time: "" }), "results"],
+    ["タイムが小数第3位まである (1:02.345。13.1 裁定7)", competitionWith({}, { time: "1:02.345" }), "results"],
+    ["ラップのタイムが小数第3位まである (29.505)", competitionWith({}, { splits: [{ distance: 50, time: "29.505" }] }), "results"],
+    ["結果が 51 件 (上限 50。13.1 裁定6)", competitionWith({ results: Array.from({ length: 51 }, () => ({ style: "Fr", distance: 50, time: "30.00" })) }), "results"],
     ["タイムが無い", competitionWith({}, { time: undefined }), "results"],
     ["ラップのタイムが不正", competitionWith({}, { splits: [{ distance: 50, time: "abc" }] }), "results"],
     ["ラップの距離が種目の距離を超える (100m に 150m)", competitionWith({}, { splits: [{ distance: 150, time: "1:30.00" }] }), "results"],
@@ -844,5 +946,53 @@ describe("A3 — create_competition_result の不正な入力は invalid_input �
     const { fake, ctx } = setup();
     ok(await callToolRaw("create_competition_result", competitionWith({ competition: { ...NEW_COMP, end_date: "2026-12-06" } }), ctx));
     expect(rpcCallsOf(fake, COMPETITION_RPC)).toHaveLength(1);
+  });
+});
+
+// =============================================================================
+// 13.1 裁定6: 配列の件数の上限 (Premium で、無料の上限と切り分けて見る)
+// =============================================================================
+describe("配列の件数の上限 — logs・results 50 件、times 200 件、splits 100 件 (13.1 裁定6)", () => {
+  const splitsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ distance: 10 * (i + 1), time: `${10 + i}.00` }));
+  const mile = (n: number) => ({
+    request_id: REQ2,
+    competition: { title: "長距離の大会", date: "2026-12-06", pool: "25m" },
+    results: [{ style: "Fr", distance: 1500, time: "16:00.00", splits: splitsOf(n) }],
+  });
+
+  it("ログ 50 件ちょうどは保存できる", async () => {
+    const { fake, ctx } = setup(PREMIUM);
+    ok(await callToolRaw("create_practice_log", practiceWith({ logs: Array.from({ length: 50 }, () => LOG) }), ctx));
+    expect(((payloadOf(fake, PRACTICE_RPC).logs as Obj[]) ?? []).length).toBe(50);
+  });
+
+  it("1ログのタイム 200 件ちょうどは保存できる (Premium)", async () => {
+    const { fake, ctx } = setup(PREMIUM);
+    ok(await callToolRaw("create_practice_log", practiceWith({}, { rep_count: 200, set_count: 1, times: Array.from({ length: 200 }, () => "31.00") }), ctx));
+    expect((((payloadOf(fake, PRACTICE_RPC).logs as Obj[])[0]?.times ?? []) as Obj[]).length).toBe(200);
+  });
+
+  it("1ログのタイム 201 件は Premium でも invalid_input で、RPC を呼ばない", async () => {
+    const { fake, ctx } = setup(PREMIUM);
+    expectInvalid(await callToolRaw("create_practice_log", practiceWith({}, { rep_count: 201, set_count: 1, times: Array.from({ length: 201 }, () => "31.00") }), ctx), "logs");
+    expect(rpcCallsOf(fake, PRACTICE_RPC)).toEqual([]);
+  });
+
+  it("結果 50 件ちょうどは保存できる", async () => {
+    const { fake, ctx } = setup(PREMIUM);
+    ok(await callToolRaw("create_competition_result", competitionWith({ results: Array.from({ length: 50 }, () => ({ style: "Fr", distance: 50, time: "30.00" })) }), ctx));
+    expect((payloadOf(fake, COMPETITION_RPC).records as Obj[]).length).toBe(50);
+  });
+
+  it("1記録のラップ 100 件ちょうどは保存できる (Premium)", async () => {
+    const { fake, ctx } = setup(PREMIUM);
+    ok(await callToolRaw("create_competition_result", mile(100), ctx));
+    expect((((payloadOf(fake, COMPETITION_RPC).records as Obj[])[0]?.splits ?? []) as Obj[]).length).toBe(100);
+  });
+
+  it("1記録のラップ 101 件は Premium でも invalid_input で、RPC を呼ばない", async () => {
+    const { fake, ctx } = setup(PREMIUM);
+    expectInvalid(await callToolRaw("create_competition_result", mile(101), ctx), "results");
+    expect(rpcCallsOf(fake, COMPETITION_RPC)).toEqual([]);
   });
 });
