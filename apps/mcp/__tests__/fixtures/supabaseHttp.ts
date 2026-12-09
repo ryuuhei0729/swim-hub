@@ -25,6 +25,18 @@ export type SubscriptionBehavior = { plan: string; status: string | null; premiu
 
 export const CREATE_RPC_PATHS = ["/rest/v1/rpc/mcp_create_practice_log", "/rest/v1/rpc/mcp_create_competition_result"];
 
+/** 修正・削除の RPC (PR2b) と、見つからないときの hint (入力の項目名。fixtures/updateRpcFake.ts の冒頭) */
+export const UPDATE_DELETE_RPC_HINTS: Record<string, string> = {
+  "/rest/v1/rpc/mcp_update_record": "record_id",
+  "/rest/v1/rpc/mcp_update_competition": "competition_id",
+  "/rest/v1/rpc/mcp_update_practice_log": "practice_log_id",
+  "/rest/v1/rpc/mcp_update_practice": "practice_id",
+  "/rest/v1/rpc/mcp_delete_record": "record_id",
+  "/rest/v1/rpc/mcp_delete_practice": "practice_id",
+};
+/** 修正・削除の RPC の応答。not_found は P0002 (PostgREST は 404) で、hint は経路ごとの入力の項目名 */
+export type UpdateRpcBehavior = "not_found" | "network" | { status: number; error: { code: string; message: string; details?: string | null; hint?: string | null } };
+
 type Obj = Record<string, unknown>;
 
 function echoPractice(payload: Obj): Obj {
@@ -73,6 +85,8 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     failDataReads: false,
     /** 作成の RPC の応答 (PR2) */
     createRpc: "echo" as CreateRpcBehavior,
+    /** 修正・削除の RPC の応答 (PR2b) */
+    updateRpc: "not_found" as UpdateRpcBehavior,
     /** 本人の user_subscriptions の行 (null なら行が無い)。既定は無料 */
     subscription: { plan: "free", status: null, premium_expires_at: null } as SubscriptionBehavior,
     sessionTtlSeconds: options.sessionTtlSeconds ?? 3600,
@@ -230,6 +244,14 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
       const payload = ((body ?? {}) as Obj).p_payload as Obj;
       return json(200, url.pathname.endsWith("practice_log") ? echoPractice(payload) : echoCompetition(payload));
     }
+    if (url.pathname in UPDATE_DELETE_RPC_HINTS && req.method === "POST") {
+      const b = behavior.updateRpc;
+      if (b === "network") throw new TypeError("fetch failed");
+      if (b === "not_found") {
+        return json(404, { code: "P0002", message: "not_found", details: null, hint: UPDATE_DELETE_RPC_HINTS[url.pathname] ?? null });
+      }
+      return json(b.status, { details: null, hint: null, ...b.error });
+    }
     if (url.pathname === "/rest/v1/user_subscriptions" && req.method === "GET") {
       const idFilter = url.searchParams.get("id");
       const row = behavior.subscription && idFilter === `eq.${TEST_USER_ID}` ? [{ id: TEST_USER_ID, ...behavior.subscription }] : [];
@@ -298,6 +320,10 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     /** 作成の RPC の呼び出し (body は { p_payload }) */
     createRpcCalls(): SupabaseCall[] {
       return calls.filter((c) => CREATE_RPC_PATHS.includes(c.path));
+    },
+    /** 修正・削除の RPC の呼び出し (body は { p_payload }) */
+    updateRpcCalls(): SupabaseCall[] {
+      return calls.filter((c) => c.path in UPDATE_DELETE_RPC_HINTS);
     },
     /** 表への書き込み (ログ以外の POST・PATCH・DELETE。rpc を除く) */
     tableWrites(): SupabaseCall[] {

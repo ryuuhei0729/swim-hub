@@ -6,7 +6,7 @@
  *   読み取り (readOnlyHint: true) / 作成 (readOnlyHint: false・destructiveHint: false) / 修正・削除 (readOnlyHint: false・destructiveHint: true)
  *
  * PR1 の範囲は読み取り 7本。PR2 で作成 2本 (create_practice_log・create_competition_result) を足す。
- * 修正・削除 (PR2b) の規則は、ツールが足された時点で同じテストが効く。
+ * PR2b で修正 4本・削除 2本を足す (14章: idempotentHint は修正が true、削除が false)。
  *
  * 前提にする形 (PM 指定 + ★ QA が決めた細部):
  *   export const TOOL_DEFINITIONS: Array<{ name; title; description?; annotations; inputSchema }>
@@ -147,10 +147,66 @@ describe("TOOL_DEFINITIONS — PR2 の作成ツール (A1)", () => {
       expect({ phrase, found: description.includes(phrase) }).toEqual({ phrase, found: true });
     }
   });
+});
 
-  it("修正・削除のツールは PR2 ではまだ無い", () => {
-    const names = defs.map((d) => String(d.name));
-    expect(names.filter((n) => UPDATE_DELETE_TOOLS.includes(n))).toEqual([]);
+describe("TOOL_DEFINITIONS — PR2b の修正・削除ツール (A1・14章)", () => {
+  const find = (name: string): Record<string, unknown> | undefined => defs.find((d) => d.name === name);
+  const UPDATE_TOOLS = UPDATE_DELETE_TOOLS.filter((n) => n.startsWith("update_"));
+  const DELETE_TOOLS = UPDATE_DELETE_TOOLS.filter((n) => n.startsWith("delete_"));
+  const ID_KEY: Record<string, string> = {
+    update_my_record: "record_id",
+    update_my_competition: "competition_id",
+    update_my_practice_log: "practice_log_id",
+    update_my_practice: "practice_id",
+    delete_my_record: "record_id",
+    delete_my_practice: "practice_id",
+  };
+
+  it.each(UPDATE_DELETE_TOOLS)("%s がある", (name) => {
+    expect(find(name)).toBeTruthy();
+  });
+
+  it.each(UPDATE_TOOLS)("%s は readOnlyHint: false・destructiveHint: true・idempotentHint: true・openWorldHint: false", (name) => {
+    const def = find(name);
+    expect(def ? annotationsOf(def) : null).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+  });
+
+  it.each(DELETE_TOOLS)("%s は readOnlyHint: false・destructiveHint: true・idempotentHint: false・openWorldHint: false", (name) => {
+    const def = find(name);
+    expect(def ? annotationsOf(def) : null).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    });
+  });
+
+  it.each(UPDATE_DELETE_TOOLS)("%s は対象の ID (UUID) が必須で、request_id は無い", (name) => {
+    const def = find(name);
+    if (!def) throw new Error(`${name} が無い`);
+    const shape = (toZodObject(def.inputSchema) as unknown as { shape?: Record<string, { safeParse: (v: unknown) => { success: boolean } }> }).shape ?? {};
+    const key = ID_KEY[name] ?? "";
+    expect(shape[key]).toBeTruthy();
+    expect(shape[key]?.safeParse(undefined).success).toBe(false);
+    expect(shape[key]?.safeParse("abc").success).toBe(false);
+    expect(shape[key]?.safeParse("aaaaaaaa-0000-4000-8000-000000000001").success).toBe(true);
+    expect(Object.keys(shape)).not.toContain("request_id");
+  });
+
+  it.each(DELETE_TOOLS)("%s の入力は対象の ID だけ (まとめての削除はしない)", (name) => {
+    const def = find(name);
+    if (!def) throw new Error(`${name} が無い`);
+    const shape = (toZodObject(def.inputSchema) as unknown as { shape?: Record<string, unknown> }).shape ?? {};
+    expect(Object.keys(shape)).toEqual([ID_KEY[name]]);
+  });
+
+  it("全ツールは 15本 (読み取り 7・作成 2・修正 4・削除 2)", () => {
+    expect(defs.map((d) => String(d.name)).sort()).toEqual([...KNOWN].sort());
   });
 });
 

@@ -358,3 +358,34 @@ const STAMP_SUB = {
   created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z", provider: null,
   provider_subscription_id: null, cancel_at_period_end: false, stripe_customer_id: null,
 };
+
+// -----------------------------------------------------------------------------
+// 修正・削除ツール (PR2b) 用。buildCreateTables に次の行を足す (読み取り・作成のテストの期待値は変えない)
+//   R.NOCOMP        ME の大会に紐づかない記録 50m Fr 27.50 短水路 (水路を update_my_record で直接変えられる唯一の形)
+//   R.IN_TEAM_COMP  ME の記録 (team_id は null) だが、入っている大会がチームの大会 (C.TEAM_MEET) → 対象外 (Contract 14章)
+//   timer_handoffs  R.BR1 を作ったタイマーの受け渡し (consumed_record_id = R.BR1)。記録を消すと参照が NULL になり行は残る
+// -----------------------------------------------------------------------------
+export const R2 = {
+  NOCOMP: id("r0000000", 21),
+  IN_TEAM_COMP: id("r0000000", 22),
+} as const;
+export const TIMER_HANDOFF = id("h0000000", 1);
+/** 保護者アカウント (自分の水泳データを持たない) */
+export const GUARDIAN = "44444444-4444-4444-8444-444444444444";
+
+export function buildUpdateTables(sub: SubscriptionRow | null = FREE): Tables {
+  const base = buildCreateTables(sub);
+  return {
+    ...base,
+    records: [
+      ...(base.records ?? []),
+      record(R2.NOCOMP, ME, null, 2, 27.5, 0),
+      record(R2.IN_TEAM_COMP, ME, C.TEAM_MEET, 14, 65.0, 0),
+    ],
+    timer_handoffs: [
+      { id: TIMER_HANDOFF, user_id: ME, race_distance: 100, finish_time: 62.34, splits: [], finish_memo: null, video_path: null,
+        video_thumbnail_path: null, created_at: "2026-11-15T01:00:00.000Z", expires_at: "2026-11-16T01:00:00.000Z",
+        consumed_at: "2026-11-15T01:05:00.000Z", consumed_record_id: R.BR1 },
+    ],
+  };
+}
