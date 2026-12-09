@@ -269,5 +269,7 @@ try {
   if (step === "all" || step === "flow") await flow();
   if (step === "extra") await extra();
   if (step === "cleanup") await cleanup();
+  // 実クライアント (Claude Code) から接続を試す間、web の代役だけを起動しておく。Ctrl-C か kill で止める
+  if (step === "serve") { log(`web-sim: http://localhost:8798/mcp/authorize (ログイン済みとして扱うユーザー: ${loggedInAs})`); await new Promise(() => {}); }
 } finally { webSim.close(); }
 process.exit(0);
