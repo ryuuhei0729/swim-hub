@@ -34,6 +34,8 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
   const calls: SupabaseCall[] = [];
   /** 発行した Supabase のトークン (漏れの検出用) */
   const issued: string[] = [];
+  /** DB の CHECK を通って保存されたログの行 */
+  const storedLogRows: Array<Record<string, unknown>> = [];
   /** 今有効なアクセストークン */
   const liveAccessTokens = new Set<string>();
 
@@ -174,6 +176,20 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
       return json(200, behavior.isGuardian);
     }
     if (url.pathname === "/rest/v1/mcp_tool_calls" && req.method === "POST") {
+      // migration 20261209000001 の CHECK を再現する: char_length(tool) <= 64・char_length(client_name) <= 100。
+      // Postgres の char_length はコードポイントで数えるので、[...s].length で数える (UTF-16 の長さではない)
+      const rows = (Array.isArray(body) ? body : [body]) as Array<Record<string, unknown>>;
+      const chars = (v: unknown) => (typeof v === "string" ? [...v].length : 0);
+      const hasLoneSurrogate = (v: unknown) => typeof v === "string" && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(v);
+      for (const row of rows) {
+        if (hasLoneSurrogate(row.tool) || hasLoneSurrogate(row.client_name)) {
+          return json(400, { code: "22P05", message: "unsupported Unicode escape sequence" });
+        }
+        if (chars(row.tool) > 64 || chars(row.client_name) > 100) {
+          return json(400, { code: "23514", message: 'new row for relation "mcp_tool_calls" violates check constraint' });
+        }
+      }
+      storedLogRows.push(...rows);
       return new Response(null, { status: 201 });
     }
     if (url.pathname === "/rest/v1/styles" && req.method === "GET") {
@@ -207,6 +223,10 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
       return calls
         .filter((c) => c.path === "/rest/v1/mcp_tool_calls" && c.method === "POST")
         .flatMap((c) => (Array.isArray(c.body) ? c.body : [c.body]) as Array<Record<string, unknown>>);
+    },
+    /** DB の CHECK を通って実際に保存されたログの行 */
+    storedLogRows(): Array<Record<string, unknown>> {
+      return storedLogRows;
     },
     count(path: string): number {
       return calls.filter((c) => c.path === path).length;

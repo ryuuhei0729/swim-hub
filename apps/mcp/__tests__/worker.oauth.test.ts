@@ -414,6 +414,84 @@ describe("レート制限 (裁定5)", () => {
 });
 
 // =============================================================================
+// 呼び出しログの切り詰め (Phase B 問題2 の PM 裁定)
+//   DB の CHECK (client_name ≤ 100 字・tool ≤ 64 字) は緩めず、Worker が書く前に先頭から切り詰める。
+//   字数は文字で数える (バイト数ではない)。★ QA の解釈: Postgres の char_length と同じくコードポイントで数え、
+//   サロゲートペア (絵文字) を途中で切らない (切ると不正な文字列になり、DB が行を拒否する)
+//   スタブは CHECK を再現し、通った行だけを storedLogRows() に残す
+// =============================================================================
+describe("呼び出しログの切り詰め (問題2)", () => {
+  const NAME_100 = `${"スイム".repeat(33)}Z`; // 99 + 1 = 100 字
+  const NAME_100_EMOJI = `${"a".repeat(99)}🏊`; // 100 字 (UTF-16 では 101 単位。100 字目が絵文字)
+  const TOOL_64 = `${"ツール".repeat(21)}x`; // 63 + 1 = 64 字
+
+  async function callAs(clientName: string, tool: string) {
+    const client = await registerClient(runner, clientName);
+    const jar = new CookieJar();
+    const c = await consent(runner, client, jar);
+    const cb = await getCallback(runner, await webIssueCallbackUrl(c.webState ?? ""), jar);
+    const code = new URL(cb.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const tokens = (await (await exchangeCode(runner, client, code)).json()) as { access_token: string };
+    const { status, body } = await callToolOverHttp(runner, tokens.access_token, tool, {});
+    await runner.drain();
+    return { status, body };
+  }
+
+  it("前提: 用意した文字列の字数", () => {
+    expect([...NAME_100].length).toBe(100);
+    expect([...NAME_100_EMOJI].length).toBe(100);
+    expect(NAME_100_EMOJI.length).toBe(101);
+    expect([...TOOL_64].length).toBe(64);
+  });
+
+  it("144 字 (マルチバイトを含む) のクライアント名は先頭 100 字にして、ログを1行書く", async () => {
+    const { status } = await callAs(`${NAME_100}${"超過分のクライアント名".repeat(4)}XXXX`, "list_my_records");
+    expect(status).toBe(200);
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tool: "list_my_records", client_name: NAME_100, status: "ok" });
+  });
+
+  it("100 字目が絵文字でも途中で切らず、先頭 100 字 (コードポイント) にする", async () => {
+    await callAs(`${NAME_100_EMOJI}${"🏊".repeat(5)}`, "list_my_records");
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.client_name).toBe(NAME_100_EMOJI);
+  });
+
+  it("100 字ちょうどのクライアント名はそのまま", async () => {
+    await callAs(NAME_100, "list_my_records");
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.client_name).toBe(NAME_100);
+  });
+
+  it("80 字の未知のツール名は先頭 64 字にして、エラーのログを1行書く (ツールの応答は unknown_tool のまま)", async () => {
+    const { status, body } = await callAs("QA Test Client", `${TOOL_64}${"y".repeat(16)}`);
+    expect(status).toBe(200);
+    expect(body?.result?.isError).toBe(true);
+    expect((body?.result?.structuredContent as Record<string, unknown>)?.code).toBe("unknown_tool");
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tool: TOOL_64, client_name: "QA Test Client", status: "error", error_code: "unknown_tool" });
+  });
+
+  it("64 字ちょうどのツール名はそのまま", async () => {
+    await callAs("QA Test Client", TOOL_64);
+    const rows = http.storedLogRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.tool).toBe(TOOL_64);
+  });
+
+  it("短い名前は変えない (切り詰めが既存のログを変えない)", async () => {
+    await callAs("QA Test Client", "list_my_records");
+    expect(http.storedLogRows()).toEqual([
+      expect.objectContaining({ tool: "list_my_records", client_name: "QA Test Client", status: "ok", error_code: null }),
+    ]);
+  });
+});
+
+// =============================================================================
 // A3: 読み取りの入力が不正なら、直し方つきの isError (MCP を通して、SDK の検証を含めて見る)
 // =============================================================================
 describe("A3 — 不正な入力 (読み取り)", () => {
