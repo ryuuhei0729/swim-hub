@@ -321,3 +321,16 @@
 | 4 | `update_my_practice_log` の `swim_category` | 直せる項目に足す |
 | 5 | 削除の返り値の「ベストが変わった種目」 | 入れない |
 | 6 | 大会の水路の同期トリガ (既存) が他人の記録の水路も変える | 記録のみ。PR2b では対応しない |
+
+### 14.2 PR2b の Reviewer 指摘への裁定 (2026-12-10)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Medium] 利用者から見えないチームの大会 (チームを抜けた後など) に入った本人の記録を、修正・削除できる (`LEFT JOIN` の条件が RLS の下で大会を NULL にする) | 直す。記録が大会に紐づくなら、その大会が見えて `team_id` が null のときだけ対象にする (`r.competition_id IS NULL OR (c.id IS NOT NULL AND c.team_id IS NULL)`)。2つの関数とも |
+| [Medium] Google カレンダーの同期: アプリは練習・大会の更新・削除をカレンダーにも反映するが、MCP の修正・削除は反映しない (日付を直しても予定が残る。削除すると予定が取り残され、後から消せない) | 安全側に倒す。`google_event_id` がある練習・大会の修正 (`update_my_practice`・`update_my_competition`) と削除 (`delete_my_practice`) は、何も変えずに `invalid_input` (field は対象の id の項目) と「この練習 (大会) は Google カレンダーと連携しています。カレンダーにも反映されるよう、SwimHub のアプリから変更してください。」を返す。MCP からカレンダーへの同期は作らない |
+| [Low] 16進でない `competition.id` が `record_id` の not_found として返る | 直す。`update_my_record` の移し先の大会の id を `uuidSchema` にする (作成ツールと同じ) |
+| [Low] 保護者が style か distance の片方だけを渡すと、Worker が先に not_found を返す / 大文字の id で片方だけを渡すと not_found | 直す。対象の id は小文字に揃えてから探す。本人の記録に見つからないときは、`is_guardian_account` を呼び、保護者なら `read_only_account`、そうでなければ not_found |
+| [Low] 大会名が null の大会を直すと、本文に `null` と出る | 直す。`(大会名なし)` と出す |
+| [Low] hint `splits` の文が、ラップを渡した場合にも「ラップも一緒に指定してください」になる | 直す。どちらの場合にも通じる文にする |
+| テスト: `updateRpcFake.ts` の食い違い (見えない大会・範囲外の既存タイム・エラーの順序)、`modifyErrorResult.test.ts` の何も検証していない行、competition.id の 22P02・保護者の片方だけの経路・pgTAP の見えないチームの大会のケースが無い | 直す (QA) |
+| [Low] 記録の修正でマイルストーンが更新されない (PR2 の作成ツールにも同じ漏れ)・同じ名前の大会へ移したときの本文・前後で全記録を読む性能・内容から決める大会の id の帰結 | 直さない (任意の改善に載せる) |
