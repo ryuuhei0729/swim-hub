@@ -196,14 +196,14 @@ export function writeErrorResult(error: PostgrestError): ToolResult | null {
   if (error.code === "23514" && error.hint === "practice_time_limit") {
     return errorResult(
       "plan_limit",
-      `無料プランでは 1 つのメニュー (ログ) に保存できるタイムは ${FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG} 件までです。タイムを絞るか、メニューを分けて登録してください。`,
+      `無料プランでは 1 つのメニュー (ログ) に保存できるタイムは ${FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG} 件までです。タイムを絞るか、メニューを分けてください。`,
       { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG },
     );
   }
   if (error.code === "23514" && error.hint === "split_time_limit") {
     return errorResult(
       "plan_limit",
-      `無料プランでは 1 つの記録に保存できるラップは ${FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD} 件まで (ゴールは数えません) です。ラップを絞るか、記録を分けて登録してください。`,
+      `無料プランでは 1 つの記録に保存できるラップは ${FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD} 件まで (ゴールは数えません) です。ラップを絞ってください。`,
       { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD },
     );
   }
@@ -212,7 +212,7 @@ export function writeErrorResult(error: PostgrestError): ToolResult | null {
 
 const RECORD_NOT_FOUND_MESSAGE = "その ID の記録は見つかりませんでした。list_my_records で、自分の個人の記録の ID を確かめてください。";
 
-const NOT_FOUND_MESSAGES: Record<string, string> = {
+const NOT_FOUND_MESSAGES = {
   record_id: RECORD_NOT_FOUND_MESSAGE,
   competition_id: "その ID の大会は見つかりませんでした。list_my_competitions で、自分の個人の大会の ID を確かめてください。",
   competition:
@@ -228,12 +228,16 @@ const INVALID_MESSAGES: Record<string, string> = {
   end_date: "終了日は開始日と同じかそれより後の日付にしてください。",
 };
 
-/** 修正・削除の RPC のエラーのうち、利用者に伝えるもの (対象が無い・成り立たない依頼・保護者・無料の上限)。それ以外は null */
-export function modifyErrorResult(error: PostgrestError): ToolResult | null {
+/**
+ * 修正・削除の RPC のエラーのうち、利用者に伝えるもの (対象が無い・成り立たない依頼・保護者・無料の上限)。それ以外は null。
+ * 対象の id が UUID の形でない (22P02) ときも、対象が無いとして返す (get_my_practice と同じ)
+ */
+export function modifyErrorResult(error: PostgrestError, idField: keyof typeof NOT_FOUND_MESSAGES): ToolResult | null {
   const known = writeErrorResult(error);
   if (known) return known;
+  if (error.code === "22P02") return errorResult("not_found", NOT_FOUND_MESSAGES[idField], { field: idField });
   const hint = error.hint ?? "";
-  const notFound = NOT_FOUND_MESSAGES[hint];
+  const notFound = Object.hasOwn(NOT_FOUND_MESSAGES, hint) ? NOT_FOUND_MESSAGES[hint as keyof typeof NOT_FOUND_MESSAGES] : undefined;
   if (error.code === "P0002" && notFound) return errorResult("not_found", notFound, { field: hint });
   const invalid = INVALID_MESSAGES[hint];
   if (error.code === "22023" && invalid) return invalidInput(hint, invalid);

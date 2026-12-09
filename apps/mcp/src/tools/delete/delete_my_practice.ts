@@ -21,7 +21,7 @@ type Input = z.infer<z.ZodObject<typeof inputSchema>>;
 export async function handler(ctx: ToolContext, input: Input): Promise<ToolResult> {
   const { data, error } = await ctx.supabase.rpc("mcp_delete_practice", { p_payload: { id: input.practice_id } });
   if (error) {
-    const known = modifyErrorResult(error);
+    const known = modifyErrorResult(error, "practice_id");
     if (known) return known;
     assertNoDbError(error);
   }

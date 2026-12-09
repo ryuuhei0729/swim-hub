@@ -142,7 +142,7 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
 
   const { data, error } = await ctx.supabase.rpc("mcp_update_record", { p_payload: payload });
   if (error) {
-    const known = modifyErrorResult(error);
+    const known = modifyErrorResult(error, "record_id");
     if (known) return known;
     assertNoDbError(error);
   }
