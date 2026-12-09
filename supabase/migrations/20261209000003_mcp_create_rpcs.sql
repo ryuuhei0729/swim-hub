@@ -117,6 +117,10 @@ BEGIN
     RAISE EXCEPTION 'authentication required' USING ERRCODE = 'insufficient_privilege';
   END IF;
 
+  IF v_mode IS DISTINCT FROM 'existing' AND v_mode IS DISTINCT FROM 'new' THEN
+    RAISE EXCEPTION 'competition.mode must be existing or new' USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+
   SELECT array_agg((r ->> 'id')::uuid) INTO v_record_ids FROM jsonb_array_elements(p_payload -> 'records') r;
 
   IF v_mode = 'existing' THEN

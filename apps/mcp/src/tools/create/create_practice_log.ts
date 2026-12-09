@@ -10,6 +10,7 @@ import {
   isPremiumUser,
   okResult,
   parseTimeInput,
+  REQUEST_ID_REUSED_MESSAGE,
   styleSchema,
   timeSchema,
   uuidSchema,
@@ -159,6 +160,18 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
     assertNoDbError(error);
   }
   const saved = data as Saved;
+
+  // 同じ request_id で別の内容が送られた (AI が request_id を使い回した) ときは、保存済みの内容を返さない
+  if (saved.already_saved) {
+    const same =
+      saved.practice.date === input.date &&
+      saved.logs.length === input.logs.length &&
+      saved.logs.every((l, i) => {
+        const req = input.logs[i];
+        return req && l.style === req.style && l.distance === req.distance && l.rep_count === req.rep_count && l.set_count === req.set_count;
+      });
+    if (!same) return invalidInput("request_id", REQUEST_ID_REUSED_MESSAGE);
+  }
 
   const result = {
     already_saved: saved.already_saved,

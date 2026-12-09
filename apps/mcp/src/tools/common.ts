@@ -104,12 +104,12 @@ export const idSchema = (field: string) =>
       error: `${field} は ID (8-4-4-4-12 の形) で指定してください。`,
     });
 
-/** UUID (8-4-4-4-12 の16進)。request_id と、DB の uuid 列に渡す ID に使う */
+/** UUID (8-4-4-4-12 の16進)。request_id と、DB の uuid 列に渡す ID に使う。文に例の UUID を入れない (AI が使い回す) */
 export const uuidSchema = (field: string) =>
   z
-    .string({ error: `${field} は UUID で指定してください (例: 123e4567-e89b-42d3-a456-426614174000)。` })
+    .string({ error: `${field} は UUID で指定してください。` })
     .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, {
-      error: `${field} は UUID で指定してください (例: 123e4567-e89b-42d3-a456-426614174000)。`,
+      error: `${field} は UUID で指定してください。`,
     });
 
 const TIME_MESSAGE = "タイムは 1:02.34 か 62.34 の形で、小数第2位までで指定してください (分があるときの秒は 0〜59)。";
@@ -126,6 +126,8 @@ export function parseTimeInput(value: string): number | null {
 export const timeSchema = z
   .string({ error: TIME_MESSAGE })
   .refine((v) => parseTimeInput(v) !== null, { error: TIME_MESSAGE });
+
+export const REQUEST_ID_REUSED_MESSAGE = "この request_id は別の内容の登録に使われています。新しい UUID で送ってください。";
 
 /** 呼び出しのたびに user_subscriptions の本人の行を読んで判定する */
 export async function isPremiumUser(ctx: ToolContext): Promise<boolean> {

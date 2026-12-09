@@ -16,6 +16,7 @@ import {
   parseTimeInput,
   poolSchema,
   poolTypeOf,
+  REQUEST_ID_REUSED_MESSAGE,
   styleSchema,
   timeSchema,
   uuidSchema,
@@ -102,7 +103,7 @@ export const definition = {
     "新しい大会なら {title, date, end_date?, place?, pool: \"25m\"|\"50m\"}。水路は大会の属性で、記録ごとには指定しない。" +
     "style は Fr・Br・Ba・Fly・IM、time と splits[].time は 1:02.34 か 62.34 の形。ラップのゴール (種目の距離と同じ distance) は省いてもよい。" +
     "request_id はこの依頼ごとの UUID。同じ request_id で再送しても二重に登録されず、already_saved: true で保存済みの内容を返す。" +
-    "返り値の is_best は、保存後に自己ベストになったか。",
+    "返り値の is_best は、今回の登録でベストを更新したか (同タイムは更新にしない。同じ呼び出しに同じ種目が複数あるときは、最速の 1 本だけ true)。",
   annotations: WRITE_ANNOTATIONS,
   inputSchema,
 };
@@ -112,7 +113,8 @@ type Input = z.infer<z.ZodObject<typeof inputSchema>>;
 type StyleRow = { id: number; style: string; distance: number; name_jp: string };
 type Saved = {
   already_saved: boolean;
-  competition: { id: string; title: string; date: string; end_date: string | null; place: string | null; pool_type: number };
+  /** 大会だけが消えて記録が残っているときは null */
+  competition: { id: string; title: string; date: string; end_date: string | null; place: string | null; pool_type: number } | null;
   records: Array<{
     id: string;
     style_id: number;
@@ -156,19 +158,23 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   }
 
   const { parentId, nextChildId } = await idsFor(ctx.userId, input.request_id);
-  const competition =
-    input.competition.id !== undefined
-      ? { mode: "existing" as const, id: input.competition.id }
-      : {
-          mode: "new" as const,
-          id: parentId,
-          title: input.competition.title,
-          date: input.competition.date,
-          end_date: input.competition.end_date ?? null,
-          place: input.competition.place ?? null,
-          pool_type: poolTypeOf(input.competition.pool ?? "25m"),
-        };
-  const records = [];
+  const { id: existingId, title, date, end_date, place, pool } = input.competition;
+  let competition;
+  if (existingId !== undefined) {
+    competition = { mode: "existing" as const, id: existingId };
+  } else if (title !== undefined && date !== undefined && pool !== undefined) {
+    competition = { mode: "new" as const, id: parentId, title, date, end_date: end_date ?? null, place: place ?? null, pool_type: poolTypeOf(pool) };
+  } else {
+    return invalidInput("competition", COMPETITION_MESSAGE);
+  }
+  const records: Array<{
+    id: string;
+    style_id: number | undefined;
+    time: number | null;
+    reaction_time: number | null;
+    note: string | null;
+    splits: Array<{ id: string; distance: number; split_time: number | null }>;
+  }> = [];
   for (const [i, r] of input.results.entries()) {
     const id = await nextChildId();
     const splits = [];
@@ -203,40 +209,55 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   }
   const saved = data as Saved;
 
+  // 同じ request_id で別の内容が送られた (AI が request_id を使い回した) ときは、保存済みの内容を返さない
+  if (saved.already_saved) {
+    const same =
+      saved.records.length === records.length &&
+      saved.records.every((r, i) => r.style_id === records[i]?.style_id && r.time === records[i]?.time);
+    if (!same) return invalidInput("request_id", REQUEST_ID_REUSED_MESSAGE);
+  }
+  const savedCompetition = saved.competition;
+
   const savedIds = new Set(saved.records.map((r) => r.id));
   const previous = before.filter((r) => !savedIds.has(r.id));
   const styleById = new Map(styles.map((s) => [s.id, s]));
-  const added: OwnRecord[] = saved.records.map((r) => {
-    const s = styleById.get(r.style_id);
-    return {
-      id: r.id,
-      time: r.time,
-      created_at: ctx.now.toISOString(),
-      pool_type: saved.competition.pool_type,
-      is_relaying: false,
-      note: r.note,
-      style_id: r.style_id,
-      styles: s ? { name_jp: s.name_jp, style: s.style, distance: s.distance } : null,
-      competitions: { title: saved.competition.title, date: saved.competition.date },
-    };
-  });
+  const added: OwnRecord[] = savedCompetition
+    ? saved.records.map((r) => {
+        const s = styleById.get(r.style_id);
+        return {
+          id: r.id,
+          time: r.time,
+          created_at: ctx.now.toISOString(),
+          pool_type: savedCompetition.pool_type,
+          is_relaying: false,
+          note: r.note,
+          style_id: r.style_id,
+          styles: s ? { name_jp: s.name_jp, style: s.style, distance: s.distance } : null,
+          competitions: { title: savedCompetition.title, date: savedCompetition.date },
+        };
+      })
+    : [];
   const bestOf = (rows: OwnRecord[]) => bestTimesOf(rows).filter((b) => !b.is_relaying);
   const bestsBefore = bestOf(previous);
   const bestIdsAfter = new Set(bestOf([...previous, ...added]).map((b) => b.id));
 
   const result = {
     already_saved: saved.already_saved,
-    competition: {
-      id: saved.competition.id,
-      title: saved.competition.title,
-      date: saved.competition.date,
-      end_date: saved.competition.end_date,
-      place: saved.competition.place,
-      pool: formatPoolLabel(saved.competition.pool_type),
-    },
+    competition: savedCompetition
+      ? {
+          id: savedCompetition.id,
+          title: savedCompetition.title,
+          date: savedCompetition.date,
+          end_date: savedCompetition.end_date,
+          place: savedCompetition.place,
+          pool: formatPoolLabel(savedCompetition.pool_type),
+        }
+      : null,
     results: saved.records.map((r) => {
       const s = styleById.get(r.style_id);
-      const prev = bestsBefore.find((b) => b.style_id === r.style_id && b.pool_type === saved.competition.pool_type);
+      const prev = savedCompetition
+        ? bestsBefore.find((b) => b.style_id === r.style_id && b.pool_type === savedCompetition.pool_type)
+        : undefined;
       return {
         id: r.id,
         event: s ? formatEventLabel(s.style, s.distance) : "-",
@@ -253,7 +274,9 @@ export async function handler(ctx: ToolContext, input: Input): Promise<ToolResul
   const c = result.competition;
   const lines = [
     result.already_saved ? "すでに保存済みです (今回は何も書き込んでいません)。" : "大会の記録を登録しました。",
-    `${c.title} ${c.date}${c.end_date ? `〜${c.end_date}` : ""}${c.place ? ` @${c.place}` : ""} ${c.pool} [ID: ${c.id}]`,
+    c
+      ? `${c.title} ${c.date}${c.end_date ? `〜${c.end_date}` : ""}${c.place ? ` @${c.place}` : ""} ${c.pool} [ID: ${c.id}]`
+      : "大会 (この記録が入っていた大会は、すでに削除されています)",
     ...result.results.flatMap((r) => [
       `${r.event} ${r.time}${r.is_best ? " ベスト更新" : ""}${r.previous_best ? ` (これまでのベスト ${r.previous_best})` : ""}${r.reaction_time ? ` リアクション ${r.reaction_time}` : ""}${r.note ? ` メモ: ${r.note}` : ""} [ID: ${r.id}]`,
       ...r.splits.map((s) => `  ${s.distance}m ${s.time}`),
