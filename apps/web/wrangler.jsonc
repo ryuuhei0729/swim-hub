@@ -33,7 +33,9 @@
     "NEXT_PUBLIC_APP_URL": "https://swim-hub.app",
     // 署名付き GET URL の署名先バケット。上の R2_BUCKET バインディング先と必ず同名にすること
     // (本番デプロイは dotenvx を通さないため、ここで runtime に明示注入する)
-    "R2_BUCKET_NAME": "swim-hub-images-prod"
+    "R2_BUCKET_NAME": "swim-hub-images-prod",
+    // MCP サーバ (apps/mcp) の /callback。/mcp/authorize が受け渡しコードを付けて戻す固定の宛先 (docs/ops/mcp.md)
+    "MCP_CALLBACK_URL": "https://mcp.swim-hub.app/callback"
   },
 
   // R2 バケット（本番）
@@ -65,7 +67,8 @@
       "vars": {
         "NEXT_PUBLIC_ENVIRONMENT": "development",
         // 署名先バケット。下の preview 用 R2_BUCKET バインディング先(dev)と同名
-        "R2_BUCKET_NAME": "swim-hub-images-dev"
+        "R2_BUCKET_NAME": "swim-hub-images-dev",
+        "MCP_CALLBACK_URL": "https://mcp-dev.swim-hub.app/callback"
       },
       // R2 バケット（開発用）
       "r2_buckets": [

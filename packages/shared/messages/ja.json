@@ -5062,6 +5062,12 @@
       "skipAnimation": "アニメーションをスキップ"
     }
   },
+  "mcpAuthorize": {
+    "pageTitle": "AI との連携",
+    "invalidState": "連携を開始できませんでした。AI アプリに戻って、もう一度つなぎ直してください。",
+    "linkFailed": "連携の用意に失敗しました。時間をおいて、AI アプリからもう一度つなぎ直してください。",
+    "noEmail": "メールアドレスの無いアカウントでは AI 連携を使えません。"
+  },
   "scannerHandoff": {
     "pageTitle": "解析結果の取り込み",
     "summaryTitle": "SwimHub Scanner の解析結果",

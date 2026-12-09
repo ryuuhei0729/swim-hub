@@ -1,0 +1,211 @@
+# SwimHub MCP サーバ — Sprint Contract
+
+- 状態: ユーザー承認済み (2026-12-09)。フェーズ 0 のスパイク完了。PR1 実装中
+- 規模: L (OAuth・migration・課金判定・3アプリ共有の Supabase に影響)
+- 根拠の調査: Planner・PdM の報告 (2026-12-09)。要の主張は PM が migration とコードで再確認済み
+
+## 1. 目的
+
+利用者が Claude・ChatGPT との会話で、自分の SwimHub のデータを読み、練習ログと大会記録を作成・修正・削除できるようにする。
+
+想定する使い方:
+
+- 「今日の練習これです (ホワイトボードの画像)。SwimHub に登録して」
+- 「(Result of Swimming の URL か結果のスクショ) これ登録して」
+- 「さっきの記録、タイムを 1:02.45 に直して」「やっぱり削除して」
+- 「直近1年間の 50m Fr 短水路の記録を一覧にして」
+
+## 2. 決定事項
+
+| 項目 | 決定 | 理由 |
+|---|---|---|
+| 料金 | 無料プランでも連携・全ツールを使える。上限はアプリと同じ | AI の費用は利用者側の負担。DB トリガが上限を強制している。ChatGPT はアップグレード誘導を禁止 |
+| 無料プランの上限 | ラップ 3件/記録、練習タイム 18件/ログ (`FREE_PLAN_LIMITS`) | アプリと同じ |
+| 上限を超えるリクエスト | 書き込む前に件数を確かめ、1件も書かずに説明を返す。作成は親 (練習・大会) と子 (ログ・記録・タイム・ラップ) を1つのトランザクションにする RPC (`SECURITY INVOKER`) で行う | スパイクで実測: 1文の INSERT ならタイムは0件になるが、親の練習と練習ログが残る。1行ずつなら18件だけ保存される |
+| Premium の判定 | `user_subscriptions` の本人の行を `checkIsPremium()` で判定。3アプリのどこで買った Premium でも有効。呼び出しのたびに判定 | 統一課金。`product_id` は DB に無い |
+| AI に渡すトークン | Supabase の JWT は渡さない。`workers-oauth-provider` で MCP 専用のトークンを発行する | Supabase OAuth server (beta) のトークンは PostgREST・3アプリの退会 API に通り、範囲の制限と上限を迂回できる |
+| DB への書き込み | Worker は利用者本人の権限で書く。service_role は Worker に置かない | service_role では RLS と無料上限トリガ (`auth.uid()` が NULL で素通り) が効かない |
+| 読み取りの絞り込み | 全クエリに `user_id = 本人` を明示する | `records` の RLS はチーム管理者にメンバーの記録も見せる |
+| 修正・削除の範囲 | 本人の記録すべて (アプリで作ったものも含む)。1件ずつ | ユーザー決定 (2026-12-09) |
+| 種目・距離・水路・大会の修正 | できる。水路は大会の属性として扱う (4章の規則) | ユーザー決定 (2026-12-09)。記録の水路は大会の水路にトリガで揃えられる (`20261121000000_sync_record_pool_type_with_competition.sql`) |
+| Result of Swimming | SwimHub は取りに行かない。利用者の AI が URL を読む (読めなければスクショ) | このマシンの IP は ROS に止められている。サイトは SPA で WAF がある |
+| 画像 | AI が読んだ中身だけを保存する。画像ファイルは保存しない | MCP でツールへ画像ファイルを渡すのが難しい |
+
+## 3. 構成
+
+- 新しい Worker `swim-hub/apps/mcp` (名前 `swim-hub-mcp`、ドメイン `mcp.swim-hub.app`)。web の Worker (OpenNext) とは分ける
+- OAuth: `workers-oauth-provider`。S256 PKCE・DCR・RFC 9728 の protected resource metadata。トークンの保存は KV (`OAUTH_KV`、本番と preview で別)
+- 同意画面: Worker の `/authorize` が出す (ライブラリの `beginConsent`・`approveConsent` がフレーム禁止・cookie への束縛・1回限りを担う)。クライアント名・戻り先のホスト名・できること (読み取り・作成・修正・削除) を表示する。クライアント名を query で web に渡して表示する方式は、偽装できるので採らない
+- 本人確認 (スパイクで確定): 同意の後、Worker は `beginUpstream` で state を作り、web の `/{locale}/mcp/authorize?state=...` (ログイン済みページ、既存のログインを使う) へ送る。web は service_role の `auth.admin.generateLink({type:'magiclink'})` で `token_hash` を作り、HMAC 署名した短命のコード (state に束縛・300秒・1回限り) にして、Worker の固定の `/callback` に戻す (open redirect を防ぐため戻り先は固定)。Worker が anon キーで `verifyOtp` して MCP 専用の Supabase セッションを新しく作り、暗号化された props に持つ。ブラウザには Supabase の refresh token が流れない
+- Worker の env は `SUPABASE_URL`・`SUPABASE_ANON_KEY`・`BRIDGE_SECRET` だけ。service_role は web にだけ置く
+- トークンの寿命: MCP のアクセストークンは `min(設定値 3000秒, Supabase JWT の残り - 30秒)`。`tokenExchangeCallback` の refresh で `refreshSession` し、新しい refresh token を props に保存する。Supabase が 4xx なら `invalid_grant`、通信失敗・5xx なら `temporarily_unavailable`
+- 失効の検出: ツールを呼ぶたびに `getUser` で Supabase のセッションを確かめる (平均 15ms)。セッションが無い (`AuthSessionMissingError` など) なら 401 と `WWW-Authenticate: Bearer error="invalid_token", resource_metadata=...` を返して再認可に誘導する。通信の一時失敗 (`AuthRetryableFetchError`) は 503 にする (再認可を強いない)
+- protected resource metadata は `/.well-known/oauth-protected-resource/mcp` (パス付き) で返す。パス無しは 404 (ライブラリの挙動)
+- 依存: `@cloudflare/workers-oauth-provider` 1.3.0・`@modelcontextprotocol/sdk` 1.32.2 の `WebStandardStreamableHTTPServerTransport` (ステートレス・Durable Object 不要)。wrangler は Node 22.12 以上で動かす
+- 保存・検証は `packages/shared` から deep import する (barrel は react-query を引く恐れがあるので避ける)
+- 日付: Worker は UTC で動く。「今日」の既定値は `format(toZonedTime(new Date(), "Asia/Tokyo"), "yyyy-MM-dd")`
+
+## 4. ツール
+
+共通:
+
+- 全ツールに `title`・`readOnlyHint`・`destructiveHint`・`openWorldHint` を明示する (Claude・ChatGPT のディレクトリ要件)
+- 返り値は `content` (テキスト) と `structuredContent` の両方。種目は `100m Br`、タイムは `formatTime` の形式 (`1:02.34`・`31.20`)
+- 生の行・内部列・生年月日・性別・メールは返さない
+- 種目の入力は `style: Fr|Br|Ba|Fly|IM`・`distance`・`pool: "25m"|"50m"`。`toStyleCode()` と `styles` の照合で `style_id` に解決する
+- タイムの入力は `1:02.34` か `62.34`。`quickTimeParser` の略記 (`31-2`) は受けない
+- 作成・修正・削除の返り値には、対象の ID と表示形式の要約を含める (「さっきの記録」を AI が特定できるように)
+- エラーは `isError: true` と `code`・`field`・直し方を書いた日本語の文で返す。生の Postgres・RLS エラーは返さない (`UserFacingError` の方式)
+- 保護者アカウントの書き込みは「このアカウントは閲覧専用です」と返す
+
+### 読み取り (`readOnlyHint: true`)
+
+| ツール | 入力 | 返り値 |
+|---|---|---|
+| `list_my_records` | `style?`・`distance?`・`pool?`・`from?`・`to?`・`limit` (既定 20・最大 50)・`cursor?` | 日付・大会名・種目・タイム・水路・ベストかどうか・メモ・ID |
+| `get_my_best_times` | `pool?`・`style?` | 種目×水路ごとのベスト・達成日・大会名 |
+| `get_event_progress` | `style`・`distance`・`pool`・`from?`・`to?` | 時系列のタイム・ベスト・直近との差・件数 |
+| `list_my_practices` | `from`・`to`・`limit` | 日付・タイトル・場所・メニューの要約・ID |
+| `get_my_practice` | `practice_id` | メニュー (種目・本数×セット・サークル) と各タイム |
+| `list_my_goals` | `status?` | 目標の種目・タイム・期限・現在のベスト・達成率 |
+| `list_my_competitions` | `from?`・`to?`・`upcoming?` | 大会名・日付・場所・水路・出場種目と結果 |
+
+### 作成 (`readOnlyHint: false`・`destructiveHint: false`)
+
+| ツール | 入力 | 返り値 |
+|---|---|---|
+| `create_practice_log` | `request_id` (UUID・必須)・`date`・`title?`・`place?`・`note?`・`logs[]` (`style`・`swim_category`・`distance`・`rep_count`・`set_count`・`circle?`・`note?`・`times?`) | 保存した内容の要約・ID・`already_saved` |
+| `create_competition_result` | `request_id`・`competition` (`{id}` か `{title, date, end_date?, place?, pool}`)・`results[]` (`style`・`distance`・`time`・`splits?`・`reaction_time?`・`note?`) | 大会名と各種目の結果・ベスト更新の有無・ID |
+
+- 冪等: `UUIDv5(namespace, userId + ":" + request_id)` を主キーにする。重複したら上書きせず、既存の内容を `already_saved: true` で返す
+- ホワイトボードの表記 (Kick・Pull・Drill・Choice・S1 など) を `swim_category`・`style` のどの値に入れるかを、ツールの入力スキーマで列挙して決める (`practice_logs.style` は CHECK 制約の無い text 列なので、書き込みは canonical の値に限る)
+
+### 修正 (`readOnlyHint: false`・`destructiveHint: true`)
+
+| ツール | 直せる |
+|---|---|
+| `update_my_record` | タイム・リアクションタイム・メモ・ラップ・種目・距離・大会 (別の大会へ移す)・水路 (大会に紐づかない記録だけ) |
+| `update_my_competition` | 大会名・日付・終了日・場所・水路 |
+| `update_my_practice_log` | 種目・本数・セット数・サークル・距離・メモ・各タイム |
+| `update_my_practice` | 練習の日付・タイトル・場所・メモ |
+
+種目・距離・水路・大会の規則:
+
+- 種目・距離: 変更後の組み合わせを `isInvalidCombination` で確かめる。既存のラップに変更後の距離以上の地点があれば (例: 100m → 50m でラップ 75m・100m)、拒否して「ラップも一緒に指定してください」と返す。新しいラップを同じ呼び出しで渡せば一緒に入れ替える
+- 水路: 記録の水路は大会の水路に従う。大会に紐づく記録の水路を直す依頼は、`update_my_competition` で大会の水路を変える。その大会の他の記録も一緒に変わるので、返り値に「この大会の記録 N件の水路も 短水路 → 長水路 に変わりました」と件数を書く。大会に紐づかない記録だけは `update_my_record` で水路を直接変えられる
+- 大会を移す: 移し先は本人の個人の大会 (`team_id` なし) の ID か、新しく作る大会の情報。記録の水路は移し先の大会の水路に揃える。移した結果、元の大会に記録が残らなくても、元の大会は消さない
+- 種目・距離・水路が変わると、ベストタイムの扱いも変わる。返り値に「ベストタイムが変わった種目」を書く
+
+- 返り値は変更前後を並べる (「100m Br 1:02.34 → 1:02.45 に修正しました」)
+- ラップ・練習タイムの入れ替えは、削除と入れ直しを1つのトランザクションにする RPC で行う。既存の `replaceSplitTimes` は2つの操作が別々で、入れ直しが失敗すると元の行が消える
+- `destructiveHint: true` にする理由: 既存の値を上書きするため (ChatGPT・Claude の定義)
+
+### 削除 (`readOnlyHint: false`・`destructiveHint: true`)
+
+| ツール | 対象 |
+|---|---|
+| `delete_my_record` | 本人の記録 1件 (ラップも一緒に消える) |
+| `delete_my_practice` | 本人の個人の練習 1件 (練習ログ・タイムも一緒に消える) |
+
+- 削除した内容を表示形式で返す。元には戻せない (論理削除の列が無い)
+- まとめての削除はしない
+
+### 修正・削除の対象外
+
+- チームの練習 (`practices.team_id` あり) と、チームに紐づく記録 (`records.team_id` あり)。「チームで管理されているデータは SwimHub のアプリから操作してください」と返す
+- 他人のデータ (RLS で見えても対象外)
+- チームの大会への移動と、チームの大会の修正
+
+## 5. migration
+
+| 内容 | 備考 |
+|---|---|
+| `records`・`competitions`・`practices`・`practice_logs` に `created_via text NOT NULL DEFAULT 'app' CHECK (created_via IN ('app','mcp'))` | 集計用の目印。本人が任意の値を書けるので監査には使わない |
+| `mcp_tool_calls` (`user_id`・`tool`・`client_name`・`status`・`error_code`・`duration_ms`・`created_at`) | 本文 (タイム・メモ) は保存しない。90日で消す。RLS・GRANT・週次レポートの分類を同じ migration に入れる |
+| レート制限の RPC | 既存の `atomic_usage_reservation_rpc` と同じ方式 (`INSERT ... ON CONFLICT DO UPDATE ... WHERE count < limit`)。初期値 30回/分・500回/日 |
+| ラップ・練習タイムを1つのトランザクションで入れ替える RPC | `SECURITY INVOKER` にして、RLS と無料上限トリガを効かせる |
+
+## 6. フェーズ
+
+| フェーズ | 内容 |
+|---|---|
+| 0. スパイク (マージしない) | 2026-12-09 に完了 (ブランチ `ryuuhei0729/mcp-spike`)。ローカルの検証に加え、Claude Code (v2.1.332) を実クライアントにして localhost の Worker に接続し、メタデータの探索 → OAuth → `list_my_records` で本人の2件だけが返ることを確認した。claude.ai からの接続は PR1 の preview で M1 として確かめる |
+| PR1 | migration・`apps/mcp` の土台 (OAuth・判定・レート制限・ログ)・web の同意画面・読み取りツール 7本・CI のデプロイ |
+| PR2 | 作成ツール 2本・冪等・検証・エラー文 |
+| PR2b | 修正ツール 4本・削除ツール 2本・入れ替えの RPC |
+| PR3 (別の Contract) | プライバシーポリシーと規約の追記・公開ドキュメント・デモアカウント・設定画面の「AI と連携」(連携の解除)・ディレクトリへの申請 |
+
+## 7. 完了条件 — 自動で検証
+
+| # | 条件 | 検証方法 |
+|---|---|---|
+| A1 | 全ツールに `title`・`readOnlyHint`・`destructiveHint`・`openWorldHint` が明示され、名前が 64 字以内。修正・削除は `destructiveHint: true` | 単体テストでツール定義を走査 |
+| A2 | 返り値が表示規約どおりで、内部列・生年月日・性別・メールを含まない | 単体テスト (文字列の厳密一致) |
+| A3 | 種目・距離・水路の組み合わせ、タイム、日付が不正なら、直し方つきの `isError` を返す | 単体テスト |
+| A4 | 無料ユーザーで上限 (ラップ 4件以上・練習タイム 19件以上) を超える作成・修正は、1行も書かずに説明を返す。上限内なら保存できる | 単体テスト + pgTAP |
+| A5 | Premium は上限なしで保存できる。期限切れ・解約済みは次の呼び出しから上限が戻る。判定は呼び出しのたびに行う | 単体テスト (2回目の呼び出しで `user_subscriptions` を取り直すことを確かめる) |
+| A6 | 同じ `request_id` の再送で行が増えず、上書きもせず `already_saved: true` を返す | 単体テスト + pgTAP |
+| A7 | チーム管理者で他人の記録が見える状態でも、読み取り・修正・削除の対象に他人の行が入らない | pgTAP |
+| A8 | `created_via` の追加後も、既存の web・mobile (ストアの旧版を含む) の INSERT が既定値 `'app'` で通る。不正な値は CHECK で拒否 | pgTAP |
+| A9 | 保護者アカウントの作成・修正・削除は「閲覧専用」と返す | pgTAP + 単体テスト |
+| A10 | ラップ・練習タイムの入れ替えで、入れ直しが失敗したら元の行が残る | pgTAP (上限トリガで失敗させる) |
+| A11 | チームに紐づく練習・記録の修正・削除は拒否する | pgTAP + 単体テスト |
+| A12 | 新しいテーブルの RLS・GRANT・週次レポートの分類が揃っている | pgTAP `20_weekly_usage_report` の K-1 が緑 |
+| A13 | レート制限が分・日の両方で効き、同時に呼ばれても上限を超えない | pgTAP |
+| A14 | 未認証は 401 と `WWW-Authenticate: Bearer resource_metadata=...`。`/.well-known/oauth-protected-resource/mcp` と `/.well-known/oauth-authorization-server` を返し、`code_challenge_methods_supported: ["S256"]`、`resource` が URL と一致。Supabase のセッションが失効していれば `error="invalid_token"` の 401、refresh は `invalid_grant`。通信の一時失敗は 503 | 統合テスト (wrangler dev) |
+| A15 | Worker の env は `SUPABASE_URL`・`SUPABASE_ANON_KEY`・`BRIDGE_SECRET` だけで、service_role が無い。ログと応答に Supabase の JWT・MCP のトークンが出ない | 設定と secret 一覧の確認・ログ出力のテスト |
+| A21 | web から Worker へ渡すコードは、使い回し・別の state・期限切れ・署名の改ざんをすべて拒否する。`/callback` のエラーは 500 ではなく説明つきの画面を返す | 統合テスト |
+| A22 | 作成で途中の行が拒否されたら、親 (練習・大会) も含めて何も残らない | pgTAP |
+| A16 | 「今日」の既定値が日本時間で決まる (JST 0〜9時の境目) | 単体テスト (`TZ` を固定) |
+| A17 | 型チェック・lint・既存のテストが緑 | `pnpm type-check`・`pnpm lint`・`pnpm test:unit` |
+| A18 | 種目・距離の変更で、変更後の距離に合わないラップがあれば拒否し、新しいラップを一緒に渡せば1つのトランザクションで入れ替わる | 単体テスト + pgTAP |
+| A19 | 大会の水路を変えると、その大会の本人の記録の水路が揃い、返り値の件数と一致する。大会に紐づく記録の水路を `update_my_record` で直接変える依頼は拒否する | pgTAP + 単体テスト |
+| A20 | 記録を別の大会へ移すと、記録の水路が移し先の大会に揃う。移し先がチームの大会・他人の大会なら拒否する | pgTAP |
+
+## 8. 完了条件 — 手で確認
+
+| # | 条件 |
+|---|---|
+| M1 | Claude のカスタムコネクタに URL を入れ、ログインと同意を経て接続できる |
+| M2 | 「直近1年の 50m Fr 短水路の記録を一覧にして」に、表示形式のタイムで答えられる |
+| M3 | ホワイトボードの画像から練習ログを登録でき、web と mobile の画面に正しく出る |
+| M4 | Result of Swimming の URL (AI が読めなければスクショ) から大会記録を登録できる |
+| M5 | 「さっきの記録のタイムを直して」「種目を 100m Br に直して」「別の大会に移して」「大会を長水路に直して」「削除して」が、AI アプリの確認を経て反映され、web と mobile の画面でも正しく見える |
+| M6 | 同じ依頼を再送しても二重登録されない |
+| M7 | 無料ユーザーで上限を超えると説明が返り、何も保存されない。Premium にすると次の呼び出しから保存できる |
+| M8 | Claude に渡ったトークンで Supabase を直接呼んでも何も読めない |
+| M9 | ChatGPT でも動く (手元で確かめられなければ、理由を書いて外す) |
+
+## 9. スコープ外
+
+- チームのデータの読み書き
+- まとめての削除・削除の取り消し
+- 画像・動画の保存
+- SwimHub から Result of Swimming を取りに行くこと
+- アップグレードへの誘導 (プランの説明だけを返す)
+- PR3 の内容 (別の Contract)
+
+## 10. 既知のリスク
+
+- web・mobile のログアウト (既定の global) で、MCP の連携は切れる (スパイクで実測。`local` では切れない)。切れると 401 → refresh が `invalid_grant` になり、AI アプリが再接続を求める。ログアウトを `local` に変えると安全面で後退するので、global のまま「ログアウトすると AI 連携の再接続が必要」と案内する (PM 判断)
+- `generateLink` を使うので、Supabase の監査ログに連携のたびに `user_recovery_requested` と `login` が残る (メールは送られない)
+- ツールを呼ぶたびに `getUser` の往復 (平均 15ms) がかかる
+- スパイクでは pnpm の hoisting で、`apps/mcp` が指定と違う版 (`supabase-js` 2.99.1・ルートの wrangler 4.151.0) を読んでいた。PR1 で lockfile の specifier を揃える
+- AI の読み間違い (32.5 秒が 3:25 になるなど) は防げない。保存後の要約で利用者が気づく形にする
+- ChatGPT のアプリ規約の文言は Planner の要約経由。申請前に原文を読み直す
+- 利用規約・プライバシーポリシーに外部 AI 連携の記載が無い。一般に案内する前 (PR3) に追記が必要
+
+## 11. PM の裁定 (2026-12-09、QA Phase A の質問への回答)
+
+| # | 論点 | 裁定 |
+|---|---|---|
+| 1 | 保護者アカウントと `guardian_read_only_guard` | 保護者アカウントは MCP を使えない。Worker の `/callback` で保護者 (`is_guardian_account`) と分かったら、grant を作らず「保護者アカウントでは AI 連携を使えません」の HTML を返す。新しいテーブル (`mcp_tool_calls`・`mcp_rate_limits`) にも他のテーブルと同じく保護者のトリガを付け、25 番の「全テーブルに付いている」を崩さない。保護者は自分の水泳データを持たず、閲覧専用の作りを例外で崩す理由が無い |
+| 1b | 保護者で拒否したときの Supabase セッション | `/callback` で `verifyOtp` により作ったセッションは、拒否した時点でそのセッションだけを `signOut({ scope: "local" })` で消す (失敗しても拒否の画面は返す)。Phase B で QA がセッションが残らないことを確かめる |
+| 2 | 読み取りに含めるチームのデータ | `user_id = 本人` の行はチームに紐づいていても含める (本人の記録・本人の練習ログ)。練習・大会の行は、本人の行の入れ物としてだけ返す (チームの練習の中の本人のログ、本人の記録がある大会)。他のメンバーの行・入れ物だけの行 (本人の行が無いチームの練習・大会) は返さない |
+| 3 | 引き継ぎ (`is_relaying`) とベスト | アプリと同じ扱いにする。`packages/shared/api/records.ts` のベストの組み立て (引き継ぎは `relayingTime` に分ける) を再利用し、MCP 用に別の規則を作らない |
+| 4 | 「直近との差」「達成率」「目標の現在のベスト」 | 「直近との差」は、期間内で最新のタイムから1つ前のタイムを引いた値 (`+0.35` / `-0.12`)。達成率と現在のベストは、アプリの `packages/shared/utils/` (goal・milestone 系) の既存の計算を再利用する。新しい定義を作らない |
+| 5 | レート制限 | 上限に達したら HTTP は 200 のまま、ツールのエラー (`isError: true`・`code: "rate_limited"`・再試行できる時刻) を返す。RPC の通信失敗は 503 (再試行) にし、制限を通さない。`tools/list` は数えない。日の区切りは日本時間の暦日 |
+| 6 | A15 の env | 解釈どおり。secret は `SUPABASE_URL`・`SUPABASE_ANON_KEY`・`BRIDGE_SECRET` の3つだけ。`PUBLIC_ORIGIN` などの vars は置いてよい |
+| 7 | PR1 の同意画面の表示 | PR1 では実際にできる「読み取り」だけを表示する。PR2・PR2b で作成・修正・削除を足すときに文言を足す (カスタムコネクタの段階なので、既存の連携の再同意は求めない) |
+| 8 | 検証方法の読み替え | 認める。A13 の同時呼び出しは Phase B の並行スクリプトで、A14 の wrangler dev は Phase B で確かめる |
+| 9 | チームメイトの個人記録は見えるがラップは見えない RLS | 既存の不整合でスコープ外。最終報告の「任意の改善」に載せる |

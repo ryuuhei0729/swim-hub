@@ -1,0 +1,15 @@
+{
+  "extends": "../../tools/typescript-config/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["@cloudflare/workers-types", "node"],
+    "noEmit": true,
+    "allowJs": false,
+    "baseUrl": ".",
+    "paths": {
+      "@swim-hub/shared/*": ["../../packages/shared/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "__tests__/**/*.ts", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist", ".wrangler"]
+}

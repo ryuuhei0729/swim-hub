@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "swim-hub-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // secret は wrangler secret put で入れる (SUPABASE_URL・SUPABASE_ANON_KEY・BRIDGE_SECRET)。
+  // 一覧と手順は docs/ops/mcp.md。
+  // 本番 (デフォルト)
+  "vars": {
+    "PUBLIC_ORIGIN": "https://mcp.swim-hub.app",
+    "WEB_AUTHORIZE_URL": "https://swim-hub.app/mcp/authorize",
+    "ACCESS_TTL_SECONDS": "3000"
+  },
+  // ⚠️ 仮の id。KV namespace はまだ作っていない。作成後に docs/ops/mcp.md の手順で実際の id に差し替えること
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000001" }],
+
+  "env": {
+    "preview": {
+      "name": "swim-hub-mcp-preview",
+      "vars": {
+        "PUBLIC_ORIGIN": "https://mcp-dev.swim-hub.app",
+        "WEB_AUTHORIZE_URL": "https://dev.swim-hub.app/mcp/authorize",
+        "ACCESS_TTL_SECONDS": "3000"
+      },
+      // ⚠️ 仮の id (同上)
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000002" }]
+    }
+  }
+}

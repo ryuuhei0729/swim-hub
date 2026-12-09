@@ -5059,6 +5059,12 @@
       "skipAnimation": "Skip animation"
     }
   },
+  "mcpAuthorize": {
+    "pageTitle": "AI connection",
+    "invalidState": "We could not start the connection. Go back to the AI app and connect again.",
+    "linkFailed": "We could not prepare the connection. Please wait a moment and connect again from the AI app.",
+    "noEmail": "AI connection is not available for accounts without an email address."
+  },
   "scannerHandoff": {
     "pageTitle": "Import Results",
     "summaryTitle": "SwimHub Scanner results",

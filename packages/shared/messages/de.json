@@ -5062,6 +5062,12 @@
       "skipAnimation": "Animation überspringen"
     }
   },
+  "mcpAuthorize": {
+    "pageTitle": "KI-Verbindung",
+    "invalidState": "Die Verbindung konnte nicht gestartet werden. Gehe zurück zur KI-App und verbinde dich erneut.",
+    "linkFailed": "Die Verbindung konnte nicht vorbereitet werden. Bitte warte einen Moment und verbinde dich erneut über die KI-App.",
+    "noEmail": "Für Konten ohne E-Mail-Adresse ist die KI-Verbindung nicht verfügbar."
+  },
   "scannerHandoff": {
     "pageTitle": "Analyseergebnis importieren",
     "summaryTitle": "Analyseergebnis aus SwimHub Scanner",

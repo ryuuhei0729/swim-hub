@@ -176,6 +176,8 @@ export async function updateSession(request: NextRequest) {
     "/teams-admin",
     // SwimHub Scanner の解析結果の取り込み (/scanner-import/{id})
     "/scanner-import",
+    // MCP サーバの同意の後の本人確認 (/mcp/authorize?state=...)
+    "/mcp",
   ];
 
   // 認証が不要なルート（認証済みユーザーがアクセスした場合はリダイレクト）
@@ -254,7 +256,9 @@ export async function updateSession(request: NextRequest) {
   // ---------------------------------------------
   if (isProtectedRoute && !user) {
     const redirectUrl = new URL(`/${locale}/login`, request.url);
-    redirectUrl.searchParams.set("redirect_to", pathname);
+    // /mcp/authorize は query の state でどの認可の要求かを束縛するので、ログインの後も残す
+    const returnTo = normalizedPathname.startsWith("/mcp/") ? pathname + request.nextUrl.search : pathname;
+    redirectUrl.searchParams.set("redirect_to", returnTo);
     return NextResponse.redirect(redirectUrl);
   }
 
