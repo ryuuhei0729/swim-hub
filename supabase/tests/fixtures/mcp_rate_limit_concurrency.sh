@@ -38,13 +38,18 @@ set local role authenticated;
 select allowed from public.reserve_mcp_tool_call();
 commit;"
 export SQL
-results="$(seq 1 "$N" | xargs -P "$N" -I{} bash -c 'psql -X -tA -c "$SQL" 2>&1 | grep -E "^(t|f)$|ERROR"')"
+# psql -c に複数の文を渡すと最後の文 (commit) の結果しか出ないので、標準入力から流す
+results="$(seq 1 "$N" | xargs -P "$N" -I{} bash -c 'printf "%s\n" "$SQL" | psql -X -q -tA -f - 2>&1 | grep -E "^(t|f)$|ERROR"')"
 allowed="$(printf '%s\n' "$results" | grep -c '^t$')"
 denied="$(printf '%s\n' "$results" | grep -c '^f$')"
 errors="$(printf '%s\n' "$results" | grep -c 'ERROR')"
 cleanup
 
 echo "allowed=$allowed denied=$denied errors=$errors (connections=$N limit=$LIMIT)"
+if [ $((allowed + denied + errors)) -ne "$N" ]; then
+  echo "FAIL: 結果が $N 件そろっていない (何も走っていない可能性がある)"
+  exit 1
+fi
 if [ "$allowed" -eq "$LIMIT" ] && [ "$denied" -eq $((N - LIMIT)) ] && [ "$errors" -eq 0 ]; then
   echo "ok: 同時に $N 回呼んでも、通ったのは上限の $LIMIT 回だけ"
   exit 0

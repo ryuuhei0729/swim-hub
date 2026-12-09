@@ -18,6 +18,7 @@ const LOGIN_REQUIRED_PATHS = [
   "/teams",
   "/teams-admin",
   "/scanner-import",
+  "/mcp",
 ];
 
 export default function robots(): MetadataRoute.Robots {

@@ -81,11 +81,19 @@ function toolsListJson() {
   });
 }
 
+/** 先頭から文字数 (コードポイント) で切る。バイト数ではない */
+function truncate(value: string, max: number): string {
+  return [...value].slice(0, max).join("");
+}
+
+// mcp_tool_calls の CHECK (tool 64字・client_name 100字) を超えると行ごと拒否されるので、書く前に切り詰める
 async function writeLog(
   supabase: SupabaseClient,
   row: { user_id: string; tool: string; client_name: string; status: "ok" | "error"; error_code: string | null; duration_ms: number },
 ): Promise<void> {
-  const { error } = await supabase.from("mcp_tool_calls").insert(row);
+  const { error } = await supabase
+    .from("mcp_tool_calls")
+    .insert({ ...row, tool: truncate(row.tool, 64), client_name: truncate(row.client_name, 100) });
   if (error) console.error("呼び出しログを書けませんでした", error.code);
 }
 

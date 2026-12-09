@@ -144,6 +144,11 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
           return json(200, newSession());
       }
     }
+    if (url.pathname === "/auth/v1/logout" && req.method === "POST") {
+      // signOut: 渡されたアクセストークンのセッションを失効させる (scope=local ならそのセッションだけ)
+      liveAccessTokens.delete((headers.authorization ?? "").replace(/^Bearer /, ""));
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token") {
       switch (behavior.refresh) {
         case "network":

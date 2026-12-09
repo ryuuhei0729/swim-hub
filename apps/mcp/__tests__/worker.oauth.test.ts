@@ -630,6 +630,21 @@ describe("保護者アカウント (裁定1)", () => {
     expect((res.headers.get("location") ?? "").includes("code=")).toBe(false);
   });
 
+  it("保護者で拒否したら、verifyOtp で作ったそのセッションだけを signOut (scope=local) で消す (裁定1b)", async () => {
+    http.behavior.isGuardian = true;
+    const a = await untilWeb();
+    await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    const logouts = http.calls.filter((c) => c.path === "/auth/v1/logout");
+    expect(logouts).toHaveLength(1);
+    expect(new URLSearchParams(logouts[0]?.search).get("scope")).toBe("local");
+    expect(logouts[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS1/);
+  });
+
+  it("保護者でなければ signOut しない (MCP 用のセッションを残す)", async () => {
+    await fullAuthorization(runner);
+    expect(http.count("/auth/v1/logout")).toBe(0);
+  });
+
   it("保護者でなければ通常どおりトークンが出る (判定は false を拒否しない)", async () => {
     http.behavior.isGuardian = false;
     const { tokens } = await fullAuthorization(runner);
