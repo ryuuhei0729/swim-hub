@@ -273,3 +273,17 @@
 | [Low] 書き込みの失敗の文言が「データの取得に失敗しました」 | 直す (PR2b から前倒し)。読み取りと書き込みのどちらでも正しい文にする |
 | [Low・既存] カレンダーの同じ日の中の並びが決まっていない | 直さない (MCP 以前から。スコープ外) |
 | [Low] `list_my_competitions` で個人の大会とチームの大会を区別できない | 直さない (チームの大会を渡しても `not_found` と案内が返る) |
+
+### 13.3 PR2 の Reviewer 指摘への裁定 (2026-12-09)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Medium] 同じ request_id で別の内容を送ると、新しい内容が保存されないまま `already_saved` と返る (LLM は例の UUID を使い回しがち) | 直す。`already_saved` のとき、Worker が保存済みの内容と依頼を比べる (練習: 日付・ログの件数と各ログの種目・距離・本数・セット数。大会: 記録の件数と各記録の種目・距離・タイム)。食い違えば何も返さず `invalid_input` (field `request_id`)、文は「この request_id は別の内容の登録に使われています。新しい UUID で送ってください。」。request_id のエラー文から具体的な UUID の例を外す |
+| [Low] 大会だけが消え、記録 (competition_id が null) が残ったあとの再送で `competition: null` が返り、Worker が TypeError で落ちる | 直す。Worker は `competition` が null でも落ちずに返す (大会は null、`is_best` は false・`previous_best` は null) |
+| [Low] 記録だけが消えたあとの再送が、記録0件のまま `already_saved` | 上の内容の比較で、件数の食い違いとして `invalid_input` になる |
+| [Low] RPC が `competition.mode` を確かめていない | 直す。`existing`・`new` 以外は例外 (`invalid_parameter_value`) |
+| [Low] `create_competition_result.ts` の発火しない `?? "25m"` (TS 規約違反) | 直す。フォールバックを外し、型で絞る |
+| [Low] `is_best` の意味が読み取りツール (同タイムも true) と作成ツール (同タイムは false) で違う | 直す。作成ツールの説明文に「is_best は今回の登録でベストを更新したか (同タイムは更新にしない)」と書く |
+| テスト: `createRpcFake.ts` が本物の RPC と食い違う (他人の id の衝突・並び順・competition_id が null) / Phase A の名残 (`unresolved()`・`ids()` の回り道) | 直す (QA)。実装が入ったので普通の import にする |
+| [Low] PR1 の同意で連携した利用者にも、同意し直しなしで書き込みが開く | PR3 で scope を分けるときに、既存の grant の扱いと一緒に決める |
+| [Low] 期限切れ後の再送で `plan_limit` が先に返る・入力の緩さ (`1:5.00`・長水路の 25m 種目・ラップの整合・文字列の長さ・circle の小数第3位)・pgTAP G-1 の弱さ | 直さない (アプリの入力フォームと同程度、または RLS で足りる) |
