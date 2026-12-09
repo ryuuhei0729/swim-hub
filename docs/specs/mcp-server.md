@@ -260,3 +260,16 @@
 | 9 | OAuth の scope | PR2 は `mcp:read` のまま。書き込みの scope を分けるかは、ディレクトリ申請 (PR3) の前に決める |
 | 10 | request_id の大文字・小文字 | Worker で小文字に揃えてから id を作る |
 | 11 | PR2b で消すテスト | `definitions.test.ts` の「修正・削除のツールは PR2 ではまだ無い」は PR2b で消す |
+
+### 13.2 PR2 の QA Phase B の指摘への裁定 (2026-12-09)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Medium] 同じ依頼を同時に2本送ると、後の1本が主キーの重複 (23505) で `internal_error` | 直す。RPC は親・子の INSERT が主キーの重複になったら、保存済みの内容を `already_saved: true` で返す (例外にしない) |
+| [Medium] 同じ request_id のまま大会の指定を変えて再送すると、返り値が壊れる・別の大会を返す | 直す。保存済みのときは、payload の大会ではなく、保存済みの記録が実際に入っている大会を返す。ベストの比べる元もその大会の水路 |
+| [Low] 連携後に保護者にされたアカウントは、レート制限の予約が 42501 になり毎回 503 | 直す。予約の 42501 + hint `guardian_read_only` は HTTP 200 の `read_only_account` にする (AI アプリが再試行し続けないように) |
+| [Low] distance・rep_count・set_count に上限が無く、極端な値で integer があふれて `internal_error` | 直す。`distance` は 1〜10000、`rep_count` は 1〜200、`set_count` は 1〜50。超えたら `invalid_input` |
+| [Low] web の確認画面の説明が読み取りだけ (`confirmLead`) | 直す。登録もできることを書く (5 言語) |
+| [Low] 書き込みの失敗の文言が「データの取得に失敗しました」 | 直す (PR2b から前倒し)。読み取りと書き込みのどちらでも正しい文にする |
+| [Low・既存] カレンダーの同じ日の中の並びが決まっていない | 直さない (MCP 以前から。スコープ外) |
+| [Low] `list_my_competitions` で個人の大会とチームの大会を区別できない | 直さない (チームの大会を渡しても `not_found` と案内が返る) |
