@@ -71,8 +71,8 @@ import {
   makeCtx,
   textOf,
   type ToolResult,
-  unresolved,
 } from "../fixtures/toolHarness";
+import { MCP_ID_NAMESPACE, uuidV5 } from "../../src/tools/create/ids";
 
 type Obj = Record<string, unknown>;
 
@@ -88,12 +88,6 @@ const UUID_V5 = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const PRACTICE_RPC = "mcp_create_practice_log";
 const COMPETITION_RPC = "mcp_create_competition_result";
 
-async function ids(): Promise<{ MCP_ID_NAMESPACE: string; uuidV5: (ns: string, name: string) => string | Promise<string> }> {
-  return (await import(/* @vite-ignore */ unresolved("../../src/tools/create/ids"))) as {
-    MCP_ID_NAMESPACE: string;
-    uuidV5: (ns: string, name: string) => string | Promise<string>;
-  };
-}
 
 function setup(
   sub: SubscriptionRow | null = FREE,
@@ -516,29 +510,24 @@ describe("create_competition_result — 使えない大会は not_found", () => 
 // =============================================================================
 describe("冪等 — request_id (A6)", () => {
   it("uuidV5 は RFC 4122 の既知の値と一致する (DNS 名前空間 + www.example.com)", async () => {
-    const { uuidV5 } = await ids();
     expect(await uuidV5("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "www.example.com")).toBe("2ed6657d-e927-568b-95e1-2665a8aea6a2");
   });
 
   it("uuidV5 は名前を UTF-8 で扱う (日本語の名前。値は node:crypto の SHA-1 で別に求めた固定値)", async () => {
-    const { uuidV5 } = await ids();
     expect(await uuidV5("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "日本語")).toBe("9786f370-913c-51ea-845e-7f3469bc5966");
   });
 
   it("MCP_ID_NAMESPACE は UUID の形", async () => {
-    const { MCP_ID_NAMESPACE } = await ids();
     expect(MCP_ID_NAMESPACE).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   });
 
   it("練習の id = UUIDv5(namespace, 本人の id + \":\" + request_id)", async () => {
-    const { MCP_ID_NAMESPACE, uuidV5 } = await ids();
     const { fake, ctx } = setup();
     ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
     expect((payloadOf(fake, PRACTICE_RPC).practice as Obj).id).toBe(await uuidV5(MCP_ID_NAMESPACE, `${ME}:${REQ1}`));
   });
 
   it("ログとタイムの id = UUIDv5(練習の id, 通し番号 1..N)。全部違う v5 の UUID", async () => {
-    const { uuidV5 } = await ids();
     const { fake, ctx } = setup();
     ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
     const payload = payloadOf(fake, PRACTICE_RPC);
@@ -551,7 +540,6 @@ describe("冪等 — request_id (A6)", () => {
   });
 
   it("大会 (新規) の id = UUIDv5(namespace, 本人:request_id)、記録とラップの id = UUIDv5(大会の id, 1..N)", async () => {
-    const { MCP_ID_NAMESPACE, uuidV5 } = await ids();
     const { fake, ctx } = setup();
     ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
     const payload = payloadOf(fake, COMPETITION_RPC);
@@ -564,7 +552,6 @@ describe("冪等 — request_id (A6)", () => {
   });
 
   it("既存の大会に付けるときも、記録とラップの id は UUIDv5(UUIDv5(namespace, 本人:request_id), 1..N)", async () => {
-    const { MCP_ID_NAMESPACE, uuidV5 } = await ids();
     const { fake, ctx } = setup();
     ok(await callTool("create_competition_result", { request_id: REQ2, competition: { id: C.WINTER }, results: [{ style: "Br", distance: 100, time: "1:03.00", splits: [{ distance: 50, time: "30.00" }] }] }, ctx));
     const key = await uuidV5(MCP_ID_NAMESPACE, `${ME}:${REQ2}`);
@@ -596,28 +583,131 @@ describe("冪等 — request_id (A6)", () => {
     expect((second.results as Obj[]).map((r) => r.id).sort()).toEqual((first.results as Obj[]).map((r) => r.id).sort());
   });
 
-  it("already_saved のときは、依頼の内容ではなく保存済みの内容を返す (上書きしない)", async () => {
-    const { MCP_ID_NAMESPACE, uuidV5 } = await ids();
+  // ---- 13.3: 同じ request_id で別の内容を送ったら、保存済みとは返さず invalid_input (field request_id)。何も書かない
+  //   比べる項目: 練習は日付・ログの件数と各ログの種目・距離・本数・セット数。大会は記録の件数と各記録の種目・距離・タイム
+  //   (LLM は例の UUID を使い回しがちで、新しい内容が保存されないまま「保存済み」と返っていた)
+  const REUSED = "この request_id は別の内容の登録に使われています。新しい UUID で送ってください。";
+  function expectReused(result: ToolResult) {
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toEqual({ code: "invalid_input", field: "request_id", message: REUSED });
+    expect(textOf(result)).toBe(REUSED);
+  }
+  const withLog = (i: number, patch: Obj) => ({
+    ...PRACTICE_INPUT,
+    logs: PRACTICE_INPUT.logs.map((l, j) => (j === i ? { ...l, ...patch } : l)),
+  });
+  const withResult = (i: number, patch: Obj) => ({
+    ...COMPETITION_INPUT,
+    results: COMPETITION_INPUT.results.map((r, j) => (j === i ? { ...r, ...patch } : r)),
+  });
+
+  it.each([
+    ["日付", { ...PRACTICE_INPUT, date: "2026-12-10" }],
+    ["ログの件数", { ...PRACTICE_INPUT, logs: PRACTICE_INPUT.logs.slice(0, 1) }],
+    ["ログの種目", withLog(1, { style: "Ba" })],
+    ["ログの距離", withLog(0, { distance: 200 })],
+    ["ログの本数", withLog(0, { rep_count: 5 })],
+    ["ログのセット数", withLog(1, { set_count: 2 })],
+  ] as Array<[string, Obj]>)("練習: 同じ request_id で%sが違う依頼は invalid_input (request_id) で、何も書かない", async (_label, second) => {
+    const { ctx, tables } = setup();
+    ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
+    const saved = JSON.stringify(tables);
+    expectReused(await callTool("create_practice_log", second, ctx));
+    expect(JSON.stringify(tables)).toBe(saved);
+  });
+
+  it("練習: 比べない項目 (タイトル・場所・メモ・サークル・タイム) だけが違う再送は、これまでどおり already_saved", async () => {
+    const { ctx } = setup();
+    const first = ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
+    const second = ok(await callTool("create_practice_log", {
+      ...withLog(0, { circle: 95, note: "言い直し", times: ["1:10.00"] }),
+      title: "言い直した練習", place: "別のプール", note: "メモ",
+    }, ctx));
+    expect(second.already_saved).toBe(true);
+    expect(second.practice).toEqual(first.practice);
+  });
+
+  it.each([
+    ["記録の件数", { ...COMPETITION_INPUT, results: COMPETITION_INPUT.results.slice(0, 4) }],
+    ["記録の種目", withResult(2, { style: "Ba" })],
+    ["記録の距離", withResult(1, { distance: 100 })],
+    ["記録のタイム (0.01 秒)", withResult(0, { time: "1:02.01" })],
+  ] as Array<[string, Obj]>)("大会: 同じ request_id で%sが違う依頼は invalid_input (request_id) で、何も書かない", async (_label, second) => {
+    const { ctx, tables } = setup();
+    ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
+    const saved = JSON.stringify(tables);
+    expectReused(await callTool("create_competition_result", second, ctx));
+    expect(JSON.stringify(tables)).toBe(saved);
+  });
+
+  it("大会: 比べない項目 (メモ・リアクションタイム・ラップ・大会名) だけが違う再送は、これまでどおり already_saved", async () => {
+    const { ctx } = setup();
+    const first = ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
+    const second = ok(await callTool("create_competition_result", {
+      ...withResult(0, { note: "言い直し", reaction_time: 0.7, splits: [{ distance: 50, time: "29.40" }] }),
+      competition: { ...COMPETITION_INPUT.competition, title: "言い直した大会名" },
+    }, ctx));
+    expect(second.already_saved).toBe(true);
+    expect((second.results as Obj[]).map((r) => r.id)).toEqual((first.results as Obj[]).map((r) => r.id));
+  });
+
+  it("大会: 記録だけが消えたあとの再送 (保存済みの記録 0件) は、件数の食い違いとして invalid_input", async () => {
+    const { ctx, tables } = setup();
+    const first = ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
+    const ids = new Set((first.results as Obj[]).map((r) => String(r.id)));
+    tables.split_times = (tables.split_times ?? []).filter((x) => !ids.has(String(x.record_id)));
+    tables.records = (tables.records ?? []).filter((x) => !ids.has(String(x.id)));
+    expectReused(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
+    expect((tables.records ?? []).filter((x) => ids.has(String(x.id)))).toEqual([]);
+  });
+
+  it("練習: ログだけが消えたあとの再送 (保存済みのログ 0件) も、件数の食い違いとして invalid_input", async () => {
+    const { ctx, tables } = setup();
+    const first = ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
+    const pid = String((first.practice as Obj).id);
+    tables.practice_logs = (tables.practice_logs ?? []).filter((l) => l.practice_id !== pid);
+    expectReused(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
+  });
+
+  it("13.3: 大会だけが消え、記録 (competition_id が null) が残ったあとの再送は、落ちずに大会 null・is_best false・previous_best null で返す", async () => {
+    const { ctx, tables } = setup();
+    const first = ok(await callTool("create_competition_result", COMPETITION_INPUT, ctx));
+    const cid = String((first.competition as Obj).id);
+    tables.competitions = (tables.competitions ?? []).filter((c) => c.id !== cid);
+    for (const r of tables.records ?? []) if (r.competition_id === cid) r.competition_id = null; // ON DELETE SET NULL
+    const result = await callTool("create_competition_result", COMPETITION_INPUT, ctx);
+    const sc = ok(result);
+    expect(sc.already_saved).toBe(true);
+    expect(sc.competition).toBeNull();
+    expect((sc.results as Obj[]).map((r) => ({ id: r.id, event: r.event, time: r.time, is_best: r.is_best, previous_best: r.previous_best }))).toEqual(
+      (first.results as Obj[]).map((r) => ({ id: r.id, event: r.event, time: r.time, is_best: false, previous_best: null })),
+    );
+    expect(textOf(result)).toMatch(/[ぁ-んァ-ヶ一-龠]/);
+  });
+
+  it("他人の練習の id とぶつかったら (RPC が 23505)、他人の内容を返さずに失敗する", async () => {
     const { ctx, tables } = setup();
     const pid = await uuidV5(MCP_ID_NAMESPACE, `${ME}:${REQ1}`);
     tables.practices?.push({
-      id: pid, user_id: ME, created_by: ME, team_id: null, date: "2026-12-08", title: "保存済みの練習", place: null, note: null,
+      id: pid, user_id: OTHER, created_by: OTHER, team_id: null, date: "2026-12-08", title: "他人の秘密の練習", place: null, note: null,
       attendance_status: null, google_event_id: null, image_paths: [], ios_calendar_event_id: null,
-      created_at: "2026-12-08T00:00:00.000Z", updated_at: "2026-12-08T00:00:00.000Z", created_via: "mcp",
+      created_at: "2026-12-08T00:00:00.000Z", updated_at: "2026-12-08T00:00:00.000Z", created_via: "app",
     });
-    const before = counts(tables);
-    const sc = ok(await callTool("create_practice_log", PRACTICE_INPUT, ctx));
-    expect(counts(tables)).toEqual(before);
-    expect(sc).toEqual({
-      already_saved: true,
-      practice: { id: pid, date: "2026-12-08", title: "保存済みの練習", place: null, note: null },
-      logs: [],
-    });
+    // ハンドラが DbError を投げ、/mcp の外側 (runTool) で internal_error にする作りでもよい
+    const outcome = await callTool("create_practice_log", PRACTICE_INPUT, ctx).then(
+      (r) => ({ thrown: null as string | null, result: r as ToolResult | null }),
+      (e: unknown) => ({ thrown: e instanceof Error ? e.name : String(e), result: null }),
+    );
+    if (outcome.result === null) {
+      expect(outcome.thrown).toBe("DbError");
+    } else {
+      expect(outcome.result.isError).toBe(true);
+      expect(JSON.stringify(outcome.result)).not.toContain("他人の秘密の練習");
+    }
   });
 
   // ---- 13.1 裁定10: request_id は小文字に揃えてから id を作る
   it("大文字の request_id でも、練習の id は小文字の request_id で作った値になる", async () => {
-    const { MCP_ID_NAMESPACE, uuidV5 } = await ids();
     const { fake, ctx } = setup();
     ok(await callTool("create_practice_log", { ...PRACTICE_INPUT, request_id: REQ1_UPPER }, ctx));
     expect((payloadOf(fake, PRACTICE_RPC).practice as Obj).id).toBe(await uuidV5(MCP_ID_NAMESPACE, `${ME}:${REQ1}`));
@@ -1053,5 +1143,22 @@ describe("練習ログの距離・本数・セット数の上限 (13.2)", () => 
     const { fake, ctx } = setup();
     ok(await callToolRaw("create_practice_log", practiceWith({}, { distance: 1, rep_count: 1, set_count: 1 }), ctx));
     expect(rpcCallsOf(fake, PRACTICE_RPC)).toHaveLength(1);
+  });
+});
+
+// =============================================================================
+// 13.3: request_id のエラー文に具体的な UUID の例を出さない (LLM がその例をそのまま使い回す)
+// =============================================================================
+describe("request_id のエラー文 (13.3)", () => {
+  const UUID_LIKE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  it.each([
+    ["create_practice_log", practiceWith({ request_id: "abc" })],
+    ["create_competition_result", competitionWith({ request_id: "abc" })],
+    ["create_practice_log", (() => { const x = practiceWith({}); delete x.request_id; return x; })()],
+  ] as Array<[string, Obj]>)("%s: request_id が不正なときの文に、具体的な UUID の例が無い", async (name, input) => {
+    const { ctx } = setup();
+    const result = await callToolRaw(name, input, ctx);
+    expectInvalid(result, "request_id");
+    expect({ text: textOf(result), hasUuid: UUID_LIKE.test(textOf(result)) }).toEqual({ text: textOf(result), hasUuid: false });
   });
 });

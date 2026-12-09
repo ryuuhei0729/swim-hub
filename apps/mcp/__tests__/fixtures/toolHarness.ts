@@ -31,10 +31,6 @@ export function toZodObject(schema: unknown): z.ZodType {
 
 type Handler = (ctx: unknown, input: unknown) => Promise<ToolResult>;
 
-/** 動的 import のパスを式にする (tsc はモジュールを解決せず、vitest は実行時に読み込む) */
-export function unresolved(path: string): string {
-  return `${path}`;
-}
 const LOADERS: Record<string, () => Promise<{ handler: Handler }>> = {
   list_my_records: () => import("../../src/tools/read/list_my_records") as Promise<{ handler: Handler }>,
   get_my_best_times: () => import("../../src/tools/read/get_my_best_times") as Promise<{ handler: Handler }>,
@@ -43,10 +39,8 @@ const LOADERS: Record<string, () => Promise<{ handler: Handler }>> = {
   get_my_practice: () => import("../../src/tools/read/get_my_practice") as Promise<{ handler: Handler }>,
   list_my_goals: () => import("../../src/tools/read/list_my_goals") as Promise<{ handler: Handler }>,
   list_my_competitions: () => import("../../src/tools/read/list_my_competitions") as Promise<{ handler: Handler }>,
-  // 作成ツール (PR2) は Phase A の時点で未実装。パスを式にして tsc に解決させない (実装後もこのままで動く)
-  create_practice_log: () => import(/* @vite-ignore */ unresolved("../../src/tools/create/create_practice_log")) as Promise<{ handler: Handler }>,
-  create_competition_result: () =>
-    import(/* @vite-ignore */ unresolved("../../src/tools/create/create_competition_result")) as Promise<{ handler: Handler }>,
+  create_practice_log: () => import("../../src/tools/create/create_practice_log") as Promise<{ handler: Handler }>,
+  create_competition_result: () => import("../../src/tools/create/create_competition_result") as Promise<{ handler: Handler }>,
 };
 
 /** 2026-12-09 12:00 JST */

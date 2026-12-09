@@ -140,6 +140,14 @@ describe("TOOL_DEFINITIONS — PR2 の作成ツール (A1)", () => {
     expect(requestId?.safeParse("aaaaaaaa-0000-4000-8000-000000000001").success).toBe(true);
   });
 
+  it("create_competition_result の説明文に is_best の意味 (今回の登録でベストを更新したか・同タイムは更新にしない) を書く (13.3)", () => {
+    // 読み取りツールの is_best は同タイムも true なので、作成ツールの違いを AI に伝える
+    const description = String(find("create_competition_result")?.description ?? "");
+    for (const phrase of ["is_best", "同タイムは更新にしない"]) {
+      expect({ phrase, found: description.includes(phrase) }).toEqual({ phrase, found: true });
+    }
+  });
+
   it("修正・削除のツールは PR2 ではまだ無い", () => {
     const names = defs.map((d) => String(d.name));
     expect(names.filter((n) => UPDATE_DELETE_TOOLS.includes(n))).toEqual([]);

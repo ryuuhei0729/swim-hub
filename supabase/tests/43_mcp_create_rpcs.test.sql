@@ -40,7 +40,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(88);
+select plan(91);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -544,6 +544,28 @@ select is(public.qa_ret('i2b') #>> '{competition,id}', public.qa_id('43431000', 
 select is(public.qa_ret('i2b') #>> '{competition,pool_type}', '0', 'I-7: 返す水路は、記録が入っている大会の水路 (短水路)');
 select is((select competition_id::text from public.records where id = public.qa_id('43432000', 92)),
   public.qa_id('43431000', 92)::text, 'I-8: 記録は元の大会のまま (既存の大会へ移さない)');
+
+-- =============================================================================
+-- J. competition.mode が無い・不正な payload は invalid_parameter_value (22023) で拒否し、何も書かない (13.3) (3)
+-- =============================================================================
+select public.qa_login_as(public.qa_id('43430000', 1));
+select public.qa_call('j1', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('id', public.qa_id('43431000', 95), 'title', 'QA mode なし', 'date', '2026-12-06',
+                                    'end_date', null, 'place', null, 'pool_type', 0),
+  'records', jsonb_build_array(jsonb_build_object('id', public.qa_id('43432000', 95), 'style_id', 10, 'time', 62.0,
+      'reaction_time', null, 'note', null, 'splits', '[]'::jsonb)))) is not null;
+select public.qa_call('j2', 'mcp_create_competition_result', jsonb_build_object(
+  'competition', jsonb_build_object('mode', 'NEW', 'id', public.qa_id('43431000', 96), 'title', 'QA mode が大文字',
+                                    'date', '2026-12-06', 'end_date', null, 'place', null, 'pool_type', 0),
+  'records', jsonb_build_array(jsonb_build_object('id', public.qa_id('43432000', 96), 'style_id', 10, 'time', 62.0,
+      'reaction_time', null, 'note', null, 'splits', '[]'::jsonb)))) is not null;
+select public.qa_logout();
+select is(public.qa_ret('j1') ->> 'error', '22023', 'J-1: competition.mode が無い payload は 22023 (invalid_parameter_value)');
+select is(public.qa_ret('j2') ->> 'error', '22023', 'J-2: competition.mode が existing・new 以外 (NEW) は 22023');
+select is(
+  (select count(*)::int from public.records where id in (public.qa_id('43432000', 95), public.qa_id('43432000', 96)))
+  + (select count(*)::int from public.competitions where id in (public.qa_id('43431000', 95), public.qa_id('43431000', 96))),
+  0, 'J-3: mode が不正な呼び出しでは、大会も記録も書かない');
 
 -- =============================================================================
 -- G. 本人が分からない呼び出し (5)

@@ -39,6 +39,11 @@
 //     保存済みの記録が実際に入っている大会 (13.2: 再送で大会の指定が変わっても、null や別の大会を返さない)
 //   - 同時に届いた2本目が主キーの重複 (23505) になっても、例外にせず保存済みの内容を already_saved: true で返す
 //     (13.2。実 DB での確かめは supabase/tests/fixtures/mcp_create_concurrency.sh)
+//   - 他人の練習・大会の id とぶつかったら 23505 で失敗する (他人の内容は返さない)。他人の記録の id なら、
+//     自分の行が無いので記録 0件の already_saved になる
+//   - 保存済みの記録が入っている大会が消えていれば (competition_id が null)、payload の大会の id で引き、無ければ大会は null
+//   返り値の並び: ログ・記録・ラップは created_at の順 (RPC が入力の順に clock_timestamp() で入れる)、タイムはセット・本数の順
+//   このファイルは本物の RPC (supabase/migrations/20261209000003_mcp_create_rpcs.sql) の振る舞いに合わせる (13.3)
 //
 // エラー (PostgREST の error の code / hint):
 //   保護者           code 42501・hint guardian_read_only (guardian_read_only_guard。RPC が先に判定しても同じ code と hint)
@@ -48,7 +53,7 @@
 import type { Row, RpcError, RpcImpl, RpcResponse, Tables } from "./supabaseFake";
 import { ME } from "./swimData";
 
-/** 代役が DB に書いた行の created_at・updated_at (2026-12-09 12:00 JST) */
+/** 代役が DB に書いた行の created_at の起点 (2026-12-09 12:00 JST)。行ごとに 1 ミリ秒ずつ進める (clock_timestamp() の代わり) */
 export const CREATED_AT = "2026-12-09T03:00:00.000Z";
 
 export const GUARDIAN_ERROR: RpcError = {
@@ -82,6 +87,13 @@ export const COMPETITION_NOT_FOUND_ERROR: RpcError = {
   details: null,
   hint: null,
 };
+/** 他人の練習・大会の id とぶつかったとき (本物の RPC の RAISE ... USING ERRCODE = 'unique_violation') */
+export const DUPLICATE_ID_ERROR: RpcError = {
+  code: "23505",
+  message: "practice id already exists",
+  details: null,
+  hint: null,
+};
 
 export type CreateRpcOptions = {
   /** auth.uid() */
@@ -94,13 +106,17 @@ export type CreateRpcOptions = {
 };
 
 type Obj = Record<string, unknown>;
-const stamp = () => ({ created_at: CREATED_AT, updated_at: CREATED_AT, created_via: "mcp" });
+
+const byCreatedAt = (a: Row, b: Row) =>
+  String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
 
 function practiceContent(tables: Tables, practiceId: string, uid: string): Obj {
-  const practice = (tables.practices ?? []).find((p) => p.id === practiceId) as Row;
-  const logs = (tables.practice_logs ?? []).filter((l) => l.practice_id === practiceId && l.user_id === uid);
+  const practice = (tables.practices ?? []).find((p) => p.id === practiceId);
+  const logs = (tables.practice_logs ?? []).filter((l) => l.practice_id === practiceId && l.user_id === uid).sort(byCreatedAt);
   return {
-    practice: { id: practice.id, date: practice.date, title: practice.title, place: practice.place, note: practice.note },
+    practice: practice
+      ? { id: practice.id, date: practice.date, title: practice.title, place: practice.place, note: practice.note }
+      : null,
     logs: logs.map((l) => ({
       id: l.id,
       style: l.style,
@@ -112,16 +128,19 @@ function practiceContent(tables: Tables, practiceId: string, uid: string): Obj {
       note: l.note,
       times: (tables.practice_times ?? [])
         .filter((t) => t.practice_log_id === l.id)
+        .sort((a, b) => Number(a.set_number) - Number(b.set_number) || Number(a.rep_number) - Number(b.rep_number))
         .map((t) => ({ set_number: t.set_number, rep_number: t.rep_number, time: t.time })),
     })),
   };
 }
 
-function competitionContent(tables: Tables, competitionId: string, recordIds: string[], uid: string): Obj {
-  const c = (tables.competitions ?? []).find((x) => x.id === competitionId) as Row;
-  const records = (tables.records ?? []).filter((r) => recordIds.includes(String(r.id)) && r.user_id === uid);
+function competitionContent(tables: Tables, competitionId: string | null, recordIds: string[], uid: string): Obj {
+  const c = competitionId === null ? undefined : (tables.competitions ?? []).find((x) => x.id === competitionId);
+  const records = (tables.records ?? []).filter((r) => recordIds.includes(String(r.id)) && r.user_id === uid).sort(byCreatedAt);
   return {
-    competition: { id: c.id, title: c.title, date: c.date, end_date: c.end_date, place: c.place, pool_type: c.pool_type },
+    competition: c
+      ? { id: c.id, title: c.title, date: c.date, end_date: c.end_date, place: c.place, pool_type: c.pool_type }
+      : null,
     records: records.map((r) => ({
       id: r.id,
       style_id: r.style_id,
@@ -130,6 +149,7 @@ function competitionContent(tables: Tables, competitionId: string, recordIds: st
       note: r.note,
       splits: (tables.split_times ?? [])
         .filter((s) => s.record_id === r.id)
+        .sort(byCreatedAt)
         .map((s) => ({ distance: s.distance, split_time: s.split_time })),
     })),
   };
@@ -137,6 +157,13 @@ function competitionContent(tables: Tables, competitionId: string, recordIds: st
 
 export function createRpcFake(options: CreateRpcOptions = {}): Record<string, RpcImpl> {
   const uid = options.userId ?? ME;
+  let clock = 0;
+  /** clock_timestamp() の代わり: 書くたびに 1 ミリ秒進む */
+  const now = () => new Date(Date.parse(CREATED_AT) + clock++).toISOString();
+  const stamp = () => {
+    const t = now();
+    return { created_at: t, updated_at: t };
+  };
 
   const createPracticeLog: RpcImpl = (args, tables): RpcResponse => {
     if (options.guardian) return { data: null, error: GUARDIAN_ERROR };
@@ -147,24 +174,26 @@ export function createRpcFake(options: CreateRpcOptions = {}): Record<string, Rp
     tables.practices ??= [];
     tables.practice_logs ??= [];
     tables.practice_times ??= [];
-    if (tables.practices.some((p) => p.id === practice.id && p.user_id === uid)) {
+    const existing = tables.practices.find((p) => p.id === practice.id);
+    if (existing) {
+      if (existing.user_id !== uid) return { data: null, error: DUPLICATE_ID_ERROR };
       return { data: { already_saved: true, ...practiceContent(tables, String(practice.id), uid) }, error: null };
     }
     tables.practices.push({
-      id: practice.id, user_id: uid, created_by: null, team_id: null, date: practice.date, title: practice.title ?? null,
+      id: practice.id, user_id: uid, created_by: uid, team_id: null, date: practice.date, title: practice.title ?? null,
       place: practice.place ?? null, note: practice.note ?? null, attendance_status: null, google_event_id: null,
-      image_paths: [], ios_calendar_event_id: null, ...stamp(),
+      image_paths: [], ios_calendar_event_id: null, ...stamp(), created_via: "mcp",
     });
     for (const log of logs) {
       tables.practice_logs.push({
         id: log.id, user_id: uid, practice_id: practice.id, style: log.style, swim_category: log.swim_category,
         rep_count: log.rep_count, set_count: log.set_count, distance: log.distance, circle: log.circle ?? null,
-        note: log.note ?? null, video_path: null, video_thumbnail_path: null, ...stamp(),
+        note: log.note ?? null, video_path: null, video_thumbnail_path: null, ...stamp(), created_via: "mcp",
       });
       for (const t of (log.times ?? []) as Obj[]) {
         tables.practice_times.push({
           id: t.id, user_id: uid, practice_log_id: log.id, rep_number: t.rep_number, set_number: t.set_number, time: t.time,
-          created_at: CREATED_AT, updated_at: CREATED_AT,
+          ...stamp(),
         });
       }
     }
@@ -183,44 +212,55 @@ export function createRpcFake(options: CreateRpcOptions = {}): Record<string, Rp
     tables.split_times ??= [];
 
     const existing = tables.competitions.find((c) => c.id === competition.id);
+    let poolType: unknown;
     if (competition.mode === "existing") {
       if (!existing || existing.user_id !== uid || existing.team_id !== null) {
         return { data: null, error: COMPETITION_NOT_FOUND_ERROR };
       }
-    }
-    const savedRecord = tables.records.find((r) => recordIds.includes(String(r.id)) && r.user_id === uid);
-    const savedCompetition = competition.mode === "new" && existing !== undefined && existing.user_id === uid;
-    if (savedRecord || savedCompetition) {
-      // 記録が保存済みなら、その記録が入っている大会を返す (payload の大会ではない)
-      const savedIn = savedRecord ? String(savedRecord.competition_id) : String(competition.id);
-      return { data: { already_saved: true, ...competitionContent(tables, savedIn, recordIds, uid) }, error: null };
+      poolType = existing.pool_type;
     }
 
-    let poolType: unknown;
-    if (competition.mode === "new") {
-      poolType = competition.pool_type;
-      tables.competitions.push({
-        id: competition.id, user_id: uid, created_by: null, team_id: null, title: competition.title, date: competition.date,
-        end_date: competition.end_date ?? null, place: competition.place ?? null, pool_type: poolType, note: null,
-        entry_status: "before", attendance_status: null, google_event_id: null, image_paths: [], ios_calendar_event_id: null,
-        ...stamp(),
-      });
-    } else {
-      poolType = (existing as Row).pool_type;
-    }
-    for (const r of records) {
-      tables.records.push({
-        id: r.id, user_id: uid, competition_id: competition.id, style_id: r.style_id, time: r.time, pool_type: poolType,
-        reaction_time: r.reaction_time ?? null, note: r.note ?? null, is_relaying: false, team_id: null, video_path: null,
-        video_thumbnail_path: null, ...stamp(),
-      });
-      for (const s of (r.splits ?? []) as Obj[]) {
-        tables.split_times.push({
-          id: s.id, record_id: r.id, distance: s.distance, split_time: s.split_time, created_at: CREATED_AT, updated_at: CREATED_AT,
+    let already = tables.records.some((r) => recordIds.includes(String(r.id)) && r.user_id === uid);
+    if (!already && competition.mode === "new") {
+      if (existing) {
+        if (existing.user_id !== uid) return { data: null, error: { ...DUPLICATE_ID_ERROR, message: "competition id already exists" } };
+        already = true;
+      } else {
+        poolType = competition.pool_type;
+        tables.competitions.push({
+          id: competition.id, user_id: uid, created_by: uid, team_id: null, title: competition.title, date: competition.date,
+          end_date: competition.end_date ?? null, place: competition.place ?? null, pool_type: poolType, note: null,
+          entry_status: "before", attendance_status: null, google_event_id: null, image_paths: [], ios_calendar_event_id: null,
+          ...stamp(), created_via: "mcp",
         });
       }
     }
-    return { data: { already_saved: false, ...competitionContent(tables, String(competition.id), recordIds, uid) }, error: null };
+    if (!already) {
+      for (const r of records) {
+        if (tables.records.some((x) => x.id === r.id)) {
+          // 他人の記録の id (か、同時に来た同じ依頼の記録): 本物は ON CONFLICT DO NOTHING で保存済み扱いにする
+          already = true;
+          break;
+        }
+        tables.records.push({
+          id: r.id, user_id: uid, competition_id: competition.id, style_id: r.style_id, time: r.time, pool_type: poolType,
+          reaction_time: r.reaction_time ?? null, note: r.note ?? null, is_relaying: false, team_id: null, video_path: null,
+          video_thumbnail_path: null, ...stamp(), created_via: "mcp",
+        });
+        for (const s of (r.splits ?? []) as Obj[]) {
+          tables.split_times.push({ id: s.id, record_id: r.id, distance: s.distance, split_time: s.split_time, ...stamp() });
+        }
+      }
+    }
+
+    // 保存済みのときは、保存済みの記録が入っている大会 (最初の記録。competition_id が null なら payload の大会) を返す
+    let competitionId: string | null = String(competition.id);
+    if (already) {
+      const first = tables.records.filter((r) => recordIds.includes(String(r.id)) && r.user_id === uid).sort(byCreatedAt)[0];
+      const savedIn = first?.competition_id;
+      competitionId = savedIn === null || savedIn === undefined ? String(competition.id) : String(savedIn);
+    }
+    return { data: { already_saved: already, ...competitionContent(tables, competitionId, recordIds, uid) }, error: null };
   };
 
   return {
