@@ -270,3 +270,63 @@ export function buildManyRecordsTables(n: number): Tables {
   }
   return { ...base, competitions: comps, records: recs, split_times: [] };
 }
+
+const isoDate = (base: Date, plusDays: number) => {
+  const d = new Date(base.getTime() + plusDays * 86_400_000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+};
+
+/**
+ * ME の個人の練習を n 件だけ持つデータ (ページ送り・has_more の検証用。Contract 12章 R10)。
+ * 日付は 2026-01-01 から1日ずつ進み、配列の後ろほど新しい (= DB の先頭 1000 件に新しい練習が入らない)。
+ * id は日付と逆順にして、id 順の先頭 1000 件にも最新が入らないようにする。
+ */
+export function buildManyPracticesTables(n: number): Tables {
+  const base = buildTables();
+  const practices: Row[] = Array.from({ length: n }, (_, i) => ({
+    id: id("pp000000", n - i), user_id: ME, created_by: ME, team_id: null, date: isoDate(new Date(Date.UTC(2026, 0, 1)), i),
+    title: `練習${i + 1}`, place: null, note: null, attendance_status: null, google_event_id: null, image_paths: [],
+    ios_calendar_event_id: null, ...STAMP,
+  }));
+  return { ...base, practices, practice_logs: [], practice_times: [] };
+}
+
+/** ME の個人の大会を n 件だけ持つデータ (limit・has_more の検証用。並びは buildManyPracticesTables と同じ) */
+export function buildManyCompetitionsTables(n: number): Tables {
+  const base = buildTables();
+  const competitions: Row[] = Array.from({ length: n }, (_, i) =>
+    competition(id("cc000000", n - i), ME, `大会${i + 1}`, isoDate(new Date(Date.UTC(2026, 0, 1)), i), 0),
+  );
+  return { ...base, competitions, records: [], split_times: [], goals: [] };
+}
+
+/**
+ * 同じ日に予選・決勝の2本がある 50m Ba (短水路) のデータ (Contract 12章 R11)。
+ * id の順 (UUID) と登録順 (created_at) を逆にしてある: 決勝の方が id は小さいが、登録は後。
+ *   10/01 35.00 → 10/05 予選 34.20 (09:00 JST 登録) → 10/05 決勝 33.80 (18:00 JST 登録)
+ *   直近との差 = 決勝 − 予選
+ */
+export const SAME_DAY = {
+  DAY1: id("rs000000", 900),
+  PRELIM: id("rs000000", 800),
+  FINAL: id("rs000000", 100),
+  COMP1: id("cs000000", 1),
+  COMP2: id("cs000000", 2),
+} as const;
+
+export function buildSameDayTables(times: { day1: number; prelim: number; final: number } = { day1: 35.0, prelim: 34.2, final: 33.8 }): Tables {
+  const base = buildTables();
+  return {
+    ...base,
+    competitions: [
+      competition(SAME_DAY.COMP1, ME, "秋季記録会", "2026-10-01", 0),
+      competition(SAME_DAY.COMP2, ME, "県選手権", "2026-10-05", 0),
+    ],
+    records: [
+      record(SAME_DAY.DAY1, ME, SAME_DAY.COMP1, 13, times.day1, 0, { created_at: "2026-10-01T03:00:00.000Z" }),
+      record(SAME_DAY.PRELIM, ME, SAME_DAY.COMP2, 13, times.prelim, 0, { created_at: "2026-10-05T00:00:00.000Z" }),
+      record(SAME_DAY.FINAL, ME, SAME_DAY.COMP2, 13, times.final, 0, { created_at: "2026-10-05T09:00:00.000Z" }),
+    ],
+    split_times: [],
+  };
+}

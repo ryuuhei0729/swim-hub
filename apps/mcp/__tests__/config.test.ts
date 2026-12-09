@@ -9,7 +9,9 @@
  *   A15「Worker の env に service_role が無い」— 本番の secret 一覧 (wrangler secret list) は Phase B で手で見る
  *   スパイクのデバッグ機能 (as_user_id・one_by_one・unfiltered・spike_session_info) は本実装に無い
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import url from "node:url";
 
@@ -134,4 +136,73 @@ describe("package.json", () => {
     expect(pkg.dependencies?.["@cloudflare/workers-oauth-provider"]).toBe("1.3.0");
     expect(pkg.dependencies?.["@modelcontextprotocol/sdk"]).toBe("1.32.2");
   });
+});
+
+// =============================================================================
+// R7 (Contract 12章): CI の KV id の判定は、デプロイ先の環境の id だけを見る
+//   KV の id が仮の値の間はデプロイを飛ばして緑にする (PM 受け入れ済み)。ただし本番と preview を区別しないと、
+//   片方だけ本物の id にしたときに本番のデプロイが黙って飛ぶ。
+//   .github/workflows/ci.yml の deploy-mcp / deploy-mcp-preview の「Check KV namespace id」の run を取り出し、
+//   id を差し替えた wrangler.jsonc の写しの上で実際に bash で走らせて、skip の出力を見る
+// =============================================================================
+const CI_YML = path.resolve(APP, "../../.github/workflows/ci.yml");
+const PLACEHOLDER = { production: "00000000000000000000000000000001", preview: "00000000000000000000000000000002" };
+const REAL = { production: "3f9c2b7e8d1a4c6b9e0f1a2b3c4d5e6f", preview: "7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d" };
+
+/** job の中の、名前が stepName の step の run (複数行) を取り出す */
+function extractRun(job: string, stepName: string): string {
+  const lines = readFileSync(CI_YML, "utf8").split("\n");
+  const start = lines.findIndex((l) => l === `${" ".repeat(2)}${job}:`);
+  if (start < 0) throw new Error(`ci.yml に job ${job} が無い`);
+  const end = lines.findIndex((l, i) => i > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(l));
+  const jobLines = lines.slice(start, end < 0 ? undefined : end);
+  const step = jobLines.findIndex((l) => l.trim() === `- name: ${stepName}`);
+  if (step < 0) throw new Error(`job ${job} に step「${stepName}」が無い`);
+  const runAt = jobLines.findIndex((l, i) => i > step && /^\s+run: \|\s*$/.test(l));
+  if (runAt < 0) throw new Error(`step「${stepName}」に run: | が無い`);
+  const indent = (jobLines[runAt + 1] ?? "").match(/^\s*/)?.[0].length ?? 0;
+  const body: string[] = [];
+  for (const l of jobLines.slice(runAt + 1)) {
+    if (l.trim() !== "" && (l.match(/^\s*/)?.[0].length ?? 0) < indent) break;
+    body.push(l.slice(indent));
+  }
+  return body.join("\n");
+}
+
+/** wrangler.jsonc の本番・preview の KV id を差し替えた写しの上で、job の判定を走らせ、デプロイを飛ばすかを返す */
+function skipsDeploy(job: "deploy-mcp" | "deploy-mcp-preview", ids: { production: string; preview: string }): boolean {
+  const original = readFileSync(path.join(APP, "wrangler.jsonc"), "utf8");
+  expect(original.split(PLACEHOLDER.production)).toHaveLength(2);
+  expect(original.split(PLACEHOLDER.preview)).toHaveLength(2);
+  const dir = mkdtempSync(path.join(os.tmpdir(), "qa-mcp-kv-"));
+  try {
+    writeFileSync(path.join(dir, "wrangler.jsonc"), original.replace(PLACEHOLDER.production, ids.production).replace(PLACEHOLDER.preview, ids.preview));
+    const output = path.join(dir, "github_output");
+    writeFileSync(output, "");
+    execFileSync("bash", ["-e", "-c", extractRun(job, "Check KV namespace id")], {
+      cwd: dir,
+      env: { PATH: process.env.PATH ?? "", GITHUB_OUTPUT: output },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return /^skip=true$/m.test(readFileSync(output, "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("R7 — CI の KV id の判定 (デプロイ先の環境の id だけを見る)", () => {
+  it.each([
+    ["本番・preview とも仮の値 → どちらも飛ばす", { production: PLACEHOLDER.production, preview: PLACEHOLDER.preview }, true, true],
+    ["本番だけ本物 → 本番はデプロイし、preview は飛ばす", { production: REAL.production, preview: PLACEHOLDER.preview }, false, true],
+    ["preview だけ本物 → 本番は飛ばし、preview はデプロイする", { production: PLACEHOLDER.production, preview: REAL.preview }, true, false],
+    ["本番・preview とも本物 → どちらもデプロイする", { production: REAL.production, preview: REAL.preview }, false, false],
+  ] as Array<[string, { production: string; preview: string }, boolean, boolean]>)(
+    "%s",
+    (_label, ids, prodSkips, previewSkips) => {
+      expect({ production: skipsDeploy("deploy-mcp", ids), preview: skipsDeploy("deploy-mcp-preview", ids) }).toEqual({
+        production: prodSkips,
+        preview: previewSkips,
+      });
+    },
+  );
 });

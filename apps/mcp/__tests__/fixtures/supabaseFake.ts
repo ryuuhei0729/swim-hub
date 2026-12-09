@@ -323,7 +323,10 @@ function materialize(
   return out;
 }
 
-function run(tables: Tables, state: State): { data: unknown; error: unknown; count: number | null } {
+/** PostgREST の max_rows (Supabase の既定 1000)。range・limit で多く頼んでも、1回の応答はこの件数で黙って切られる */
+export const DEFAULT_MAX_ROWS = 1000;
+
+function run(tables: Tables, state: State, maxRows: number): { data: unknown; error: unknown; count: number | null } {
   const base = tables[state.table];
   if (!base) throw new FakeUnsupportedError(`テーブル ${state.table} はフィクスチャに無い`);
   const topConds = state.conds.filter((c) => c.path.length <= 1);
@@ -343,6 +346,7 @@ function run(tables: Tables, state: State): { data: unknown; error: unknown; cou
   const total = out.length;
   const win = state.windows.find((w) => w.path.length === 0);
   if (win) out = out.slice(win.offset, win.limit === null ? undefined : win.offset + win.limit);
+  if (state.single === "none") out = out.slice(0, maxRows);
   rows = out;
   const count = state.count ? total : null;
   if (state.head) return { data: null, error: null, count };
@@ -375,7 +379,8 @@ export type SupabaseFake = {
   findOps(table: string, method: string): RecordedOp[];
 };
 
-export function createSupabaseFake(tables: Tables): SupabaseFake {
+export function createSupabaseFake(tables: Tables, options: { maxRows?: number } = {}): SupabaseFake {
+  const maxRows = options.maxRows ?? DEFAULT_MAX_ROWS;
   const calls: RecordedQuery[] = [];
 
   const from = (table: string) => {
@@ -468,7 +473,7 @@ export function createSupabaseFake(tables: Tables): SupabaseFake {
     }
     builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => {
       try {
-        return Promise.resolve(run(tables, state)).then(resolve, reject);
+        return Promise.resolve(run(tables, state, maxRows)).then(resolve, reject);
       } catch (e) {
         return Promise.reject(e).then(resolve, reject);
       }

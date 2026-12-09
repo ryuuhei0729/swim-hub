@@ -16,6 +16,8 @@
  *     ★ どんな入力でも throw せず、ok: false を返す
  *
  * Web Crypto (crypto.subtle) は Node 20 にもあるので、モックせず実物で署名・検証する。
+ * R1 (Contract 12章、2026-12-09): 中身は AES-GCM で暗号化する。関数名と返り値の形は変えない
+ * (改ざん・鍵違いは復号の失敗 = bad_signature、形の崩れは malformed、state 違い・期限切れは従来どおり)。
  */
 import { describe, expect, it } from "vitest";
 
@@ -58,6 +60,53 @@ describe("signMcpBridgeCode / verifyMcpBridgeCode — 正常系", () => {
       ok: true,
       tokenHash: `${TOKEN_HASH}x`,
     });
+  });
+});
+
+// =============================================================================
+// R1 (Contract 12章): 中身 (token_hash) は暗号化され、URL・履歴・ログに平文で出ない
+//   payload は AES-GCM で暗号化し、鍵は BRIDGE_SECRET から導く。復号できるのは鍵を持つ Worker だけ
+// =============================================================================
+/** コードの文字列・区切りごとの部分・全体を base64url で開いた結果 (latin1 と utf8 の両方) */
+function openedViews(code: string): string[] {
+  const parts = [code, ...code.split(".")];
+  const views: string[] = [code];
+  for (const part of parts) {
+    const bytes = Buffer.from(part, "base64url");
+    views.push(bytes.toString("latin1"), bytes.toString("utf8"));
+  }
+  return views;
+}
+
+describe("R1 — 中身の暗号化", () => {
+  it("コードを base64url で開いても token_hash が出てこない (区切りごとに開いても同じ)", async () => {
+    const code = await issue();
+    for (const view of openedViews(code)) {
+      expect(view.includes(TOKEN_HASH)).toBe(false);
+      // 一部 (先頭 16 字) だけでも出さない
+      expect(view.includes(TOKEN_HASH.slice(0, 16))).toBe(false);
+    }
+  });
+
+  it("中身を開いても JSON の形 (キー名・state・期限) が読めない", async () => {
+    const code = await issue();
+    for (const view of openedViews(code)) {
+      expect(view.includes(STATE)).toBe(false);
+      expect(/"[a-zA-Z_]+"\s*:/.test(view)).toBe(false);
+      expect(view.includes(String(EXPIRES_AT.getTime()))).toBe(false);
+      expect(view.includes(String(Math.floor(EXPIRES_AT.getTime() / 1000)))).toBe(false);
+    }
+  });
+
+  it("同じ入力でも毎回違うコードになる (AES-GCM の IV を使い回さない)", async () => {
+    const codes = await Promise.all(Array.from({ length: 5 }, () => issue()));
+    expect(new Set(codes).size).toBe(5);
+    for (const code of codes) {
+      await expect(verifyMcpBridgeCode(code, { state: STATE, now: ISSUED_AT }, SECRET)).resolves.toEqual({
+        ok: true,
+        tokenHash: TOKEN_HASH,
+      });
+    }
   });
 });
 

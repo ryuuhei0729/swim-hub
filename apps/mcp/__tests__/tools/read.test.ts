@@ -12,6 +12,11 @@
  *            達成率・目標の現在のベストはアプリの既存の計算 (computeMilestoneRatio・GoalAPI の
  *            「大会と同じ水路・引き継ぎ除外・time > 0 の MIN」) を再利用する
  *   期待値は固定の値か shared の関数の出力で書き、テストの中で計算をし直さない。
+ *   Contract 12章 (Reviewer 指摘の裁定):
+ *   - R10: list_my_practices・list_my_competitions は続きがあれば has_more: true。list_my_competitions に limit (既定 20・最大 50)。
+ *          問い合わせは PostgREST の max_rows (1000) を超えてもページ送りする (フェイクが max_rows を再現する)
+ *   - R11: 同じ日の記録は created_at の順。直近との差は shared の formatTimeDiff の出力
+ *   ★ 並び: list_my_practices・list_my_competitions (期間) は新しい日付から。upcoming は近い日付から
  *
  * Supabase はフェイク (fixtures/supabaseFake.ts) で、RLS を再現しない = チームの管理者が他人の行を全部見られる最悪の状態。
  * クエリの引数は捨てずに記録し、eq("user_id", 本人) を assert する (A7)。結果に他人の行が出ないことも別に見る。
@@ -32,7 +37,24 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { computeMilestoneRatio } from "../../../../packages/shared/utils/milestoneRatio";
-import { buildManyRecordsTables, buildTables, C, G, L, ME, ME_BIRTHDAY, MILESTONES_BR, OTHER, P, R } from "../fixtures/swimData";
+import { formatTimeDiff } from "../../../../packages/shared/utils/time";
+import {
+  buildManyCompetitionsTables,
+  buildManyPracticesTables,
+  buildManyRecordsTables,
+  buildSameDayTables,
+  buildTables,
+  C,
+  G,
+  L,
+  ME,
+  ME_BIRTHDAY,
+  MILESTONES_BR,
+  OTHER,
+  P,
+  R,
+  SAME_DAY,
+} from "../fixtures/swimData";
 import {
   callTool,
   expectEveryQueryFilteredByOwner,
@@ -490,6 +512,121 @@ describe("list_my_competitions", () => {
     const { ctx } = makeCtx(buildTables());
     const list = items(await callTool("list_my_competitions", { upcoming: true }, ctx), "competitions");
     expect(idsOf(list)).toEqual([C.YEAR_END, C.TODAY].sort());
+  });
+});
+
+// =============================================================================
+// R10 (Contract 12章): 件数の上限で黙って切り捨てない (has_more・limit・1000件を超えるページ送り)
+// =============================================================================
+describe("R10 — has_more と limit とページ送り", () => {
+  it("list_my_practices: 続きがあれば has_more: true", async () => {
+    const { ctx } = makeCtx(buildManyPracticesTables(60));
+    const body = sc(await callTool("list_my_practices", { from: "2026-01-01", to: "2030-12-31", limit: 50 }, ctx));
+    expect(body.practices as Item[]).toHaveLength(50);
+    expect(body.has_more).toBe(true);
+  });
+
+  it("list_my_practices: 全部返せたら has_more: false (limit ちょうどの件数でも)", async () => {
+    const { ctx } = makeCtx(buildManyPracticesTables(50));
+    const body = sc(await callTool("list_my_practices", { from: "2026-01-01", to: "2030-12-31", limit: 50 }, ctx));
+    expect(body.practices as Item[]).toHaveLength(50);
+    expect(body.has_more).toBe(false);
+  });
+
+  it("list_my_practices: 個人の練習が 1000 件を超えても、最新の練習を返す (問い合わせをページ送りする)", async () => {
+    const { ctx } = makeCtx(buildManyPracticesTables(1205));
+    const body = sc(await callTool("list_my_practices", { from: "2026-01-01", to: "2030-12-31", limit: 3 }, ctx));
+    // 2026-01-01 + 1204 日 = 2029-04-19 が最新
+    expect((body.practices as Item[]).map((x) => x.date)).toEqual(["2029-04-19", "2029-04-18", "2029-04-17"]);
+    expect(body.has_more).toBe(true);
+  });
+
+  it("list_my_competitions: limit の既定は 20、続きがあれば has_more: true", async () => {
+    const { ctx } = makeCtx(buildManyCompetitionsTables(25));
+    const body = sc(await callTool("list_my_competitions", { from: "2026-01-01", to: "2030-12-31" }, ctx));
+    expect(body.competitions as Item[]).toHaveLength(20);
+    expect(body.has_more).toBe(true);
+  });
+
+  it("list_my_competitions: limit 50 なら 25 件を返し、has_more: false", async () => {
+    const { ctx } = makeCtx(buildManyCompetitionsTables(25));
+    const body = sc(await callTool("list_my_competitions", { from: "2026-01-01", to: "2030-12-31", limit: 50 }, ctx));
+    expect(body.competitions as Item[]).toHaveLength(25);
+    expect(body.has_more).toBe(false);
+  });
+
+  it("list_my_competitions: 期間の指定は新しい日付から並ぶ", async () => {
+    const { ctx } = makeCtx(buildManyCompetitionsTables(25));
+    const body = sc(await callTool("list_my_competitions", { from: "2026-01-01", to: "2030-12-31", limit: 3 }, ctx));
+    // 2026-01-01 + 24 日 = 2026-01-25 が最新
+    expect((body.competitions as Item[]).map((x) => x.date)).toEqual(["2026-01-25", "2026-01-24", "2026-01-23"]);
+  });
+
+  it("list_my_competitions: 個人の大会が 1000 件を超えても、最新の大会を返す (問い合わせをページ送りする)", async () => {
+    const { ctx } = makeCtx(buildManyCompetitionsTables(1205));
+    const body = sc(await callTool("list_my_competitions", { from: "2026-01-01", to: "2030-12-31", limit: 2 }, ctx));
+    expect((body.competitions as Item[]).map((x) => x.date)).toEqual(["2029-04-19", "2029-04-18"]);
+    expect(body.has_more).toBe(true);
+  });
+
+  it("list_my_competitions: upcoming は近い日付から並ぶ", async () => {
+    const { ctx } = makeCtx(buildManyCompetitionsTables(25), new Date("2026-01-20T03:00:00.000Z"));
+    const body = sc(await callTool("list_my_competitions", { upcoming: true, limit: 3 }, ctx));
+    expect((body.competitions as Item[]).map((x) => x.date)).toEqual(["2026-01-20", "2026-01-21", "2026-01-22"]);
+    expect(body.has_more).toBe(true);
+  });
+
+  it("記録が 1000 件を超えても、件数・ベストを全件で数える (get_event_progress)", async () => {
+    const { ctx } = makeCtx(buildManyRecordsTables(1205));
+    const body = sc(await callTool("get_event_progress", { style: "Fr", distance: 100, pool: "25m" }, ctx));
+    expect(body).toMatchObject({ count: 1205, best: "1:00.00" });
+  });
+
+  it("記録が 1000 件を超えても、next_cursor で全件をたどれる (list_my_records)", async () => {
+    const { ctx } = makeCtx(buildManyRecordsTables(1205));
+    const seen = new Set<string>();
+    let cursor: unknown = undefined;
+    for (let page = 0; page < 30; page++) {
+      const body = sc(await callTool("list_my_records", { limit: 50, ...(cursor ? { cursor } : {}) }, ctx));
+      for (const x of body.records as Item[]) seen.add(String(x.id));
+      cursor = body.next_cursor ?? null;
+      if (!cursor) break;
+    }
+    expect(seen.size).toBe(1205);
+    expect(cursor).toBeNull();
+  });
+});
+
+// =============================================================================
+// R11 (Contract 12章): 同じ日の記録は登録順 (created_at)。差の表示は shared の formatTimeDiff
+// =============================================================================
+describe("R11 — 同じ日の予選・決勝と直近との差", () => {
+  const PROGRESS = { style: "Ba", distance: 50, pool: "25m" };
+
+  it("同じ日の2本は登録順に並び、直近との差は 決勝 − 予選 (id の順ではない)", async () => {
+    const { ctx } = makeCtx(buildSameDayTables());
+    const body = sc(await callTool("get_event_progress", PROGRESS, ctx));
+    expect((body.records as Item[]).map((x) => x.time)).toEqual(["35.00", "34.20", "33.80"]);
+    expect(body.latest_diff).toBe(formatTimeDiff(33.8, 34.2));
+    expect(body.latest_diff).toBe("-0.40");
+  });
+
+  it("差が 0 のときも formatTimeDiff の表示 (+0.00)", async () => {
+    const { ctx } = makeCtx(buildSameDayTables({ day1: 35.0, prelim: 34.2, final: 34.2 }));
+    const body = sc(await callTool("get_event_progress", PROGRESS, ctx));
+    expect(body.latest_diff).toBe(formatTimeDiff(34.2, 34.2));
+  });
+
+  it("60 秒を超える差も formatTimeDiff の表示のまま", async () => {
+    const { ctx } = makeCtx(buildSameDayTables({ day1: 200.0, prelim: 130.0, final: 191.55 }));
+    const body = sc(await callTool("get_event_progress", PROGRESS, ctx));
+    expect(body.latest_diff).toBe(formatTimeDiff(191.55, 130.0));
+  });
+
+  it("list_my_records も同じ日は登録の新しい方 (決勝) から並ぶ", async () => {
+    const { ctx } = makeCtx(buildSameDayTables());
+    const list = items(await callTool("list_my_records", {}, ctx), "records");
+    expect(list.map((x) => x.id)).toEqual([SAME_DAY.FINAL, SAME_DAY.PRELIM, SAME_DAY.DAY1]);
   });
 });
 

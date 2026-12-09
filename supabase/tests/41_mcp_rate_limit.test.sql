@@ -27,7 +27,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(37);
+select plan(42);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -90,10 +90,11 @@ end $$;
 -- -----------------------------------------------------------------------------
 -- フィクスチャ (postgres)   ID: 4141xxxx-0000-4000-a000-0000000000NN
 --   01 a (1分の上限) / 02 b (a と独立していること) / 03 c (1日の上限) / 04 g (保護者アカウント) / 05 admin (チーム T の管理者)
+--   06 r (窓が巻き戻らないこと。Contract 12章 R2)
 -- -----------------------------------------------------------------------------
 insert into auth.users (id, email)
 select ('41410000-0000-4000-a000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'qa-mcp-rl-' || n || '@example.test'
-from generate_series(1, 5) n;
+from generate_series(1, 6) n;
 insert into public.users (id, name)
 select id, email from auth.users where email like 'qa-mcp-rl-%@example.test'
 on conflict (id) do nothing;
@@ -275,6 +276,38 @@ select is(
     where user_id = '41410000-0000-4000-a000-000000000003' and window_type = 'day'
       and window_start = (date_trunc('day', now() at time zone 'Asia/Tokyo')) at time zone 'Asia/Tokyo'),
   1, 'F-4: 今日 (日本時間) の窓のカウントは 1 から始まる');
+
+-- =============================================================================
+-- G. 窓は巻き戻らない (Contract 12章 R2: window_start = GREATEST(今の窓, 新しい窓))
+--    同時に走った別のトランザクション (now() がより新しい) が先に新しい窓を書いた状態を、
+--    postgres で「now() より新しい窓」の行を置いて作る。古い now() の予約がそれを過去に戻さず、数え直しもしない
+-- =============================================================================
+insert into public.mcp_rate_limits (user_id, window_type, window_start, count) values
+  ('41410000-0000-4000-a000-000000000006', 'minute', date_trunc('minute', now()) + interval '1 minute', 5),
+  ('41410000-0000-4000-a000-000000000006', 'day',
+   ((date_trunc('day', now() at time zone 'Asia/Tokyo')) at time zone 'Asia/Tokyo') + interval '1 day', 7);
+
+select public.qa_login_as('41410000-0000-4000-a000-000000000006');
+select is(public.qa_rl_once(), 'allowed=true,limited_by=null', 'G-1: 新しい窓の行があっても予約は通る (5 < 30・7 < 500)');
+select public.qa_logout();
+select is(
+  (select window_start from public.mcp_rate_limits
+    where user_id = '41410000-0000-4000-a000-000000000006' and window_type = 'minute'),
+  date_trunc('minute', now()) + interval '1 minute',
+  'G-2: 分の窓の始まりは新しい方のまま (古い now() の窓に巻き戻らない)');
+select is(
+  (select count from public.mcp_rate_limits
+    where user_id = '41410000-0000-4000-a000-000000000006' and window_type = 'minute'),
+  6, 'G-3: 分のカウントは数え直さず 5 → 6');
+select is(
+  (select window_start from public.mcp_rate_limits
+    where user_id = '41410000-0000-4000-a000-000000000006' and window_type = 'day'),
+  ((date_trunc('day', now() at time zone 'Asia/Tokyo')) at time zone 'Asia/Tokyo') + interval '1 day',
+  'G-4: 日の窓の始まりも新しい方のまま');
+select is(
+  (select count from public.mcp_rate_limits
+    where user_id = '41410000-0000-4000-a000-000000000006' and window_type = 'day'),
+  8, 'G-5: 日のカウントは数え直さず 7 → 8');
 
 select * from finish();
 rollback;

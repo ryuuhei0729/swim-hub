@@ -125,3 +125,31 @@ describe("updateSession: SwimHub Scanner の取り込み画面 (docs/specs/scann
     expect(url.searchParams.get("redirect_to")).toBe("/en/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab");
   });
 });
+
+describe("updateSession: MCP の本人確認 (/mcp/authorize) は state を残す (docs/specs/mcp-server.md 3章・12章)", () => {
+  // /mcp/authorize は query の state でどの認可の要求かを束縛する。ログインの後も state が無いと認可をやり直しになる。
+  // middleware がパスだけを redirect_to に載せる実装に戻すと、ここが赤になる (Reviewer の指摘: middleware.ts の pathname)
+  it("未ログインで /ja/mcp/authorize?state=... を開くと、redirect_to に query ごと載せる", async () => {
+    const url = await locationFor("/ja/mcp/authorize?state=st_abc123");
+    expect(url.pathname).toBe("/ja/login");
+    expect(url.searchParams.get("redirect_to")).toBe("/ja/mcp/authorize?state=st_abc123");
+  });
+
+  it("locale を保つ (en)", async () => {
+    const url = await locationFor("/en/mcp/authorize?state=st_abc123");
+    expect(url.pathname).toBe("/en/login");
+    expect(url.searchParams.get("redirect_to")).toBe("/en/mcp/authorize?state=st_abc123");
+  });
+
+  it("記号を含む state も、元の query のまま載せる (redirect_to の値として正しく符号化される)", async () => {
+    const url = await locationFor("/ja/mcp/authorize?state=a%2Bb%2Fc%3D%26x");
+    const back = new URL(url.searchParams.get("redirect_to") ?? "", "http://localhost");
+    expect(back.pathname).toBe("/ja/mcp/authorize");
+    expect(back.searchParams.get("state")).toBe("a+b/c=&x");
+  });
+
+  it("/mcp 以外の保護ルートは従来どおりパスだけ (query を載せない)", async () => {
+    const url = await locationFor("/ja/dashboard?tab=goals");
+    expect(url.searchParams.get("redirect_to")).toBe("/ja/dashboard");
+  });
+});

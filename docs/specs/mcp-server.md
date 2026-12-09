@@ -209,3 +209,23 @@
 | 7 | PR1 の同意画面の表示 | PR1 では実際にできる「読み取り」だけを表示する。PR2・PR2b で作成・修正・削除を足すときに文言を足す (カスタムコネクタの段階なので、既存の連携の再同意は求めない) |
 | 8 | 検証方法の読み替え | 認める。A13 の同時呼び出しは Phase B の並行スクリプトで、A14 の wrangler dev は Phase B で確かめる |
 | 9 | チームメイトの個人記録は見えるがラップは見えない RLS | 既存の不整合でスコープ外。最終報告の「任意の改善」に載せる |
+
+## 12. PM の裁定 (2026-12-09、PR1 の Reviewer 指摘)
+
+直す:
+
+| # | 指摘 | 直し方 |
+|---|---|---|
+| R1 | 受け渡しコードの中身 (token_hash) が平文で URL に載り、GoTrue の OTP 期限 (3600秒) まで state と無関係に使える | payload を AES-GCM で暗号化する (鍵は `BRIDGE_SECRET` から HKDF で導く。Web Crypto)。`token_hash` は Worker でしか取り出せない |
+| R2 | レート制限の窓が境目で過去に巻き戻る | `window_start = GREATEST(r.window_start, EXCLUDED.window_start)` |
+| R3 | オンボーディング前の利用者は layout のリダイレクトで state を失う | layout で `/mcp/` のときだけ query も `redirect_to` に載せる |
+| R4・R5 | `/mcp/authorize` は GET で開くだけで generateLink が走る / どのアカウントで連携するかを見せない (共用端末で別の人が連携される) | GET は確認画面 (「{メールアドレス} で AI 連携しますか？」と [連携する]) だけを出し、generateLink は POST (Server Action) のときだけ呼ぶ。既存の `OtherAccountNotice` の作りに合わせる |
+| R6 | 「1回限りは Worker が KV で行う」というコメントと ops の記述が実装と違う | 実装 (ライブラリの upstream トランザクションの消費と GoTrue の token_hash の消費) に合わせて直す |
+| R7 | CI の KV id の判定が本番と preview を区別せず、本番のデプロイが黙って飛ぶ | 対象の env の id だけを判定する |
+| R9 | 知らない入力キーを黙って捨て、絞り込まれていない結果を返す | 入力スキーマを `.strict()` にし、`invalid_input` を返す |
+| R10 | 件数の上限で黙って切り捨てる (`list_my_practices`・`list_my_competitions`) | 続きがあるときは `has_more: true` を返す。`list_my_competitions` に `limit` (既定 20・最大 50) を足す。個人の練習の問い合わせもページ送りする |
+| R11 | 同じ日の記録の順序が UUID で決まり「直近との差」が不定 / 差の表示を手書きしている | 同じ日は `created_at` で順序を決める。差の表示は shared の `formatTimeDiff` を使う |
+| R15 | `/callback` が途中で失敗すると、作った Supabase セッションが残る | 失敗したときもそのセッションだけを `signOut({ scope: "local" })` で消す (裁定1b と同じ) |
+| テスト | middleware の query 保持・確認画面・1000件を超えるページ送り・窓の巻き戻りのテストが無い | QA が足す |
+
+直さない (最終報告の任意の改善に載せる): R8 (Node 20 で mcp のテストが落ちる。CI は 22)・R12 (サークルの表示がアプリと違う)・R13 (週次レポートの表示名)・R14 (/authorize の GET と POST のエラーの扱い)・R16 (日の区切りを TS と SQL で二重に計算)・R17 (Supabase Auth の IP 単位の制限)・R18 (同意画面が日本語だけ)・R19 (batch のレート制限の応答形)・R20 (ツール定義の型検査が `as unknown as` で外れている)・テストの部分一致 (実害なし)

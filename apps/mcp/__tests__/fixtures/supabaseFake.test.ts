@@ -122,6 +122,17 @@ describe("supabaseFake", () => {
     await expect(q(fake, "records").select("id, teams(name)")).rejects.toBeInstanceOf(FakeUnsupportedError);
   });
 
+  it("PostgREST の max_rows (1000) を再現する: range で多く頼んでも1回は 1000 件で黙って切られる", async () => {
+    const many = Array.from({ length: 1205 }, (_, i) => ({ id: String(i).padStart(5, "0"), user_id: ME }));
+    const fake = createSupabaseFake({ ...buildTables(), records: many });
+    const first = await q(fake, "records").select("id").eq("user_id", ME).order("id").range(0, 1999);
+    expect((first.data as unknown[]).length).toBe(1000);
+    const second = await q(fake, "records").select("id").eq("user_id", ME).order("id").range(1000, 1999);
+    expect((second.data as unknown[]).length).toBe(205);
+    const counted = await q(fake, "records").select("id", { count: "exact", head: true }).eq("user_id", ME);
+    expect(counted.count).toBe(1205);
+  });
+
   it("書き込みは落ちる", () => {
     const fake = createSupabaseFake(buildTables());
     expect(() => q(fake, "records").insert({})).toThrow(/読み取りツールが records に insert/);

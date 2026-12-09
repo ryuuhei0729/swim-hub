@@ -539,6 +539,25 @@ describe("A3 — 不正な入力 (読み取り)", () => {
   it("practice_id が UUID でない", () => expectFriendlyError("get_my_practice", { practice_id: "abc" }, ["practice_id"]));
   it("目標の status が不正", () => expectFriendlyError("list_my_goals", { status: "done" }, ["status"]));
   it("壊れたカーソル", () => expectFriendlyError("list_my_records", { cursor: "%%%not-a-cursor%%%" }, ["cursor"]));
+
+  // R10 (Contract 12章): list_my_competitions の limit は 1〜50
+  it("list_my_competitions の limit が上限 (50) を超える", () =>
+    expectFriendlyError("list_my_competitions", { limit: 51 }, ["limit"]));
+  it("list_my_competitions の limit が 0", () => expectFriendlyError("list_my_competitions", { limit: 0 }, ["limit"]));
+
+  // R9 (Contract 12章): 知らない入力キーを黙って捨てず invalid_input (捨てると絞り込まれていない結果を返す)
+  it("知らない入力キー (course) は invalid_input で、その名前を field と本文に出す", () =>
+    expectFriendlyError("list_my_records", { style: "Fr", course: "50m" }, ["course"], ["course"]));
+  it.each([
+    ["list_my_records", {}],
+    ["get_my_best_times", {}],
+    ["get_event_progress", { style: "Br", distance: 100, pool: "25m" }],
+    ["list_my_practices", { from: "2026-12-01", to: "2026-12-31" }],
+    ["get_my_practice", { practice_id: "00000000-0000-4000-8000-000000000001" }],
+    ["list_my_goals", {}],
+    ["list_my_competitions", {}],
+  ] as Array<[string, Record<string, unknown>]>)("%s も知らない入力キー (pool_type) を拒否する", (name, args) =>
+    expectFriendlyError(name, { ...args, pool_type: 0 }, ["pool_type"]));
 });
 
 // =============================================================================
@@ -563,6 +582,21 @@ describe("A21 — /callback の拒否", () => {
     expect(loc.includes("code=")).toBe(false);
     for (const secret of [BRIDGE_SECRET, TOKEN_HASH, "SBSECRET"]) expect(html.includes(secret)).toBe(false);
   }
+
+  it("R1: web から戻る /callback の URL に token_hash が平文で出ない (コードを base64url で開いても)", async () => {
+    const a = await untilWeb();
+    const url = await webIssueCallbackUrl(a.webState);
+    const code = new URL(url).searchParams.get("code") ?? "";
+    const views = [url, ...[code, ...code.split(".")].flatMap((p) => {
+      const bytes = Buffer.from(p, "base64url");
+      return [bytes.toString("latin1"), bytes.toString("utf8")];
+    })];
+    for (const view of views) expect(view.includes("SBSECRETTOKENHASH")).toBe(false);
+    // 暗号化しても Worker は復号して verifyOtp に token_hash を渡せる
+    const cb = await getCallback(runner, url, a.jar);
+    expect(cb.headers.get("location") ?? "").toContain("code=");
+    expect(http.calls.find((c) => c.path === "/auth/v1/verify")?.body).toMatchObject({ token_hash: TOKEN_HASH });
+  });
 
   it("使い回し: 成功した /callback の URL をもう一度開いても、2つ目の認可コードは出ない", async () => {
     const { callbackUrl, jar } = await fullAuthorization(runner);
@@ -716,6 +750,46 @@ describe("保護者アカウント (裁定1)", () => {
     expect(logouts).toHaveLength(1);
     expect(new URLSearchParams(logouts[0]?.search).get("scope")).toBe("local");
     expect(logouts[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS1/);
+  });
+
+  // R15 (Contract 12章): /callback が verifyOtp の後で失敗したら、作ったそのセッションだけを scope=local で消す。
+  // あわせて A21「/callback のエラーは 500 ではなく説明つきの画面」も、ライブラリ・KV の失敗で崩れないことを見る
+  const R15_FAILURES: Array<[string, (a: Awaited<ReturnType<typeof untilWeb>>) => Promise<void>, () => void]> = [
+    ["同意の後でクライアントが消えていて grant を作れない", async (a) => { await env.OAUTH_KV.delete(`client:${a.client.clientId}`); }, () => {}],
+    ["クライアントの情報を読めない (KV の get の障害)", async () => { env.OAUTH_KV.failOn.get = "client:"; }, () => { env.OAUTH_KV.failOn.get = null; }],
+    ["grant を保存できない (KV の put の障害)", async () => { env.OAUTH_KV.failOn.put = "grant:"; }, () => { env.OAUTH_KV.failOn.put = null; }],
+  ];
+
+  async function callbackAfterFailure(arrange: (a: Awaited<ReturnType<typeof untilWeb>>) => Promise<void>, restore: () => void) {
+    const a = await untilWeb();
+    await arrange(a);
+    try {
+      return await getCallback(runner, await webIssueCallbackUrl(a.webState), a.jar);
+    } catch (e) {
+      return e instanceof Error ? e : new Error(String(e));
+    } finally {
+      restore();
+    }
+  }
+
+  it.each(R15_FAILURES)("R15: %s とき、作ったセッションだけを scope=local で消す", async (_label, arrange, restore) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await callbackAfterFailure(arrange, restore);
+    const logouts = http.calls.filter((c) => c.path === "/auth/v1/logout");
+    expect(logouts).toHaveLength(1);
+    expect(new URLSearchParams(logouts[0]?.search).get("scope")).toBe("local");
+    expect(logouts[0]?.headers.authorization).toMatch(/^Bearer .*SBSECRETACCESS1/);
+  });
+
+  it.each(R15_FAILURES)("A21: %s ときも 500 (例外) にせず、説明つきの画面を返し、認可コードを出さない", async (_label, arrange, restore) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await callbackAfterFailure(arrange, restore);
+    expect(res instanceof Error ? `例外: ${res.message}` : "応答").toBe("応答");
+    if (res instanceof Error) return;
+    expect(res.status).not.toBe(500);
+    expect(res.headers.get("content-type") ?? "").toMatch(/text\/html/);
+    expect(await res.clone().text()).toMatch(JAPANESE);
+    expect((res.headers.get("location") ?? "").includes("code=")).toBe(false);
   });
 
   it("保護者でなければ signOut しない (MCP 用のセッションを残す)", async () => {

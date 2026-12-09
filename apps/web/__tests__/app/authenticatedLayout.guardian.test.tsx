@@ -19,6 +19,10 @@ import { render, screen } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({
   /** middleware が付ける x-current-path。null ならヘッダーなし */
   currentPath: "/ja/dashboard" as string | null,
+  /** middleware が付けるそれ以外のヘッダー (MCP の state の受け渡しの検証で、実物の middleware の出力を流し込む) */
+  forwarded: {} as Record<string, string>,
+  /** middleware (実物の updateSession) のログイン判定に使う claims の sub。null なら未ログイン */
+  sub: "user-1" as string | null,
   profile: { onboarding_completed: true } as { onboarding_completed: boolean } | null,
   redirect: vi.fn((path: string) => {
     throw new Error(`REDIRECT:${path}`);
@@ -27,7 +31,16 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/headers", () => ({
   headers: async () =>
-    new Headers(mocks.currentPath === null ? {} : { "x-current-path": mocks.currentPath }),
+    new Headers({ ...mocks.forwarded, ...(mocks.currentPath === null ? {} : { "x-current-path": mocks.currentPath }) }),
+}));
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: vi.fn(() => ({
+    auth: {
+      getClaims: async () => ({ data: mocks.sub ? { claims: { sub: mocks.sub } } : null, error: null }),
+      getUser: async () => ({ data: { user: mocks.sub ? { id: mocks.sub } : null }, error: null }),
+    },
+  })),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -68,6 +81,8 @@ async function renderLayout() {
 
 beforeEach(() => {
   mocks.currentPath = "/ja/dashboard";
+  mocks.forwarded = {};
+  mocks.sub = "user-1";
   mocks.profile = { onboarding_completed: true };
   mocks.redirect.mockClear();
   vi.mocked(isGuardianUser).mockResolvedValue(false);
@@ -203,5 +218,82 @@ describe("(authenticated)/layout — オンボーディング未完了のとき�
     await renderLayout();
     expect(mocks.redirect).not.toHaveBeenCalled();
     expect(screen.getByTestId("page-content")).toBeInTheDocument();
+  });
+});
+
+// =============================================================================
+// MCP の本人確認 (/mcp/authorize?state=...) をオンボーディング前に開いたとき (docs/specs/mcp-server.md 12章 R3)
+//   実物の middleware (updateSession) をログイン済みで通し、レスポンスに付けた x-current-* のヘッダーをそのまま
+//   layout に渡す (middleware と layout の間の受け渡し方 = ヘッダー名に依存しない)。
+//   オンボーディングを終えた後に state ごと戻れないと、認可を最初からやり直しになる
+// =============================================================================
+describe("(authenticated)/layout — MCP の本人確認の state をオンボーディングの後まで残す (R3)", () => {
+  const JSDOM_HEADERS = globalThis.Headers;
+  const ORIGINAL_ENV = { ...process.env };
+
+  async function forwardFromMiddleware(path: string) {
+    const { NextRequest } = await import("next/server");
+    const UNDICI_HEADERS = new NextRequest("http://localhost/", { headers: new JSDOM_HEADERS() }).headers
+      .constructor as typeof Headers;
+    globalThis.Headers = UNDICI_HEADERS;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key-for-test";
+    try {
+      const { updateSession } = await import("@/lib/supabase-auth/middleware");
+      const res = await updateSession(new NextRequest(`http://localhost${path}`, { method: "GET", headers: new Headers() }));
+      expect(res.headers.get("location"), "ログイン済みなのにリダイレクトされた").toBeNull();
+      const forwarded: Record<string, string> = {};
+      res.headers.forEach((value, key) => {
+        if (key.startsWith("x-current-") && key !== "x-current-path") forwarded[key] = value;
+      });
+      mocks.forwarded = forwarded;
+      mocks.currentPath = res.headers.get("x-current-path");
+    } finally {
+      globalThis.Headers = JSDOM_HEADERS;
+      process.env = { ...ORIGINAL_ENV };
+    }
+  }
+
+  async function onboardingRedirect(): Promise<URL> {
+    const error = await renderLayout().then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect(error?.message, "オンボーディングへ送っていない").toMatch(/^REDIRECT:/);
+    return new URL(error!.message.slice("REDIRECT:".length), "http://localhost");
+  }
+
+  beforeEach(() => {
+    mocks.profile = { onboarding_completed: false };
+  });
+
+  it("/ja/mcp/authorize?state=... からは /ja/onboarding?redirect_to=/ja/mcp/authorize?state=... へ送る", async () => {
+    await forwardFromMiddleware("/ja/mcp/authorize?state=st_abc123");
+    const url = await onboardingRedirect();
+    expect(url.pathname).toBe("/ja/onboarding");
+    expect(url.searchParams.get("redirect_to")).toBe("/ja/mcp/authorize?state=st_abc123");
+  });
+
+  it("記号を含む state も元のまま戻せる", async () => {
+    await forwardFromMiddleware("/ja/mcp/authorize?state=a%2Bb%2Fc%3D%26x");
+    const url = await onboardingRedirect();
+    const back = new URL(url.searchParams.get("redirect_to") ?? "", "http://localhost");
+    expect(back.pathname).toBe("/ja/mcp/authorize");
+    expect(back.searchParams.get("state")).toBe("a+b/c=&x");
+  });
+
+  it("/mcp 以外 (SwimHub Scanner の取り込み画面) は従来どおりパスだけ (query を載せない)", async () => {
+    await forwardFromMiddleware("/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab?utm=scanner");
+    const url = await onboardingRedirect();
+    expect(url.searchParams.get("redirect_to")).toBe("/ja/scanner-import/8f5b8c2e-1a2b-4c3d-9e8f-0123456789ab");
+  });
+
+  it("query に外部の URL を混ぜても、戻り先は同じオリジンの /ja/mcp/authorize のまま", async () => {
+    await forwardFromMiddleware("/ja/mcp/authorize?state=x&redirect_to=https%3A%2F%2Fevil.example%2F");
+    const url = await onboardingRedirect();
+    expect(url.origin).toBe("http://localhost");
+    const back = new URL(url.searchParams.get("redirect_to") ?? "", "http://localhost");
+    expect(back.origin).toBe("http://localhost");
+    expect(back.pathname).toBe("/ja/mcp/authorize");
   });
 });

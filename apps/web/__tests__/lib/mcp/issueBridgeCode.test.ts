@@ -117,6 +117,17 @@ describe("issueBridgeCode — 発行と戻り先", () => {
     ).resolves.toEqual({ ok: false, reason: "expired" });
   });
 
+  it("R1: 戻り先の URL (コードを base64url で開いたものを含む) に token_hash が平文で出ない", async () => {
+    const { result } = await run();
+    const redirectTo = expectOk(result);
+    const code = new URL(redirectTo).searchParams.get("code") ?? "";
+    const views = [redirectTo, decodeURIComponent(redirectTo), ...[code, ...code.split(".")].flatMap((p) => {
+      const bytes = Buffer.from(p, "base64url");
+      return [bytes.toString("latin1"), bytes.toString("utf8")];
+    })];
+    for (const view of views) expect(view.includes(HASHED_TOKEN.slice(0, 16))).toBe(false);
+  });
+
   it("state に & や URL を混ぜても、戻り先のホスト・パス・query の個数は変わらない (open redirect にならない)", async () => {
     const nasty = "x&code=forged&redirect_uri=https://evil.example/steal#frag";
     const { result } = await run({ state: nasty });

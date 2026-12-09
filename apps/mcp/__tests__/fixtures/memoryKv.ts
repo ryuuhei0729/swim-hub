@@ -16,6 +16,8 @@ export interface MemoryKv {
   }>;
   rawValues(): string[];
   size(): number;
+  /** 指定した接頭辞のキーへの get / put を失敗させる (KV の障害の再現)。null で元に戻す */
+  failOn: { get: string | null; put: string | null };
 }
 
 function readType(options: unknown): string {
@@ -29,6 +31,11 @@ function readType(options: unknown): string {
 
 export function createMemoryKv(): MemoryKv {
   const store = new Map<string, Stored>();
+  const failOn: { get: string | null; put: string | null } = { get: null, put: null };
+  const check = (op: "get" | "put", key: string) => {
+    const prefix = failOn[op];
+    if (prefix !== null && key.startsWith(prefix)) throw new Error(`KV ${op} failed (test): ${prefix}`);
+  };
 
   const live = (key: string): Stored | undefined => {
     const s = store.get(key);
@@ -48,14 +55,17 @@ export function createMemoryKv(): MemoryKv {
 
   return {
     async get(key, options) {
+      check("get", key);
       const s = live(key);
       return s ? decode(s, readType(options)) : null;
     },
     async getWithMetadata(key, options) {
+      check("get", key);
       const s = live(key);
       return s ? { value: decode(s, readType(options)), metadata: s.metadata ?? null } : { value: null, metadata: null };
     },
     async put(key, value, options) {
+      check("put", key);
       const text = typeof value === "string" ? value : new TextDecoder().decode(value);
       let expiresAtMs: number | null = null;
       if (options?.expirationTtl) expiresAtMs = Date.now() + options.expirationTtl * 1000;
@@ -91,5 +101,6 @@ export function createMemoryKv(): MemoryKv {
     size() {
       return store.size;
     },
+    failOn,
   };
 }
