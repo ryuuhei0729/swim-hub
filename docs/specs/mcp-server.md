@@ -368,9 +368,9 @@
 | 5 | 公開ドキュメントの場所 | `/{locale}/ai` (ログイン不要)。`/mcp` はログインが要る本人確認の画面なので使わない。日本語と英語 |
 | 6 | 規約・ポリシーの言語 | 本文は今は日本語だけ。ja は日本語、それ以外の locale は英語の本文を出す (審査員は英語で読む)。文面はユーザーが確かめる (M14) |
 | 7 | 同意画面・エラー画面の言語 | Worker の画面を `Accept-Language` で ja / en に分ける。ツールの `title`・`description`・返す文は日本語のまま |
+| 8 | OpenAI のドメイン確認 | Worker に `GET /.well-known/openai-apps-challenge` を足し、Worker の var のトークンをプレーンテキストで返す (トークンは申請時にユーザーが受け取り、PM が設定する) |
 | 9 | 連携の期限 | 今は `refreshTokenTTL` が既定 (30日) のままで、使い続けていても連携から 30日で切れる (PR3a の Reviewer が指摘、PM がライブラリの d.ts で確認)。PR3b で `refreshTokenIdleTTL` を 30日にして、使っている間は延び、30日使わなければ切れるようにする |
 | 10 | PR3a のマージの順序 | PR3a の文面は PR3b・PR3c の機能 (13歳未満の拒否・設定からの解除) を前提にするので、PR3b・PR3c と同時か後にマージする |
-| 8 | OpenAI のドメイン確認 | Worker に `GET /.well-known/openai-apps-challenge` を足し、Worker の var のトークンをプレーンテキストで返す (トークンは申請時にユーザーが受け取り、PM が設定する) |
 
 ### 15.3 PR の分け方
 

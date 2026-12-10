@@ -8,7 +8,7 @@
  * - renderServerPage(Page, locale) は params と next-intl/server の両方に同じ locale を渡し、
  *   返った要素を NextIntlClientProvider (本物の messages) の下で描画する
  *
- * 使っているテスト: legalPagesAiSection.test.tsx・aiPage.test.tsx
+ * 使っているテスト: legalPagesAiSection.test.tsx・aiPage.test.tsx・supportPage.test.tsx
  */
 import React from "react";
 import { render } from "@testing-library/react";

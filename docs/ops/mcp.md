@@ -84,7 +84,8 @@ Claude (Connectors Directory) と ChatGPT の審査員が、メールとパス�
 
 1. ファイルの `v_email text := 'REPLACE_WITH_DEMO_EMAIL';` をデモアカウントのメールアドレスに書き換えて流す (書き換えた版は保存・コミットしない)。作ったばかりのアカウントへの初回だけ、`v_initialize boolean := false;` も `true` に書き換える。2 回目以降 (戻すとき) は false のまま。メールの書き間違いで別の利用者の記録を消さないための安全装置で、次の 2 つで守る
    - `v_initialize = false` のとき、`users.name` が `SwimHub Demo` でなければ中止する (初回に SQL が名前をこれにする)
-   - `v_initialize = true` のとき、そのユーザーに記録・練習・目標・大会が 1 件でもあれば中止する (新しく作ったアカウントにしか初回は流せない)
+   - `v_initialize = true` のとき、作ったばかりのアカウント (名前がメールアドレスのまま・オンボーディング未済) でなければ中止する。記録・練習・目標・大会が 1 件でもあっても中止する。初回はアカウントを作った直後、ログインする前に流す
+   - 審査員が web で名前を変えると、false でも中止する。SQL Editor で `update public.users set name = 'SwimHub Demo' where id = '<デモの id>';` と名前を戻してから流す
 2. 成功すると `NOTICE: mcp-demo-reset: <メール> (id=...) のサンプルデータを入れ直した` が出る。止まったときは `ERROR: mcp-demo-reset: ...` の理由が出て、何も変更されていない (トランザクションごと巻き戻る)
 
 入る内容 (日付は流した日 (日本時間) からの相対):
@@ -101,23 +102,23 @@ Claude (Connectors Directory) と ChatGPT の審査員が、メールとパス�
 
 SQL が直接消すのは、`user_id` が対象ユーザーの goals と、`user_id` が対象ユーザーで `team_id` が NULL の records・practices・competitions (goals に `team_id` は無い)。次の行は連鎖して消える。
 
-- goals → milestones
-- records → split_times・record_feedbacks
-- practices → practice_logs → practice_times・practice_log_tags
-- competitions → entries
+- goals → milestones → milestone_achievements
+- records → split_times・record_feedbacks・record_split_limit_exemptions
+- practices → practice_logs → practice_times・practice_log_tags・practice_log_time_limit_exemptions
+- competitions → entries・relay_records
 
 練習・大会の画像は `practices` / `competitions` の `image_paths` 列 (別テーブルは無い) なので行ごと消えるが、Storage のファイルは残る。練習タグ・テンプレート・購読・`mcp_tool_calls`・`mcp_rate_limits` は触らない (審査員が足したタグ・テンプレートは残る)。
 
 本番に流すときの注意:
 
-- 対象は `auth.users` のメールアドレスで決める (大文字小文字は区別しない)。1 件に決まらなければ中止する。メールアドレスを他の利用者のものに書き換えたまま流さない。SQL は保護者・チーム所属・無料でない利用者を拒むが、チームに入っていない一般の利用者は拒まない (消えるのはその人の個人の記録すべて)
+- 対象は `auth.users` のメールアドレスで決める (大文字小文字は区別しない)。1 件に決まらなければ中止する。メールアドレスを他の利用者のものに書き換えたまま流さない。SQL は保護者・チーム所属・無料でない利用者を拒み、さらに初回は作ったばかりのアカウント、2 回目以降は名前が SwimHub Demo のアカウントでなければ拒む
 - 流す前に、`select id, email from auth.users where lower(email) = lower('<メール>')` で 1 件・デモアカウントだと確かめる
 - 戻すたびに行を作り直す。大会・記録・練習・練習ログ・目標・マイルストーンの `id` は同じ値 (対象ユーザーの id から決まる) で、練習タイム・ラップの `id` は毎回変わる。`created_at` は各行の日付 (流した日ではない)。審査員が書いた行は消える
 - 本番の審査員は Claude・ChatGPT の両方でつなぐので、審査の前後と、書き込みを試された後に流す
 
 ### 運用上の注意
 
-- 週次利用レポートの利用者数 (書き込みをしたユーザー・MCP 利用者) に混ざる。審査員が書き込む週と、`mcp_tool_calls` の呼び出し回数は、その週のメールから手で差し引く。レポートに除外の仕組みは無い。サンプルデータは `created_at` を各行の日付に合わせてあるが、直近の練習 (2 日前・6 日前など) は、入れ直した週の `created_at` に入ることがあり、入れ直しだけで数えられることがある
+- 週次利用レポートの利用者数 (書き込みをしたユーザー・MCP 利用者) に混ざる。審査員が書き込む週と、`mcp_tool_calls` の呼び出し回数は、その週のメールから手で差し引く。レポートに除外の仕組みは無い。サンプルデータは `created_at` を各行の日付に合わせてあるが、直近の練習 (2 日前・6 日前など) と、達成日が直近のマイルストーン (`achieved_at`) は、入れ直した週に入ることがあり、入れ直しだけで数えられることがある
 - 審査員が web でチームを作る・入ると、`team_memberships` に行ができ、以後この SQL は「チームに所属しているので中止」で止まり続ける。戻すには、先にそのアカウントでチームを抜ける (自分が作ったチームは削除する) か、SQL Editor でそのユーザーの `team_memberships` の行 (と、作られたチーム) を確かめて消してから流す。消す前に、そのチームが審査員以外の利用者のものでないことを確かめる
 - レート制限 (1 分 30 回・1 日 500 回。日は日本時間の暦日) に審査員が当たり得る。ツールは HTTP 200 のまま `rate_limited` と `retry_at` を返す。1 分の枠は待てば解ける。1 日の枠に当たったら翌日 0 時 (日本時間) まで使えない。枠は `mcp_rate_limits` に数えていて、戻し方の SQL はこのテーブルを触らないので戻らない。申請の自由記述欄にもこの上限を書いておく
 - 申請の「デモアカウント」欄には、メールアドレスとパスワードをパスワードマネージャから貼る。審査が終わったら、パスワードを変えるか、ユーザーを消す (削除は Dashboard の Users から。個人の記録は連鎖して消える)

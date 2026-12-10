@@ -7,7 +7,7 @@ export const FAQS_EN: FaqCategory[] = [
     questions: [
       {
         q: "How do I create an account?",
-        a: 'Click the "Get started for free" button on the top page, or go to the "Sign up" page and enter your email address and password. Once you click the link in the confirmation email you receive after registering, you can start using the service right away.',
+        a: 'Click the "Get Started Free" button on the top page, or go to the "Sign up" page and enter your email address and password. Once you click the link in the confirmation email you receive after registering, you can start using the service right away.',
       },
       {
         q: "I forgot my password",
@@ -97,8 +97,8 @@ export const FAQS_EN: FaqCategory[] = [
         a: 'On the team management page, select "Join team" and enter the invitation link or team ID shared by the team administrator. If join requests require approval, you become an official member after the administrator approves.',
       },
       {
-        q: "What are the team roles (administrator, coach, member)?",
-        a: 'There are three roles in a team. An "Administrator (Admin)" can perform all operations, including changing team settings and managing members. A "Coach" can view members\' records and enter records on behalf of members (proxy entry). A "Member" can manage their own records and view data shared within the team.',
+        q: "What are the team roles (administrator, member, guardian)?",
+        a: 'There are three roles in a team. An "Administrator" can change team settings, manage members and enter records on behalf of members (proxy entry). A "Member" can manage their own records and view data shared within the team. A "Guardian" is a view-only account for following a swimmer\'s records.',
       },
       {
         q: "How do I invite team members?",
@@ -109,8 +109,8 @@ export const FAQS_EN: FaqCategory[] = [
         a: 'Select "Leave team" from the settings on the team detail page. Even if you leave, your personal practice records and competition records are kept as they are. However, you can no longer access data that was shared within the team. The last administrator of a team must assign another member as administrator before leaving.',
       },
       {
-        q: "Can a coach enter records on behalf of members?",
-        a: "Yes. Users with the coach or administrator role can enter practice records and competition records on behalf of team members. Records entered by proxy keep a note of who entered them, so transparency is maintained. This feature is especially convenient for coaches of junior swimmers.",
+        q: "Can coaches or managers enter records on behalf of members?",
+        a: "Yes. Team administrators can enter practice records and competition records on behalf of team members. Coaches and managers need the administrator role to enter records for others. This feature is especially convenient for coaches of junior swimmers.",
       },
     ],
   },
@@ -190,7 +190,7 @@ export const FAQS_EN: FaqCategory[] = [
       },
       {
         q: "Is there a mobile app?",
-        a: "Currently only the web app is available, but we are developing mobile apps for iOS and Android. The mobile apps are planned to include features unique to smartphones, such as push notifications and offline support. We will announce the release on the news page and by email.",
+        a: "Yes. SwimHub is available for iOS and Android. Search for \"SwimHub\" on the App Store or Google Play. The web app and the mobile apps use the same account, and your records sync automatically.",
       },
       {
         q: "I want to report a bug",

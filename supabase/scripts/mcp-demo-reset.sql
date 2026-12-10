@@ -15,13 +15,14 @@
 --
 -- 消す対象は user_id が対象ユーザーの個人の行 (team_id が NULL) だけ。
 --   goals / records / practices / competitions。次の行も連鎖して消える。
---     milestones・split_times・practice_logs・practice_times・practice_log_tags・record_feedbacks・entries
+--     milestones・milestone_achievements・split_times・record_split_limit_exemptions・relay_records・
+--     practice_logs・practice_times・practice_log_time_limit_exemptions・practice_log_tags・record_feedbacks・entries
 --     (練習・大会の画像は practices / competitions の image_paths 列なので行ごと消える。Storage のファイルは残る)
 -- 同じ文脈で users のプロフィール (名前・性別・生年月日・オンボーディング済み) も既定値に戻す。
 -- 練習タグ・テンプレート・チーム・購読・mcp_tool_calls・mcp_rate_limits・auth の行は触らない。
 --
 -- 日付は流した日 (日本時間) からの相対。created_at も各行の日付に合わせるので、
--- 流し直しても週次利用レポートの「その週に作られた行」には数えられない。
+-- 直近の日付の行 (練習・達成したマイルストーン) は、流した週の週次利用レポートに数えられることがある。
 -- 行 id は対象ユーザーの id から決まる固定値 (流し直しても同じ id)。
 -- ================================================
 
@@ -64,6 +65,12 @@ BEGIN
   -- 1b. メールの書き間違いの防止 (初回はフラグ + 空のアカウント、2 回目以降は名前がデモのもの)
   SELECT name INTO v_current_name FROM public.users WHERE id = v_user;
   IF v_initialize THEN
+    -- 作ったばかりのアカウントは、トリガが名前にメールアドレスを入れ、オンボーディングが未済になる。
+    -- そうでないアカウント (記録の無い一般の利用者を含む) には初回の入れ直しを流さない
+    IF v_current_name IS DISTINCT FROM v_email
+       OR (SELECT onboarding_completed FROM public.users WHERE id = v_user) IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'mcp-demo-reset: v_initialize = true だが % は作ったばかりのアカウントではない (名前: %、オンボーディング済み)。別の利用者のメールを書き間違えていないか確かめる。初回はアカウントを作った直後 (ログインもオンボーディングもしていない状態) に流す。何も変更していない', v_email, v_current_name;
+    END IF;
     IF EXISTS (SELECT 1 FROM public.records WHERE user_id = v_user)
        OR EXISTS (SELECT 1 FROM public.practices WHERE user_id = v_user)
        OR EXISTS (SELECT 1 FROM public.goals WHERE user_id = v_user)
