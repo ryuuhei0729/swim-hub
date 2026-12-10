@@ -1495,6 +1495,10 @@ describe("A29 — 画面の言語 (15.2 の 7・15.8)", () => {
     ["ja", "ja"],
     ["ja-JP", "ja-JP"],
     ["ja-JP,en;q=0.8", "ja-JP,en;q=0.8"],
+    // 15.8.1 の 2: 空のヘッダは無いのと同じ・大文字小文字は区別しない
+    ["空のヘッダ", ""],
+    ["空白だけのヘッダ", "  "],
+    ["大文字の JA-JP", "JA-JP"],
   ] as Array<[string, string | null]>)("同意画面: %s → 日本語", async (_label, al) => {
     const { res, html } = await consentPage(al);
     expect(res.status).toBe(200);
@@ -1508,6 +1512,10 @@ describe("A29 — 画面の言語 (15.2 の 7・15.8)", () => {
     ["ko", "ko"],
     ["zh-CN,ja;q=0.9", "zh-CN,ja;q=0.9"],
     ["de-DE", "de-DE"],
+    // 15.8.1 の 2: 主タグが ja でなければ en (前方一致にしない)・q 値は見ない
+    ["jav (主タグが ja ではない)", "jav"],
+    ["jav-ID,ja;q=0.9", "jav-ID,ja;q=0.9"],
+    ["en;q=0.1,ja;q=0.9 (q 値で ja を上げても一番目は en)", "en;q=0.1,ja;q=0.9"],
   ])("同意画面: %s → 英語 (日本語の文字を含まない)", async (_label, al) => {
     const { res, html } = await consentPage(al);
     expect(res.status).toBe(200);
