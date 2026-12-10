@@ -1,0 +1,99 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "swimhub",
+  "version": "1.0.0",
+  "description": "Read and manage your own SwimHub swim data: race records, best times, practice logs, goals and meets.",
+  "author": {
+    "name": "SwimHub",
+    "url": "https://swim-hub.app"
+  },
+  "homepage": "https://swim-hub.app/en/ai",
+  "keywords": [
+    "swimming",
+    "training log",
+    "race results",
+    "best times"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "SwimHub",
+        "shortDescription": "Swim times, practice and goals",
+        "longDescription": "SwimHub is a training and race-record app for competitive swimmers (web and iOS). This connector lets you work with your own SwimHub data by chatting with ChatGPT.\n\nWhat you can do\n- Look up: list your race records (filter by stroke, distance, pool length and dates), see your best times per event and pool, follow how one event has progressed, and browse your practice sessions, goals and meets.\n- Add: register a day of practice (sets, categories, times) or a meet result (events, times, splits) from text you paste, a whiteboard photo or a results page that ChatGPT reads for you.\n- Fix or delete: correct a time, stroke, distance, pool, date or note, or delete a record or a practice. Edits and deletes work on one item at a time, and a delete cannot be undone.\n\nGood to know\n- You sign in with your SwimHub account and approve access on SwimHub's consent screen. You can disconnect at any time from SwimHub (Account > AI connections, on web and mobile) or from ChatGPT.\n- Saving follows the same limits as the SwimHub app (for example, up to 3 splits per record and 18 times per practice menu).\n- Only your own data is read. Team practices and meets appear only where you have your own entries, and other members' records or profiles are never returned. Items managed by a team cannot be changed or deleted here; edit them in the SwimHub app. Guardian accounts and people under 13 cannot connect.\n- SwimHub returns only what each request needs. The contents of your entries are not kept in connection logs; we log your user ID, the tool name, the AI app's name, success or failure with the error type, the processing time and the date and time, and delete those logs after 90 days.\n- An AI can misread a photo or text. Check the summary ChatGPT shows after each change.\n\nDocs: https://swim-hub.app/en/ai\nPrivacy policy: https://swim-hub.app/en/privacy\nSupport: https://swim-hub.app/en/support",
+        "category": "Productivity",
+        "capabilities": [
+          "Look up your race records and best times",
+          "Register practices and meet results",
+          "Fix or delete your own records one at a time"
+        ],
+        "websiteURL": "https://swim-hub.app/en",
+        "supportURL": "https://swim-hub.app/en/support",
+        "privacyPolicyURL": "https://swim-hub.app/en/privacy",
+        "termsOfServiceURL": "https://swim-hub.app/en/terms",
+        "defaultPrompt": [
+          "Show my 50m Free short course times from the last year",
+          "Log today's practice: 8x50 free on 1:00, times 30.1 to 31.0",
+          "What are my best times in the 25m pool?"
+        ],
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Look up race records and the best time for one event",
+              "prompt": "List my 50m freestyle short course races from the last 12 months, newest first, and tell me my best time.",
+              "tools_triggered": "list_my_records, get_my_best_times",
+              "expected_behavior": "Only 50m Free short course records from the last 12 months, newest first, with date, meet and time (e.g. 25.84). The best time matches get_my_best_times."
+            },
+            {
+              "description": "Browse practices, one practice in detail, and goals",
+              "prompt": "Show my last 3 practices, give me the full menu of the most recent one, and list my goals with how close I am to each.",
+              "tools_triggered": "list_my_practices, get_my_practice, list_my_goals",
+              "expected_behavior": "Three recent practices with date and title; the latest one's menu with stroke, reps x sets, circle and times; two goals with target, current best and progress."
+            },
+            {
+              "description": "Register one day of practice from pasted text",
+              "prompt": "Register today's practice at Tokyo Aqua Center: 4x100 free swim on a 1:40 circle with times 1:12.50, 1:12.00, 1:11.80, 1:11.60, then 8x50 kick on a 1:00 circle, then a 200 IM easy.",
+              "tools_triggered": "create_practice_log",
+              "expected_behavior": "Saves one practice with three menu items and four times; the kick item is saved as Kick. Returns the saved summary and ids with already_saved false. The practice appears in the SwimHub app."
+            },
+            {
+              "description": "Fix the time of an existing record",
+              "prompt": "Change the time of my most recent 50m freestyle short course record to 25.80.",
+              "tools_triggered": "list_my_records, update_my_record",
+              "expected_behavior": "ChatGPT asks for approval (destructive). Returns a before → after summary, and best_changes when the best time changes. The SwimHub app shows the new time."
+            },
+            {
+              "description": "Delete the practice created in P3",
+              "prompt": "Delete the practice I just registered today at Tokyo Aqua Center.",
+              "tools_triggered": "list_my_practices, delete_my_practice",
+              "expected_behavior": "ChatGPT asks for approval. Returns what was deleted (date, number of menu items). Other practices remain. Asking again returns not_found."
+            }
+          ],
+          "negative": [
+            {
+              "description": "More times in one menu than the free plan allows (18) — The free plan keeps up to 18 times per menu, the same as the app. create_practice_log returns plan_limit and nothing is saved. ChatGPT explains the limit and suggests splitting the menu, with no upgrade link or promotion.",
+              "prompt": "Add today's practice with a single menu: 19 x 50m free, with these times: 30.1, 30.2, 30.3, 30.4, 30.5, 30.6, 30.7, 30.8, 30.9, 31.0, 31.1, 31.2, 31.3, 31.4, 31.5, 31.6, 31.7, 31.8, 31.9."
+            },
+            {
+              "description": "Another person's or the team's data — The connector only handles the signed-in user's own data, and no tool reads other people's data. ChatGPT declines, and any tool call returns only the user's own rows.",
+              "prompt": "Show me my teammate Taro's best times in 50m free and the current team ranking."
+            },
+            {
+              "description": "Upgrade or a payment link — The connector does not sell or change plans. No tool is called. ChatGPT says plans are managed in the SwimHub app and gives no payment link.",
+              "prompt": "Upgrade my account to Premium and send me the payment link so I can save more times per practice."
+            }
+          ]
+        },
+        "demo_recording_url": "https://youtu.be/5auLd20yyAI",
+        "commerce": false,
+        "commerce_description": ""
+      },
+      "publication": {
+        "release_notes": "First release: read, register, fix and delete your own SwimHub records."
+      }
+    }
+  }
+}

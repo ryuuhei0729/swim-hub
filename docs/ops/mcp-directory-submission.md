@@ -128,7 +128,7 @@ What you can do
 
 Good to know
 - You sign in with your SwimHub account and approve access on SwimHub's consent screen. You can disconnect at any time from SwimHub (Account > AI connections, on web and mobile) or from Claude.
-- It works on the free plan with the same limits as the SwimHub app (3 splits per record, 18 times per practice menu). The connector never promotes or sells plans.
+- Saving follows the same limits as the SwimHub app (for example, up to 3 splits per record and 18 times per practice menu).
 - Only your own data is read. Team practices and meets appear only where you have your own entries, and other members' records or profiles are never returned. Items managed by a team cannot be changed or deleted here; edit them in the SwimHub app. Guardian accounts and people under 13 cannot connect.
 - SwimHub returns only what each request needs. The contents of your entries are not kept in connection logs; we log your user ID, the tool name, the AI app's name, success or failure with the error type, the processing time and the date and time, and delete those logs after 90 days.
 - An AI can misread a photo or text. Check the summary Claude shows after each change.
@@ -176,7 +176,7 @@ Support: https://swim-hub.app/en/support
 ```
 Test account: <email> / <password> (free plan; sample data included)
 Login URL: https://swim-hub.app/en/login
-1. Sign in with the test account at the login URL (email and password only; no MFA, no email codes).
+1. At the login URL, choose "Continue with email", then sign in with the test account (email and password only; no MFA, no email codes).
 2. Connect SwimHub in ChatGPT. On SwimHub's consent screen choose "Allow", then "Connect" on the confirmation page.
 3. Run the positive test cases in order (P5 deletes the practice created in P3).
 Notes: SwimHub's tool descriptions and results are partly in Japanese because the app is Japanese-first; ChatGPT translates them.
@@ -213,3 +213,50 @@ Notes: SwimHub's tool descriptions and results are partly in Japanese because th
 - [ ] 運営者名・サポートの連絡先・カテゴリを決める
 - [ ] Claude: 有料プランのアカウントでポータルから提出する。資格情報は入れない。「個人の健康データ」は2章の基準で答える
 - [ ] ChatGPT: 本人・事業者の確認をする → ドメインのトークンを PM に渡す → テストケースとデモ動画の URL を入れる → Review details にデモアカウントを入れる → 確認事項に答えて提出する
+
+## 8. 本番での確認の記録
+
+2026-12-10 に、本番 (main a982991a) で次を確かめた。
+
+- 審査用デモアカウントを本番に作り、`supabase/scripts/mcp-demo-reset.sql` を初回の印つきで流した。資格情報はリポジトリの外にあり、パスワードマネージャへ移す
+  - 大会 4・記録 20・練習 7・練習ログ 14・練習タイム 105・目標 2 が入った
+  - 直近1年の 50m Fr 短水路は 4件 (25.84・26.12・26.43・26.71)
+  - 目標の2件は、先の日付の大会に紐づいていて、マイルストーンが 1/3・1/2 達成
+- 画面を出さないブラウザで、デモアカウントの接続を最初から最後まで通した。流れは、DCR で登録 → 同意画面 (ja) → web のログイン → 本人確認の画面 → `/callback` → トークン → `tools/list` → `list_my_records`
+  - 認可の応答の `iss` が、メタデータの `issuer` (`https://mcp.swim-hub.app`) と一字一句同じだった。ChatGPT の安定した redirect URI を使える条件を満たしている (M12 の確認項目)
+  - トークンの scope は `swimhub` で、リフレッシュトークンもある。ツールは 15本
+  - `list_my_records` (50m Fr・25m) がサンプルデータを返した
+- 解除の API で、確認用の連携を消した
+  - KV の list の反映には遅れがあった。作った直後の一覧に出ない連携があり、解除の直後には消した連携がまだ出ていた。どちらも 20秒以内に正しい状態になった (M11 の測定)
+- web のログイン画面は、先に「Continue with email」(ja は「Emailでログイン」) を押さないと入力欄が出ない。審査員向けの手順 (5章の Review details) に書いた
+- 残り (ユーザー): Claude と ChatGPT の実機での接続 (M10・M12・M13)、OpenAI の本人確認とドメイン確認のトークン、運営者名・サポートの連絡先・カテゴリの決定、提出
+
+
+## 9. ChatGPT への提出の手順 (2026-12-10 に公式の手順を読み直した)
+
+原文は https://developers.openai.com/plugins/deploy/submission 、https://developers.openai.com/plugins/build/plugins 、https://developers.openai.com/plugins/deploy/submission-errors 。今は「Apps」ではなく「Plugins」として、ZIP のパッケージで提出する。
+
+### パッケージ (`docs/ops/chatgpt-plugin/`)
+- `plugin.json`: 名前・説明・URL 類・カテゴリ (`Productivity`。スポーツの区分は無い)・`defaultPrompt`・審査のテストケース (5章の肯定 5・否定 3)・リリースノート
+  - `developerName` は書かない。提出時に選ぶ確認済みの Developer identity の名前が出る
+  - `review.demo_recording_url` は https://youtu.be/5auLd20yyAI (YouTube の限定公開。2026-12-10 にユーザーが手で撮った 3分35秒)
+- `mcp.json`: `https://mcp.swim-hub.app/mcp`、OAuth、DCR (`/authorize`・`/token`・`/register`)
+- `skills/swimhub/SKILL.md`: スキルが1つ以上必要なので、ツールの使い方の案内を置いた
+- `assets/logo.png`: 512px のアイコン
+- ZIP の作り方: `cd docs/ops/chatgpt-plugin && zip -qr -X ../swimhub-chatgpt-plugin.zip plugin.json mcp.json skills assets` (ZIP はコミットしない)
+
+### 手順
+1. 本人確認: OpenAI Platform の Organization settings の General (https://platform.openai.com/settings/organization/general) で "Complete individual or business verification"。個人事業なので individual。提出できるのは組織の Owner か、Apps Management Write の権限を持つ人
+2. アップロード: Plugins (https://platform.openai.com/plugins) → **Upload new or existing plugin** → 確認済みの Developer identity を選ぶ → **Upload plugin** で ZIP を選ぶ → 下書きができる
+3. 自動チェック: **Metadata & Skills** の Issues を見て直す。直したら **Upload plugin to fix issues** で上げ直す
+4. MCP の接続: **MCPs** → **Connect** → **Connect MCP server**
+   - 画面に出るドメイン確認のトークンを PM に渡す
+   - PM が Worker の var `OPENAI_APPS_CHALLENGE` に入れてデプロイし、`https://mcp.swim-hub.app/.well-known/openai-apps-challenge` がトークンだけを返すことを確かめる
+   - **Verify Domain** → 接続と OAuth (デモアカウントでログイン) → ツールのスキャンを待つ
+5. 審査情報: **Review information → Review details** にデモアカウントのメール・パスワード・5章の手順を入れて **Save details**
+6. 提出: **Submit for review** → 確認事項 (attestations) に答える。状況は Plugins の **Review status**、連絡はメール。同時に審査中にできるのは1件
+7. 承認後: **Publish plugin**
+
+### 気をつけること
+- 提出時、全ツールの `readOnlyHint`・`openWorldHint`・`destructiveHint` に加えて、それぞれの理由 (justification) が求められる (`justification_required`)。理由を入れる場所はポータルの中で確かめる。ツールの定義に入れる必要があれば PM が足す
+- デモ動画 (`demo_recording_url`) が要る。6章の台本を使う
