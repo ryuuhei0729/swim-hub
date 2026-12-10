@@ -1710,6 +1710,11 @@
       "contactButton": "Kontaktieren Sie uns",
       "stillNotSolved": "Brauchen Sie weiterhin Hilfe?",
       "stillNotSolvedDesc": "Wenn die obigen FAQ Ihre Frage nicht beantwortet haben, kontaktieren Sie uns gerne."
+    },
+    "ai": {
+      "title": "KI-Integration",
+      "metaTitle": "KI-Integration | SwimHub",
+      "metaDesc": "So verbinden Sie KI-Apps wie Claude und ChatGPT mit SwimHub, um Ihre Schwimmdaten zu lesen und zu verwalten, und wie Ihre Daten behandelt werden"
     }
   },
   "competition": {

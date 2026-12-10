@@ -1707,6 +1707,11 @@
       "contactButton": "Contact us",
       "stillNotSolved": "Still need help?",
       "stillNotSolvedDesc": "If the FAQ above didn't answer your question, feel free to contact us."
+    },
+    "ai": {
+      "title": "AI Integration",
+      "metaTitle": "AI Integration | SwimHub",
+      "metaDesc": "How to connect AI apps such as Claude and ChatGPT to SwimHub to read and manage your swimming records, and how your data is handled"
     }
   },
   "competition": {

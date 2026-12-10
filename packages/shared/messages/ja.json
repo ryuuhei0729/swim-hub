@@ -1710,6 +1710,11 @@
       "contactButton": "お問い合わせする",
       "stillNotSolved": "まだ解決しませんか？",
       "stillNotSolvedDesc": "上記のFAQで解決しない場合は、お気軽にお問い合わせください。"
+    },
+    "ai": {
+      "title": "AI 連携",
+      "metaTitle": "AI 連携 | SwimHub",
+      "metaDesc": "Claude や ChatGPT などの AI アプリから SwimHub の記録を読み書きする方法と、データの扱い"
     }
   },
   "competition": {

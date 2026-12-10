@@ -1710,6 +1710,11 @@
       "contactButton": "문의하기",
       "stillNotSolved": "아직 해결되지 않으셨나요?",
       "stillNotSolvedDesc": "위 FAQ로 해결되지 않으면 언제든지 문의해 주세요."
+    },
+    "ai": {
+      "title": "AI 연동",
+      "metaTitle": "AI 연동 | SwimHub",
+      "metaDesc": "Claude, ChatGPT 등 AI 앱에서 SwimHub 기록을 읽고 쓰는 방법과 데이터 처리 방식"
     }
   },
   "competition": {

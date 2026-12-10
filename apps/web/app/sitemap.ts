@@ -30,6 +30,7 @@ const PUBLIC_PAGES: PublicPage[] = [
   { path: "/about", changeFrequency: "monthly", priority: 0.5 },
   { path: "/login", changeFrequency: "monthly", priority: 0.5 },
   { path: "/support", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/ai", changeFrequency: "monthly", priority: 0.5 },
   { path: "/contact", changeFrequency: "yearly", priority: 0.4 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.3 },
