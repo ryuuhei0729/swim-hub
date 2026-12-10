@@ -231,3 +231,32 @@ Notes: SwimHub's tool descriptions and results are partly in Japanese because th
 - web のログイン画面は、先に「Continue with email」(ja は「Emailでログイン」) を押さないと入力欄が出ない。審査員向けの手順 (5章の Review details) に書いた
 - 残り (ユーザー): Claude と ChatGPT の実機での接続 (M10・M12・M13)、OpenAI の本人確認とドメイン確認のトークン、運営者名・サポートの連絡先・カテゴリの決定、提出
 
+
+## 9. ChatGPT への提出の手順 (2026-12-10 に公式の手順を読み直した)
+
+原文は https://developers.openai.com/plugins/deploy/submission 、https://developers.openai.com/plugins/build/plugins 、https://developers.openai.com/plugins/deploy/submission-errors 。今は「Apps」ではなく「Plugins」として、ZIP のパッケージで提出する。
+
+### パッケージ (`docs/ops/chatgpt-plugin/`)
+- `plugin.json`: 名前・説明・URL 類・カテゴリ (`Productivity`。スポーツの区分は無い)・`defaultPrompt`・審査のテストケース (5章の肯定 5・否定 3)・リリースノート
+  - `developerName` は書かない。提出時に選ぶ確認済みの Developer identity の名前が出る
+  - `review.demo_recording_url` は空。デモ動画を撮ったら URL を入れて ZIP を作り直す
+- `mcp.json`: `https://mcp.swim-hub.app/mcp`、OAuth、DCR (`/authorize`・`/token`・`/register`)
+- `skills/swimhub/SKILL.md`: スキルが1つ以上必要なので、ツールの使い方の案内を置いた
+- `assets/logo.png`: 512px のアイコン
+- ZIP の作り方: `cd docs/ops/chatgpt-plugin && zip -qr -X ../swimhub-chatgpt-plugin.zip plugin.json mcp.json skills assets` (ZIP はコミットしない)
+
+### 手順
+1. 本人確認: OpenAI Platform の Organization settings の General (https://platform.openai.com/settings/organization/general) で "Complete individual or business verification"。個人事業なので individual。提出できるのは組織の Owner か、Apps Management Write の権限を持つ人
+2. アップロード: Plugins (https://platform.openai.com/plugins) → **Upload new or existing plugin** → 確認済みの Developer identity を選ぶ → **Upload plugin** で ZIP を選ぶ → 下書きができる
+3. 自動チェック: **Metadata & Skills** の Issues を見て直す。直したら **Upload plugin to fix issues** で上げ直す
+4. MCP の接続: **MCPs** → **Connect** → **Connect MCP server**
+   - 画面に出るドメイン確認のトークンを PM に渡す
+   - PM が Worker の var `OPENAI_APPS_CHALLENGE` に入れてデプロイし、`https://mcp.swim-hub.app/.well-known/openai-apps-challenge` がトークンだけを返すことを確かめる
+   - **Verify Domain** → 接続と OAuth (デモアカウントでログイン) → ツールのスキャンを待つ
+5. 審査情報: **Review information → Review details** にデモアカウントのメール・パスワード・5章の手順を入れて **Save details**
+6. 提出: **Submit for review** → 確認事項 (attestations) に答える。状況は Plugins の **Review status**、連絡はメール。同時に審査中にできるのは1件
+7. 承認後: **Publish plugin**
+
+### 気をつけること
+- 提出時、全ツールの `readOnlyHint`・`openWorldHint`・`destructiveHint` に加えて、それぞれの理由 (justification) が求められる (`justification_required`)。理由を入れる場所はポータルの中で確かめる。ツールの定義に入れる必要があれば PM が足す
+- デモ動画 (`demo_recording_url`) が要る。6章の台本を使う
