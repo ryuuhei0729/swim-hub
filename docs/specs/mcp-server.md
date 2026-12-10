@@ -424,3 +424,24 @@
 - 規約・ポリシーの文面の法的な妥当性は確かめていない
 - 13歳未満の判定は自己申告の生年月日による。未入力の利用者は通る
 - デモアカウントが週次レポートの利用者数に混ざる
+
+### 15.8 PR3b (Worker と web) の細部 (2026-12-10 PM 裁定)
+
+PR3b は PR3a のブランチ (`ryuuhei0729/mcp-pr3`) の上に重ねる (`ryuuhei0729/mcp-pr3b`)。PR3a と同時に本番に出す (15.2 の 10)。
+
+| 項目 | 決定 |
+|---|---|
+| scope | `scopesSupported`・`requiredScopes` を `["swimhub"]` にする。scope を指定しない・旧 `mcp:read` を指定するクライアントの扱いはライブラリの実物で確かめ、新しい grant が必ず `swimhub` になるようにする。旧 scope だけのトークンは拒否される (A25) |
+| 連携の期限 | `refreshTokenIdleTTL` を 30日 (2,592,000秒) にする。DCR で登録したクライアントは既定で 90日で消え、使い続けていても切れるので、`clientRegistrationTTL` を 1年 (31,536,000秒) にする (無期限にしない。登録を投げ続けられて KV が増えるのを抑える) |
+| grant の metadata | `completeAuthorization` の `metadata` に `clientName` (100字で切る) を入れる |
+| `GET /grants` | `Authorization: Bearer <Supabase の access_token>`。`getUser` で確かめ、無い・失効・改ざんは 401、通信の一時失敗は 503。本人の grant をすべて (ページ送りを最後まで) 読み、`{ "grants": [{ "id", "client_name", "created_at" }] }` を連携した日の新しい順で返す。`client_name` は `metadata.clientName`、無ければ `lookupClient` の `clientName`、それも無ければ null。`created_at` は ISO 8601 |
+| `DELETE /grants/:id` | 同じ認証。本人の grant なら `revokeGrant` して 204。他人の id・無い id・形の不正な id は 404。`userId` は確かめた JWT からだけ取る |
+| その他のメソッド | `/grants` への GET・DELETE 以外は 405。CORS のヘッダは付けない (web はサーバーから、mobile はネイティブの fetch で呼ぶ) |
+| 13歳未満 | `/callback` で保護者の判定の後に、本人のセッションで `users.birthday` を読む。日本時間の今日の時点で 13歳未満 (13歳の誕生日の当日から連携できる) なら、grant を作らず説明の画面を返し、そのセッションを `signOut({ scope: "local" })` で消す。生年月日が未入力なら通す。読み取りの失敗は、既存の `/callback` の失敗と同じ扱い (説明の画面・セッションを消す) |
+| 画面の言語 | 同意画面と、Worker が返すエラー・拒否の画面を ja / en に分ける。`Accept-Language` の一番目の言語が `ja` で始まれば ja、それ以外は en、ヘッダが無ければ ja |
+| 同意画面の文 | 解除の方法に「SwimHub のアカウント設定の『AI と連携』」を足す (今は「AI アプリの設定から」だけ) |
+| ドメイン確認 | `GET /.well-known/openai-apps-challenge` は var `OPENAI_APPS_CHALLENGE` を `text/plain` で、前後の空白や改行を足さずに返す。var が空か無ければ 404 |
+| web の Worker の URL | 既にある `MCP_CALLBACK_URL` の origin を使う (新しい環境変数を増やさない) |
+| web の画面 | アカウント設定のタブ `ai` (ja「AI と連携」・en "AI connections"、5言語)。15.3 の案 A。一覧・空・読み込み中・エラー (再試行)・解除の確認 (アプリ名と「登録済みの記録は消えない」)。解除の後は一覧から外す。説明ページ `/ai` へのリンク。Worker は Server Action からサーバー側で呼び、access_token をブラウザに出さない |
+| アイコン | 名前の頭文字に色を付けたもの。Claude と ChatGPT は決まった色、それ以外は名前から決まる色 |
+| PR3c (mobile) | アカウント設定に「AI と連携」の行と画面。Worker を `EXPO_PUBLIC_MCP_SERVER_URL` (既定 `https://mcp.swim-hub.app`) に直接、本人の access_token で呼ぶ。見た目と状態は web と同じ。保護者アカウントには行を出さない |
