@@ -21,12 +21,24 @@ const router = {
 export const useRouter = vi.fn(() => router);
 export const usePathname = vi.fn(() => "/");
 export const redirect = vi.fn();
+type HrefObject = { pathname: string; query?: Record<string, string | number | undefined> };
+
+/** next-intl の Link と同じく、オブジェクトの href は pathname に query を付けた URL にする (locale は付けない) */
+function hrefToString(href: string | HrefObject): string {
+  if (typeof href === "string") return href;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(href.query ?? {})) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  const search = params.toString();
+  return search ? `${href.pathname}?${search}` : href.pathname;
+}
+
 export const Link = ({
   href,
   children,
   ...props
 }: {
-  href: string | { pathname: string };
+  href: string | HrefObject;
   children?: ReactNode;
-} & Record<string, unknown>) =>
-  createElement("a", { href: typeof href === "string" ? href : href.pathname, ...props }, children);
+} & Record<string, unknown>) => createElement("a", { href: hrefToString(href), ...props }, children);

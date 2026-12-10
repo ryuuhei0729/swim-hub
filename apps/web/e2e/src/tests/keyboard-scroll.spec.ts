@@ -138,7 +138,8 @@ test.describe("TC-KBS-002: swim-hub signup ページの自動スクロール", (
   test("TC-KBS-002: signup フォーム下半分の input フォーカス時に自動スクロールが機能すること", async ({
     page,
   }) => {
-    await page.goto("/signup");
+    // 新規登録のフォームはメール画面の新規登録側 (旧 /signup・/signup/email。docs/specs/auth-entry.md)
+    await page.goto("/login/email?mode=signup");
     await page.waitForLoadState("networkidle");
 
     const inputs = page.locator("input");

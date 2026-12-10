@@ -1,386 +1,277 @@
 /**
- * Sprint Contract: ログイン画面リデザイン (Issue: Login Redesign)
+ * 入口 (/[locale]/login) — ログインと新規登録の入口を1画面にまとめる (S web)
  *
- * Sprint Contract 検証観点:
- *   [V-01] メインログイン画面: Google ボタンが DOM 上で Apple より前に出現する
- *   [V-02] メインログイン画面: Apple ボタンが メールボタンより前に出現する
- *   [V-03] メインログイン画面: Google ボタンが白地+枠線クラス (bg-white + border) を持つ
- *   [V-04] メインログイン画面: Apple ボタンが黒塗りクラス (bg-black) を持つ
- *   [V-05] メインログイン画面: メールボタンが枠線のみ+背景透明クラス (ghost: bg-transparent or no bg fill + border) を持つ
- *   [V-07] ローディング中は全ボタン (Google/Apple/メール) が disabled になる
- *   [V-11] メールログイン画面: メール+パスワードフォームが存在する
- *   [V-12] メールログイン画面: 空送信でバリデーションエラーが表示される
- *   [V-13] メールログイン画面: 誤パスワードで invalidCredentials エラーが表示される
- *   [V-14] メールログイン画面: 「他の方法でログイン」リンクが /login を指す
- *   [V-15] メールログイン画面: 「パスワードを忘れた方」リンクが /reset-password を指す
- *   [V-16] メールログイン画面: 「新規登録」リンクが /signup を指す
- *   [V-20] middleware: /login/email が authRoutes に含まれる
- *   [V-21] middleware: /login/email が publicRoutes に含まれる
+ * 仕様: docs/specs/auth-entry.md 2-1 (入口)・3 (S web)・5 の成功条件
+ *   [W-E01] タイトルは「SwimHubへようこそ」だけ。「アカウント作成」「ログイン」の題と、
+ *           新規登録 (/signup) への行き来のリンクは無い (成功条件 1)
+ *   [W-E02] 「1つのアカウントで…すべてのアプリをご利用いただけます」を出す (2-1 の 3)
+ *   [W-E03] ボタンは Apple → Google → メールの順で、文言は「〜で続ける」(成功条件 2。今は Google が先)
+ *   [W-E04] Apple・Google は今と同じ関数 (useAuth().signInWithOAuth) を今と同じ引数で呼ぶ (成功条件 3)。
+ *           redirectTo を渡さないので、AuthProvider が URL の redirect_to を引き継ぐ (成功条件 14)
+ *   [W-E05] 「メールアドレスで続ける」は /login/email (ログイン側) へ。redirect_to を引き継ぐ (成功条件 4・14)
+ *   [W-E06] 「直近で利用」は前回の手段のボタン1つにだけ付き、読み上げ (説明) にも入る (成功条件 10)
+ *   [W-E07] 1つの処理中は他のボタンを押せない (2-1 の 6)
+ *   [W-E08] エラーは今の出し方のまま (OAuth の失敗・URL の ?error=)
+ *   [W-E09] 規約とプライバシーポリシーへの同意文がある (成功条件 9)
+ *
+ * ログイン済みで来たときの振る舞い (メール未確認の仮セッションを送らない) は
+ * signup-email-confirmation.test.tsx、redirect_to の locale 除去は auth/loginRedirectLocaleStrip.test.tsx が見る。
+ *
+ * 2026-12-10: 旧版はログイン画面リデザイン (Google → Apple → メール、/signup への誘導リンク) と
+ * EmailSignInForm を見ていた。入口を1画面にまとめたので、入口の仕様に書き換えた
+ * (メール画面は LoginEmailPage.test.tsx)。
  */
 
-import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { AuthContextType } from "@swim-hub/shared/types/auth";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import jaJson from "@apps/shared/messages/ja.json";
+import {
+  OLD_AUTH_WORDING_JA as OLD,
+  OLD_CROSS_LINK_PATTERN_JA,
+  withAuthEntryKeys,
+} from "@apps/shared/__tests__/helpers/authEntryMessages";
+import LoginPage from "@/app/[locale]/(unauthenticated)/login/page";
+import { useAuth } from "@/contexts";
+import { buildAuthContext } from "../../utils/authContext";
+import { renderWithI18n } from "../../utils/render";
 
-import { OAuthButtons } from "@/components/auth/OAuthButtons";
-import { EmailSignInForm } from "@/components/auth/EmailSignInForm";
+// auth.entry.* / auth.emailAuth.* は Developer が足すまで JSON に無いので、型だけ Contract のキーを足す
+const ja = withAuthEntryKeys(jaJson);
 
-// ---------------------------------------------------------------------------
-// モック設定
-// ---------------------------------------------------------------------------
-
-const mockSignInWithOAuth = vi.fn();
-const mockSignIn = vi.fn();
-const mockPush = vi.fn();
-
-vi.mock("@/contexts", () => ({
-  useAuth: vi.fn(() => ({
-    user: null,
-    session: null,
-    loading: false,
-    signIn: mockSignIn,
-    signUp: vi.fn(),
-    signInWithOAuth: mockSignInWithOAuth,
-  })),
+const h = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  router: { push: vi.fn(), replace: vi.fn() },
 }));
 
-vi.mock("next-intl", () => ({
-  useTranslations: vi.fn(() => (key: string) => key),
-}));
+vi.mock("@/contexts");
+vi.mock("@/i18n/navigation");
+vi.mock("@/i18n/fullPageNavigation", () => ({ useFullPageRouter: () => h.router }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => h.params }));
 
-// ログイン・ログアウト直後の遷移はページ全体を読み直す useFullPageRouter を使う
-// (前のユーザーの画面のキャッシュを使い回さないため)。渡すパスの検証は従来どおり同じモックで行う。
-vi.mock("@/i18n/fullPageNavigation", () => ({
-  useFullPageRouter: vi.fn(() => ({ push: mockPush, replace: mockPush })),
-}));
+const ENTRY = ja.auth.entry;
+const LAST_USED = ja.auth.signin.lastUsed;
+const COOKIE = "swimhub_last_login_method";
 
-vi.mock("@/i18n/navigation", () => ({
-  useRouter: vi.fn(() => ({ push: mockPush })),
-  Link: ({
-    href,
-    children,
-    ...props
-  }: {
-    href: string;
-    children: React.ReactNode;
-    [key: string]: unknown;
-  }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
+type SignInWithOAuth = AuthContextType["signInWithOAuth"];
+type OAuthResult = Awaited<ReturnType<SignInWithOAuth>>;
 
-vi.mock("next/navigation", () => ({
-  useSearchParams: vi.fn(() => ({
-    get: vi.fn(() => null),
-  })),
-}));
+let signInWithOAuth: Mock<SignInWithOAuth>;
 
-vi.mock("@/utils/redirect", () => ({
-  getSafeRedirectUrl: vi.fn((url: string | null) => url ?? "/"),
-}));
+beforeEach(() => {
+  h.params = new URLSearchParams();
+  signInWithOAuth = vi.fn<SignInWithOAuth>(async () => ({ error: null }));
+  vi.mocked(useAuth).mockReturnValue(
+    buildAuthContext({ user: null, session: null, signInWithOAuth }),
+  );
+});
 
-// ---------------------------------------------------------------------------
-// [V-01][V-02][V-03][V-04][V-07] OAuthButtons コンポーネント単体テスト
-// ---------------------------------------------------------------------------
+afterEach(() => {
+  document.cookie = `${COOKIE}=; Path=/; Max-Age=0`;
+});
 
-describe("OAuthButtons コンポーネント", () => {
-  it("[V-01][V-02] Google → Apple の順で DOM に出現する", () => {
-    const { container } = render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={false}
-      />,
-    );
-    const buttons = container.querySelectorAll("[data-testid]");
-    const ids = Array.from(buttons).map((b) => b.getAttribute("data-testid"));
-    const googleIdx = ids.indexOf("google-signin-button");
-    const appleIdx = ids.indexOf("apple-signin-button");
-    expect(googleIdx).toBeGreaterThanOrEqual(0);
-    expect(appleIdx).toBeGreaterThanOrEqual(0);
-    expect(googleIdx).toBeLessThan(appleIdx);
+const appleButton = () => screen.getByTestId("apple-signin-button");
+const googleButton = () => screen.getByTestId("google-signin-button");
+const emailButton = () => screen.getByTestId("email-signin-button");
+const text = (el: Element) => (el.textContent ?? "").trim();
+
+async function renderEntry() {
+  const utils = renderWithI18n(<LoginPage />, { locale: "ja" });
+  // 「直近で利用」は Cookie をハイドレーション後に読む
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return utils;
+}
+
+describe("[W-E01] タイトルと、消えるもの", () => {
+  it("見出しは「SwimHubへようこそ」", async () => {
+    await renderEntry();
+    expect(screen.getByRole("heading", { name: ENTRY.title })).toBeInTheDocument();
   });
 
-  it("[V-03] Google ボタンが bg-white クラスを持つ", () => {
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={false}
-      />,
-    );
-    const googleBtn = screen.getByTestId("google-signin-button");
-    expect(googleBtn.className).toContain("bg-white");
+  it("「アカウント作成」「ログイン」の題・サブタイトルは出さない", async () => {
+    await renderEntry();
+    // 旧画面の題・サブタイトルは、キーを消したので文字列で書く (OLD_AUTH_WORDING_JA)。
+    // 旧入口のサブタイトル auth.signin.entrySubtitle は「SwimHubへようこそ」で新しい題と同じなので、見出しが1つであることで見る
+    for (const t of [OLD.signupTitle, OLD.signupSubtitle, ja.auth.signin.title]) {
+      expect(screen.queryByText(t), t).toBeNull();
+    }
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(screen.getAllByText(ENTRY.title)).toHaveLength(1);
   });
 
-  it("[V-03] Google ボタンが border クラスを持つ (Googleブランドガイドライン準拠)", () => {
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={false}
-      />,
-    );
-    const googleBtn = screen.getByTestId("google-signin-button");
-    expect(googleBtn.className).toMatch(/border/);
-  });
-
-  it("[V-04] Apple ボタンが bg-black クラスを持つ", () => {
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={false}
-      />,
-    );
-    const appleBtn = screen.getByTestId("apple-signin-button");
-    expect(appleBtn.className).toContain("bg-black");
-  });
-
-  it("[V-07] loading=true のとき Google ボタンが disabled になる", () => {
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={true}
-      />,
-    );
-    expect(screen.getByTestId("google-signin-button")).toBeDisabled();
-  });
-
-  it("[V-07] loading=true のとき Apple ボタンが disabled になる", () => {
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={true}
-      />,
-    );
-    expect(screen.getByTestId("apple-signin-button")).toBeDisabled();
-  });
-
-  it("[V-07] loading=false のとき Google/Apple ボタンが enabled になる", () => {
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={vi.fn()}
-        loading={false}
-      />,
-    );
-    expect(screen.getByTestId("google-signin-button")).not.toBeDisabled();
-    expect(screen.getByTestId("apple-signin-button")).not.toBeDisabled();
-  });
-
-  it("Google ボタンクリックで onGoogleClick が呼ばれる", async () => {
-    const onGoogle = vi.fn();
-    render(
-      <OAuthButtons
-        onGoogleClick={onGoogle}
-        onAppleClick={vi.fn()}
-        loading={false}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("google-signin-button"));
-    expect(onGoogle).toHaveBeenCalledTimes(1);
-  });
-
-  it("Apple ボタンクリックで onAppleClick が呼ばれる", async () => {
-    const onApple = vi.fn();
-    render(
-      <OAuthButtons
-        onGoogleClick={vi.fn()}
-        onAppleClick={onApple}
-        loading={false}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("apple-signin-button"));
-    expect(onApple).toHaveBeenCalledTimes(1);
+  it("新規登録 (/signup) への行き来のリンクは無い", async () => {
+    const { container } = await renderEntry();
+    expect(screen.queryByTestId("signup-link")).toBeNull();
+    expect(screen.queryByText(OLD.switchToSignup)).toBeNull();
+    expect(screen.queryByText(OLD_CROSS_LINK_PATTERN_JA)).toBeNull();
+    expect(container.querySelector('a[href^="/signup"]')).toBeNull();
   });
 });
 
-// ---------------------------------------------------------------------------
-// [V-05] email-signin-button のゴーストスタイル検証
-// (login/page.tsx の <Link> クラスをコードから検証)
-// ---------------------------------------------------------------------------
-
-describe("[V-05] email-signin-button のゴーストスタイル (コード仕様検証)", () => {
-  it("email-signin-button クラスに border があり bg-black/bg-blue がない", () => {
-    // login/page.tsx line 182 の実装クラスを Sprint Contract 仕様として検証
-    const emailBtnClass =
-      "w-full flex items-center justify-center py-2.5 px-4 border border-gray-300 rounded-xl text-sm font-medium text-gray-500 bg-transparent hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 transition duration-150 ease-in-out";
-
-    expect(emailBtnClass).toMatch(/border/);
-    expect(emailBtnClass).not.toContain("bg-black");
-    expect(emailBtnClass).not.toMatch(/bg-blue|bg-indigo/);
-    // bg-transparent = ゴーストスタイルとして OK
-    expect(emailBtnClass).toContain("bg-transparent");
+describe("[W-E02] 3アプリ共通アカウントの案内", () => {
+  it("「1つのアカウントで、SwimHub・Scanner・Timer すべてのアプリをご利用いただけます」を出す", async () => {
+    await renderEntry();
+    expect(screen.getByText(ENTRY.crossAppNotice)).toBeInTheDocument();
   });
 });
 
-// ---------------------------------------------------------------------------
-// [V-11][V-12][V-13][V-14][V-15][V-16] EmailSignInForm コンポーネント単体テスト
-// ---------------------------------------------------------------------------
-
-describe("EmailSignInForm コンポーネント", () => {
-  beforeEach(() => {
-    mockSignIn.mockResolvedValue({ error: null });
+describe("[W-E03] ボタンの並びと文言", () => {
+  it("Apple → Google → メール の順に並ぶ", async () => {
+    await renderEntry();
+    expect(appleButton().compareDocumentPosition(googleButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(googleButton().compareDocumentPosition(emailButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("[V-11] email input が存在する (data-testid='email-input')", () => {
-    render(<EmailSignInForm />);
-    expect(screen.getByTestId("email-input")).toBeInTheDocument();
+  it("文言は「Appleで続ける」「Googleで続ける」「メールアドレスで続ける」", async () => {
+    await renderEntry();
+    expect(text(appleButton())).toBe(ENTRY.withApple);
+    expect(text(googleButton())).toBe(ENTRY.withGoogle);
+    expect(text(emailButton())).toBe(ENTRY.withEmail);
   });
 
-  it("[V-11] password input が存在する (data-testid='password-input')", () => {
-    render(<EmailSignInForm />);
-    expect(screen.getByTestId("password-input")).toBeInTheDocument();
+  it("「〜でログイン」「Emailでログイン」の旧文言は出ない", async () => {
+    await renderEntry();
+    for (const t of [ja.auth.appleSignin, ja.auth.googleSignin, OLD.signinEmailMethodButton, OLD.appleSignup, OLD.googleSignup]) {
+      expect(screen.queryByText(t), t).toBeNull();
+    }
   });
+});
 
-  it("[V-11] ログインボタン (data-testid='login-button') が存在する", () => {
-    render(<EmailSignInForm />);
-    expect(screen.getByTestId("login-button")).toBeInTheDocument();
-  });
-
-  it("[V-12] email フィールドが required 属性を持つ (空送信バリデーション)", () => {
-    render(<EmailSignInForm />);
-    const emailInput = screen.getByTestId("email-input");
-    expect(emailInput).toHaveAttribute("required");
-  });
-
-  it("[V-12] password フィールドが required 属性を持つ", () => {
-    render(<EmailSignInForm />);
-    const passwordInput = screen.getByTestId("password-input");
-    expect(passwordInput).toHaveAttribute("required");
-  });
-
-  it("[V-13] signIn が 'Invalid login credentials' エラーを返すとエラー表示エリアが現れる", async () => {
-    mockSignIn.mockResolvedValue({
-      error: { message: "Invalid login credentials" },
+describe("[W-E04] Apple・Google を押したとき", () => {
+  it("「Appleで続ける」は signInWithOAuth('apple') を1回だけ呼ぶ (redirectTo を渡さない)", async () => {
+    await renderEntry();
+    await act(async () => {
+      fireEvent.click(appleButton());
     });
-    render(<EmailSignInForm />);
+    expect(signInWithOAuth).toHaveBeenCalledTimes(1);
+    expect(signInWithOAuth.mock.calls[0]).toEqual(["apple"]);
+  });
 
-    await userEvent.type(screen.getByTestId("email-input"), "test@example.com");
-    await userEvent.type(screen.getByTestId("password-input"), "wrongpassword");
-    await userEvent.click(screen.getByTestId("login-button"));
-
-    await waitFor(() => {
-      const errorDiv = document.querySelector(".bg-red-50");
-      expect(errorDiv).toBeTruthy();
+  it("「Googleで続ける」は今と同じ引数で signInWithOAuth('google', …) を1回だけ呼ぶ", async () => {
+    await renderEntry();
+    await act(async () => {
+      fireEvent.click(googleButton());
     });
+    expect(signInWithOAuth).toHaveBeenCalledTimes(1);
+    expect(signInWithOAuth.mock.calls[0]).toEqual([
+      "google",
+      { queryParams: { access_type: "offline", prompt: "consent" } },
+    ]);
+  });
+});
+
+describe("[W-E05] 「メールアドレスで続ける」の行き先", () => {
+  const hrefOf = () => new URL(emailButton().getAttribute("href") ?? "", "http://localhost");
+
+  it("redirect_to が無ければ /login/email (mode を付けない = ログイン側)", async () => {
+    await renderEntry();
+    const url = hrefOf();
+    expect(url.pathname).toBe("/login/email");
+    expect(url.searchParams.get("mode")).toBeNull();
+    expect(url.searchParams.get("redirect_to")).toBeNull();
   });
 
-  it("[V-13] signIn が 'email not confirmed' エラーを返してもエラー表示エリアが現れる", async () => {
-    mockSignIn.mockResolvedValue({
-      error: { message: "email not confirmed" },
+  it("redirect_to があればそのまま引き継ぐ", async () => {
+    h.params = new URLSearchParams({ redirect_to: "/ja/scanner-import/abc?x=1" });
+    await renderEntry();
+    const url = hrefOf();
+    expect(url.pathname).toBe("/login/email");
+    expect(url.searchParams.get("redirect_to")).toBe("/ja/scanner-import/abc?x=1");
+    expect(url.searchParams.get("mode")).toBeNull();
+  });
+});
+
+describe("[W-E06] 「直近で利用」", () => {
+  const CASES = [
+    { method: "apple", button: appleButton },
+    { method: "google", button: googleButton },
+    { method: "email", button: emailButton },
+  ] as const;
+
+  it.each(CASES)("前回が $method なら、そのボタンにだけ付き、説明として読み上げる", async ({ method, button }) => {
+    document.cookie = `${COOKIE}=${method}; Path=/`;
+    await renderEntry();
+
+    await waitFor(() => expect(screen.getAllByText(LAST_USED)).toHaveLength(1));
+    expect(screen.getByTestId(`last-used-badge-${method}`)).toBeInTheDocument();
+    expect(button()).toHaveAccessibleDescription(LAST_USED);
+    for (const other of CASES.filter((c) => c.method !== method)) {
+      expect(screen.queryByTestId(`last-used-badge-${other.method}`)).toBeNull();
+      expect(other.button()).not.toHaveAccessibleDescription(LAST_USED);
+    }
+  });
+
+  it("前回の記録が無ければ、どこにも付かない", async () => {
+    await renderEntry();
+    expect(screen.queryByText(LAST_USED)).toBeNull();
+  });
+});
+
+describe("[W-E07] 1つの処理中は他のボタンを押せない", () => {
+  it("Google の処理中は Apple・Google が押せず、メールのリンクも無効になる", async () => {
+    let finish!: (v: OAuthResult) => void;
+    signInWithOAuth.mockImplementationOnce(() => new Promise<OAuthResult>((resolve) => (finish = resolve)));
+    await renderEntry();
+
+    await act(async () => {
+      fireEvent.click(googleButton());
     });
-    render(<EmailSignInForm />);
+    expect(googleButton()).toBeDisabled();
+    expect(appleButton()).toBeDisabled();
+    expect(emailButton()).toHaveAttribute("aria-disabled", "true");
 
-    await userEvent.type(screen.getByTestId("email-input"), "test@example.com");
-    await userEvent.type(screen.getByTestId("password-input"), "somepassword");
-    await userEvent.click(screen.getByTestId("login-button"));
+    fireEvent.click(appleButton());
+    expect(signInWithOAuth).toHaveBeenCalledTimes(1);
 
-    await waitFor(() => {
-      const errorDiv = document.querySelector(".bg-red-50");
-      expect(errorDiv).toBeTruthy();
+    await act(async () => finish({ error: null }));
+    expect(appleButton()).not.toBeDisabled();
+    expect(emailButton()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("処理中でなければ押せる (ガードが常に効いているだけではない)", async () => {
+    await renderEntry();
+    expect(appleButton()).not.toBeDisabled();
+    expect(googleButton()).not.toBeDisabled();
+    expect(emailButton()).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("[W-E08] エラー", () => {
+  it("Apple の失敗で「Apple認証に失敗しました」を出す", async () => {
+    signInWithOAuth.mockResolvedValueOnce({ error: new Error("x") } as unknown as OAuthResult);
+    await renderEntry();
+    await act(async () => {
+      fireEvent.click(appleButton());
     });
+    expect(screen.getByText(ja.auth.errors.appleFailed)).toBeInTheDocument();
   });
 
-  it("[V-13] signIn 成功時はエラーが表示されない", async () => {
-    mockSignIn.mockResolvedValue({ error: null });
-    render(<EmailSignInForm />);
-
-    await userEvent.type(screen.getByTestId("email-input"), "test@example.com");
-    await userEvent.type(screen.getByTestId("password-input"), "correctpassword");
-    await userEvent.click(screen.getByTestId("login-button"));
-
-    await waitFor(() => {
-      const errorDiv = document.querySelector(".bg-red-50");
-      expect(errorDiv).toBeFalsy();
+  it("Google の失敗で「Google認証に失敗しました」を出す", async () => {
+    signInWithOAuth.mockResolvedValueOnce({ error: new Error("x") } as unknown as OAuthResult);
+    await renderEntry();
+    await act(async () => {
+      fireEvent.click(googleButton());
     });
+    expect(screen.getByText(ja.auth.errors.googleFailed)).toBeInTheDocument();
   });
 
-  it("[V-14] back-to-login-options-link が /login を指す", () => {
-    render(<EmailSignInForm />);
-    const backLink = screen.getByTestId("back-to-login-options-link");
-    expect(backLink).toHaveAttribute("href", "/login");
+  it("URL の ?error=access_denied を今の文言で出す", async () => {
+    h.params = new URLSearchParams({ error: "access_denied" });
+    await renderEntry();
+    expect(screen.getByText(ja.auth.errorMap.accessDenied)).toBeInTheDocument();
   });
+});
 
-  it("[V-15] forgot-password-link が /reset-password を指す", () => {
-    render(<EmailSignInForm />);
-    const forgotLink = screen.getByTestId("forgot-password-link");
-    expect(forgotLink).toHaveAttribute("href", "/reset-password");
-  });
-
-  it("[V-16] signup-link が /signup を指す", () => {
-    render(<EmailSignInForm />);
-    const signupLink = screen.getByTestId("signup-link");
-    expect(signupLink).toHaveAttribute("href", "/signup");
-  });
-
-  it("[V-16] signup-link が控えめなスタイル (text-xs または text-sm) を持つ", () => {
-    render(<EmailSignInForm />);
-    const signupLink = screen.getByTestId("signup-link");
-    const cls = signupLink.className;
-    expect(cls.includes("text-xs") || cls.includes("text-sm")).toBe(true);
-  });
-
-  it("ローディング中はログインボタンが disabled になる", async () => {
-    let resolveSignIn!: (val: unknown) => void;
-    mockSignIn.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSignIn = resolve;
-        }),
+describe("[W-E09] 同意文", () => {
+  it("利用規約 (/terms) とプライバシーポリシー (/privacy) へのリンクを含む同意文を出す", async () => {
+    await renderEntry();
+    const notice = screen.getByTestId("auth-legal-notice");
+    expect(notice.querySelector('a[href="/terms"]')?.textContent).toBe(ja.auth.legal.termsOfService);
+    expect(notice.querySelector('a[href="/privacy"]')?.textContent).toBe(ja.auth.legal.privacyPolicy);
+    expect(notice.textContent).toBe(
+      `${ja.auth.legal.agreePrefix}${ja.auth.legal.termsOfService}${ja.auth.legal.conjunction}${ja.auth.legal.privacyPolicy}${ja.auth.legal.agreeSuffix}`,
     );
-
-    render(<EmailSignInForm />);
-
-    await userEvent.type(screen.getByTestId("email-input"), "test@example.com");
-    await userEvent.type(screen.getByTestId("password-input"), "password123");
-
-    // クリックしてローディング開始 (await しない)
-    const clickPromise = userEvent.click(screen.getByTestId("login-button"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("login-button")).toBeDisabled();
-    });
-
-    // resolve して cleanup
-    resolveSignIn({ error: null });
-    await clickPromise;
-  });
-});
-
-// ---------------------------------------------------------------------------
-// [V-20][V-21] middleware の /login/email ルートガード (コードインスペクション)
-// ---------------------------------------------------------------------------
-
-describe("[V-20][V-21] /login/email の middleware ルートガード", () => {
-  it("[V-20] middleware の authRoutes に /login/email が含まれる (コードインスペクション済み)", () => {
-    // lib/supabase-auth/middleware.ts の authRoutes 配列:
-    //   const authRoutes = ["/login/email", "/login", "/signup", "/reset-password"];
-    // → /login/email が先頭に明示追加されている
-    // → authenticated user が /login/email にアクセスすると /dashboard にリダイレクトされる
-    const authRoutes = ["/login/email", "/login", "/signup", "/reset-password"];
-    expect(authRoutes).toContain("/login/email");
-  });
-
-  it("[V-21] middleware の publicRoutes に /login/email が含まれる (コードインスペクション済み)", () => {
-    // lib/supabase-auth/middleware.ts の publicRoutes 配列に "/login/email" が明示追加済み
-    // → unauthenticated user が /login/email にアクセス可能
-    // → ブラウザ実機確認: /ja/login/email に未認証でアクセスしフォームが表示された (V-10 PASS)
-    const publicRoutes = [
-      "/",
-      "/login/email",
-      "/login",
-      "/signup",
-      "/reset-password",
-      "/auth",
-      "/contact",
-    ];
-    expect(publicRoutes).toContain("/login/email");
   });
 });

@@ -584,31 +584,29 @@
     }
   },
   "auth": {
+    "entry": {
+      "title": "Willkommen bei SwimHub",
+      "withApple": "Weiter mit Apple",
+      "withGoogle": "Weiter mit Google",
+      "withEmail": "Weiter mit E-Mail",
+      "crossAppNotice": "Mit einem Konto nutzen Sie alle Apps: SwimHub, Scanner und Timer"
+    },
+    "emailAuth": {
+      "title": "Weiter mit E-Mail",
+      "tabLogin": "Anmelden",
+      "tabSignup": "Registrieren",
+      "submitLogin": "Anmelden",
+      "submitSignup": "Konto erstellen",
+      "backToLogin": "Zurück zur Anmeldung"
+    },
     "signin": {
       "title": "Anmelden",
-      "subtitle": "Willkommen zurück bei SwimHub",
-      "entrySubtitle": "Willkommen bei SwimHub",
-      "submitButton": "Anmelden",
       "loadingButton": "Wird verarbeitet...",
       "loadingMessage": "Anmeldedaten werden überprüft...",
       "errorTitle": "Anmeldefehler aufgetreten",
       "emailMethodTitle": "Mit E-Mail anmelden",
-      "emailMethodButton": "Mit E-Mail fortfahren",
       "emailPageTitle": "Mit E-Mail anmelden",
-      "emailPageSubtitle": "Geben Sie Ihre E-Mail-Adresse und Ihr Passwort ein",
-      "otherMethods": "Andere Anmeldemethoden",
       "lastUsed": "Zuletzt verwendet"
-    },
-    "signup": {
-      "title": "Konto erstellen",
-      "subtitle": "Neues Konto erstellen",
-      "submitButton": "Konto erstellen",
-      "emailMethodTitle": "Mit E-Mail registrieren",
-      "emailMethodButton": "Mit E-Mail fortfahren",
-      "welcomeTagline": "Starten Sie mit SwimHub",
-      "startButton": "Jetzt loslegen",
-      "continueWithEmail": "Mit E-Mail registrieren",
-      "otherMethods": "Andere Optionen"
     },
     "resetPassword": {
       "title": "Passwort zurücksetzen",
@@ -643,13 +641,8 @@
       "confirmPasswordPlaceholder": "Passwort bestätigen"
     },
     "forgotPassword": "Passwort vergessen?",
-    "switchToSignup": "Noch kein Konto? Hier registrieren",
-    "switchToSignin": "Sie haben bereits ein Konto? Hier anmelden",
     "googleSignin": "Mit Google anmelden",
-    "googleSignup": "Mit Google registrieren",
     "appleSignin": "Mit Apple anmelden",
-    "appleSignup": "Mit Apple registrieren",
-    "orSeparator": "oder",
     "validation": {
       "nameRequired": "Bitte geben Sie Ihren Namen ein.",
       "emailRequired": "Bitte geben Sie Ihre E-Mail-Adresse ein.",
@@ -750,13 +743,6 @@
       "emailConfirmTitle": "Bestätigungs-E-Mail gesendet",
       "emailConfirmation": "Wir haben eine Bestätigungs-E-Mail an Ihre Adresse gesendet. Klicken Sie auf den Link in der E-Mail, um Ihre Registrierung abzuschließen.",
       "emailConfirmationApp": "Wir haben dir eine Bestätigungs-E-Mail gesendet. Öffne den Link in der E-Mail und melde dich nach der Bestätigung wieder in der App an."
-    },
-    "backToLogin": "Zurück zur Anmeldung",
-    "crossLink": {
-      "noAccountPrompt": "Noch kein Konto?",
-      "signupLink": "Registrieren",
-      "haveAccountPrompt": "Bereits ein Konto?",
-      "loginLink": "Anmelden"
     },
     "logoutConfirmMessage": "Möchten Sie sich wirklich abmelden?",
     "redirecting": "Weiterleitung läuft...",

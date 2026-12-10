@@ -138,7 +138,7 @@ export default function LpHero({ t }: LpHeroProps) {
         {/* CTA ボタン */}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 18, marginTop: 36 }} className="lp-hero-ctas lp-hero-ctas-wrap">
           <Link
-            href="/signup"
+            href="/login"
             style={{
               position: "relative",
               display: "inline-flex",

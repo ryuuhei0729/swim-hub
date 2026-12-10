@@ -584,31 +584,29 @@
     }
   },
   "auth": {
+    "entry": {
+      "title": "SwimHubへようこそ",
+      "withApple": "Appleで続ける",
+      "withGoogle": "Googleで続ける",
+      "withEmail": "メールアドレスで続ける",
+      "crossAppNotice": "1つのアカウントで、SwimHub・Scanner・Timer すべてのアプリをご利用いただけます"
+    },
+    "emailAuth": {
+      "title": "メールアドレスで続ける",
+      "tabLogin": "ログイン",
+      "tabSignup": "新規登録",
+      "submitLogin": "ログイン",
+      "submitSignup": "アカウントを作成",
+      "backToLogin": "ログインに戻る"
+    },
     "signin": {
       "title": "ログイン",
-      "subtitle": "SwimHubへようこそ",
-      "entrySubtitle": "SwimHubへようこそ",
-      "submitButton": "ログイン",
       "loadingButton": "処理中...",
       "loadingMessage": "認証情報を確認中...",
       "errorTitle": "認証エラーが発生しました",
       "emailMethodTitle": "メールでログイン",
-      "emailMethodButton": "Emailでログイン",
       "emailPageTitle": "メールでログイン",
-      "emailPageSubtitle": "メールアドレスとパスワードを入力してください",
-      "otherMethods": "他の方法でログイン",
       "lastUsed": "直近で利用"
-    },
-    "signup": {
-      "title": "アカウント作成",
-      "subtitle": "新しいアカウントを作成",
-      "submitButton": "アカウント作成",
-      "emailMethodTitle": "メールで登録",
-      "emailMethodButton": "Emailで作成",
-      "welcomeTagline": "SwimHubを始めましょう",
-      "startButton": "さっそく始める",
-      "continueWithEmail": "メールアドレスで新規登録",
-      "otherMethods": "他の方法で登録"
     },
     "resetPassword": {
       "title": "パスワードリセット",
@@ -643,13 +641,8 @@
       "confirmPasswordPlaceholder": "パスワード確認"
     },
     "forgotPassword": "パスワードを忘れた方はこちら",
-    "switchToSignup": "アカウントをお持ちでない方はこちら",
-    "switchToSignin": "すでにアカウントをお持ちの方はこちら",
     "googleSignin": "Googleでログイン",
-    "googleSignup": "Googleで新規登録",
     "appleSignin": "Appleでログイン",
-    "appleSignup": "Appleで新規登録",
-    "orSeparator": "または",
     "validation": {
       "nameRequired": "名前を入力してください。",
       "emailRequired": "メールアドレスを入力してください。",
@@ -750,13 +743,6 @@
       "emailConfirmTitle": "確認メール送信",
       "emailConfirmation": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。",
       "emailConfirmationApp": "ご登録のメールアドレスに確認メールを送信しました。メール内のリンクを開いて確認が済んだら、アプリに戻ってログインしてください。"
-    },
-    "backToLogin": "ログイン画面に戻る",
-    "crossLink": {
-      "noAccountPrompt": "アカウントをお持ちでない方",
-      "signupLink": "新規登録",
-      "haveAccountPrompt": "すでにアカウントをお持ちの方",
-      "loginLink": "ログイン"
     },
     "logoutConfirmMessage": "ログアウトしますか？",
     "redirecting": "リダイレクト中...",

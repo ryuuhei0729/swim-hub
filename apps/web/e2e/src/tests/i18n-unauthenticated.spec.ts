@@ -118,10 +118,10 @@ test.describe("LP (トップページ) のロケール別 UI", () => {
     const heroText = await heroSection.innerText();
     expect(heroText).toMatch(/[ぁ-ん]/);
 
-    // 無料登録ボタンが日本語
-    const signupButtons = page.locator('a[href*="signup"]');
-    const firstSignupButton = signupButtons.first();
-    await expect(firstSignupButton).toContainText(/無料登録/);
+    // 無料登録ボタンが日本語 (行き先は入口 /ja/login。docs/specs/auth-entry.md で /signup から変わった)
+    const signupButton = page.locator('a[href$="/ja/login"]').filter({ hasText: /無料登録/ }).first();
+    await expect(signupButton).toBeVisible();
+    await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
 
     expect(getErrors()).toHaveLength(0);
   });
@@ -143,10 +143,13 @@ test.describe("LP (トップページ) のロケール別 UI", () => {
     // ひらがな/カタカナが含まれないこと
     expect(heroText).not.toMatch(/[ぁ-んァ-ン]/);
 
-    // 登録ボタンが英語
-    const signupButton = page.locator('a[href*="signup"]').first();
-    const buttonText = await signupButton.textContent();
-    expect(buttonText).not.toMatch(/[ぁ-ん]/);
+    // 登録ボタン (行き先は入口 /en/login) が英語
+    const heroLinks = page.locator("section").first().locator('a[href$="/en/login"]');
+    expect(await heroLinks.count()).toBeGreaterThan(0);
+    for (const text of await heroLinks.allTextContents()) {
+      expect(text).not.toMatch(/[ぁ-ん]/);
+    }
+    await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
 
     expect(getErrors()).toHaveLength(0);
   });
@@ -230,8 +233,10 @@ test.describe("[V-35] MISSING_MESSAGE コンソールエラーなし", () => {
     { path: "/zh/login", label: "zh login" },
     { path: "/ko/login", label: "ko login" },
     { path: "/de/login", label: "de login" },
-    { path: "/ja/signup", label: "ja signup" },
-    { path: "/en/signup", label: "en signup" },
+    { path: "/ja/login/email", label: "ja login-email" },
+    { path: "/en/login/email", label: "en login-email" },
+    { path: "/ja/login/email?mode=signup", label: "ja login-email-signup" },
+    { path: "/en/login/email?mode=signup", label: "en login-email-signup" },
     { path: "/ja/reset-password", label: "ja reset-password" },
     { path: "/en/reset-password", label: "en reset-password" },
   ];
@@ -304,8 +309,9 @@ test.describe("pricing ページのロケール別 UI", () => {
     const h1 = page.locator("h1").first();
     await expect(h1).toContainText(/料金プラン/);
 
-    // 「無料で始める」ボタンが日本語
-    const startButton = page.locator('a[href*="signup"]').first();
+    // 「無料で始める」ボタンが日本語 (行き先は入口 /ja/login。最後の CTA の行)
+    await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
+    const startButton = page.locator('a[href$="/ja/login"]').last();
     const buttonText = await startButton.textContent();
     expect(buttonText).not.toMatch(/^[A-Za-z]/);
   });

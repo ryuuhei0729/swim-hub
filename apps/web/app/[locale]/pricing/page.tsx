@@ -152,7 +152,7 @@ export default async function PricingPage({
                   {tNav("login")}
                 </Link>
                 <Link
-                  href="/signup"
+                  href="/login"
                   className="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
                 >
                   {tNav("signup")}
@@ -198,7 +198,7 @@ export default async function PricingPage({
                   </li>
                 </ul>
                 <Link
-                  href="/signup"
+                  href="/login"
                   className="w-full inline-flex items-center justify-center px-4 py-3 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 transition-colors"
                 >
                   {tFree("startButton")}
@@ -230,7 +230,7 @@ export default async function PricingPage({
                   ))}
                 </ul>
                 <Link
-                  href="/signup"
+                  href="/login"
                   className="w-full inline-flex items-center justify-center px-4 py-3 border border-transparent rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
                 >
                   {tPremium("startButton")}
@@ -316,7 +316,7 @@ export default async function PricingPage({
             <p className="text-base text-blue-100 mb-8">{tCta("subtitle")}</p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link
-                href="/signup"
+                href="/login"
                 className="inline-flex items-center justify-center bg-white text-blue-600 hover:bg-blue-50 px-8 py-3 rounded-lg text-base font-semibold transition-colors shadow-lg"
               >
                 {tNav("signup")}

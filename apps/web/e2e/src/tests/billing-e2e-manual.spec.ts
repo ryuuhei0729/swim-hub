@@ -59,8 +59,8 @@ async function createFreeUser(page: Page, suffix: string = "") {
   const email = `billing-free-${timestamp}${suffix}@swimhub.com`;
   const password = "TestPass123!";
 
-  // サインアップフォームは OAuth 優先の再設計により /signup/email に分離された
-  await page.goto(`${URLS.SIGNUP}/email`);
+  // 新規登録はメール画面の新規登録側 (/login/email?mode=signup。旧 /signup/email)
+  await page.goto(URLS.SIGNUP_EMAIL);
   await page.fill('[data-testid="signup-name-input"]', `テスト太郎${suffix}`);
   await page.fill('[data-testid="email-input"]', email);
   await page.fill('[data-testid="password-input"]', password);

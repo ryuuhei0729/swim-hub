@@ -4,7 +4,7 @@ import { useEffect, useRef, Suspense } from "react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
-import { EmailSignInForm } from "@/components/auth";
+import { EmailAuthForm } from "@/components/auth";
 import { useAuth } from "@/contexts";
 import { useFullPageRouter } from "@/i18n/fullPageNavigation";
 import { FullScreenLoading } from "@/components/ui/LoadingSpinner";
@@ -25,7 +25,8 @@ export default function LoginEmailPage() {
 
 function LoginEmailContent() {
   const { user, session, loading } = useAuth();
-  const isAuthenticated = !!user && !!session;
+  // メール未確認の仮セッション (登録直後) の人は送らない。確認メールの案内が消えてしまうため
+  const shouldRedirect = !!user && !!session && !!user.email_confirmed_at;
   // ログイン後はページを読み直す (前のユーザーの画面のキャッシュを使い回さない)
   const router = useFullPageRouter();
   const searchParams = useSearchParams();
@@ -33,24 +34,32 @@ function LoginEmailContent() {
   const tSignin = useTranslations("auth.signin");
 
   useEffect(() => {
-    if (!loading && isAuthenticated && !hasRedirectedRef.current) {
+    if (!loading && shouldRedirect && !hasRedirectedRef.current) {
       hasRedirectedRef.current = true;
       const redirectTo = resolveSafeLocalRedirect(searchParams.get("redirect_to"));
       router.push(redirectTo);
     }
-  }, [isAuthenticated, loading, router, searchParams]);
+  }, [shouldRedirect, loading, router, searchParams]);
 
   if (loading) {
     return <FullScreenLoading message={tSignin("loadingMessage")} />;
   }
 
-  if (isAuthenticated) {
+  if (shouldRedirect) {
     return null;
   }
 
+  const rawRedirectTo = searchParams.get("redirect_to");
+  const backHref = rawRedirectTo
+    ? `/login?redirect_to=${encodeURIComponent(rawRedirectTo)}`
+    : "/login";
+
   return (
     <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-blue-50">
-      <EmailSignInForm />
+      <EmailAuthForm
+        initialMode={searchParams.get("mode") === "signup" ? "signup" : "login"}
+        backHref={backHref}
+      />
     </div>
   );
 }

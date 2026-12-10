@@ -56,7 +56,10 @@ export const SELECTORS = {
  */
 export const URLS = {
   LOGIN: "/ja/login",
-  SIGNUP: "/ja/signup",
+  /** メール画面 (ログイン側)。ログインと新規登録は同じ画面のタブで切り替える */
+  LOGIN_EMAIL: "/ja/login/email",
+  /** メール画面の新規登録側 (旧 /ja/signup/email はここへ恒久リダイレクトされる) */
+  SIGNUP_EMAIL: "/ja/login/email?mode=signup",
   DASHBOARD: "/ja/dashboard",
   PRACTICE: "/ja/practice",
   RECORD: "/ja/record",

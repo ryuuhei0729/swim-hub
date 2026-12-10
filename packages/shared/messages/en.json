@@ -581,31 +581,29 @@
     }
   },
   "auth": {
+    "entry": {
+      "title": "Welcome to SwimHub",
+      "withApple": "Continue with Apple",
+      "withGoogle": "Continue with Google",
+      "withEmail": "Continue with email",
+      "crossAppNotice": "One account works across all SwimHub, Scanner, and Timer apps"
+    },
+    "emailAuth": {
+      "title": "Continue with email",
+      "tabLogin": "Log in",
+      "tabSignup": "Sign up",
+      "submitLogin": "Log in",
+      "submitSignup": "Create account",
+      "backToLogin": "Back to log in"
+    },
     "signin": {
       "title": "Log In",
-      "subtitle": "Welcome back to SwimHub",
-      "entrySubtitle": "Welcome to SwimHub",
-      "submitButton": "Log In",
       "loadingButton": "Logging in...",
       "loadingMessage": "Checking authentication...",
       "errorTitle": "Authentication error",
       "emailMethodTitle": "Log in with email",
-      "emailMethodButton": "Continue with email",
       "emailPageTitle": "Log in with email",
-      "emailPageSubtitle": "Enter your email address and password",
-      "otherMethods": "Other login options",
       "lastUsed": "Last used"
-    },
-    "signup": {
-      "title": "Create Account",
-      "subtitle": "Create a new account",
-      "submitButton": "Create Account",
-      "emailMethodTitle": "Sign up with email",
-      "emailMethodButton": "Continue with email",
-      "welcomeTagline": "Let's get started with SwimHub",
-      "startButton": "Get started",
-      "continueWithEmail": "Sign up with email",
-      "otherMethods": "Other sign-up options"
     },
     "resetPassword": {
       "title": "Reset Password",
@@ -640,13 +638,8 @@
       "confirmPasswordPlaceholder": "Confirm password"
     },
     "forgotPassword": "Forgot your password?",
-    "switchToSignup": "Don't have an account? Sign up",
-    "switchToSignin": "Already have an account? Log in",
     "googleSignin": "Log in with Google",
-    "googleSignup": "Sign up with Google",
     "appleSignin": "Log in with Apple",
-    "appleSignup": "Sign up with Apple",
-    "orSeparator": "or",
     "validation": {
       "nameRequired": "Please enter your name.",
       "emailRequired": "Please enter your email address.",
@@ -747,13 +740,6 @@
       "emailConfirmTitle": "Confirmation email sent",
       "emailConfirmation": "We sent a confirmation email to your address. Click the link in the email to complete your registration.",
       "emailConfirmationApp": "We sent a confirmation email to your address. After you open the link in the email to confirm, come back to the app and log in."
-    },
-    "backToLogin": "Back to login",
-    "crossLink": {
-      "noAccountPrompt": "Don't have an account?",
-      "signupLink": "Sign up",
-      "haveAccountPrompt": "Already have an account?",
-      "loginLink": "Log in"
     },
     "logoutConfirmMessage": "Are you sure you want to log out?",
     "redirecting": "Redirecting...",

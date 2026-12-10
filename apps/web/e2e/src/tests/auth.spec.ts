@@ -13,6 +13,11 @@ import { generateTestEmail, generateTestPassword } from "../utils/test-data";
  * - TC-AUTH-004: 未認証アクセス制御
  * - TC-AUTH-005: サインアップ
  * - TC-AUTH-006: パスワードリセット
+ * - TC-AUTH-007a: メール画面のログイン | 新規登録 の切り替え
+ * - TC-AUTH-007b: 入口から新規登録へ (行き来のリンクは無く、メール画面のタブで切り替える)
+ *
+ * 2026-12-10 (docs/specs/auth-entry.md): 入口を /login の1画面にまとめ、/signup・/signup/email を消した。
+ * 新規登録は /login/email の新規登録側 (?mode=signup) で行う。入口とメール画面の詳しい E2E は auth-entry.spec.ts。
  */
 
 /**
@@ -139,8 +144,10 @@ test.describe("認証フローのテスト", () => {
     await page.waitForLoadState("networkidle");
 
     // ステップ1: ヘッダーのユーザーメニューボタンをクリック
-    // デスクトップ版のユーザーメニューボタン（rounded-fullクラスを持つボタン）を選択
-    const userMenuButton = page.locator("header button.rounded-full");
+    // デスクトップ版のユーザーメニューボタン（rounded-fullクラスを持つボタン）を選択。
+    // 2026-12-06 (#360) からヘッダーにお知らせのボタン (header-notices-button) も rounded-full で並ぶので除く
+    // (CI ではこのテストが skip されるため、ローカルでだけ strict mode violation で落ちていた)
+    const userMenuButton = page.locator('header button.rounded-full:not([data-testid="header-notices-button"])');
     await userMenuButton.click();
     await page.waitForTimeout(500); // ドロップダウンが開くのを待つ
 
@@ -186,8 +193,8 @@ test.describe("認証フローのテスト", () => {
    * 新規ユーザー登録フロー
    */
   test("TC-AUTH-005: サインアップ", async ({ page }) => {
-    // ステップ1: サインアップページに移動 (OAuth 優先の再設計によりフォームは /signup/email)
-    await page.goto(`${URLS.SIGNUP}/email`);
+    // ステップ1: メール画面の新規登録側に移動 (旧 /signup/email)
+    await page.goto(URLS.SIGNUP_EMAIL);
     await page.waitForLoadState("networkidle");
 
     // ステップ2: サインアップフォームが表示されることを確認
@@ -259,52 +266,62 @@ test.describe("認証フローのテスト", () => {
   });
 
   /**
-   * TC-AUTH-007a: サインアップ画面のモード切り替え
-   * /signup/email の AuthForm でサインアップ↔ログインモードを切り替える
+   * TC-AUTH-007a: メール画面のログイン | 新規登録 の切り替え
+   * タブで切り替えると、メールアドレスは残り、パスワードは消える
    */
-  test("TC-AUTH-007a: サインアップ画面のモード切り替え", async ({ page }) => {
-    // ステップ1: サインアップページ (メール) に移動
-    await page.goto(`${URLS.SIGNUP}/email`);
+  test("TC-AUTH-007a: メール画面のログイン | 新規登録 の切り替え", async ({ page }) => {
+    // ステップ1: メール画面の新規登録側に移動
+    await page.goto(URLS.SIGNUP_EMAIL);
     await page.waitForLoadState("networkidle");
 
-    // ステップ2: サインアップフォームが表示されることを確認
+    // ステップ2: 新規登録のフォームが表示されることを確認
     await page.waitForSelector('[data-testid="signup-button"]', { timeout: 10000 });
-    await expect(page.locator('[data-testid="signup-button"]')).toBeVisible();
+    await expect(page.locator('[data-testid="email-auth-tab-signup"]')).toHaveAttribute("aria-selected", "true");
+    await page.fill('[data-testid="email-input"]', "toggle@example.com");
+    await page.fill('[data-testid="password-input"]', "Test1234!");
 
-    // ステップ3: モード切り替えボタンをクリック
-    const toggleButton = page.locator('[data-testid="toggle-auth-mode-button"]');
-    await toggleButton.click();
+    // ステップ3: ログインのタブに切り替える
+    await page.click('[data-testid="email-auth-tab-login"]');
 
-    // ステップ4: ログインフォームに切り替わることを確認
+    // ステップ4: ログインのフォームに切り替わり、メールは残り、パスワードは消える
     await expect(page.locator('[data-testid="login-button"]')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('[data-testid="signup-name-input"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="email-input"]')).toHaveValue("toggle@example.com");
+    await expect(page.locator('[data-testid="password-input"]')).toHaveValue("");
 
-    // ステップ5: 再度モード切り替えボタンをクリック
-    await toggleButton.click();
+    // ステップ5: 新規登録のタブに戻す
+    await page.click('[data-testid="email-auth-tab-signup"]');
 
-    // ステップ6: サインアップフォームに戻ることを確認
+    // ステップ6: 新規登録のフォームに戻る
     await expect(page.locator('[data-testid="signup-button"]')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('[data-testid="signup-name-input"]')).toBeVisible();
+    await expect(page.locator('[data-testid="email-input"]')).toHaveValue("toggle@example.com");
+
+    // 旧 AuthForm のモード切り替えボタンは無い
+    await expect(page.locator('[data-testid="toggle-auth-mode-button"]')).toHaveCount(0);
   });
 
   /**
-   * TC-AUTH-007b: ログイン画面からサインアップ画面への遷移
-   * /login/email にはモード切替ボタンは無く、サインアップへの誘導リンクで遷移する
+   * TC-AUTH-007b: 入口から新規登録へ
+   * 入口・メール画面に「アカウントをお持ちでない方」のリンクは無く、メール画面のタブで新規登録に移る
    */
-  test("TC-AUTH-007b: ログイン画面のリンクからサインアップ画面へ遷移", async ({ page }) => {
-    // ステップ1: ログインページ (メール) に移動
-    await page.goto(`${URLS.LOGIN}/email`);
+  test("TC-AUTH-007b: 入口から新規登録へ (行き来のリンクは無く、タブで切り替える)", async ({ page }) => {
+    // ステップ1: 入口に移動
+    await page.goto(URLS.LOGIN);
     await page.waitForLoadState("networkidle");
 
-    // ステップ2: ログインフォームが表示されることを確認
-    await page.waitForSelector('[data-testid="login-button"]', { timeout: 10000 });
-    await expect(page.locator('[data-testid="login-button"]')).toBeVisible();
+    // ステップ2: 新規登録への行き来のリンクが無いことを確認
+    await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "アカウントをお持ちでない方はこちら" })).toHaveCount(0);
 
-    // ステップ3: 「アカウントをお持ちでない方はこちら」リンクをクリック
-    await page.getByRole("link", { name: "アカウントをお持ちでない方はこちら" }).click();
+    // ステップ3: 「メールアドレスで続ける」でメール画面のログイン側が開く
+    await page.click('[data-testid="email-signin-button"]');
+    await page.waitForURL((url) => url.pathname === "/ja/login/email", { timeout: 10000 });
+    await expect(page.locator('[data-testid="email-auth-tab-login"]')).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
 
-    // ステップ4: サインアップページに遷移することを確認
-    await page.waitForURL("**/ja/signup**", { timeout: 10000 });
-    expect(page.url()).toContain("/ja/signup");
+    // ステップ4: 新規登録のタブで新規登録のフォームが出る
+    await page.click('[data-testid="email-auth-tab-signup"]');
+    await expect(page.locator('[data-testid="signup-name-input"]')).toBeVisible({ timeout: 5000 });
   });
 });

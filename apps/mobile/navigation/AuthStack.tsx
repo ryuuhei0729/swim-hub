@@ -2,10 +2,7 @@ import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "./types";
 import { WelcomeScreen } from "@/screens/WelcomeScreen";
-import { GetStartedScreen } from "@/screens/GetStartedScreen";
-import { LoginMethodScreen } from "@/screens/LoginMethodScreen";
-import { EmailLoginScreen } from "@/screens/EmailLoginScreen";
-import { EmailSignupScreen } from "@/screens/EmailSignupScreen";
+import { EmailAuthScreen } from "@/screens/EmailAuthScreen";
 import { ResetPasswordScreen } from "@/screens/ResetPasswordScreen";
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
@@ -26,10 +23,7 @@ export const AuthStack: React.FC = () => {
       }}
     >
       <Stack.Screen name="Welcome" component={WelcomeScreen} />
-      <Stack.Screen name="GetStarted" component={GetStartedScreen} />
-      <Stack.Screen name="LoginMethod" component={LoginMethodScreen} />
-      <Stack.Screen name="EmailLogin" component={EmailLoginScreen} />
-      <Stack.Screen name="EmailSignup" component={EmailSignupScreen} />
+      <Stack.Screen name="EmailAuth" component={EmailAuthScreen} />
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
     </Stack.Navigator>
   );

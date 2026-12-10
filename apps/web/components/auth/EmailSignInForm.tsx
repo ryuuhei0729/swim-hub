@@ -47,8 +47,14 @@ function formatSignInError(err: unknown, tErrors: ReturnType<typeof useTranslati
   return tErrors("unexpected");
 }
 
-export const EmailSignInForm: React.FC = () => {
-  const [email, setEmail] = useState("");
+interface EmailSignInFormProps {
+  /** メールアドレスは新規登録側と共有するので、親が持つ */
+  email: string;
+  onEmailChange: (email: string) => void;
+}
+
+/** メール画面のログイン側 */
+export const EmailSignInForm: React.FC<EmailSignInFormProps> = ({ email, onEmailChange }) => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +63,7 @@ export const EmailSignInForm: React.FC = () => {
   const tFields = useTranslations("auth.fields");
   const tErrors = useTranslations("auth.errors");
   const tAuth = useTranslations("auth");
+  const tEmailAuth = useTranslations("auth.emailAuth");
 
   const { signIn } = useAuth();
   // ログイン後はページを読み直す (前のユーザーの画面のキャッシュを使い回さない)
@@ -84,14 +91,7 @@ export const EmailSignInForm: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md w-full space-y-4 sm:space-y-6 bg-white p-4 sm:p-8 rounded-2xl shadow-xl">
-      <div className="text-center">
-        <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 mb-2">
-          {tSignin("emailPageTitle")}
-        </h2>
-        <p className="text-xs sm:text-sm text-gray-600">{tSignin("emailPageSubtitle")}</p>
-      </div>
-
+    <div className="space-y-4 sm:space-y-6">
       {error && (
         <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg">
           <div className="flex items-start">
@@ -136,7 +136,7 @@ export const EmailSignInForm: React.FC = () => {
               autoFocus
               autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => onEmailChange(e.target.value)}
               disabled={loading}
               className="pl-10 mt-1 block w-full rounded-lg border border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm py-3 px-3 transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed"
               placeholder="your@email.com"
@@ -195,26 +195,9 @@ export const EmailSignInForm: React.FC = () => {
           data-testid="login-button"
           className="w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition duration-150 ease-in-out shadow-md"
         >
-          {loading ? tSignin("loadingButton") : tSignin("submitButton")}
+          {loading ? tSignin("loadingButton") : tEmailAuth("submitLogin")}
         </button>
       </form>
-
-      <div className="text-center space-y-3 pt-2">
-        <Link
-          href="/login"
-          className="block text-sm font-medium text-blue-600 hover:text-blue-800 transition duration-150 ease-in-out"
-          data-testid="back-to-login-options-link"
-        >
-          {tSignin("otherMethods")}
-        </Link>
-        <Link
-          href="/signup"
-          className="block text-xs text-blue-600 hover:text-blue-800 transition duration-150 ease-in-out"
-          data-testid="signup-link"
-        >
-          {tAuth("switchToSignup")}
-        </Link>
-      </div>
     </div>
   );
 };

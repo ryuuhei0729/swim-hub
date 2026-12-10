@@ -1,691 +1,279 @@
 /**
- * Sprint Contract 検証: サインアップ メール確認待ちバグ修正 (v2)
+ * 新規登録の後 (確認メール待ち) と、登録直後の仮セッション — 入口を1画面にまとめた後 (S web)
  *
- * 背景: サインアップ成功時に Supabase が仮セッション付き SIGNED_IN を発行し
- * isAuthenticated=true になると、signup/page.tsx の useEffect が即 /onboarding
- * へリダイレクトし、緑ボックス+リンクが消えるバグが存在した。
- *
- * 修正 (v3): signup/page.tsx でリダイレクト判定を
- * `isEmailVerified = !!user?.email_confirmed_at` に変更（confirmed_at フォールバック削除）。
- * さらに hasRedirectedRef で router.push の二重発火をガード。
- * メール未確認の仮セッションではリダイレクトされず緑ボックスが維持される。
- * AuthForm は onEmailConfirmationPending prop を撤去（v0 相当に戻した）。
+ * 背景 (旧 v1〜v3): 新規登録の直後に Supabase がメール未確認の仮セッション付き SIGNED_IN を出すと、
+ * isAuthenticated=true になったページが即座にリダイレクトし、確認メールの案内が消えるバグがあった。
+ * 旧 signup/page.tsx は `isEmailVerified = !!user?.email_confirmed_at` のときだけ送る分岐で直した。
+ * docs/specs/auth-entry.md 3 (S web) は「今の signup/page.tsx の分岐を残す」とし、
+ * 入口 (/login) とメール画面 (/login/email) の両方が、メール未確認の仮セッションの人を送らない。
  *
  * Verification Checklist:
- * [V-01] サインアップ成功でメール確認ボックスが表示され状態が維持される
- * [V-02] 緑ボックス内「ログイン画面に戻る」リンクが /[locale]/login に遷移する
- * [V-03] signin フローに影響がない（onSuccess コールバック分岐の確認）
- * [V-04] signup エラー時はメール確認ボックスが表示されない
+ *   [V-01] 新規登録に成功すると確認メールの案内を出し、フォームは隠れる (成功条件 7)
+ *   [V-02] 案内の「ログインに戻る」で、同じ画面のログイン側がメールアドレス入力済み・パスワード空で開く
+ *          (成功条件 7。旧版は /login へのリンクだった)。redirect_to も保つ (成功条件 14)
+ *   [V-03] 登録済みのメールで新規登録すると「既に登録されています」と案内付きで出し、確認メールの案内は出さない
+ *          (成功条件 8。今の挙動のまま #96)。それ以外の失敗でも確認メールの案内は出さない
+ *   [V-05] email_confirmed_at=null の仮セッションでは、入口もメール画面もリダイレクトせず画面を出す
+ *   [V-06] email_confirmed_at があるログイン済みの人は、入口でもメール画面でもダッシュボード (または redirect_to) へ
+ *          送られる (成功条件 13)。旧 signup ページの送り先 /onboarding ではない
+ *          (オンボーディング未完了の人は (authenticated) の layout が /onboarding へ送る)
  *
- * Reviewer 要求の追加検証 (v2 ガード直接テスト):
- * [V-05] email_confirmed_at=null のとき isAuthenticated=true でも /onboarding にリダイレクトされない
- * [V-06] email_confirmed_at がセット済みのとき /onboarding に遷移する
+ * 2026-12-10: 旧版は AuthForm (mode=signup) と SignupPage (/signup) を直接描画し、next-intl を手書きの
+ * 翻訳表でモックしていた。/signup・/signup/email のページを消して /login・/login/email に寄せたので、
+ * 新しいページを本物の messages で描画する形に書き換えた。
  */
 
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Session, User } from "@supabase/supabase-js";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { AuthContextType } from "@swim-hub/shared/types/auth";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import jaJson from "@apps/shared/messages/ja.json";
+import { withAuthEntryKeys } from "@apps/shared/__tests__/helpers/authEntryMessages";
+import LoginPage from "@/app/[locale]/(unauthenticated)/login/page";
+import LoginEmailPage from "@/app/[locale]/(unauthenticated)/login/email/page";
+import { useAuth } from "@/contexts";
+import { buildAuthContext } from "../../utils/authContext";
+import { renderWithI18n } from "../../utils/render";
 
-// ---------------------------------------------------------------------------
-// モック設定
-// ---------------------------------------------------------------------------
+// auth.entry.* / auth.emailAuth.* は Developer が足すまで JSON に無いので、型だけ Contract のキーを足す
+const ja = withAuthEntryKeys(jaJson);
 
-const mockSignIn = vi.fn();
-const mockSignUp = vi.fn();
-const mockSignInWithOAuth = vi.fn();
+const h = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  router: { push: vi.fn(), replace: vi.fn() },
+}));
 
-// useAuth のデフォルトモック（各テストで上書き可能）
-// テスト用の AuthContextType ヘルパー: 型安全にモックデータを生成する
-function makeAuthContext(overrides: Record<string, unknown>): AuthContextType {
-  return {
-    signIn: mockSignIn,
-    signUp: mockSignUp,
-    signInWithOAuth: mockSignInWithOAuth,
-    user: null,
-    session: null,
-    loading: false,
-    isAuthenticated: false,
-    ...overrides,
-  } as unknown as AuthContextType;
+vi.mock("@/contexts");
+vi.mock("@/i18n/navigation");
+vi.mock("@/i18n/fullPageNavigation", () => ({ useFullPageRouter: () => h.router }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => h.params }));
+
+type SignIn = AuthContextType["signIn"];
+type SignUp = AuthContextType["signUp"];
+type SignUpResult = Awaited<ReturnType<SignUp>>;
+
+/** Supabase の AuthError の形をしたテスト用の失敗 */
+const failed = (error: Record<string, unknown>) => ({ data: null, error }) as unknown as SignUpResult;
+
+let signUp: Mock<SignUp>;
+let signIn: Mock<SignIn>;
+
+beforeEach(() => {
+  h.params = new URLSearchParams();
+  signUp = vi.fn<SignUp>(
+    async () => ({ data: { user: { id: "new-user" }, session: null }, error: null }) as unknown as SignUpResult,
+  );
+  signIn = vi.fn<SignIn>(async () => ({ data: null, error: null }));
+  vi.mocked(useAuth).mockReturnValue(buildAuthContext({ user: null, session: null, signUp, signIn }));
+});
+
+const emailInput = () => screen.getByTestId("email-input") as HTMLInputElement;
+const passwordInput = () => screen.getByTestId("password-input") as HTMLInputElement;
+
+function renderSignup(query: Record<string, string> = {}) {
+  h.params = new URLSearchParams({ mode: "signup", ...query });
+  return renderWithI18n(<LoginEmailPage />, { locale: "ja" });
 }
 
-const mockUseAuth = vi.fn(() => makeAuthContext({}));
-
-vi.mock("@/contexts", () => ({
-  useAuth: () => mockUseAuth(),
-}));
-
-// useTranslations: auth namespace 内のキーを実際のキー名で返す
-vi.mock("next-intl", () => ({
-  useTranslations: vi.fn((namespace?: string) => {
-    const translations: Record<string, string> = {
-      // auth (root)
-      "signin.title": "ログイン",
-      "signin.subtitle": "SwimHubへようこそ",
-      "signin.submitButton": "ログイン",
-      "signin.loadingMessage": "ロード中...",
-      "signup.title": "アカウント作成",
-      "signup.subtitle": "新しいアカウントを作成",
-      "signup.submitButton": "アカウント作成",
-      "success.emailConfirmTitle": "確認メール送信",
-      "success.emailConfirmation": "ご登録のメールアドレスに確認メールを送信しました。",
-      "backToLogin": "ログイン画面に戻る",
-      "forgotPassword": "パスワードを忘れた方はこちら",
-      "switchToSignup": "アカウントをお持ちでない方はこちら",
-      "switchToSignin": "すでにアカウントをお持ちの方はこちら",
-      "googleSignin": "Googleでログイン",
-      "googleSignup": "Googleでサインアップ",
-      "appleSignin": "Appleでログイン",
-      "appleSignup": "Appleでサインアップ",
-      "orSeparator": "または",
-      // auth.fields
-      "fields.email": "メールアドレス",
-      "fields.password": "パスワード",
-      "fields.name": "名前",
-      "fields.gender": "性別",
-      "fields.birthday": "生年月日",
-      "fields.genderMale": "男性",
-      "fields.genderFemale": "女性",
-      // auth.validation
-      "validation.nameRequired": "名前を入力してください。",
-      "validation.passwordMinLength": "パスワードは6文字以上で入力してください。",
-      "validation.passwordLowercase": "パスワードに小文字を含めてください。",
-      "validation.passwordUppercase": "パスワードに大文字を含めてください。",
-      "validation.passwordDigit": "パスワードに数字を含めてください。",
-      "validation.passwordSymbol": "パスワードに記号を含めてください。",
-      // auth.errors
-      "errors.unexpected": "予期しないエラーが発生しました。",
-      "errors.invalidCredentials": "メールアドレスまたはパスワードが正しくありません。",
-      "errors.tooManyRequests": "しばらく時間をおいてから再度お試しください。",
-      "errors.userAlreadyRegistered": "このメールアドレスはすでに登録されています。",
-      "errors.weakPassword": "パスワードが弱すぎます。",
-      "errors.captchaRequired": "reCAPTCHAを完了してください。",
-      "errors.rateLimitExceeded": "リクエストが多すぎます。しばらく待ってからお試しください。",
-      "errors.networkError": "ネットワークエラーが発生しました。",
-      "errors.googleFailed": "Google認証に失敗しました。",
-      "errors.appleFailed": "Apple認証に失敗しました。",
-      // auth.passwordRequirements
-      "passwordRequirements.title": "パスワード要件",
-      "passwordRequirements.minLength": "6文字以上",
-      "passwordRequirements.lowercase": "小文字を含む",
-      "passwordRequirements.uppercase": "大文字を含む",
-      "passwordRequirements.digit": "数字を含む",
-      "passwordRequirements.symbol": "記号を含む",
-      // auth.signin (for SignupPage)
-      "auth.signin.loadingMessage": "ロード中...",
-      // common
-      "common.processing": "処理中...",
-    };
-
-    return (key: string) => {
-      if (!namespace || namespace === "auth") {
-        return translations[key] ?? translations[`auth.${key}`] ?? key;
-      }
-      if (namespace === "auth.fields") {
-        return translations[`fields.${key}`] ?? key;
-      }
-      if (namespace === "auth.validation") {
-        return translations[`validation.${key}`] ?? key;
-      }
-      if (namespace === "auth.errors") {
-        return translations[`errors.${key}`] ?? key;
-      }
-      if (namespace === "auth.passwordRequirements") {
-        return translations[`passwordRequirements.${key}`] ?? key;
-      }
-      if (namespace === "auth.signin") {
-        return translations[`signin.${key}`] ?? key;
-      }
-      if (namespace === "common") {
-        return translations[`common.${key}`] ?? key;
-      }
-      return key;
-    };
-  }),
-  useLocale: vi.fn(() => "ja"),
-}));
-
-// @/i18n/navigation mock
-const mockRouterPush = vi.fn();
-// ログイン・ログアウト直後の遷移はページ全体を読み直す useFullPageRouter を使う
-// (前のユーザーの画面のキャッシュを使い回さないため)。渡すパスの検証は従来どおり同じモックで行う。
-vi.mock("@/i18n/fullPageNavigation", () => ({
-  useFullPageRouter: vi.fn(() => ({ push: mockRouterPush, replace: vi.fn() })),
-}));
-
-vi.mock("@/i18n/navigation", () => ({
-  useRouter: vi.fn(() => ({
-    push: mockRouterPush,
-    replace: vi.fn(),
-    prefetch: vi.fn(),
-  })),
-  usePathname: vi.fn(() => "/ja/signup"),
-  Link: ({
-    href,
-    children,
-    ...props
-  }: {
-    href: string;
-    children: React.ReactNode;
-    [key: string]: unknown;
-  }) => (
-    <a href={`/ja${href}`} {...props}>
-      {children}
-    </a>
-  ),
-  redirect: vi.fn(),
-}));
-
-// @/components/ui/LoadingSpinner mock
-vi.mock("@/components/ui/LoadingSpinner", () => ({
-  FullScreenLoading: ({ message }: { message: string }) => (
-    <div data-testid="full-screen-loading">{message}</div>
-  ),
-}));
-
-// BirthdayInput mock
-vi.mock("@/components/ui/BirthdayInput", () => ({
-  default: ({
-    label,
-    onChange,
-  }: {
-    label: string;
-    value: string;
-    onChange: (v: string) => void;
-  }) => (
-    <div>
-      <label>{label}</label>
-      <input
-        type="date"
-        onChange={(e) => onChange(e.target.value)}
-        data-testid="birthday-input"
-      />
-    </div>
-  ),
-}));
-
-// ---------------------------------------------------------------------------
-// テスト本体
-// ---------------------------------------------------------------------------
-
-import { AuthForm } from "@/components/auth/AuthForm";
-import SignupPage from "@/app/[locale]/(unauthenticated)/signup/page";
+async function fillAndSubmitSignup(email = "test@example.com") {
+  fireEvent.change(screen.getByTestId("signup-name-input"), { target: { value: "テストユーザー" } });
+  fireEvent.change(emailInput(), { target: { value: email } });
+  fireEvent.change(passwordInput(), { target: { value: "Test1234!" } });
+  await act(async () => {
+    fireEvent.submit(screen.getByTestId("signup-button").closest("form")!);
+  });
+}
 
 // ===========================================================================
-// [V-01〜V-04] AuthForm コンポーネント単体テスト
-// ===========================================================================
 
-describe("[V-01] サインアップ成功時のメール確認ボックス表示と状態維持", () => {
-  beforeEach(() => {
-    mockUseAuth.mockReturnValue(makeAuthContext({}));
+describe("[V-01] 新規登録に成功すると確認メールの案内を出す", () => {
+  it("確認メールの案内 (題と本文) を出し、フォームと送信ボタンは隠れる", async () => {
+    renderSignup();
+    await fillAndSubmitSignup();
+
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(ja.auth.success.emailConfirmTitle)).toBeInTheDocument();
+    expect(screen.getByText(ja.auth.success.emailConfirmation)).toBeInTheDocument();
+    expect(screen.queryByTestId("signup-button")).toBeNull();
+    expect(screen.queryByTestId("signup-name-input")).toBeNull();
   });
 
-  it("signup 成功後に緑のメール確認ボックスが表示される", async () => {
-    mockSignUp.mockResolvedValueOnce({ error: null });
-
-    render(<AuthForm mode="signup" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      const greenBox = document.querySelector(".bg-green-50");
-      expect(greenBox).not.toBeNull();
-    });
-  });
-
-  it("signup 成功後にフォームが非表示になる（緑ボックスと入れ替わる）", async () => {
-    mockSignUp.mockResolvedValueOnce({ error: null });
-
-    render(<AuthForm mode="signup" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      // フォームが非表示 (message 表示中は !message && ... で隠れる)
-      expect(screen.queryByTestId("auth-form")).toBeNull();
-      // 緑ボックスが表示されている
-      expect(document.querySelector(".bg-green-50")).not.toBeNull();
-    });
-  });
-
-  it("signup 成功時に onSuccess は呼ばれない（signin 専用コールバック）", async () => {
-    mockSignUp.mockResolvedValueOnce({ error: null });
-
-    const onSuccess = vi.fn();
-    render(<AuthForm mode="signup" onSuccess={onSuccess} />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      expect(onSuccess).not.toHaveBeenCalled();
-      expect(document.querySelector(".bg-green-50")).not.toBeNull();
-    });
+  it("案内を出している間にリダイレクトしない", async () => {
+    renderSignup();
+    await fillAndSubmitSignup();
+    await screen.findByText(ja.auth.success.emailConfirmTitle);
+    expect(h.router.push).not.toHaveBeenCalled();
   });
 });
 
-describe("[V-02] 緑ボックス内「ログイン画面に戻る」リンクの存在確認", () => {
-  beforeEach(() => {
-    mockUseAuth.mockReturnValue(makeAuthContext({}));
+describe("[V-02] 案内の「ログインに戻る」", () => {
+  it("同じ画面のログイン側が、登録したメールアドレス入力済み・パスワード空で開く", async () => {
+    renderSignup();
+    await fillAndSubmitSignup("fresh@example.com");
+
+    const back = await screen.findByTestId("back-to-login-button");
+    expect(back).toHaveTextContent(ja.auth.emailAuth.backToLogin);
+    await act(async () => {
+      fireEvent.click(back);
+    });
+
+    expect(screen.getByTestId("email-auth-tab-login")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("login-button")).toBeInTheDocument();
+    expect(emailInput().value).toBe("fresh@example.com");
+    expect(passwordInput().value).toBe("");
+    expect(screen.queryByText(ja.auth.success.emailConfirmTitle)).toBeNull();
   });
 
-  it("signup 成功後に「ログイン画面に戻る」リンクが表示される", async () => {
-    mockSignUp.mockResolvedValueOnce({ error: null });
-
-    render(<AuthForm mode="signup" />);
-
+  it("戻った後にログインすると redirect_to の先へ着く", async () => {
+    renderSignup({ redirect_to: "/ja/teams/team-abc" });
+    await fillAndSubmitSignup("fresh@example.com");
     await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
+      fireEvent.click(await screen.findByTestId("back-to-login-button"));
     });
-
+    fireEvent.change(passwordInput(), { target: { value: "Test1234!" } });
     await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
+      fireEvent.submit(screen.getByTestId("login-button").closest("form")!);
     });
 
-    await waitFor(() => {
-      const backLink = screen.queryByText("ログイン画面に戻る");
-      expect(backLink).not.toBeNull();
-    });
-  });
-
-  it("「ログイン画面に戻る」リンクの href が /login を含む", async () => {
-    mockSignUp.mockResolvedValueOnce({ error: null });
-
-    render(<AuthForm mode="signup" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      const backLink = screen.queryByText("ログイン画面に戻る");
-      expect(backLink).not.toBeNull();
-      expect((backLink as HTMLAnchorElement)?.href ?? "").toContain("login");
-    });
+    expect(signIn).toHaveBeenCalledWith("fresh@example.com", "Test1234!");
+    await waitFor(() => expect(h.router.push).toHaveBeenCalledWith("/teams/team-abc"));
   });
 });
 
-describe("[V-03] signin フローに影響がない（onSuccess が signin 成功時に呼ばれる）", () => {
-  beforeEach(() => {
-    mockUseAuth.mockReturnValue(makeAuthContext({}));
+describe("[V-03] 新規登録に失敗したとき", () => {
+  it("登録済みのメールアドレス (code=user_already_exists) は「既に登録されています」と次にすることを案内し、確認メールの案内は出さない (#96)", async () => {
+    signUp.mockResolvedValueOnce(
+      failed({ status: 422, code: "user_already_exists", message: "User already registered" }),
+    );
+    renderSignup();
+    await fillAndSubmitSignup("existing@example.com");
+
+    expect(await screen.findByText(ja.auth.supabaseErrors.userAlreadyRegisteredWithHint)).toBeInTheDocument();
+    expect(screen.queryByText(ja.auth.success.emailConfirmTitle)).toBeNull();
+    // 新規登録側に留まり、直して送り直せる
+    expect(screen.getByTestId("signup-button")).not.toBeDisabled();
+    expect(screen.getByTestId("email-auth-tab-signup")).toHaveAttribute("aria-selected", "true");
   });
 
-  it("signin 成功時に onSuccess が呼ばれる", async () => {
-    mockSignIn.mockResolvedValueOnce({ error: null });
+  it("登録済み以外の失敗 (通信エラー) では「既に登録されています」と出さず、確認メールの案内も出さない", async () => {
+    signUp.mockResolvedValueOnce(failed({ message: "network error" }));
+    renderSignup();
+    await fillAndSubmitSignup();
 
-    const onSuccess = vi.fn();
-
-    render(<AuthForm mode="signin" onSuccess={onSuccess} />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("login-button"));
-    });
-
-    await waitFor(() => {
-      expect(onSuccess).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it("signin 成功時に緑ボックスは表示されない", async () => {
-    mockSignIn.mockResolvedValueOnce({ error: null });
-
-    render(<AuthForm mode="signin" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("login-button"));
-    });
-
-    await waitFor(() => {
-      expect(document.querySelector(".bg-green-50")).toBeNull();
-    });
-  });
-
-  it("signin 失敗時はエラーが表示され緑ボックスは出ない", async () => {
-    mockSignIn.mockResolvedValueOnce({
-      error: { status: 400, message: "Invalid login credentials" },
-    });
-
-    render(<AuthForm mode="signin" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "wrong@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "wrongpassword" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("login-button"));
-    });
-
-    await waitFor(() => {
-      expect(document.querySelector(".bg-red-50")).not.toBeNull();
-      expect(document.querySelector(".bg-green-50")).toBeNull();
-    });
-  });
-});
-
-describe("[V-04] signup エラー時はメール確認ボックスが表示されない", () => {
-  beforeEach(() => {
-    mockUseAuth.mockReturnValue(makeAuthContext({}));
-  });
-
-  it("signup がエラーを返した場合、緑ボックスは表示されない", async () => {
-    mockSignUp.mockResolvedValueOnce({
-      error: { status: 422, message: "User already registered" },
-    });
-
-    render(<AuthForm mode="signup" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "existing@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      expect(document.querySelector(".bg-green-50")).toBeNull();
-      expect(document.querySelector(".bg-red-50")).not.toBeNull();
-    });
-  });
-
-  it("登録済みのメールアドレス (code=user_already_exists) は「登録済み」のエラーを出し、確認メールの案内は出さない (swimhub-tasks#96)", async () => {
-    mockSignUp.mockResolvedValueOnce({
-      data: null,
-      error: { status: 422, code: "user_already_exists", message: "User already registered" },
-    });
-
-    render(<AuthForm mode="signup" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("signup-name-input"), {
-        target: { value: "テストユーザー" },
-      });
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "existing@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      expect(document.querySelector(".bg-green-50")).toBeNull();
-      // auth.supabaseErrors.userAlreadyRegisteredWithHint
-      // (登録済みであることと、ログイン・Google / Apple で登録した場合の案内)
-      expect(screen.getByText("supabaseErrors.userAlreadyRegisteredWithHint")).toBeTruthy();
-    });
-  });
-
-  it("signup で名前が空の場合はバリデーションエラーが出て緑ボックスは表示されない", async () => {
-    render(<AuthForm mode="signup" />);
-
-    await act(async () => {
-      fireEvent.change(screen.getByTestId("email-input"), {
-        target: { value: "test@example.com" },
-      });
-      fireEvent.change(screen.getByTestId("password-input"), {
-        target: { value: "Test1234!" },
-      });
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("signup-button"));
-    });
-
-    await waitFor(() => {
-      expect(document.querySelector(".bg-green-50")).toBeNull();
-      expect(document.querySelector(".bg-red-50")).not.toBeNull();
-      expect(mockSignUp).not.toHaveBeenCalled();
-    });
+    expect(await screen.findByText(ja.auth.errors.networkError)).toBeInTheDocument();
+    expect(screen.queryByText(ja.auth.supabaseErrors.userAlreadyRegisteredWithHint)).toBeNull();
+    expect(screen.queryByText(ja.auth.success.emailConfirmTitle)).toBeNull();
   });
 });
 
 // ===========================================================================
-// [V-05/V-06] v3 ガード直接検証: SignupPage のリダイレクトロジック
-//
-// v3 修正の核心: email_confirmed_at の有無のみでリダイレクト可否を判断する
-// ロジックを signup/page.tsx に実装した。
-//   isEmailVerified = !!user?.email_confirmed_at  (confirmed_at フォールバックなし)
-//   リダイレクト条件: isAuthenticated && isEmailVerified && !hasRedirectedRef.current
-//
-// このテストは SignupPage コンポーネントを直接レンダリングして、
-// useAuth が返す user オブジェクトの状態に応じてリダイレクトが
-// 発生する/しないことを検証する。
+// [V-05] / [V-06] ログイン済み・仮セッションで入口・メール画面に来たとき
 // ===========================================================================
 
-describe("[V-05] email_confirmed_at=null のとき isAuthenticated=true でも /onboarding にリダイレクトされない", () => {
-  it("email_confirmed_at=null かつ session あり の仮セッション状態では router.push が呼ばれない", async () => {
-    // Supabase がメール確認必須設定で仮セッション付き SIGNED_IN を発行した状態を再現
-    // user は存在するが email_confirmed_at は null
-    mockUseAuth.mockReturnValue(makeAuthContext({
-      user: {
-        id: "test-user-id",
-        email: "test@example.com",
-        email_confirmed_at: null,      // メール未確認 (仮セッション)
-        confirmed_at: undefined,
-      },
-      session: { access_token: "fake-token" },  // session は存在する
-      isAuthenticated: true,
-    }));
+const UNVERIFIED: AuthState = {
+  user: { id: "test-user-id", email: "test@example.com", email_confirmed_at: undefined, confirmed_at: undefined },
+  session: { access_token: "fake-token" },
+};
+const UNVERIFIED_WITH_CONFIRMED_AT: AuthState = {
+  // confirmed_at はあるが email_confirmed_at が無い: 旧 v3 で confirmed_at を判定に使わないことにした
+  user: { id: "test-user-id", email: "test@example.com", email_confirmed_at: undefined, confirmed_at: "2026-06-29T00:00:00.000Z" },
+  session: { access_token: "fake-token" },
+};
+const VERIFIED: AuthState = {
+  user: {
+    id: "test-user-id",
+    email: "test@example.com",
+    email_confirmed_at: "2026-06-29T00:00:00.000Z",
+    confirmed_at: "2026-06-29T00:00:00.000Z",
+  },
+  session: { access_token: "fake-token" },
+};
 
-    render(<SignupPage />);
+type AuthState = { user: Partial<User>; session: { access_token: string } };
 
-    // リダイレクトが発生しないことを確認: router.push は呼ばれてはいけない
-    await waitFor(() => {
-      expect(mockRouterPush).not.toHaveBeenCalled();
+function authAs(state: AuthState) {
+  vi.mocked(useAuth).mockReturnValue(
+    buildAuthContext({
+      user: state.user,
+      session: state.session as unknown as Session,
+      signUp,
+      signIn,
+    }),
+  );
+}
+
+const PAGES = [
+  {
+    name: "入口 (/login)",
+    render: () => renderWithI18n(<LoginPage />, { locale: "ja" }),
+    shown: () => screen.queryByTestId("email-signin-button"),
+  },
+  {
+    name: "メール画面 (/login/email)",
+    render: () => renderWithI18n(<LoginEmailPage />, { locale: "ja" }),
+    shown: () => screen.queryByTestId("email-auth-tab-login"),
+  },
+  {
+    name: "メール画面の新規登録側 (/login/email?mode=signup)",
+    render: () => {
+      h.params = new URLSearchParams({ mode: "signup" });
+      return renderWithI18n(<LoginEmailPage />, { locale: "ja" });
+    },
+    shown: () => screen.queryByTestId("signup-button") ?? screen.queryByTestId("email-auth-tab-signup"),
+  },
+] as const;
+
+describe.each(PAGES)("[V-05] メール未確認の仮セッション — $name", ({ render, shown }) => {
+  it("email_confirmed_at が無く session がある (登録直後) ならリダイレクトせず、画面を出す", async () => {
+    authAs(UNVERIFIED);
+    render();
+    await act(async () => {
+      await Promise.resolve();
     });
-
-    // サインアップフォームが引き続き表示されている (early return null も発動しない)
-    expect(screen.queryByTestId("email-signup-button")).not.toBeNull();
+    expect(h.router.push).not.toHaveBeenCalled();
+    expect(h.router.replace).not.toHaveBeenCalled();
+    expect(shown()).not.toBeNull();
   });
 
-  it("email_confirmed_at=null かつ confirmed_at=undefined でも /onboarding へリダイレクトされない", async () => {
-    mockUseAuth.mockReturnValue(makeAuthContext({
-      user: {
-        id: "test-user-id",
-        email: "test@example.com",
-        email_confirmed_at: null,
-        confirmed_at: undefined,
-      },
-      session: { access_token: "fake-token" },
-      isAuthenticated: true,
-    }));
-
-    render(<SignupPage />);
-
-    await waitFor(() => {
-      expect(mockRouterPush).not.toHaveBeenCalled();
+  it("confirmed_at だけがあり email_confirmed_at が無い場合もリダイレクトしない", async () => {
+    authAs(UNVERIFIED_WITH_CONFIRMED_AT);
+    render();
+    await act(async () => {
+      await Promise.resolve();
     });
-
-    // フォームが表示されている (return null が発動しない)
-    expect(screen.queryByTestId("email-signup-button")).not.toBeNull();
+    expect(h.router.push).not.toHaveBeenCalled();
+    expect(shown()).not.toBeNull();
   });
 
-  it("user=null かつ session=null（未認証）の場合もリダイレクトされず通常のサインアップフォームが表示される", async () => {
-    mockUseAuth.mockReturnValue(makeAuthContext({}));
-
-    render(<SignupPage />);
-
-    await waitFor(() => {
-      expect(mockRouterPush).not.toHaveBeenCalled();
+  it("未ログイン (user=null・session=null) ならリダイレクトせず、画面を出す", async () => {
+    render();
+    await act(async () => {
+      await Promise.resolve();
     });
-
-    expect(screen.queryByTestId("email-signup-button")).not.toBeNull();
-  });
-
-  it("利用規約・プライバシーポリシーへの同意文とリンクを表示する (mobile の登録開始画面と同じ。swimhub-tasks#132)", () => {
-    mockUseAuth.mockReturnValue(makeAuthContext({}));
-
-    render(<SignupPage />);
-
-    const notice = screen.getByTestId("signup-legal-notice");
-    expect(notice.querySelector('a[href="/ja/terms"]')?.textContent).toBe("termsOfService");
-    expect(notice.querySelector('a[href="/ja/privacy"]')?.textContent).toBe("privacyPolicy");
+    expect(h.router.push).not.toHaveBeenCalled();
+    expect(shown()).not.toBeNull();
   });
 });
 
-describe("[V-06] email_confirmed_at がセット済みのとき /onboarding に遷移する", () => {
-  it("email_confirmed_at が ISO 日時文字列のとき router.push('/onboarding') が呼ばれる", async () => {
-    // メール確認済みの正規ユーザー（通常ログイン後の状態）
-    mockUseAuth.mockReturnValue(makeAuthContext({
-      user: {
-        id: "test-user-id",
-        email: "test@example.com",
-        email_confirmed_at: "2026-06-29T00:00:00.000Z",  // メール確認済み
-        confirmed_at: "2026-06-29T00:00:00.000Z",
-      },
-      session: { access_token: "fake-token" },
-      isAuthenticated: true,
-    }));
-
-    render(<SignupPage />);
-
-    // useEffect が発火して /onboarding にリダイレクト
-    await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith("/onboarding");
-    });
+describe.each(PAGES)("[V-06] メール確認済みのログイン済み — $name", ({ render, shown }) => {
+  it("ダッシュボードへ1回だけ送り、/onboarding へは送らない。画面の中身は出さない", async () => {
+    authAs(VERIFIED);
+    render();
+    await waitFor(() => expect(h.router.push).toHaveBeenCalledTimes(1));
+    expect(h.router.push).toHaveBeenCalledWith("/dashboard");
+    expect(h.router.push).not.toHaveBeenCalledWith("/onboarding");
+    expect(shown()).toBeNull();
   });
+});
 
-  it("confirmed_at のみセット済み・email_confirmed_at=null の場合は /onboarding に遷移しない", async () => {
-    // v3: isEmailVerified = !!user?.email_confirmed_at のみで判断
-    // confirmed_at フォールバックは削除されたため、
-    // email_confirmed_at=null であればメール未確認とみなし遷移しない
-    mockUseAuth.mockReturnValue(makeAuthContext({
-      user: {
-        id: "test-user-id",
-        email: "test@example.com",
-        email_confirmed_at: null,          // メール未確認
-        confirmed_at: "2026-06-29T00:00:00.000Z",  // confirmed_at はあるが使わない
-      },
-      session: { access_token: "fake-token" },
-      isAuthenticated: true,
-    }));
-
-    render(<SignupPage />);
-
-    // email_confirmed_at=null → isEmailVerified=false → リダイレクトされない
-    await waitFor(() => {
-      expect(mockRouterPush).not.toHaveBeenCalled();
-    });
-
-    // フォームが引き続き表示されている
-    expect(screen.queryByTestId("email-signup-button")).not.toBeNull();
-  });
-
-  it("early return null: email 確認済みユーザーでは SignupPage は null を返す", async () => {
-    // isAuthenticated && isEmailVerified の両方が true → return null
-    mockUseAuth.mockReturnValue(makeAuthContext({
-      user: {
-        id: "test-user-id",
-        email: "test@example.com",
-        email_confirmed_at: "2026-06-29T00:00:00.000Z",
-        confirmed_at: "2026-06-29T00:00:00.000Z",
-      },
-      session: { access_token: "fake-token" },
-      isAuthenticated: true,
-    }));
-
-    render(<SignupPage />);
-
-    // return null により signup ページの内容は表示されない
-    await waitFor(() => {
-      expect(screen.queryByTestId("email-signup-button")).toBeNull();
-    });
+describe("[V-06] redirect_to 付きで、ログイン済みの人が来たとき", () => {
+  it.each([
+    ["入口", () => renderWithI18n(<LoginPage />, { locale: "ja" })],
+    ["メール画面", () => renderWithI18n(<LoginEmailPage />, { locale: "ja" })],
+  ])("%s: redirect_to の先 (locale を除いたパス) へ送る", async (_name, render) => {
+    h.params = new URLSearchParams({ redirect_to: "/ja/scanner-import/abc" });
+    authAs(VERIFIED);
+    render();
+    await waitFor(() => expect(h.router.push).toHaveBeenCalledWith("/scanner-import/abc"));
   });
 });

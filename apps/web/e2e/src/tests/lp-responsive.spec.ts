@@ -67,9 +67,13 @@ async function getMenuCtaState(page: Page) {
       const r = el.getBoundingClientRect();
       return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
     };
-    const links = [...menu.querySelectorAll<HTMLAnchorElement>("a")];
-    const login = links.find((a) => a.href.includes("/login")) ?? null;
-    const signup = links.find((a) => a.href.includes("/signup")) ?? null;
+    // ログインと無料登録はどちらも入口 (/login) へのリンク (docs/specs/auth-entry.md で /signup から変わった)。
+    // メニューの中では ログイン → 無料登録 の順に並ぶので、/login へのリンクの1つ目と2つ目で見分ける
+    const entryLinks = [...menu.querySelectorAll<HTMLAnchorElement>("a")].filter((a) =>
+      new URL(a.href).pathname.endsWith("/login"),
+    );
+    const login = entryLinks.length === 2 ? entryLinks[0]! : null;
+    const signup = entryLinks.length === 2 ? entryLinks[1]! : null;
     return {
       loginVisible: isVisible(login),
       signupVisible: isVisible(signup),
@@ -512,31 +516,22 @@ test.describe("LP レスポンシブ修正 検証", () => {
     await page.click("#nav-burger");
     await page.waitForTimeout(200);
 
-    // メニュー内にログイン導線が1つ存在する
-    const loginLinksInMenu = await page.evaluate(() => {
+    // メニュー内に ログイン・無料登録 の導線が1つずつある。どちらも入口 (/login) へのリンク
+    // (docs/specs/auth-entry.md で無料登録の行き先が /signup から /login に変わった。文言は変えない)
+    const entryLinksInMenu = await page.evaluate(() => {
       const menu = document.querySelector<HTMLElement>("#nav-menu");
-      if (!menu) return [];
-      return [...menu.querySelectorAll<HTMLAnchorElement>("a")]
-        .filter((a) => a.href.includes("/login"))
-        .map((a) => a.textContent?.trim());
+      if (!menu) return { login: [] as (string | undefined)[], signup: 0 };
+      const links = [...menu.querySelectorAll<HTMLAnchorElement>("a")];
+      return {
+        login: links.filter((a) => new URL(a.href).pathname.endsWith("/login")).map((a) => a.textContent?.trim()),
+        signup: links.filter((a) => a.href.includes("/signup")).length,
+      };
     });
     expect(
-      loginLinksInMenu.length,
-      `ハンバーガー内ログインリンク数=1 (found: ${JSON.stringify(loginLinksInMenu)})`,
-    ).toBe(1);
-
-    // メニュー内に無料登録導線が1つ存在する
-    const signupLinksInMenu = await page.evaluate(() => {
-      const menu = document.querySelector<HTMLElement>("#nav-menu");
-      if (!menu) return [];
-      return [...menu.querySelectorAll<HTMLAnchorElement>("a")]
-        .filter((a) => a.href.includes("/signup"))
-        .map((a) => a.textContent?.trim());
-    });
-    expect(
-      signupLinksInMenu.length,
-      `ハンバーガー内無料登録リンク数=1 (found: ${JSON.stringify(signupLinksInMenu)})`,
-    ).toBe(1);
+      entryLinksInMenu.login,
+      `ハンバーガー内の入口へのリンクは ログイン・無料登録 の2つ (found: ${JSON.stringify(entryLinksInMenu.login)})`,
+    ).toEqual(["ログイン", "無料登録"]);
+    expect(entryLinksInMenu.signup, "ハンバーガー内に /signup へのリンクは無い").toBe(0);
 
     await page.screenshot({
       path: "test-results/lp-screenshots/v11-mobile-menu-cta.png",

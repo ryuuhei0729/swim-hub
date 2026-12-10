@@ -77,7 +77,8 @@ export default function LoginPage() {
 
 function LoginPageContent() {
   const { user, session, loading, signInWithOAuth } = useAuth();
-  const isAuthenticated = !!user && !!session;
+  // メール未確認の仮セッション (登録直後) の人は送らない
+  const shouldRedirect = !!user && !!session && !!user.email_confirmed_at;
   // ログイン後はページを読み直す (前のユーザーの画面のキャッシュを使い回さない)
   const router = useFullPageRouter();
   const searchParams = useSearchParams();
@@ -86,7 +87,8 @@ function LoginPageContent() {
   const tSignin = useTranslations("auth.signin");
   const tErrorMap = useTranslations("auth.errorMap");
   const tErrors = useTranslations("auth.errors");
-  const tAuth = useTranslations("auth");
+  const tEntry = useTranslations("auth.entry");
+  const tLegal = useTranslations("auth.legal");
 
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
@@ -108,18 +110,18 @@ function LoginPageContent() {
   }, [rawError, tErrorMap]);
 
   useEffect(() => {
-    if (!loading && isAuthenticated && !hasRedirectedRef.current) {
+    if (!loading && shouldRedirect && !hasRedirectedRef.current) {
       hasRedirectedRef.current = true;
       const redirectTo = resolveSafeLocalRedirect(searchParams.get("redirect_to"));
       router.push(redirectTo);
     }
-  }, [isAuthenticated, loading, router, searchParams]);
+  }, [shouldRedirect, loading, router, searchParams]);
 
   if (loading) {
     return <FullScreenLoading message={tSignin("loadingMessage")} />;
   }
 
-  if (isAuthenticated) {
+  if (shouldRedirect) {
     return null;
   }
 
@@ -177,12 +179,12 @@ function LoginPageContent() {
       <div className="max-w-md w-full space-y-4 sm:space-y-6 bg-white p-4 sm:p-8 rounded-2xl shadow-xl">
         <div className="text-center">
           <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 mb-2">
-            {tSignin("title")}
+            {tEntry("title")}
           </h2>
-          <p className="text-xs sm:text-sm text-gray-600">{tSignin("entrySubtitle")}</p>
+          <p className="text-xs sm:text-sm text-gray-600">{tEntry("crossAppNotice")}</p>
         </div>
 
-        {/* Google / Apple — 主役ボタン */}
+        {/* Apple / Google — 主役ボタン */}
         <OAuthButtons
           onGoogleClick={handleGoogleClick}
           onAppleClick={handleAppleClick}
@@ -190,17 +192,7 @@ function LoginPageContent() {
           lastUsedMethod={lastLoginMethod}
         />
 
-        {/* 区切り線 */}
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-gray-200"></div>
-          </div>
-          <div className="relative flex justify-center text-xs">
-            <span className="px-2 bg-white text-gray-400">{tAuth("orSeparator")}</span>
-          </div>
-        </div>
-
-        {/* メールログイン — 控えめなゴーストボタン */}
+        {/* メール — 控えめなゴーストボタン */}
         <div className="relative">
           <Link
             href={emailHref}
@@ -209,23 +201,25 @@ function LoginPageContent() {
             aria-describedby={lastLoginMethod === "email" ? emailBadgeId : undefined}
             className={`w-full flex items-center justify-center py-2.5 px-4 border border-gray-300 rounded-xl text-sm font-medium text-gray-500 bg-transparent hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300 transition duration-150 ease-in-out${oauthLoading ? " pointer-events-none opacity-50" : ""}`}
           >
-            {tSignin("emailMethodButton")}
+            {tEntry("withEmail")}
           </Link>
           {lastLoginMethod === "email" && (
             <LastUsedBadge id={emailBadgeId} testId="last-used-badge-email" />
           )}
         </div>
 
-        {/* 新規登録リンク */}
-        <div className="text-center pt-2">
-          <Link
-            href="/signup"
-            className="block text-xs text-blue-600 hover:text-blue-800 transition duration-150 ease-in-out"
-            data-testid="signup-link"
-          >
-            {tAuth("switchToSignup")}
+        {/* 利用規約・プライバシーポリシーへの同意 */}
+        <p className="text-center text-xs text-gray-500 leading-relaxed" data-testid="auth-legal-notice">
+          {tLegal("agreePrefix")}
+          <Link href="/terms" className="text-blue-600 underline hover:text-blue-800">
+            {tLegal("termsOfService")}
           </Link>
-        </div>
+          {tLegal("conjunction")}
+          <Link href="/privacy" className="text-blue-600 underline hover:text-blue-800">
+            {tLegal("privacyPolicy")}
+          </Link>
+          {tLegal("agreeSuffix")}
+        </p>
       </div>
     </div>
   );

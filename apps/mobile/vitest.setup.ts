@@ -3,8 +3,32 @@
 // =============================================================================
 
 import { cleanup } from "@testing-library/react";
+import Module from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import React from "react";
 import { afterEach, vi } from "vitest";
+
+// 画面の画像は Metro の書き方 require("@/assets/....png") で読んでいる (WelcomeScreen のアイコンなど)。
+// vitest の中の require は Node の require なので、"@/" の別名も .png も解決できず
+// 「Cannot find module '@/assets/icons/app-icon.png'」で描画ごと落ちる。
+// "@/" をアプリのルートに読み替え、画像は Metro の asset id と同じく数値を返す。
+type NodeModuleInternals = {
+  _resolveFilename: (request: string, ...rest: unknown[]) => string;
+  _extensions: Record<string, (module: { exports: unknown }, filename: string) => void>;
+};
+const nodeModule = Module as unknown as NodeModuleInternals;
+const APP_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const originalResolveFilename = nodeModule._resolveFilename;
+nodeModule._resolveFilename = function (this: unknown, request: string, ...rest: unknown[]) {
+  const resolved = request.startsWith("@/") ? path.join(APP_ROOT, request.slice(2)) : request;
+  return originalResolveFilename.call(this, resolved, ...rest);
+};
+for (const ext of [".png", ".jpg", ".jpeg", ".gif", ".webp"]) {
+  nodeModule._extensions[ext] = (module) => {
+    module.exports = 1;
+  };
+}
 
 // React Native / Expo の __DEV__ グローバル (expo-modules-core 等が参照)
 (globalThis as unknown as { __DEV__: boolean }).__DEV__ = true;

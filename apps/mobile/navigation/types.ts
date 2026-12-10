@@ -15,10 +15,7 @@ export type OnboardingStackParamList = {
 // 認証スタックのパラメータ型
 export type AuthStackParamList = {
   Welcome: undefined;
-  GetStarted: undefined;
-  LoginMethod: undefined;
-  EmailLogin: undefined;
-  EmailSignup: undefined;
+  EmailAuth: undefined;
   ResetPassword: undefined;
 };
 

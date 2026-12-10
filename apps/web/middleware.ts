@@ -108,6 +108,23 @@ function toPermanentLocaleRedirect(response: NextResponse, pathname: string): Ne
   return new NextResponse(null, { status: 308, headers: response.headers });
 }
 
+// 旧 URL /signup・/signup/email は、入口 (/login)・メール画面の新規登録側 (/login/email?mode=signup) へ
+// クエリを保って恒久リダイレクトする。パスは完全一致で比べる (/signups などは送らない)
+const LEGACY_SIGNUP_PATH = new RegExp(`^/(?:${routing.locales.join("|")})/signup(/email)?$`);
+
+function legacySignupRedirect(request: NextRequest): NextResponse | null {
+  const match = LEGACY_SIGNUP_PATH.exec(request.nextUrl.pathname);
+  if (!match) return null;
+  const url = request.nextUrl.clone();
+  if (match[1]) {
+    url.pathname = url.pathname.replace(/\/signup\/email$/, "/login/email");
+    url.searchParams.set("mode", "signup");
+  } else {
+    url.pathname = url.pathname.replace(/\/signup$/, "/login");
+  }
+  return NextResponse.redirect(url, 308);
+}
+
 export async function middleware(request: NextRequest) {
   const nonce = generateNonce();
   const csp = buildCsp(nonce);
@@ -137,6 +154,13 @@ export async function middleware(request: NextRequest) {
     const redirectResponse = toPermanentLocaleRedirect(intlResponse, request.nextUrl.pathname);
     applySecurityHeaders(redirectResponse, nonce);
     return redirectResponse;
+  }
+
+  // 旧 URL の恒久リダイレクト (ログイン済みでも同じ。認証ガードより先に返す)
+  const legacyRedirect = legacySignupRedirect(request);
+  if (legacyRedirect) {
+    applySecurityHeaders(legacyRedirect, nonce);
+    return legacyRedirect;
   }
 
   // Step 2: Supabase Auth セッション更新と認証ガード
