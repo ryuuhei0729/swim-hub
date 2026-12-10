@@ -1682,6 +1682,33 @@ describe("A28 — GET /.well-known/openai-apps-challenge (15.2 の 8・15.8)", (
 });
 
 // -----------------------------------------------------------------------------
+// ファビコン (ディレクトリはサーバーの URL のファビコンを表示に使う)
+// -----------------------------------------------------------------------------
+describe("ファビコンとトップ", () => {
+  it.each(["/favicon.ico", "/favicon.png", "/apple-touch-icon.png"])("%s は SwimHub のアイコンを PNG で返す", async (p) => {
+    const res = await runner.call(new Request(`${ORIGIN}${p}`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // PNG の先頭の8バイト
+    expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(bytes.length).toBeGreaterThan(1000);
+  });
+
+  it("トップ (/) はファビコンの在りかを示す HTML を返す", async () => {
+    const res = await runner.call(new Request(`${ORIGIN}/`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type") ?? "").toMatch(/^text\/html\b/);
+    expect(await res.text()).toContain('<link rel="icon" type="image/png" href="/favicon.png">');
+  });
+
+  it("POST ではファビコンを返さない", async () => {
+    const res = await runner.call(new Request(`${ORIGIN}/favicon.ico`, { method: "POST" }));
+    expect(res.status).toBe(404);
+  });
+});
+
+// -----------------------------------------------------------------------------
 // 15.8 — 連携の期限 (refreshTokenIdleTTL 30日・DCR の登録は既定の 90日で、/token が成功すれば延びる。15.8.2)
 // -----------------------------------------------------------------------------
 describe("15.8 — 連携の期限", () => {
