@@ -2189,6 +2189,30 @@
     "password": {
       "title": "비밀번호",
       "openButton": "비밀번호 변경"
+    },
+    "aiConnections": {
+      "title": "AI 연동",
+      "usage": "사용 방법",
+      "description": "Claude나 ChatGPT에서 연습·대회 기록을 읽고, 등록하고, 수정하고, 삭제할 수 있습니다. 연동을 해제하면 해당 앱에서는 더 이상 사용할 수 없습니다.",
+      "connectedOn": "{date} 연동",
+      "unknownApp": "AI 앱",
+      "disconnect": "해제",
+      "disconnecting": "해제 중…",
+      "disconnectAria": "{name} 연동 해제",
+      "loading": "불러오는 중",
+      "empty": {
+        "title": "연동 중인 AI 앱이 없습니다",
+        "description": "Claude나 ChatGPT에 SwimHub를 연결하면 여기에 표시됩니다.",
+        "link": "연결 방법 보기"
+      },
+      "loadError": "불러오지 못했습니다",
+      "retry": "다시 시도",
+      "revokeError": "해제하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      "confirm": {
+        "title": "{name} 연동을 해제할까요?",
+        "message": "해제하면 {name}에서 SwimHub 기록을 읽거나 쓸 수 없게 됩니다. 이미 등록된 기록은 삭제되지 않습니다. 다시 사용하려면 {name}에서 다시 연결해 주세요.",
+        "confirm": "해제"
+      }
     }
   },
   "practiceLogTemplates": {
@@ -4919,6 +4943,7 @@
         "plan": "플랜",
         "calendar": "캘린더",
         "templates": "연습 로그 템플릿",
+        "ai": "AI 연동",
         "security": "로그인 및 보안",
         "terms": "이용약관",
         "privacy": "개인정보 처리방침",
@@ -4937,6 +4962,7 @@
         "plan": "구독 확인 및 변경",
         "calendar": "Google 캘린더 연동과 대시보드 기록 색상",
         "templates": "연습 로그 입력에 사용하는 템플릿 관리",
+        "ai": "Claude, ChatGPT 등 AI 앱 연동 확인 및 해제",
         "security": "이메일·비밀번호·로그인 방법·계정 삭제"
       },
       "loadError": "계정 화면을 불러오는 중 문제가 발생했습니다."

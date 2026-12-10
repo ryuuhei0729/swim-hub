@@ -1,3 +1,4 @@
+import { insufficientScope, type OAuthResourceAuth } from "@cloudflare/workers-oauth-provider";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -8,6 +9,7 @@ import { z } from "zod";
 
 import { classifySessionError } from "./auth/session";
 import type { Env, Props } from "./env";
+import { MCP_SCOPE } from "./scope";
 import { createSupabase } from "./supabase";
 import { DbError, errorResult, toolInput, validateInput, type ToolResult } from "./tools/common";
 import { findTool, TOOL_DEFINITIONS } from "./tools/definitions";
@@ -100,6 +102,12 @@ async function writeLog(
 /** /mcp (トークン検証済みの要求)。ツールを呼ぶたびに Supabase のセッションを確かめ、レート制限を予約し、ログを残す */
 export async function handleMcp(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const props = (ctx as unknown as { props: Props }).props;
+
+  // ライブラリは scope を強制しない (requiredScopes は告知だけ)。旧 scope (mcp:read) だけの grant はここで拒否する
+  const auth = (ctx as unknown as { auth?: OAuthResourceAuth }).auth;
+  if (!auth || !auth.scope.includes(MCP_SCOPE)) {
+    return auth ? insufficientScope(auth, [MCP_SCOPE]) : unauthorized(env);
+  }
 
   const { error: sessionError } = await createSupabase(env).auth.getUser(props.sb.access_token);
   if (sessionError) {

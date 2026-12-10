@@ -9,6 +9,8 @@ import { STYLES } from "./swimData";
 export const SUPABASE_URL = "https://sb.test";
 export const TEST_USER_ID = "11111111-1111-4111-8111-111111111111";
 export const TEST_USER_EMAIL = "me-swimmer@example.test";
+/** 別の利用者 (grants の API で「他人の grant」を作るため。PR3b) */
+export const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 
 export type GetUserBehavior = "ok" | "session_missing" | "bad_jwt" | "network" | "502" | "503";
 export type VerifyBehavior = "ok" | "otp_expired" | "network";
@@ -22,6 +24,8 @@ export type GuardianBehavior = boolean | "network";
 /** 作成の RPC (mcp_create_*) の応答。echo は payload から返り値の形 (fixtures/createRpcFake.ts の冒頭) を組んで返す */
 export type CreateRpcBehavior = "echo" | "network" | { status: number; error: { code: string; message: string; details?: string | null; hint?: string | null } };
 export type SubscriptionBehavior = { plan: string; status: string | null; premium_expires_at: string | null } | null;
+/** users の読み取り (PR3b の 13歳未満の判定) の応答 */
+export type UsersReadBehavior = "ok" | "network" | "500";
 
 export const CREATE_RPC_PATHS = ["/rest/v1/rpc/mcp_create_practice_log", "/rest/v1/rpc/mcp_create_competition_result"];
 
@@ -90,42 +94,55 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     /** 本人の user_subscriptions の行 (null なら行が無い)。既定は無料 */
     subscription: { plan: "free", status: null, premium_expires_at: null } as SubscriptionBehavior,
     sessionTtlSeconds: options.sessionTtlSeconds ?? 3600,
+    /** verifyOtp (MCP の /callback) で作るセッションの利用者。既定は TEST_USER_ID */
+    userId: TEST_USER_ID,
+    /** users.birthday (yyyy-MM-dd)。無い利用者は null (未入力) */
+    birthdays: {} as Record<string, string | null>,
+    /** users の GET の応答 */
+    usersRead: "ok" as UsersReadBehavior,
   };
   const calls: SupabaseCall[] = [];
   /** 発行した Supabase のトークン (漏れの検出用) */
   const issued: string[] = [];
   /** DB の CHECK を通って保存されたログの行 */
   const storedLogRows: Array<Record<string, unknown>> = [];
-  /** 今有効なアクセストークン */
-  const liveAccessTokens = new Set<string>();
+  /** 今有効なアクセストークン → その利用者 */
+  const liveAccessTokens = new Map<string, string>();
+  /** Supabase の refresh token → その利用者 */
+  const refreshOwner = new Map<string, string>();
 
-  function newSession() {
+  function newSession(userId: string = behavior.userId) {
     counter += 1;
     const exp = Math.floor(Date.now() / 1000) + behavior.sessionTtlSeconds;
     const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
     const payload = b64url(
-      JSON.stringify({ sub: TEST_USER_ID, role: "authenticated", aud: "authenticated", exp, session_id: `sess-${counter}`, email: TEST_USER_EMAIL }),
+      JSON.stringify({ sub: userId, role: "authenticated", aud: "authenticated", exp, session_id: `sess-${counter}`, email: emailOf(userId) }),
     );
     const access = `${header}.${payload}.SBSECRETACCESS${counter}xyz`;
     const refresh = `SBSECRETREFRESH${counter}xyz`;
     issued.push(access, `SBSECRETACCESS${counter}`, refresh);
-    liveAccessTokens.add(access);
+    liveAccessTokens.set(access, userId);
+    refreshOwner.set(refresh, userId);
     return {
       access_token: access,
       refresh_token: refresh,
       token_type: "bearer",
       expires_in: behavior.sessionTtlSeconds,
       expires_at: exp,
-      user: userJson(),
+      user: userJson(userId),
     };
   }
 
-  function userJson() {
+  function emailOf(userId: string): string {
+    return userId === TEST_USER_ID ? TEST_USER_EMAIL : `user-${userId.slice(0, 8)}@example.test`;
+  }
+
+  function userJson(userId: string = TEST_USER_ID) {
     return {
-      id: TEST_USER_ID,
+      id: userId,
       aud: "authenticated",
       role: "authenticated",
-      email: TEST_USER_EMAIL,
+      email: emailOf(userId),
       app_metadata: { provider: "email" },
       user_metadata: {},
       created_at: "2026-01-01T00:00:00Z",
@@ -193,7 +210,7 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
           if (!liveAccessTokens.has(token)) {
             return json(403, { code: 403, error_code: "bad_jwt", msg: "invalid JWT" });
           }
-          return json(200, userJson());
+          return json(200, userJson(liveAccessTokens.get(token)));
       }
     }
     if (url.pathname === "/auth/v1/verify" && req.method === "POST") {
@@ -222,7 +239,7 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
         case "already_used":
           return json(400, { code: 400, error_code: "refresh_token_already_used", msg: "Invalid Refresh Token: Already Used" });
         default:
-          return json(200, newSession());
+          return json(200, newSession(refreshOwner.get(String(((body ?? {}) as Obj).refresh_token ?? "")) ?? behavior.userId));
       }
     }
 
@@ -278,6 +295,24 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
       storedLogRows.push(...rows);
       return new Response(null, { status: 201 });
     }
+    if (url.pathname === "/rest/v1/users" && req.method === "GET") {
+      // PR3b: /callback が本人のセッションで users.birthday を読む。RLS はチームの仲間の行も見せうるので、
+      // id で絞らないと複数の行が返る (本人の行だけを読んでいるかを確かめるため、既知の利用者すべてを返す)
+      if (behavior.usersRead === "network") throw new TypeError("fetch failed");
+      if (behavior.usersRead === "500") return json(500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
+      const caller = liveAccessTokens.get((headers.authorization ?? "").replace(/^Bearer /, ""));
+      if (!caller) return json(401, { code: "PGRST301", message: "JWT expired", details: null, hint: null });
+      // birthdays に書いた利用者を先に並べる (id で絞らずに先頭の行を使う実装を、他人の生年月日で捕まえるため)
+      const known = [...new Set([...Object.keys(behavior.birthdays), TEST_USER_ID, OTHER_USER_ID])];
+      let rows = known.map((id) => ({ id, birthday: behavior.birthdays[id] ?? null }));
+      const idFilter = url.searchParams.get("id");
+      if (idFilter) rows = rows.filter((r) => `eq.${r.id}` === idFilter);
+      if ((headers.accept ?? "").includes("vnd.pgrst.object")) {
+        if (rows.length !== 1) return json(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" });
+        return json(200, rows[0]);
+      }
+      return json(200, rows);
+    }
     if (url.pathname === "/rest/v1/styles" && req.method === "GET") {
       return stylesQuery(url, headers);
     }
@@ -298,15 +333,31 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     calls,
     issued,
     fetch: fetchImpl,
-    /** ツールのデータを読みに行った問い合わせ (styles・ログ・レート制限を除く) */
+    /**
+     * ツールのデータを読みに行った問い合わせ (styles・ログ・レート制限を除く)。
+     * /callback の生年月日の読み取り (users の birthday。PR3b) も除く。ツールは users を読まない (2026-12-10 に src を grep で確認)
+     */
     dataQueries(): SupabaseCall[] {
       return calls.filter(
         (c) =>
           c.path.startsWith("/rest/v1/") &&
           !c.path.startsWith("/rest/v1/rpc/") &&
           c.path !== "/rest/v1/mcp_tool_calls" &&
-          c.path !== "/rest/v1/styles",
+          c.path !== "/rest/v1/styles" &&
+          !(c.path === "/rest/v1/users" && (new URLSearchParams(c.search).get("select") ?? "").includes("birthday")),
       );
+    },
+    /** users の読み取り (PR3b の生年月日) */
+    usersReads(): SupabaseCall[] {
+      return calls.filter((c) => c.path === "/rest/v1/users" && c.method === "GET");
+    },
+    /** web のログインのセッション (grants の API に渡す Supabase の access_token) を作る */
+    issueWebSession(userId: string = TEST_USER_ID): string {
+      return newSession(userId).access_token;
+    },
+    /** そのアクセストークンのセッションを失効させる (ログアウト・期限切れの代わり) */
+    expireAccessToken(token: string): void {
+      liveAccessTokens.delete(token);
     },
     logRows(): Array<Record<string, unknown>> {
       return calls

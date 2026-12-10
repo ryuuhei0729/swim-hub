@@ -2,7 +2,7 @@
  * アカウント画面 (/account) の詳細タブ。
  * URL の ?tab= で持ち、PC では右側の詳細に、SP では詳細画面として出す。
  */
-export const ACCOUNT_TABS = ["plan", "calendar", "templates", "security"] as const;
+export const ACCOUNT_TABS = ["plan", "calendar", "templates", "ai", "security"] as const;
 
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 

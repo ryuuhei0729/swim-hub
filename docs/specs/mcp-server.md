@@ -445,3 +445,19 @@ PR3b は PR3a のブランチ (`ryuuhei0729/mcp-pr3`) の上に重ねる (`ryuuh
 | web の画面 | アカウント設定のタブ `ai` (ja「AI と連携」・en "AI connections"、5言語)。15.3 の案 A。一覧・空・読み込み中・エラー (再試行)・解除の確認 (アプリ名と「登録済みの記録は消えない」)。解除の後は一覧から外す。説明ページ `/ai` へのリンク。Worker は Server Action からサーバー側で呼び、access_token をブラウザに出さない |
 | アイコン | 名前の頭文字に色を付けたもの。Claude と ChatGPT は決まった色、それ以外は名前から決まる色 |
 | PR3c (mobile) | アカウント設定に「AI と連携」の行と画面。Worker を `EXPO_PUBLIC_MCP_SERVER_URL` (既定 `https://mcp.swim-hub.app`) に直接、本人の access_token で呼ぶ。見た目と状態は web と同じ。保護者アカウントには行を出さない |
+
+#### 15.8.1 PR3b の QA Phase A への裁定 (2026-12-10)
+
+| # | 論点 | 裁定 |
+|---|---|---|
+| Critical | Worker の解除が grant の id を `[A-Za-z0-9]` に限り、`-`・`_` を含む約4割の grant を解除できない (web は 404 を解除済みとして一覧から外すので、解除できたように見える) | 直した (PM)。`^[A-Za-z0-9_-]{1,64}$` |
+| 1 | うるう日生まれ | 平年は 3/1 から 13歳 |
+| 2 | `Accept-Language` の細部 | 大文字小文字は区別しない。一番目の言語の主タグが `ja` のとき ja (`jav` は en)。空のヘッダは無いのと同じで ja。q 値は見ない (PM が直した) |
+| 3 | 旧 scope のトークン | `/mcp` で 403 `insufficient_scope`。リフレッシュで旧 scope のトークンが出るのは許す (`/mcp` で拒否される)。M10 で Claude の挙動を見る |
+| 4 | scope 指定なし・旧 scope・知らない scope での連携 | すべて `swimhub` で許可する (`invalid_scope` で断らない) |
+| 5 | `DELETE /grants`・`GET /grants/:id`・`/grants/` | 405 のまま |
+| 6 | web の解除が 404 | 一覧から外す (本人の一覧に無い = 解除済み)。Critical を直したので、404 は本当に無いときだけ |
+| 7 | web の一覧が unauthorized | 通常のエラーと再試行のまま |
+| 8 | users の行が無い | 未入力と同じく通す |
+| 9 | 保護者の web のタブ | 保護者は web を使えない (アプリ専用) ので対応しない |
+| 10 | `OPENAI_APPS_CHALLENGE` の前後の空白 | `.trim()` してよい |
