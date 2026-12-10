@@ -72,7 +72,7 @@ const JA: AiPageCopy = {
   ],
   otherTitle: "そのほかの AI アプリ",
   otherLead:
-    "お使いの AI アプリに、次の文をそのまま入力してください。そのアプリでのつなぎ方を案内してくれます（MCP サーバを追加できない AI アプリもあります）。",
+    "お使いの AI アプリに次の文をそのまま入力すると、そのアプリでのつなぎ方を聞けます（AI の案内が誤っていることや、MCP サーバを追加できない AI アプリもあります）。",
   otherPrompt: `SwimHub の MCP サーバ ${MCP_URL} を、このアプリと連携させたいです。連携のしかたを教えてください。`,
   connectNote:
     "画面の名前や場所は、各 AI アプリの更新で変わることがあります。詳しくは各 AI アプリのヘルプをご覧ください。",
@@ -176,7 +176,7 @@ const EN: AiPageCopy = {
   ],
   otherTitle: "Other AI apps",
   otherLead:
-    "Enter the following text in your AI app as it is. The app will guide you through connecting (some AI apps cannot add MCP servers).",
+    "Enter the following text in your AI app exactly as written to ask how to connect SwimHub in that app (the AI's answer may be inaccurate, and some AI apps cannot add MCP servers).",
   otherPrompt: `I want to connect the SwimHub MCP server ${MCP_URL} to this app. Please tell me how to connect it.`,
   connectNote:
     "Screen names and locations may change as each AI app is updated. See the help of each AI app for details.",
