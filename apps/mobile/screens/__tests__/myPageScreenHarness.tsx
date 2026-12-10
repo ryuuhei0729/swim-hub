@@ -12,7 +12,8 @@
 //   @apps/shared/api/teams         TeamCoreAPI.getMyTeams
 //   @apps/shared/api/records       RecordAPI.getBestTimes
 //   @/contexts/AuthProvider        supabase (harness.supabase) / user (USER_ID) /
-//                                  subscription (harness.subscription) / signOut (harness.signOut)
+//                                  subscription (harness.subscription) / signOut (harness.signOut) /
+//                                  isGuardian (harness.isGuardian。useIsGuardian もこれを読む)
 //
 // supabase は react-query のフックを実物のまま動かすため、テーブル名で応答を返す
 // createTableDispatchSupabase (./utils/tableSupabaseMock) を各テストで作って harness.supabase に入れる。
@@ -42,6 +43,8 @@ const harness = vi.hoisted(() => ({
   /** useAuth().subscription (アカウントタブの「プラン」行の値) */
   subscription: null as unknown,
   signOut: vi.fn(async () => ({ error: null })),
+  /** useAuth().isGuardian (保護者アカウント。null は判定中)。保護者には「AI と連携」の行を出さない */
+  isGuardian: false as boolean | null,
 }));
 
 vi.mock("@react-navigation/native", () => ({
@@ -90,6 +93,7 @@ vi.mock("@/contexts/AuthProvider", () => ({
     user: { id: USER_ID },
     subscription: harness.subscription,
     signOut: harness.signOut,
+    isGuardian: harness.isGuardian,
   }),
 }));
 

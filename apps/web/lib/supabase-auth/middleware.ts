@@ -202,6 +202,7 @@ export async function updateSession(request: NextRequest) {
     "/terms",
     "/support",
     "/about",
+    "/ai",
     "/tokushoho",
     "/pricing",
     "/time-level",

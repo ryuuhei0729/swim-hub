@@ -1,4 +1,5 @@
 import { SWIMHUB_ICON_DATA_URI } from "./brandIcon";
+import type { Lang } from "./messages";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -11,9 +12,9 @@ export function escapeHtml(value: string): string {
  * (淡い青の背景・白い角丸のカード・SwimHub のアイコン・blue-600 のボタン) に揃える。
  * body はカードの中身 (見出し・説明の後に続く部分)。
  */
-export function htmlPage(title: string, lead: string, body = ""): string {
+export function htmlPage(title: string, lead: string, body = "", lang: Lang = "ja"): string {
   return `<!doctype html>
-<html lang="ja">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -38,6 +38,7 @@ describe("MyPageScreen — アカウントタブの一覧", () => {
   beforeEach(() => {
     harness.navigate.mockClear();
     harness.subscription = null;
+    harness.isGuardian = false;
   });
 
   it("見出しは「アカウント」で、旧ヘッダーの「設定」ボタンは無い", async () => {
@@ -113,5 +114,39 @@ describe("MyPageScreen — アカウントタブの一覧", () => {
     expect(harness.navigate).toHaveBeenLastCalledWith("PracticeLogTemplates");
     fireEvent.click(screen.getByTestId("account-row-security"));
     expect(harness.navigate).toHaveBeenLastCalledWith("AccountSecurity");
+  });
+});
+
+// docs/specs/mcp-server.md 15.8 の「PR3c (mobile)」: アカウント設定に「AI と連携」の行。保護者アカウントには行を出さない
+describe("MyPageScreen — 「AI と連携」の行 (MCP PR3c)", () => {
+  beforeEach(() => {
+    harness.navigate.mockClear();
+    harness.subscription = null;
+    harness.isGuardian = false;
+  });
+
+  it("本人のアカウントには「AI と連携」の行があり、押すと AccountAiConnections へ進む", async () => {
+    renderScreen();
+    expect(await screen.findByText("テストユーザー")).toBeTruthy();
+    const row = screen.getByTestId("account-row-ai");
+    expect(row.textContent).toContain("AI と連携");
+    fireEvent.click(row);
+    expect(harness.navigate).toHaveBeenLastCalledWith("AccountAiConnections");
+  });
+
+  it("保護者アカウントには「AI と連携」の行を出さない (他の行は出る)", async () => {
+    harness.isGuardian = true;
+    renderScreen();
+    expect(await screen.findByText("テストユーザー")).toBeTruthy();
+    expect(screen.getByTestId("account-row-calendar")).toBeTruthy();
+    expect(screen.queryByTestId("account-row-ai")).toBeNull();
+    expect(screen.queryByText("AI と連携")).toBeNull();
+  });
+
+  it("保護者かどうかの判定中 (null) は本人として扱い、行を出す (useIsGuardian と同じ)", async () => {
+    harness.isGuardian = null;
+    renderScreen();
+    expect(await screen.findByText("テストユーザー")).toBeTruthy();
+    expect(screen.getByTestId("account-row-ai")).toBeTruthy();
   });
 });

@@ -184,3 +184,47 @@ describe("updateSession: 存在しない URL は 404 にする", () => {
     expect(await run("/ja/scanner-imports")).toEqual({ kind: "notFound" });
   });
 });
+
+// 公開ドキュメント /{locale}/ai (docs/specs/mcp-server.md 15章 裁定 5・A31)。
+// /mcp (同意の後の本人確認) はログインが要るまま。
+describe("updateSession: 公開ドキュメント /ai はログイン無しで開ける", () => {
+  const LOCALES = ["ja", "en", "zh", "ko", "de"];
+
+  it("未ログインで /{locale}/ai を開くと、ログインへ送らず 404 にもせずにそのまま通す (5 言語)", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_OUT);
+
+    for (const locale of LOCALES) {
+      expect(await run(`/${locale}/ai`), `/${locale}/ai`).toEqual({ kind: "pass" });
+    }
+  });
+
+  it("ログイン済みで /ja/ai を開いても、ダッシュボードへ送らずにそのまま通す", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_IN);
+    auth.getUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
+
+    expect(await run("/ja/ai")).toEqual({ kind: "pass" });
+  });
+
+  it("/ai に似た存在しない URL は 404 のまま (境界。/ai を前方一致だけで公開にしない)", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_OUT);
+
+    for (const pathname of ["/ja/aix", "/ja/ai-docs", "/en/aiko"]) {
+      expect(await run(pathname), pathname).toEqual({ kind: "notFound" });
+    }
+  });
+
+  it("/mcp/authorize は従来どおり、未ログインなら redirect_to 付きでログインへ送る (退行の確認)", async () => {
+    auth.getClaims.mockResolvedValue(LOGGED_OUT);
+
+    expect(await run("/ja/mcp/authorize")).toEqual({ kind: "redirect", to: "/ja/login", redirectTo: "/ja/mcp/authorize" });
+    expect(await run("/en/mcp/authorize?state=st_1")).toEqual({
+      kind: "redirect",
+      to: "/en/login",
+      redirectTo: "/en/mcp/authorize?state=st_1",
+    });
+  });
+
+  it("/ai のページが app/[locale] の下にあり、未ログインで 404 にならない一覧に入る", () => {
+    expect(listLocalePageRoutes()).toContain("/ai");
+  });
+});

@@ -22,6 +22,7 @@ import AccountMenu from "../_components/AccountMenu";
 import PlanSection from "../_components/sections/PlanSection";
 import CalendarSection from "../_components/sections/CalendarSection";
 import TemplatesSection from "../_components/sections/TemplatesSection";
+import AiConnectionsSettings from "@/components/settings/AiConnectionsSettings";
 import SecuritySection from "../_components/sections/SecuritySection";
 import { DEFAULT_ACCOUNT_TAB, parseAccountTab, type AccountTab } from "../_components/accountTabs";
 
@@ -242,6 +243,8 @@ export default function AccountClient({ initialProfile }: AccountClientProps) {
         );
       case "templates":
         return <TemplatesSection />;
+      case "ai":
+        return <AiConnectionsSettings />;
       case "security":
         return <SecuritySection />;
     }

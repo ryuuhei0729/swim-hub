@@ -342,3 +342,135 @@
 | [Low] iOS カレンダーだけと連携した練習・大会 (`ios_calendar_event_id`) は止まらない | 直さない。web から直したときも iOS の予定は直らない (扱うのはモバイルだけ) ので、MCP は web と同じ扱い。任意の改善に載せる |
 | [Low] Google と連携した大会では、カレンダーに載らない水路だけの修正も止まる | 受け入れる (安全側に倒した 14.2 の裁定どおり。最後はアプリへの案内の文が返る) |
 | [Low] `common.ts` の JSDoc の位置のずれ | 直した |
+
+## 15. PR3 (広く公開する準備) の Contract (2026-12-10)
+
+- 規模 L。前提: 6章の PR3 行、10章の最終行 (規約の記載なし)、13.1 の #9 (scope)、13.3 の最終 Low (同意と権限のずれ)
+- 調査 (Planner、2026-12-10): ディレクトリの条件は公式ページの要約経由。申請の直前に原文を読み直す。本番 KV の既存 grant は 1件 (作者本人) だけ (PM が `wrangler kv key list --prefix grant:` で実測)
+
+### 15.1 ユーザーの決定 (2026-12-10)
+
+| # | 論点 | 決定 |
+|---|---|---|
+| 1 | OAuth の scope を読み取り・書き込みに分けるか | 分けない。1つの scope ですべてのツールを使える |
+| 2 | 「AI と連携」(一覧・解除) を出すアプリ | web と mobile を同時に |
+| 3 | 申請するディレクトリ | Claude (Anthropic の Connectors Directory) と ChatGPT (OpenAI) の両方を同時に。申請はマージ後にユーザーがポータルで行う |
+| 4 | 13歳未満の利用者 | 連携させない。生年月日から 13歳未満と分かる利用者は、保護者アカウントと同じく `/callback` で断る。生年月日が未入力なら通す |
+
+### 15.2 PM の裁定
+
+| # | 項目 | 裁定 |
+|---|---|---|
+| 1 | scope の名前 | `mcp:read` のまま書き込みもできるのは、審査で誤解される。scope を `swimhub` 1つに付け替える (`scopesSupported`・`requiredScopes`)。既存の grant (作者の1件) はつなぎ直しが要る |
+| 2 | 解除の本人確認 | Worker に `GET /grants`・`DELETE /grants/:id` を足す。`Authorization: Bearer <Supabase の access_token>` を `getUser` で確かめ、`userId` は確かめた JWT からだけ取る。service_role・`BRIDGE_SECRET` は使わない。web はサーバー側 (Server Action) から、mobile は直接 Worker を呼ぶ |
+| 3 | 一覧に出すもの | AI アプリの名前 (新しい grant は `metadata.clientName`、無ければ `lookupClient`)・連携した日。最終利用日は出さない |
+| 4 | 年齢の判定 | `/callback` で本人の `users.birthday` を本人のセッションで読み、日本時間の今日の時点で 13歳未満なら grant を作らず説明の画面を返す (作ったセッションは `signOut({ scope: "local" })`)。連携後に生年月日を入れた場合は、次の連携から効く (毎回の呼び出しでは見ない) |
+| 5 | 公開ドキュメントの場所 | `/{locale}/ai` (ログイン不要)。`/mcp` はログインが要る本人確認の画面なので使わない。日本語と英語 |
+| 6 | 規約・ポリシーの言語 | 本文は今は日本語だけ。ja は日本語、それ以外の locale は英語の本文を出す (審査員は英語で読む)。文面はユーザーが確かめる (M14) |
+| 7 | 同意画面・エラー画面の言語 | Worker の画面を `Accept-Language` で ja / en に分ける。ツールの `title`・`description`・返す文は日本語のまま |
+| 8 | OpenAI のドメイン確認 | Worker に `GET /.well-known/openai-apps-challenge` を足し、Worker の var のトークンをプレーンテキストで返す (トークンは申請時にユーザーが受け取り、PM が設定する) |
+| 9 | 連携の期限 | 今は `refreshTokenTTL` が既定 (30日) のままで、使い続けていても連携から 30日で切れる (PR3a の Reviewer が指摘、PM がライブラリの d.ts で確認)。PR3b で `refreshTokenIdleTTL` を 30日にして、使っている間は延び、30日使わなければ切れるようにする |
+| 10 | PR3a のマージの順序 | PR3a の文面は PR3b・PR3c の機能 (13歳未満の拒否・設定からの解除) を前提にするので、PR3b・PR3c と同時か後にマージする |
+
+### 15.3 PR の分け方
+
+| PR | 内容 |
+|---|---|
+| PR3a (文書) | プライバシーポリシー・利用規約の追記 (ja・en)、公開ドキュメント `/{locale}/ai`、審査用デモアカウントの手順とサンプルデータ・戻し方の SQL (`docs/ops`)、申請用の文面一式 (Claude と ChatGPT の各項目・使い方の例・OpenAI の肯定 5・否定 3 のテストケース・デモ動画の台本) |
+| PR3b (Worker と web) | scope の付け替え、grants の API、13歳未満の判定、同意画面の英語、ドメイン確認のルート、grant の `metadata.clientName`、web のアカウント設定の「AI と連携」タブ (一覧・解除の確認・空・エラー・読み込み中、5 言語) |
+| PR3c (mobile) | アカウント設定の「AI と連携」の画面。PR3b の Worker の API を使う。PR3b と同じ時期に出す |
+
+- 画面 (web・mobile の「AI と連携」) は、モックの案 A (アプリごとのカードと「解除」ボタン、https://claude.ai/artifact/W6ijaDkMKwvQFUM85tSnqH ) にする (2026-12-10 ユーザー決定)。アイコンは名前の頭文字に色を付けたもの (他社のロゴは使わない)。解除の確認には「登録済みの記録は消えない」ことを書く
+- migration は要らない (grant は KV、生年月日は既存の列)
+
+### 15.4 完了条件 — 自動で検証
+
+| # | 条件 | 検証方法 |
+|---|---|---|
+| A23 | `GET /grants` は有効な JWT で本人の grant だけを返す。JWT なし・失効・改ざんは 401。他人の userId を指定する経路が無い | 統合テスト + 変異 (userId をリクエストから取ると赤) |
+| A24 | `DELETE /grants/:id` は本人の grant だけを消す。他人の id・無い id は 404。消した後、その grant のトークンは `/mcp` と `/token` で拒否される | 統合テスト |
+| A25 | 新しい scope `swimhub` で全ツールが使える。旧 scope `mcp:read` だけのトークンは拒否される | 統合テスト |
+| A26 | 生年月日から 13歳未満 (日本時間の今日で判定、誕生日の前日・当日・翌日の境目) の利用者は grant が作られず説明の画面になり、セッションが残らない。未入力・13歳以上は通る | 単体テスト |
+| A27 | 保護者アカウントは従来どおり断られ、一覧は空 | 単体テスト |
+| A28 | ドメイン確認のルートがトークンだけをプレーンテキストで返す。var が無ければ 404 | 単体テスト |
+| A29 | 同意画面・エラー画面が `Accept-Language` で ja / en になる (既定は ja) | 単体テスト |
+| A30 | web・mobile の「AI と連携」が一覧・空・エラー・読み込み中・解除の確認を描画し、解除の後に一覧から外れる。5 言語のキーが揃う | コンポーネントテスト + キー整合テスト |
+| A31 | `/{locale}/ai` がログインなしで開け、robots・sitemap の扱いが他の公開ページと同じ。ポリシー・規約に AI 連携の節があり、更新日が新しい | 単体テスト |
+| A32 | Worker の env に service_role が無く、ログ・応答に JWT と MCP のトークンが出ない (A15 の維持)。型チェック・lint・既存のテストが緑 | 設定の確認・`pnpm type-check`・`pnpm lint`・`pnpm test:unit` |
+
+### 15.5 完了条件 — 手で確認
+
+| # | 条件 |
+|---|---|
+| M10 | Claude でつなぎ直し、新しい scope で読み取り・書き込みができる |
+| M11 | web と mobile の「AI と連携」に接続中の AI アプリが出て、解除するとそのアプリからの呼び出しが拒否される (KV の反映の遅れを測る) |
+| M12 | ChatGPT で接続し、読み取り・書き込みができる |
+| M13 | デモアカウントでメールとパスワードでログインし (メールのコードなし)、Claude と ChatGPT の両方で接続・読み取り・書き込みができる。戻し方の SQL で元に戻る |
+| M14 | ユーザーが、規約・ポリシーの追記 (ja・en) と公開ドキュメントと申請の文面を読んで承認する |
+
+### 15.6 スコープ外
+
+- ディレクトリへの申請そのもの (マージ後にユーザーが行う)
+- 最終利用日・利用回数の表示
+- 規約・ポリシーの韓国語・中国語・ドイツ語 (英語を出す)
+- ツールの説明・返す文の英語化
+- 解除したときの MCP 専用の Supabase セッションの signOut (Worker は grant の中身の鍵を持たない。リフレッシュトークンごと消えるので使われない)
+
+### 15.7 リスク
+
+- KV は結果整合で、解除が他の拠点に届くまで最大 60 秒ほどかかる見込み (M11 で測る)
+- 解除しても MCP 専用の Supabase セッションの行は期限まで残る (使う手段は無い)
+- ChatGPT の条件 (Apps から Plugins への名前の変更中) は要約経由。申請前に原文を読み直す
+- 規約・ポリシーの文面の法的な妥当性は確かめていない
+- 13歳未満の判定は自己申告の生年月日による。未入力の利用者は通る
+- デモアカウントが週次レポートの利用者数に混ざる
+
+### 15.8 PR3b (Worker と web) の細部 (2026-12-10 PM 裁定)
+
+PR3b は PR3a のブランチ (`ryuuhei0729/mcp-pr3`) の上に重ねる (`ryuuhei0729/mcp-pr3b`)。PR3a と同時に本番に出す (15.2 の 10)。
+
+| 項目 | 決定 |
+|---|---|
+| scope | `scopesSupported`・`requiredScopes` を `["swimhub"]` にする。scope を指定しない・旧 `mcp:read` を指定するクライアントの扱いはライブラリの実物で確かめ、新しい grant が必ず `swimhub` になるようにする。旧 scope だけのトークンは拒否される (A25) |
+| 連携の期限 | `refreshTokenIdleTTL` を 30日 (2,592,000秒) にする。`clientRegistrationTTL` は既定 (90日) のまま。ライブラリが `/token` の成功のたびに残りが半分を切った登録を延ばすので、使っている間は消えない (PR3b の Reviewer の指摘で、当初の 1年から戻した) |
+| grant の metadata | `completeAuthorization` の `metadata` に `clientName` (100字で切る) を入れる |
+| `GET /grants` | `Authorization: Bearer <Supabase の access_token>`。`getUser` で確かめ、無い・失効・改ざんは 401、通信の一時失敗は 503。本人の grant をすべて (ページ送りを最後まで) 読み、`{ "grants": [{ "id", "client_name", "created_at" }] }` を連携した日の新しい順で返す。`client_name` は `metadata.clientName`、無ければ `lookupClient` の `clientName`、それも無ければ null。`created_at` は ISO 8601 |
+| `DELETE /grants/:id` | 同じ認証。本人の grant なら `revokeGrant` して 204。他人の id・無い id・形の不正な id は 404。`userId` は確かめた JWT からだけ取る |
+| その他のメソッド | `/grants` への GET・DELETE 以外は 405。CORS のヘッダは付けない (web はサーバーから、mobile はネイティブの fetch で呼ぶ) |
+| 13歳未満 | `/callback` で保護者の判定の後に、本人のセッションで `users.birthday` を読む。日本時間の今日の時点で 13歳未満 (13歳の誕生日の当日から連携できる) なら、grant を作らず説明の画面を返し、そのセッションを `signOut({ scope: "local" })` で消す。生年月日が未入力なら通す。読み取りの失敗は、既存の `/callback` の失敗と同じ扱い (説明の画面・セッションを消す) |
+| 画面の言語 | 同意画面と、Worker が返すエラー・拒否の画面を ja / en に分ける。`Accept-Language` の一番目の言語が `ja` で始まれば ja、それ以外は en、ヘッダが無ければ ja |
+| 同意画面の文 | 解除の方法に「SwimHub のアカウント設定の『AI と連携』」を足す (今は「AI アプリの設定から」だけ) |
+| ドメイン確認 | `GET /.well-known/openai-apps-challenge` は var `OPENAI_APPS_CHALLENGE` を `text/plain` で、前後の空白や改行を足さずに返す。var が空か無ければ 404 |
+| web の Worker の URL | 既にある `MCP_CALLBACK_URL` の origin を使う (新しい環境変数を増やさない) |
+| web の画面 | アカウント設定のタブ `ai` (ja「AI と連携」・en "AI connections"、5言語)。15.3 の案 A。一覧・空・読み込み中・エラー (再試行)・解除の確認 (アプリ名と「登録済みの記録は消えない」)。解除の後は一覧から外す。説明ページ `/ai` へのリンク。Worker は Server Action からサーバー側で呼び、access_token をブラウザに出さない |
+| アイコン | 名前の頭文字に色を付けたもの。Claude と ChatGPT は決まった色、それ以外は名前から決まる色 |
+| PR3c (mobile) | アカウント設定に「AI と連携」の行と画面。Worker を `EXPO_PUBLIC_MCP_SERVER_URL` (既定 `https://mcp.swim-hub.app`) に直接、本人の access_token で呼ぶ。見た目と状態は web と同じ。保護者アカウントには行を出さない |
+
+#### 15.8.1 PR3b の QA Phase A への裁定 (2026-12-10)
+
+| # | 論点 | 裁定 |
+|---|---|---|
+| Critical | Worker の解除が grant の id を `[A-Za-z0-9]` に限り、`-`・`_` を含む約4割の grant を解除できない (web は 404 を解除済みとして一覧から外すので、解除できたように見える) | 直した (PM)。`^[A-Za-z0-9_-]{1,64}$` |
+| 1 | うるう日生まれ | 平年は 3/1 から 13歳 |
+| 2 | `Accept-Language` の細部 | 大文字小文字は区別しない。一番目の言語の主タグが `ja` のとき ja (`jav` は en)。空のヘッダは無いのと同じで ja。q 値は見ない (PM が直した) |
+| 3 | 旧 scope のトークン | `/mcp` で 403 `insufficient_scope`。リフレッシュで旧 scope のトークンが出るのは許す (`/mcp` で拒否される)。M10 で Claude の挙動を見る |
+| 4 | scope 指定なし・旧 scope・知らない scope での連携 | すべて `swimhub` で許可する (`invalid_scope` で断らない) |
+| 5 | `DELETE /grants`・`GET /grants/:id`・`/grants/` | 405 のまま |
+| 6 | web の解除が 404 | 一覧から外す (本人の一覧に無い = 解除済み)。Critical を直したので、404 は本当に無いときだけ |
+| 7 | web の一覧が unauthorized | 通常のエラーと再試行のまま |
+| 8 | users の行が無い | 未入力と同じく通す |
+| 9 | 保護者の web のタブ | 保護者は web を使えない (アプリ専用) ので対応しない |
+| 10 | `OPENAI_APPS_CHALLENGE` の前後の空白 | `.trim()` してよい |
+
+#### 15.8.2 PR3b の Reviewer・QA Phase B の指摘への裁定 (2026-12-10)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Low] `DELETE /grants/` が 405 にならない | 直した (PM)。id の無い `/grants/` はどのメソッドでも 405 |
+| [Low] `clientRegistrationTTL` を 1年にした理由が誤り (使っている間はライブラリが延ばす) | 既定 (90日) に戻した (PM)。誰でも登録できる DCR のごみを長く残さない |
+| [Low] 解除の存在確認が一覧 (KV の list) 頼みで、反映の遅れで 404 になり得る | 直した (PM)。`grant:{userId}:{id}` を直接読む |
+| [Low] web のカードの中の見出しと説明が、タブの見出し・説明と二重 | 直した (PM)。カードの中は「使い方」のリンクだけ |
+| [Low・QA] ChatGPT のアイコンの頭文字が Claude と同じ「C」 | 直した (PM)。モックの案 A どおり「G」 |
+| [Low] `/token` に `scope=mcp:read` を明示して送るクライアントは `invalid_scope` | 直さない (ライブラリの判定が先)。M10・M12 で Claude・ChatGPT の挙動を見る |
+| [Low] 名前の自己申告で Claude の色になる・生年月日の読み取りの再試行で約7秒 | 受け入れる |
+| テスト | QA が足す: 解除の `not_found` で一覧から外れる、405 の3経路 (`DELETE /grants`・`GET /grants/:id`・`/grants/`)、旧 scope は 403 `insufficient_scope` に絞る、`dataQueries` の除外を `/callback` の読み取りに限る、登録の期限のテストを既定 (90日・使えば延びる) に合わせる |

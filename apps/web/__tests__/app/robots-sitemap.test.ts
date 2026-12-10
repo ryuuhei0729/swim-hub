@@ -49,3 +49,37 @@ describe("robots.txt", () => {
     }
   });
 });
+
+// 公開ドキュメント /{locale}/ai (docs/specs/mcp-server.md 15章 A31): 他の公開ページと同じ扱い。
+// /mcp (ログインが要る本人確認) は塞いだままで、sitemap にも載せない。
+describe("公開ドキュメント /ai と /mcp の扱い", () => {
+  const sitemapPathnames = () => sitemap().map((entry) => new URL(entry.url).pathname);
+
+  it("sitemap に全 locale の /{locale}/ai が載り、hreflang で全 locale を相互参照する", () => {
+    const entries = sitemap();
+    for (const locale of routing.locales) {
+      const entry = entries.find((e) => new URL(e.url).pathname === `/${locale}/ai`);
+      expect(entry, `/${locale}/ai`).toBeDefined();
+      const languages = entry?.alternates?.languages ?? {};
+      for (const other of routing.locales) {
+        expect(new URL(String(languages[other as keyof typeof languages])).pathname, `${locale} → ${other}`).toBe(
+          `/${other}/ai`,
+        );
+      }
+    }
+  });
+
+  it("robots.txt は /{locale}/ai を塞がない", () => {
+    for (const locale of routing.locales) {
+      expect(isDisallowed(`/${locale}/ai`), `/${locale}/ai`).toBe(false);
+    }
+  });
+
+  it("/mcp は従来どおり全 locale で塞ぎ、sitemap に載せない (退行の確認)", () => {
+    for (const locale of routing.locales) {
+      expect(isDisallowed(`/${locale}/mcp/authorize`), `/${locale}/mcp/authorize`).toBe(true);
+    }
+    expect(isDisallowed("/mcp/authorize")).toBe(true);
+    expect(sitemapPathnames().filter((p) => /^\/[a-z]{2}\/mcp(\/|$)/.test(p))).toEqual([]);
+  });
+});

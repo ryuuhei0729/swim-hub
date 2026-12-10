@@ -10,6 +10,8 @@ export interface Env {
   PUBLIC_ORIGIN: string;
   WEB_AUTHORIZE_URL: string;
   ACCESS_TTL_SECONDS: string;
+  /** OpenAI のドメイン確認のトークン。空か無ければルートは 404 */
+  OPENAI_APPS_CHALLENGE?: string;
 }
 
 /** MCP のトークンに暗号化して持たせるもの (Supabase の MCP 専用セッション) */

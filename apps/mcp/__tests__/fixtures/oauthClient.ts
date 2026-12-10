@@ -33,6 +33,8 @@ export type Env = {
   PUBLIC_ORIGIN: string;
   WEB_AUTHORIZE_URL: string;
   ACCESS_TTL_SECONDS: string;
+  /** OpenAI のドメイン確認のトークン (PR3b。var が無い環境を再現するため省略できる) */
+  OPENAI_APPS_CHALLENGE?: string;
 };
 
 export function makeEnv(): Env {

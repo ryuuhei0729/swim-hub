@@ -91,3 +91,10 @@ describe("accountTabs", () => {
     expect(accountPath("calendar")).toBe("/account?tab=calendar");
   });
 });
+
+describe("アカウント画面のタブ ai (「AI と連携」、MCP PR3b)", () => {
+  it("?tab=ai を「AI と連携」のタブとして開く", () => {
+    expect(parseAccountTab("ai")).toBe("ai");
+    expect(accountPath("ai")).toBe("/account?tab=ai");
+  });
+});
