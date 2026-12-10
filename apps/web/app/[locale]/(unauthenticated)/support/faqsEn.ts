@@ -190,7 +190,7 @@ export const FAQS_EN: FaqCategory[] = [
       },
       {
         q: "Is there a mobile app?",
-        a: "Yes. SwimHub is available for iOS and Android. Search for \"SwimHub\" on the App Store or Google Play. The web app and the mobile apps use the same account, and your records sync automatically.",
+        a: "Yes. SwimHub is available for iOS. Search for \"SwimHub\" on the App Store. The Android version is coming soon. The web app and the iOS app use the same account, and your records sync automatically.",
       },
       {
         q: "I want to report a bug",

@@ -193,7 +193,7 @@ export const FAQS_JA: FaqCategory[] = [
       },
       {
         q: "モバイルアプリはありますか",
-        a: "はい、iOS と Android のアプリがあります。App Store・Google Play で「SwimHub」を検索してください。Web とアプリは同じアカウントで使え、記録は自動で同期されます。",
+        a: "はい、iOS のアプリがあります。App Store で「SwimHub」を検索してください。Android 版は準備中です。Web とアプリは同じアカウントで使え、記録は自動で同期されます。",
       },
       {
         q: "不具合を報告したいです",
