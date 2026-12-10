@@ -35,6 +35,8 @@ export function useMcpGrants() {
       if (result.ok) {
         setGrants(result.grants);
         setLoadState("ready");
+        // 取り直せたら、前の解除の失敗の帯は消す
+        setRevokeFailed(false);
       } else {
         setLoadState("error");
       }
@@ -68,6 +70,8 @@ export function useMcpGrants() {
         }
         const result = await revokeMcpGrant(accessToken, grant.id);
         if (result.ok || result.reason === "not_found") {
+          // 解除の前に送った読み込み (引っ張って更新) の応答で、解除した連携が戻らないようにする
+          requestSeq.current++;
           setGrants((current) => current.filter((item) => item.id !== grant.id));
         } else {
           setRevokeFailed(true);

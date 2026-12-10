@@ -239,4 +239,19 @@ describe("Worker の URL — EXPO_PUBLIC_MCP_SERVER_URL", () => {
       "https://mcp-dev.example.test/grants/Kn5nq4c-RGQsnUNY",
     ]);
   });
+
+  it("末尾に / が付いていても (1つでも複数でも)、//grants にせず /grants を呼ぶ", async () => {
+    for (const url of ["https://mcp-dev.example.test/", "https://mcp-dev.example.test//"]) {
+      fetchMock.mockClear();
+      const { lib } = await freshLib(url);
+      fetchMock.mockResolvedValue(respond(200, { grants: [] }));
+      await lib.listMcpGrants(ACCESS_TOKEN);
+      fetchMock.mockResolvedValue(respond(204));
+      await lib.revokeMcpGrant(ACCESS_TOKEN, "Kn5nq4c-RGQsnUNY");
+      expect(fetchedUrls().map((u) => u.href)).toEqual([
+        "https://mcp-dev.example.test/grants",
+        "https://mcp-dev.example.test/grants/Kn5nq4c-RGQsnUNY",
+      ]);
+    }
+  });
 });

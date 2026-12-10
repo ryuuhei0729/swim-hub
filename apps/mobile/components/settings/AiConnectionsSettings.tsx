@@ -125,7 +125,12 @@ export const AiConnectionsSettings: React.FC<Props> = ({
           const disabled = revokingId !== null;
           return (
             <View key={grant.id} style={styles.item} testID={`ai-connection-${grant.id}`}>
-              <View style={[styles.icon, { backgroundColor: iconColor(grant.client_name) }]}>
+              {/* 頭文字は飾り (アプリ名を隣に書いている)。読み上げない */}
+              <View
+                style={[styles.icon, { backgroundColor: iconColor(grant.client_name) }]}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
                 <Text style={styles.iconText}>{initialOf(grant.client_name)}</Text>
               </View>
               <View style={styles.itemText}>

@@ -39,10 +39,19 @@ const state = vi.hoisted(() => {
   };
 });
 
-// __mocks__/react-native には Linking が無いので足す (AccountPlanScreen.pastDue.test.tsx と同じ)
+// __mocks__/react-native には Linking が無いので足す (AccountPlanScreen.pastDue.test.tsx と同じ)。
+// View の accessibilityElementsHidden (iOS で読み上げから外す) は真偽値なので、モックの div では React が属性を落とす。
+// 読み上げの対象かを DOM で確かめられるよう、data-accessibility-elements-hidden に写す
+// (importantForAccessibility (Android) は文字列なので、モックのまま属性 importantforaccessibility に出る)
 vi.mock("react-native", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-native")>();
-  return { ...original, Linking: { openURL: state.openURL, canOpenURL: vi.fn(async () => true) } };
+  const OriginalView = original.View as unknown as React.FC<Record<string, unknown>>;
+  const View = ({ accessibilityElementsHidden, ...props }: Record<string, unknown>) =>
+    React.createElement(OriginalView, {
+      ...props,
+      "data-accessibility-elements-hidden": accessibilityElementsHidden === true ? "true" : undefined,
+    });
+  return { ...original, View, Linking: { openURL: state.openURL, canOpenURL: vi.fn(async () => true) } };
 });
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: state.openBrowserAsync }));
 vi.mock("@/providers/ToastProvider", () => ({
@@ -388,6 +397,26 @@ describe("頭文字のアイコン", () => {
     expect(iconOf("ChatGPT", "G").color).toBe("rgb(16, 163, 127)");
   });
 
+  // 頭文字は飾り (隣にアプリ名がある)。読み上げると「C、Claude」「G、ChatGPT」と二重になる
+  it("頭文字は読み上げの対象から外し (iOS・Android の両方)、アプリ名と解除のボタンは外さない", async () => {
+    listHandler = () => respond(200, { grants: [CLAUDE, CHATGPT, UNNAMED] });
+    await renderList();
+    const hiddenAncestor = (el: Element) => ({
+      ios: el.closest('[data-accessibility-elements-hidden="true"]') !== null,
+      android: el.closest('[importantforaccessibility="no-hide-descendants"]') !== null,
+    });
+    for (const [name, initial] of [
+      ["Claude", "C"],
+      ["ChatGPT", "G"],
+      [AI.unknownApp, "?"],
+    ] as const) {
+      const card = cardOf(name);
+      expect(hiddenAncestor(within(card).getByText(initial)), `${name} の頭文字「${initial}」`).toEqual({ ios: true, android: true });
+      expect(hiddenAncestor(within(card).getByText(name)), `${name} のアプリ名`).toEqual({ ios: false, android: false });
+      expect(hiddenAncestor(disconnectButtonOf(name)), `${name} の解除のボタン`).toEqual({ ios: false, android: false });
+    }
+  });
+
   it("それ以外のアプリは名前から決まる色で、Claude・ChatGPT の色にならず、同じ名前なら同じ色", async () => {
     listHandler = () => respond(200, { grants: [CURSOR, { ...CURSOR, id: "ZzZzZzZzZzZzZzZz", created_at: "2026-11-01T03:00:00.000Z" }] });
     renderScreen();
@@ -595,5 +624,208 @@ describe("access_token をログ・画面に出さない (A32)", () => {
     await disconnect("Claude");
     await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
     expectNoLeak();
+  });
+});
+
+// =============================================================================
+// 読み込みの重なり・古い応答 (useMcpGrants の requestSeq)
+// =============================================================================
+
+/** fetch の応答 (Response.json まで) を流し切る */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+/** 引っ張って更新を始め、終わるのを待たずに返す */
+function startRefresh(): Promise<unknown> {
+  expect(state.refresh, "usePullToRefresh に refresh が渡っていない").not.toBeNull();
+  let running!: Promise<unknown>;
+  act(() => {
+    running = state.refresh!();
+  });
+  return running;
+}
+
+describe("古い応答で一覧を戻さない", () => {
+  // Reviewer が probe で再現した順序: 更新の GET が Worker に届いた後 (解除の前の一覧) → 解除が 204 → GET の応答が届く
+  it("引っ張って更新の応答が解除の後に解除前の一覧で届いても、解除した連携は戻らない", async () => {
+    await renderList();
+    const pending = deferred<Response>();
+    listHandler = () => pending.promise;
+    const refreshing = startRefresh();
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    await disconnect("Claude");
+    await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
+    expect(deleteCalls().map((c) => c.url.pathname)).toEqual([`/grants/${CLAUDE.id}`]);
+    await act(async () => {
+      pending.resolve(respond(200, { grants: [CLAUDE, CHATGPT] }));
+      await refreshing;
+    });
+    await settle();
+    expect(screen.queryByText("Claude")).toBeNull();
+    expect(screen.getByText("ChatGPT")).toBeTruthy();
+    expect(screen.queryByText(AI.loadError)).toBeNull();
+  });
+
+  it.each([
+    ["古い一覧", () => respond(200, { grants: [CLAUDE] })],
+    ["失敗 (503)", () => respond(503)],
+  ] as Array<[string, () => Response]>)(
+    "更新が2つ重なり、先に送った方の応答 (%s) が後から届いても、後の更新の一覧を出したまま",
+    async (_label, staleResponse) => {
+      await renderList();
+      const first = deferred<Response>();
+      listHandler = () => first.promise;
+      const firstRefresh = startRefresh();
+      await waitFor(() => expect(listCalls()).toHaveLength(2));
+      listHandler = () => respond(200, { grants: [CHATGPT, CURSOR] });
+      await act(async () => {
+        await state.refresh!();
+      });
+      expect(await screen.findByText("Cursor")).toBeTruthy();
+      expect(screen.queryByText("Claude")).toBeNull();
+      await act(async () => {
+        first.resolve(staleResponse());
+        await firstRefresh;
+      });
+      await settle();
+      expect(screen.getByText("Cursor")).toBeTruthy();
+      expect(screen.getByText("ChatGPT")).toBeTruthy();
+      expect(screen.queryByText("Claude")).toBeNull();
+      expect(screen.queryByText(AI.loadError)).toBeNull();
+    },
+  );
+
+  it("再試行の読み込みの途中で引っ張って更新し、再試行の応答 (失敗) が後から届いても、更新の一覧を出したまま", async () => {
+    listHandler = () => respond(503);
+    renderScreen();
+    expect(await screen.findByText(AI.loadError)).toBeTruthy();
+    const retryPending = deferred<Response>();
+    listHandler = () => retryPending.promise;
+    fireEvent.click(retryButton());
+    await waitFor(() => expect(listCalls()).toHaveLength(2));
+    listHandler = () => respond(200, { grants: [CHATGPT] });
+    await act(async () => {
+      await state.refresh!();
+    });
+    expect(await screen.findByText("ChatGPT")).toBeTruthy();
+    await act(async () => {
+      retryPending.resolve(respond(503));
+    });
+    await settle();
+    expect(screen.getByText("ChatGPT")).toBeTruthy();
+    expect(screen.queryByText(AI.loadError)).toBeNull();
+    expect(isLoadingShown()).toBe(false);
+  });
+
+  // getAccessToken の後のガード: 待っている間に次の読み込みが終わったら、Worker を呼ばずに終える
+  it.each([
+    ["null (ログインし直しが要る)", null],
+    ["取れた", ACCESS_TOKEN],
+  ] as Array<[string, string | null]>)(
+    "更新の token の取得 (%s) が、次の更新が終わった後に返っても、Worker を呼ばず、一覧をエラーにしない",
+    async (_label, lateToken) => {
+      const tokenPending = deferred<string | null>();
+      let n = 0;
+      const getAccessToken = vi.fn(async (): Promise<string | null> => (++n === 2 ? tokenPending.promise : ACCESS_TOKEN));
+      setAuth({ getAccessToken });
+      await renderList();
+      const firstRefresh = startRefresh();
+      await waitFor(() => expect(getAccessToken).toHaveBeenCalledTimes(2));
+      listHandler = () => respond(200, { grants: [CHATGPT, CURSOR] });
+      await act(async () => {
+        await state.refresh!();
+      });
+      expect(await screen.findByText("Cursor")).toBeTruthy();
+      const getsBefore = listCalls().length;
+      await act(async () => {
+        tokenPending.resolve(lateToken);
+        await firstRefresh;
+      });
+      await settle();
+      expect(listCalls()).toHaveLength(getsBefore);
+      expect(screen.getByText("Cursor")).toBeTruthy();
+      expect(screen.queryByText(AI.loadError)).toBeNull();
+    },
+  );
+
+  it("画面を閉じた後に token が届いても、Worker を呼ばない", async () => {
+    const tokenPending = deferred<string | null>();
+    const getAccessToken = vi.fn((): Promise<string | null> => tokenPending.promise);
+    setAuth({ getAccessToken });
+    const { unmount } = renderScreen();
+    await waitFor(() => expect(getAccessToken).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => {
+      tokenPending.resolve(ACCESS_TOKEN);
+    });
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================
+// 解除の失敗の帯は、一覧を取り直せたら消す
+// =============================================================================
+describe("解除の失敗の帯", () => {
+  it("解除に失敗した後、引っ張って更新で一覧を取り直せたら、帯が消える", async () => {
+    deleteHandler = () => respond(500, "boom");
+    await renderList();
+    await disconnect("Claude");
+    expect(await screen.findByText(AI.revokeError)).toBeTruthy();
+    await act(async () => {
+      await state.refresh!();
+    });
+    await waitFor(() => expect(screen.queryByText(AI.revokeError)).toBeNull());
+    expect(screen.getByText("Claude")).toBeTruthy();
+  });
+
+  it("解除に失敗した後、更新も失敗した間は帯を残し、再試行で取り直せたら消える", async () => {
+    deleteHandler = () => respond(500, "boom");
+    await renderList();
+    await disconnect("Claude");
+    expect(await screen.findByText(AI.revokeError)).toBeTruthy();
+    listHandler = () => respond(503);
+    await act(async () => {
+      await state.refresh!();
+    });
+    expect(await screen.findByText(AI.loadError)).toBeTruthy();
+    expect(screen.getByText(AI.revokeError)).toBeTruthy();
+    listHandler = () => respond(200, { grants: [CLAUDE, CHATGPT] });
+    fireEvent.click(retryButton());
+    expect(await screen.findByText("Claude")).toBeTruthy();
+    expect(screen.queryByText(AI.revokeError)).toBeNull();
+  });
+});
+
+// =============================================================================
+// 解除のときの access_token
+// =============================================================================
+describe("解除のときの access_token", () => {
+  it("解除のときに getAccessToken() を取り直し、その token を DELETE の Authorization に載せる", async () => {
+    const tokens = ["TOKEN_AT_LIST_LOAD", "TOKEN_AT_REVOKE"];
+    let n = 0;
+    const getAccessToken = vi.fn(async () => tokens[Math.min(n++, tokens.length - 1)] ?? null);
+    setAuth({ getAccessToken });
+    await renderList();
+    await disconnect("Claude");
+    await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
+    expect(getAccessToken).toHaveBeenCalledTimes(2);
+    expect(listCalls().map((c) => c.authorization)).toEqual(["Bearer TOKEN_AT_LIST_LOAD"]);
+    expect(deleteCalls().map((c) => c.authorization)).toEqual(["Bearer TOKEN_AT_REVOKE"]);
+  });
+
+  it("解除のときに token が取れない (null) なら、DELETE を送らず、一覧に残して失敗の帯を出す", async () => {
+    let n = 0;
+    const getAccessToken = vi.fn(async () => (++n === 1 ? ACCESS_TOKEN : null));
+    setAuth({ getAccessToken });
+    await renderList();
+    await disconnect("Claude");
+    expect(await screen.findByText(AI.revokeError)).toBeTruthy();
+    expect(deleteCalls()).toEqual([]);
+    expect(screen.getByText("Claude")).toBeTruthy();
+    expect(disconnectButtonOf("Claude").disabled).toBe(false);
   });
 });
