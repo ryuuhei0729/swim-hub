@@ -119,7 +119,7 @@ What are my best times in the 25m pool?
 約 1,940字 (Claude の上限 2,000字に近いので、足すときは削る)。設定画面の英語名は "AI connections" (ja は「AI と連携」)。
 
 ```
-SwimHub is a training and race-record app for competitive swimmers (web, iOS and Android). This connector lets you work with your own SwimHub data by chatting with Claude.
+SwimHub is a training and race-record app for competitive swimmers (web and iOS). This connector lets you work with your own SwimHub data by chatting with Claude.
 
 What you can do
 - Look up: list your race records (filter by stroke, distance, pool length and dates), see your best times per event and pool, follow how one event has progressed, and browse your practice sessions, goals and meets.

@@ -67,9 +67,9 @@ BEGIN
   IF v_initialize THEN
     -- 作ったばかりのアカウントは、トリガが名前にメールアドレスを入れ、オンボーディングが未済になる。
     -- そうでないアカウント (記録の無い一般の利用者を含む) には初回の入れ直しを流さない
-    IF v_current_name IS DISTINCT FROM v_email
+    IF lower(coalesce(v_current_name, '')) <> lower(v_email)
        OR (SELECT onboarding_completed FROM public.users WHERE id = v_user) IS DISTINCT FROM false THEN
-      RAISE EXCEPTION 'mcp-demo-reset: v_initialize = true だが % は作ったばかりのアカウントではない (名前: %、オンボーディング済み)。別の利用者のメールを書き間違えていないか確かめる。初回はアカウントを作った直後 (ログインもオンボーディングもしていない状態) に流す。何も変更していない', v_email, v_current_name;
+      RAISE EXCEPTION 'mcp-demo-reset: v_initialize = true だが % は作ったばかりのアカウントではない (名前: %、オンボーディング済み: %)。別の利用者のメールを書き間違えていないか確かめる。初回はアカウントを作った直後 (ログインもオンボーディングもしていない状態) に流す。何も変更していない', v_email, v_current_name, (SELECT onboarding_completed FROM public.users WHERE id = v_user);
     END IF;
     IF EXISTS (SELECT 1 FROM public.records WHERE user_id = v_user)
        OR EXISTS (SELECT 1 FROM public.practices WHERE user_id = v_user)
