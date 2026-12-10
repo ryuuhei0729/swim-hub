@@ -2,6 +2,7 @@ import OAuthProvider, { OAuthError } from "@cloudflare/workers-oauth-provider";
 
 import { authorize } from "./authorize";
 import { callback } from "./callback";
+import { favicon, FAVICON_PATHS, home } from "./favicon";
 import { grants } from "./grants";
 import { MCP_SCOPE } from "./scope";
 import { refreshSupabaseSession } from "./auth/refresh";
@@ -17,6 +18,9 @@ function accessTtl(env: Env, expiresAt: number): number {
 const defaultHandler: ExportedHandler<Env> = {
   async fetch(req, env) {
     const { pathname } = new URL(req.url);
+    const isRead = req.method === "GET" || req.method === "HEAD";
+    if (FAVICON_PATHS.has(pathname) && isRead) return favicon(req);
+    if (pathname === "/" && isRead) return home();
     if (pathname === "/authorize" && (req.method === "GET" || req.method === "POST")) return authorize(req, env);
     if (pathname === "/callback" && req.method === "GET") return callback(req, env);
     if (pathname === "/grants" || pathname.startsWith("/grants/")) return grants(req, env);
