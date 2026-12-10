@@ -239,7 +239,7 @@ Notes: SwimHub's tool descriptions and results are partly in Japanese because th
 ### パッケージ (`docs/ops/chatgpt-plugin/`)
 - `plugin.json`: 名前・説明・URL 類・カテゴリ (`Productivity`。スポーツの区分は無い)・`defaultPrompt`・審査のテストケース (5章の肯定 5・否定 3)・リリースノート
   - `developerName` は書かない。提出時に選ぶ確認済みの Developer identity の名前が出る
-  - `review.demo_recording_url` は空。デモ動画を撮ったら URL を入れて ZIP を作り直す
+  - `review.demo_recording_url` は https://youtu.be/5auLd20yyAI (YouTube の限定公開。2026-12-10 にユーザーが手で撮った 3分35秒)
 - `mcp.json`: `https://mcp.swim-hub.app/mcp`、OAuth、DCR (`/authorize`・`/token`・`/register`)
 - `skills/swimhub/SKILL.md`: スキルが1つ以上必要なので、ツールの使い方の案内を置いた
 - `assets/logo.png`: 512px のアイコン
