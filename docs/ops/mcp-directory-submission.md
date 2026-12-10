@@ -176,7 +176,7 @@ Support: https://swim-hub.app/en/support
 ```
 Test account: <email> / <password> (free plan; sample data included)
 Login URL: https://swim-hub.app/en/login
-1. Sign in with the test account at the login URL (email and password only; no MFA, no email codes).
+1. At the login URL, choose "Continue with email", then sign in with the test account (email and password only; no MFA, no email codes).
 2. Connect SwimHub in ChatGPT. On SwimHub's consent screen choose "Allow", then "Connect" on the confirmation page.
 3. Run the positive test cases in order (P5 deletes the practice created in P3).
 Notes: SwimHub's tool descriptions and results are partly in Japanese because the app is Japanese-first; ChatGPT translates them.
@@ -213,3 +213,21 @@ Notes: SwimHub's tool descriptions and results are partly in Japanese because th
 - [ ] 運営者名・サポートの連絡先・カテゴリを決める
 - [ ] Claude: 有料プランのアカウントでポータルから提出する。資格情報は入れない。「個人の健康データ」は2章の基準で答える
 - [ ] ChatGPT: 本人・事業者の確認をする → ドメインのトークンを PM に渡す → テストケースとデモ動画の URL を入れる → Review details にデモアカウントを入れる → 確認事項に答えて提出する
+
+## 8. 本番での確認の記録
+
+2026-12-10 に、本番 (main a982991a) で次を確かめた。
+
+- 審査用デモアカウントを本番に作り、`supabase/scripts/mcp-demo-reset.sql` を初回の印つきで流した。資格情報はリポジトリの外にあり、パスワードマネージャへ移す
+  - 大会 4・記録 20・練習 7・練習ログ 14・練習タイム 105・目標 2 が入った
+  - 直近1年の 50m Fr 短水路は 4件 (25.84・26.12・26.43・26.71)
+  - 目標の2件は、先の日付の大会に紐づいていて、マイルストーンが 1/3・1/2 達成
+- 画面を出さないブラウザで、デモアカウントの接続を最初から最後まで通した。流れは、DCR で登録 → 同意画面 (ja) → web のログイン → 本人確認の画面 → `/callback` → トークン → `tools/list` → `list_my_records`
+  - 認可の応答の `iss` が、メタデータの `issuer` (`https://mcp.swim-hub.app`) と一字一句同じだった。ChatGPT の安定した redirect URI を使える条件を満たしている (M12 の確認項目)
+  - トークンの scope は `swimhub` で、リフレッシュトークンもある。ツールは 15本
+  - `list_my_records` (50m Fr・25m) がサンプルデータを返した
+- 解除の API で、確認用の連携を消した
+  - KV の list の反映には遅れがあった。作った直後の一覧に出ない連携があり、解除の直後には消した連携がまだ出ていた。どちらも 20秒以内に正しい状態になった (M11 の測定)
+- web のログイン画面は、先に「Continue with email」(ja は「Emailでログイン」) を押さないと入力欄が出ない。審査員向けの手順 (5章の Review details) に書いた
+- 残り (ユーザー): Claude と ChatGPT の実機での接続 (M10・M12・M13)、OpenAI の本人確認とドメイン確認のトークン、運営者名・サポートの連絡先・カテゴリの決定、提出
+
