@@ -335,16 +335,28 @@ export function createSupabaseHttp(options: { sessionTtlSeconds?: number } = {})
     fetch: fetchImpl,
     /**
      * ツールのデータを読みに行った問い合わせ (styles・ログ・レート制限を除く)。
-     * /callback の生年月日の読み取り (users の birthday。PR3b) も除く。ツールは users を読まない (2026-12-10 に src を grep で確認)
+     * /callback の生年月日の読み取り (PR3b) だけは除く。それと分かるのは、直前の呼び出し (保護者の判定の RPC を飛ばして) が
+     * /callback の verifyOtp (POST /auth/v1/verify) の users の読み取り。ツールの中の users の読み取りは除かない
+     * (ツールは verifyOtp を呼ばない。将来ツールが users を読んだら、拒否の経路のテストで捕まる)
      */
     dataQueries(): SupabaseCall[] {
+      const isCallbackBirthdayRead = (index: number): boolean => {
+        const c = calls[index];
+        if (c?.path !== "/rest/v1/users" || c.method !== "GET") return false;
+        for (let i = index - 1; i >= 0; i--) {
+          const prev = calls[i];
+          if (prev?.path === "/rest/v1/rpc/is_guardian_account") continue;
+          return prev?.path === "/auth/v1/verify" && prev.method === "POST";
+        }
+        return false;
+      };
       return calls.filter(
-        (c) =>
+        (c, index) =>
           c.path.startsWith("/rest/v1/") &&
           !c.path.startsWith("/rest/v1/rpc/") &&
           c.path !== "/rest/v1/mcp_tool_calls" &&
           c.path !== "/rest/v1/styles" &&
-          !(c.path === "/rest/v1/users" && (new URLSearchParams(c.search).get("select") ?? "").includes("birthday")),
+          !isCallbackBirthdayRead(index),
       );
     },
     /** users の読み取り (PR3b の生年月日) */

@@ -307,6 +307,19 @@ describe("A24 — DELETE /grants/:id", () => {
     expect(await grantRecord(TEST_USER_ID, target.grantId)).toBeNull();
   });
 
+  // 15.8.2: 解除の存在の確認は grant:{userId}:{id} を直接読む。KV の list は拠点への反映が遅れることがある
+  it("一覧 (KV の list) にまだ出ていない本人の grant でも、キーがあれば消せる (204)", async () => {
+    const mine = await connect(TEST_USER_ID, "Claude");
+    const web = http.issueWebSession(TEST_USER_ID);
+    env.OAUTH_KV.listHidden.add(`grant:${TEST_USER_ID}:${mine.grantId}`);
+    expect(await grantsOf(await getGrants(web))).toEqual([]);
+    const res = await deleteGrant(web, mine.grantId);
+    expect(res.status).toBe(204);
+    env.OAUTH_KV.listHidden.clear();
+    expect(await grantRecord(TEST_USER_ID, mine.grantId)).toBeNull();
+    expect((await mcpRequest(runner, mine.tokens.access_token, "tools/list")).status).toBe(401);
+  });
+
   it("消した grant のアクセストークンは /mcp で 401", async () => {
     const gone = await connect(TEST_USER_ID, "Claude");
     expect((await mcpRequest(runner, gone.tokens.access_token, "tools/list")).status).toBe(200);
@@ -420,6 +433,11 @@ describe("15.8 — /grants の他のメソッドと CORS", () => {
     ["PUT", "/grants/GRANT"],
     ["PATCH", "/grants/GRANT"],
     ["POST", "/grants/GRANT"],
+    // 15.8.1 の 5・15.8.2: 一覧に DELETE、1件に GET、id の無い /grants/ はどのメソッドでも 405
+    ["DELETE", "/grants"],
+    ["GET", "/grants/GRANT"],
+    ["GET", "/grants/"],
+    ["DELETE", "/grants/"],
   ])("%s %s は 405 で、grant は消えない", async (method, path) => {
     const mine = await connect(TEST_USER_ID, "Claude");
     const web = http.issueWebSession(TEST_USER_ID);
@@ -427,10 +445,11 @@ describe("15.8 — /grants の他のメソッドと CORS", () => {
       new Request(`${ORIGIN}${path.replace("GRANT", mine.grantId)}`, {
         method,
         headers: { authorization: `Bearer ${web}`, "content-type": "application/json" },
-        body: "{}",
+        body: method === "GET" ? undefined : "{}",
       }),
     );
     expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toMatch(/^(GET|DELETE)$/);
     expect(await grantRecord(TEST_USER_ID, mine.grantId)).not.toBeNull();
   });
 

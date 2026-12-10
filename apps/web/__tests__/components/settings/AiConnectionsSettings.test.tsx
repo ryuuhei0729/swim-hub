@@ -137,10 +137,20 @@ describe("A30 — 状態の描画", () => {
     expect(screen.queryByText(t("loadError"))).toBeNull();
   });
 
-  it("英語 (en) でも描画できる", async () => {
+  // 15.8.2: カードの中は「使い方」のリンクだけ (見出しと説明はタブが出す)
+  it("英語 (en) でも描画できる (使い方のリンクと解除のボタンが英語)", async () => {
     await renderList("en");
-    expect(screen.getByText(tEn("title"))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: tEn("usage") })).toHaveAttribute("href", "/ai");
     expect(screen.getByRole("button", { name: tEn("disconnectAria", { name: "Claude" }) })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: tEn("disconnectAria", { name: "ChatGPT" }) })).toHaveTextContent(tEn("disconnect"));
+  });
+
+  // 15.8.2 (QA の Low): Claude と ChatGPT が同じ「C」で、色だけで見分けることにならない
+  it("頭文字のアイコン: Claude は「C」、ChatGPT は「G」、名前の無い連携は「?」", async () => {
+    actions.listMcpGrantsAction.mockResolvedValue({ ok: true, grants: [CLAUDE, CHATGPT, UNNAMED] });
+    await renderList();
+    const icons = screen.getAllByRole("listitem").map((item) => item.querySelector('[aria-hidden="true"]')?.textContent);
+    expect(icons).toEqual(["C", "G", "?"]);
   });
 });
 
@@ -172,6 +182,20 @@ describe("A30 — 解除", () => {
     await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
     expect(actions.revokeMcpGrantAction).toHaveBeenCalledTimes(1);
     expect(actions.revokeMcpGrantAction).toHaveBeenCalledWith(CLAUDE.id);
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("ChatGPT");
+  });
+
+  // 15.8.1 の 6: 本人の一覧に無い (= 別の端末などで解除済み) なら、解除できたものとして一覧から外す
+  it("解除が not_found (すでに解除済み) なら、エラーを出さずに一覧から外す", async () => {
+    actions.revokeMcpGrantAction.mockResolvedValue({ ok: false, reason: "not_found" });
+    await renderList();
+    fireEvent.click(disconnectButtonOf("Claude"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: t("confirm.confirm") }));
+    await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
+    expect(actions.revokeMcpGrantAction).toHaveBeenCalledWith(CLAUDE.id);
+    expect(screen.queryByText(t("revokeError"))).toBeNull();
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("ChatGPT");

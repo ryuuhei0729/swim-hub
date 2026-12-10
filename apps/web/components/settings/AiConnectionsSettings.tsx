@@ -31,6 +31,8 @@ function iconColor(name: string | null): string {
 }
 
 function initialOf(name: string | null): string {
+  // ChatGPT は Claude と同じ「C」にならないよう「G」にする (色だけで見分けさせない)
+  if ((name ?? "").trim().toLowerCase().includes("chatgpt")) return "G";
   const first = Array.from((name ?? "").trim())[0];
   return first ? first.toUpperCase() : "?";
 }
@@ -182,8 +184,8 @@ export default function AiConnectionsSettings() {
 
   return (
     <div className="bg-white rounded-lg shadow p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-2 pb-2 mb-4 border-b border-gray-200">
-        <h3 className="text-lg sm:text-xl font-semibold text-gray-900">{t("title")}</h3>
+      {/* 見出しと説明はタブ (AccountClient) が出すので、カードの中は使い方へのリンクだけ */}
+      <div className="flex justify-end mb-3">
         <Link
           href="/ai"
           target="_blank"
@@ -193,7 +195,6 @@ export default function AiConnectionsSettings() {
           {t("usage")}
         </Link>
       </div>
-      <p className="mb-4 text-sm text-gray-600">{t("description")}</p>
 
       {revokeFailed && (
         <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">

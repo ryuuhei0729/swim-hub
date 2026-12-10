@@ -46,9 +46,9 @@ function createProvider(env: Env): OAuthProvider<Env> {
     clientRegistrationEndpoint: "/register",
     scopesSupported: [MCP_SCOPE],
     requiredScopes: [MCP_SCOPE],
-    // 使っている間は連携を延ばし、30日使わなければ切れる。DCR のクライアントは既定の 90日で消えるので 1年にする (無期限にはしない)
+    // 使っている間は連携を延ばし、30日使わなければ切れる。DCR のクライアントの登録 (既定 90日) は、
+    // /token が成功するたびにライブラリが残りの半分を切ったら延ばすので、既定のままにする
     refreshTokenIdleTTL: 30 * 24 * 60 * 60,
-    clientRegistrationTTL: 365 * 24 * 60 * 60,
     resourceMetadata: {
       resource: `${env.PUBLIC_ORIGIN}/mcp`,
       authorization_servers: [env.PUBLIC_ORIGIN],

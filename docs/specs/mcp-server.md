@@ -432,7 +432,7 @@ PR3b は PR3a のブランチ (`ryuuhei0729/mcp-pr3`) の上に重ねる (`ryuuh
 | 項目 | 決定 |
 |---|---|
 | scope | `scopesSupported`・`requiredScopes` を `["swimhub"]` にする。scope を指定しない・旧 `mcp:read` を指定するクライアントの扱いはライブラリの実物で確かめ、新しい grant が必ず `swimhub` になるようにする。旧 scope だけのトークンは拒否される (A25) |
-| 連携の期限 | `refreshTokenIdleTTL` を 30日 (2,592,000秒) にする。DCR で登録したクライアントは既定で 90日で消え、使い続けていても切れるので、`clientRegistrationTTL` を 1年 (31,536,000秒) にする (無期限にしない。登録を投げ続けられて KV が増えるのを抑える) |
+| 連携の期限 | `refreshTokenIdleTTL` を 30日 (2,592,000秒) にする。`clientRegistrationTTL` は既定 (90日) のまま。ライブラリが `/token` の成功のたびに残りが半分を切った登録を延ばすので、使っている間は消えない (PR3b の Reviewer の指摘で、当初の 1年から戻した) |
 | grant の metadata | `completeAuthorization` の `metadata` に `clientName` (100字で切る) を入れる |
 | `GET /grants` | `Authorization: Bearer <Supabase の access_token>`。`getUser` で確かめ、無い・失効・改ざんは 401、通信の一時失敗は 503。本人の grant をすべて (ページ送りを最後まで) 読み、`{ "grants": [{ "id", "client_name", "created_at" }] }` を連携した日の新しい順で返す。`client_name` は `metadata.clientName`、無ければ `lookupClient` の `clientName`、それも無ければ null。`created_at` は ISO 8601 |
 | `DELETE /grants/:id` | 同じ認証。本人の grant なら `revokeGrant` して 204。他人の id・無い id・形の不正な id は 404。`userId` は確かめた JWT からだけ取る |
@@ -461,3 +461,16 @@ PR3b は PR3a のブランチ (`ryuuhei0729/mcp-pr3`) の上に重ねる (`ryuuh
 | 8 | users の行が無い | 未入力と同じく通す |
 | 9 | 保護者の web のタブ | 保護者は web を使えない (アプリ専用) ので対応しない |
 | 10 | `OPENAI_APPS_CHALLENGE` の前後の空白 | `.trim()` してよい |
+
+#### 15.8.2 PR3b の Reviewer・QA Phase B の指摘への裁定 (2026-12-10)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Low] `DELETE /grants/` が 405 にならない | 直した (PM)。id の無い `/grants/` はどのメソッドでも 405 |
+| [Low] `clientRegistrationTTL` を 1年にした理由が誤り (使っている間はライブラリが延ばす) | 既定 (90日) に戻した (PM)。誰でも登録できる DCR のごみを長く残さない |
+| [Low] 解除の存在確認が一覧 (KV の list) 頼みで、反映の遅れで 404 になり得る | 直した (PM)。`grant:{userId}:{id}` を直接読む |
+| [Low] web のカードの中の見出しと説明が、タブの見出し・説明と二重 | 直した (PM)。カードの中は「使い方」のリンクだけ |
+| [Low・QA] ChatGPT のアイコンの頭文字が Claude と同じ「C」 | 直した (PM)。モックの案 A どおり「G」 |
+| [Low] `/token` に `scope=mcp:read` を明示して送るクライアントは `invalid_scope` | 直さない (ライブラリの判定が先)。M10・M12 で Claude・ChatGPT の挙動を見る |
+| [Low] 名前の自己申告で Claude の色になる・生年月日の読み取りの再試行で約7秒 | 受け入れる |
+| テスト | QA が足す: 解除の `not_found` で一覧から外れる、405 の3経路 (`DELETE /grants`・`GET /grants/:id`・`/grants/`)、旧 scope は 403 `insufficient_scope` に絞る、`dataQueries` の除外を `/callback` の読み取りに限る、登録の期限のテストを既定 (90日・使えば延びる) に合わせる |

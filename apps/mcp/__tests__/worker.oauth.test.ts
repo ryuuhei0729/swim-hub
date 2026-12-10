@@ -1318,15 +1318,19 @@ describe("A25 — scope swimhub (15.2 の 1・15.8)", () => {
     return { client, tokens };
   }
 
+  // 15.8.1 の 3: 旧 scope のトークンは /mcp で 403 insufficient_scope (再認可を促す 401 invalid_token ではない)、求める scope は swimhub
   function expectRejected(res: Response) {
-    expect([401, 403]).toContain(res.status);
-    expect(res.headers.get("www-authenticate") ?? "").toMatch(/^Bearer\b.*error="(invalid_token|insufficient_scope)"/);
+    expect(res.status).toBe(403);
+    const www = res.headers.get("www-authenticate") ?? "";
+    expect(www).toMatch(/^Bearer\b/);
+    expect(www).toContain('error="insufficient_scope"');
+    expect(www).toContain('scope="swimhub"');
     expect(http.count("/rest/v1/rpc/reserve_mcp_tool_call")).toBe(0);
     expect(http.dataQueries()).toEqual([]);
     expect(http.logRows()).toEqual([]);
   }
 
-  it("旧 scope (mcp:read) だけのトークンは、tools/list で拒否される (401 か 403)", async () => {
+  it("旧 scope (mcp:read) だけのトークンは、tools/list で 403 insufficient_scope になる", async () => {
     const { tokens } = await legacyTokens();
     expectRejected(await mcpRequest(runner, tokens.access_token, "tools/list"));
   });
@@ -1678,7 +1682,7 @@ describe("A28 — GET /.well-known/openai-apps-challenge (15.2 の 8・15.8)", (
 });
 
 // -----------------------------------------------------------------------------
-// 15.8 — 連携の期限 (refreshTokenIdleTTL 30日・clientRegistrationTTL 1年)
+// 15.8 — 連携の期限 (refreshTokenIdleTTL 30日・DCR の登録は既定の 90日で、/token が成功すれば延びる。15.8.2)
 // -----------------------------------------------------------------------------
 describe("15.8 — 連携の期限", () => {
   const DAY = 86_400_000;
@@ -1720,28 +1724,45 @@ describe("15.8 — 連携の期限", () => {
     expect(((await r2.json()) as { error: string }).error).toBe("invalid_grant");
   });
 
-  it("DCR で登録したクライアントの登録の期限は 1年 (31,536,000秒)", async () => {
+  // 15.8.2: clientRegistrationTTL は既定 (90日) のまま。ライブラリは /token の成功のときに、残りが半分 (45日) を切っていれば延ばす
+  it("DCR で登録したクライアントの登録の期限は、既定の 90日 (7,776,000秒)", async () => {
     freezeDate(new Date(T0).toISOString());
     const client = await registerClient(runner);
     const record = (await env.OAUTH_KV.get(`client:${client.clientId}`, { type: "json" })) as { registrationExpiresAt?: number } | null;
-    expect(record?.registrationExpiresAt).toBe(Math.floor(T0 / 1000) + 31_536_000);
+    expect(record?.registrationExpiresAt).toBe(Math.floor(T0 / 1000) + 7_776_000);
   });
 
-  it("登録から 91日後 (ライブラリの既定 90日を過ぎても) そのクライアントで同意画面を開ける", async () => {
+  it("登録してから一度も /token を使わなければ、91日後には消えていて同意画面を開けない", async () => {
     freezeDate(new Date(T0).toISOString());
     const client = await registerClient(runner);
+    at(89);
+    expect((await runner.call(new Request(authorizeUrl(client)))).status).toBe(200);
     at(91);
-    const res = await runner.call(new Request(authorizeUrl(client)));
-    expect(res.status).toBe(200);
-  });
-
-  it("無期限にはしない: 登録から 366日後、一度も使っていないクライアントは消えている", async () => {
-    freezeDate(new Date(T0).toISOString());
-    const client = await registerClient(runner);
-    at(366);
     const res = await runner.call(new Request(authorizeUrl(client)));
     expect(res.status).not.toBe(200);
     expect(await env.OAUTH_KV.get(`client:${client.clientId}`)).toBeNull();
+  });
+
+  it("途中で /token が成功すれば (46日目のリフレッシュ) 登録が延び、91日後も同意画面を開け、リフレッシュもできる", async () => {
+    freezeDate(new Date(T0).toISOString());
+    const { client, tokens } = await fullAuthorization(runner);
+    at(25);
+    const r1 = await refreshTokens(runner, client, tokens.refresh_token);
+    expect(r1.status).toBe(200);
+    const t1 = (await r1.json()) as { refresh_token: string };
+    at(46);
+    const r2 = await refreshTokens(runner, client, t1.refresh_token);
+    expect(r2.status).toBe(200);
+    const t2 = (await r2.json()) as { refresh_token: string };
+    const record = (await env.OAUTH_KV.get(`client:${client.clientId}`, { type: "json" })) as { registrationExpiresAt?: number } | null;
+    expect(record?.registrationExpiresAt).toBe(Math.floor((T0 + 46 * DAY) / 1000) + 7_776_000);
+    at(70);
+    const r3 = await refreshTokens(runner, client, t2.refresh_token);
+    expect(r3.status).toBe(200);
+    const t3 = (await r3.json()) as { refresh_token: string };
+    at(91);
+    expect((await runner.call(new Request(authorizeUrl(client)))).status).toBe(200);
+    expect((await refreshTokens(runner, client, t3.refresh_token)).status).toBe(200);
   });
 });
 

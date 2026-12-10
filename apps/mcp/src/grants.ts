@@ -75,10 +75,11 @@ async function listGrants(env: Env, userId: string): Promise<Response> {
 }
 
 async function deleteGrant(env: Env, userId: string, id: string): Promise<Response> {
-  // revokeGrant は存在も持ち主も確かめないので、本人の一覧にある id だけを消す
-  const own = (await listAll(env, userId)).find((g) => g.id === id);
-  if (!own) return json(404, { error: "not_found" });
-  await env.OAUTH_PROVIDER.revokeGrant(own.id, userId);
+  // revokeGrant は存在を確かめないので、本人のキー (userId は確かめた JWT から) に grant があるときだけ消す。
+  // 一覧 (KV の list) は拠点への反映が遅れることがあるので、キーを直接読む
+  const own = await env.OAUTH_KV.get(`grant:${userId}:${id}`);
+  if (own === null) return json(404, { error: "not_found" });
+  await env.OAUTH_PROVIDER.revokeGrant(id, userId);
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -87,6 +88,8 @@ export async function grants(req: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(req.url);
   const idMatch = /^\/grants\/([^/]+)$/.exec(pathname);
   const isList = pathname === "/grants";
+  // id の無い /grants/ はどのメソッドでも 405
+  if (!isList && !idMatch) return methodNotAllowed("GET");
   if (isList ? req.method !== "GET" : req.method !== "DELETE") return methodNotAllowed(isList ? "GET" : "DELETE");
 
   const auth = await authenticate(req, env);
