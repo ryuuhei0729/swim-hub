@@ -103,6 +103,15 @@ describe.each(NON_JA_LOCALES)("%s: 英語の本文 (裁定 5)", (locale) => {
   });
 });
 
+describe("そのほかの AI アプリ向けの依頼の文 (利用者がそのまま貼り付ける)", () => {
+  it.each(ALL_LOCALES)("%s: 枠の中に接続先の URL がそのまま1つ入っている", async (locale) => {
+    await renderServerPage(AiPage, locale);
+    const prompt = screen.getByTestId("ai-other-prompt").textContent ?? "";
+    expect(prompt.split(MCP_URL).length - 1).toBe(1);
+    expect(prompt).not.toMatch(/[「」“”"]/);
+  });
+});
+
 describe("ko・zh・de は en と同じ英語の本文 (ja と英語だけ)", () => {
   it.each(["ko", "zh", "de"] as const)("%s の見出しと本文は en と一致する", async (locale) => {
     await renderServerPage(AiPage, "en");
