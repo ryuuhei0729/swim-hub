@@ -15,12 +15,16 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 import { GenderToggle } from "@/components/ui/GenderToggle";
 import { BirthdayInput } from "@/components/ui/BirthdayInput";
+import { LegalAgreement } from "@/components/auth/LegalAgreement";
 import { validatePassword, type PasswordChecks } from "@/utils/validatePassword";
 
 interface SignupFormProps {
   onSuccess?: () => void;
-  /** 登録成功パネルの「ログイン画面へ」導線 */
+  /** 登録成功パネルの「ログインに戻る」導線 */
   onBackToLogin?: () => void;
+  /** メールアドレスの初期値と変更通知 (タブを切り替えても残すため、画面側が持つ) */
+  initialEmail?: string;
+  onEmailChange?: (email: string) => void;
 }
 
 type AuthError = {
@@ -78,14 +82,19 @@ function formatSignupError(t: TFunction, err: unknown): string {
     : t("auth.errorMap.defaultError");
 }
 
-export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin }) => {
+export const SignupForm: React.FC<SignupFormProps> = ({
+  onSuccess,
+  onBackToLogin,
+  initialEmail = "",
+  onEmailChange,
+}) => {
   const [name, setName] = useState("");
   /** 0: 男性, 1: 女性 (web の新規登録と同じく初期値は男性) */
   const [gender, setGender] = useState<number>(0);
   const [birthday, setBirthday] = useState("");
   /** 生年月日に「存在しない日付」などのエラーが出ているか (エラーのときの birthday は "") */
   const [birthdayHasError, setBirthdayHasError] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,9 +200,9 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
               style={styles.button}
               onPress={onBackToLogin}
               accessibilityRole="button"
-              accessibilityLabel={t("auth.backToLogin")}
+              accessibilityLabel={t("auth.emailAuth.backToLogin")}
             >
-              <Text style={styles.buttonText}>{t("auth.backToLogin")}</Text>
+              <Text style={styles.buttonText}>{t("auth.emailAuth.backToLogin")}</Text>
             </Pressable>
           )}
         </View>
@@ -210,9 +219,6 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
         showsVerticalScrollIndicator={false}
       >
       <View style={styles.formContainer}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{t("auth.signup.emailMethodTitle")}</Text>
-        </View>
 
         {error && (
           <View style={styles.errorContainer}>
@@ -232,6 +238,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
               autoCapitalize="words"
               textContentType="name"
               editable={!loading}
+              testID="signup-name-input"
             />
           </View>
 
@@ -252,12 +259,16 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
               placeholder={t("auth.fields.emailPlaceholder")}
               placeholderTextColor="#9CA3AF"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                setEmail(text);
+                onEmailChange?.(text);
+              }}
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
               textContentType="emailAddress"
               editable={!loading}
+              testID="signup-email-input"
             />
           </View>
 
@@ -274,6 +285,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
               autoComplete="password-new"
               textContentType="newPassword"
               editable={!loading}
+              testID="signup-password-input"
             />
             <PasswordRequirementsList checks={passwordValidation.checks} />
           </View>
@@ -283,15 +295,17 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess, onBackToLogin
             onPress={handleSubmit}
             disabled={loading}
             accessibilityRole="button"
-            accessibilityLabel={t("auth.signup.submitButton")}
+            accessibilityLabel={t("auth.emailAuth.submitSignup")}
             accessibilityState={{ disabled: loading }}
           >
             {loading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.buttonText}>{t("auth.signup.submitButton")}</Text>
+              <Text style={styles.buttonText}>{t("auth.emailAuth.submitSignup")}</Text>
             )}
           </Pressable>
+
+          <LegalAgreement />
         </View>
       </View>
       </ScrollView>
@@ -336,10 +350,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#EFF6FF",
   },
   container: {
-    // flexGrow (not flex) keeps the card centered on tall screens while
-    // letting short screens / keyboard-open viewports scroll to the button
+    // flexGrow (not flex) lets short screens / keyboard-open viewports scroll to the button.
+    // メール画面の中ではタブのすぐ下に置く (ログイン側と同じ位置)
     flexGrow: 1,
-    justifyContent: "center",
+    justifyContent: "flex-start",
     alignItems: "center",
     padding: 20,
     backgroundColor: "#EFF6FF",
@@ -362,12 +376,6 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: 24,
     alignItems: "center",
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: "#111827",
-    marginBottom: 8,
   },
   successTitle: {
     fontSize: 20,

@@ -134,7 +134,7 @@ export default function LpNav({ t }: LpNavProps) {
             letterSpacing 0.14em: 参照HTML の 0.32em より狭い。
             de "KOSTENLOS REGISTRIEREN"(21字 uppercase) が nowrap で収まるよう意図的に抑えた値。 */}
         <Link
-          href="/signup"
+          href="/login"
           className="lp-nav-signup"
           style={{
             position: "relative",
@@ -291,7 +291,7 @@ export default function LpNav({ t }: LpNavProps) {
             {t.login}
           </Link>
           <Link
-            href="/signup"
+            href="/login"
             onClick={() => setMenuOpen(false)}
             style={{
               display: "inline-flex",

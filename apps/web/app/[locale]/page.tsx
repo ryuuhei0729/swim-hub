@@ -1,5 +1,5 @@
 // LP は localePrefix: 'always' 環境のため、locale-aware な Link を使う。
-// `next/link` だと href="/signup" が middleware の 308 リダイレクトに飛ばされ
+// `next/link` だと href="/login" が middleware の locale 付与の 308 リダイレクトに飛ばされ
 // 二重 round-trip になる。`@/i18n/navigation` の Link は現在の locale を保持する。
 import { getTranslations, setRequestLocale } from "next-intl/server";
 

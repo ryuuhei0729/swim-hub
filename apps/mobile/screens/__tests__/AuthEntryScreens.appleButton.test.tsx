@@ -2,16 +2,21 @@
 // AuthEntryScreens.appleButton.test.tsx
 // =============================================================================
 //
-// ログイン方法の画面 (LoginMethodScreen) と新規登録の入口 (GetStartedScreen) で、
-// Apple のボタンが iOS だけでなく Android でも出ること。
+// 入口 (WelcomeScreen) で、Apple のボタン「Appleで続ける」が iOS だけでなく Android でも出ること
+// (docs/specs/auth-entry.md 2-1 の 6:「Apple ボタンを出す条件は今のまま (S mobile は iOS と Android)」)。
 // useAppleAuth は Android でもブラウザの OAuth で使える (isAvailable=true) ので、
 // ボタンの部品が Platform で null を返すと入口が無くなる (総点検 B2)。
 // フックは本物を使い、フックの isAvailable と画面の表示が食い違わないことを見る。
+//
+// 2026-12-10: 入口を1画面にまとめ、ログイン方法の画面 (LoginMethodScreen) と新規登録の入口
+// (GetStartedScreen) を消したので、対象を作り替えた WelcomeScreen に移した。
+// 入口のそれ以外の振る舞いは WelcomeScreen.authEntry.test.tsx が見る。
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ja from "../../../../packages/shared/messages/ja.json";
+import jaJson from "../../../../packages/shared/messages/ja.json";
+import { withAuthEntryKeys } from "@apps/shared/__tests__/helpers/authEntryMessages";
 
 const mocks = vi.hoisted(() => ({
   platformOS: "android" as string,
@@ -34,6 +39,10 @@ vi.mock("react-native", async (importOriginal) => {
   };
 });
 
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: vi.fn(), goBack: vi.fn(), canGoBack: () => false }),
+  useFocusEffect: vi.fn((cb: () => void) => cb()),
+}));
 vi.mock("react-native-svg", () => ({
   default: () => null,
   Path: () => null,
@@ -67,39 +76,45 @@ vi.mock("@/hooks/useGoogleAuth", () => ({
     clearError: vi.fn(),
   }),
 }));
+vi.mock("@/contexts/AuthProvider");
 
-import { LoginMethodScreen } from "../LoginMethodScreen";
-import { GetStartedScreen } from "../GetStartedScreen";
+import { WelcomeScreen } from "../WelcomeScreen";
+
+// auth.entry.* / auth.emailAuth.* は Developer が足すまで JSON に無いので、型だけ Contract のキーを足す
+const ja = withAuthEntryKeys(jaJson);
 
 afterEach(() => {
   mocks.platformOS = "android";
 });
 
-describe.each(["android", "ios"])("Apple のボタン (%s)", (os) => {
-  it("ログイン方法の画面に「Appleでログイン」が出る", async () => {
-    mocks.platformOS = os;
-    render(<LoginMethodScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText(ja.auth.appleSignin)).toBeTruthy();
-    });
+async function renderEntry() {
+  render(<WelcomeScreen />);
+  // useAppleAuth の isAvailable は非同期に決まる
+  await act(async () => {
+    await Promise.resolve();
   });
+}
 
-  it("新規登録の入口に「Appleで新規登録」が出る", () => {
+describe.each(["android", "ios"])("Apple のボタン (%s)", (os) => {
+  it("入口に「Appleで続ける」が出る", async () => {
     mocks.platformOS = os;
-    render(<GetStartedScreen />);
+    await renderEntry();
 
-    expect(screen.getByText(ja.auth.appleSignup)).toBeTruthy();
+    expect(await screen.findByText(ja.auth.entry.withApple)).toBeTruthy();
   });
 });
 
 describe("Apple を使えない環境 (web)", () => {
-  it("ボタンも、ボタンを包む空の View も出さない", () => {
+  it("Apple のボタンを出さず、入口のボタンの先頭は Google になる", async () => {
     mocks.platformOS = "web";
-    render(<LoginMethodScreen />);
+    await renderEntry();
 
-    expect(screen.queryByText(ja.auth.appleSignin)).toBeNull();
-    // 先頭のボタンが Google になる (Apple 用の空の View が先頭に残らない)
-    expect(screen.queryByRole("button", { name: ja.auth.appleSignin })).toBeNull();
+    expect(screen.queryByText(ja.auth.entry.withApple)).toBeNull();
+    const first = Array.from(document.querySelectorAll("button")).find((b) =>
+      [ja.auth.entry.withApple, ja.auth.entry.withGoogle, ja.auth.entry.withEmail].includes(
+        (b.textContent ?? "").trim(),
+      ),
+    );
+    expect((first?.textContent ?? "").trim()).toBe(ja.auth.entry.withGoogle);
   });
 });

@@ -466,9 +466,8 @@ describe("[V-C1-04] Phase 1-B 以前の必須キーのリグレッション防�
     "nav.settings",
     "nav.logout",
     "auth.signin.title",
-    "auth.signin.submitButton",
-    "auth.signup.title",
-    "auth.signup.submitButton",
+    // auth.signin.submitButton・auth.signup.title・submitButton は、入口を1画面にまとめたときに消した (docs/specs/auth-entry.md 4、2026-12-11)。
+    // 新規登録の文言は auth.emailAuth.* にあり、消えていることは packages/shared の authEntryMessages.test.ts が見る
   ] as const;
 
   for (const key of PHASE_1B_REQUIRED_KEYS) {

@@ -10,6 +10,9 @@
  * 検証方針:
  *   ja 以外の locale で描画し、href を実際に読んで locale が保たれることを見る。
  *   ハードコードに戻すと [V-02] が赤になる。
+ *
+ * 2026-12-10 (docs/specs/auth-entry.md 3): ログインと新規登録の入口を /login にまとめたので、
+ * CTA の行き先は /signup から /login に変わった (文言は変えない)。
  */
 
 import { describe, it, expect } from "vitest";
@@ -38,17 +41,18 @@ function hrefsFor(locale: string): string[] {
 }
 
 describe("LpPricing: リンクの locale 保持", () => {
-  it("[V-01-control] リンクは 3 本あり、行き先は signup 2 本と pricing 1 本", () => {
+  it("[V-01-control] リンクは 3 本あり、行き先は入口 (login) 2 本と pricing 1 本。/signup は無い", () => {
     const hrefs = hrefsFor("ja");
     expect(hrefs).toHaveLength(3);
-    expect(hrefs.filter((h) => h.endsWith("/signup"))).toHaveLength(2);
+    expect(hrefs.filter((h) => h.endsWith("/login"))).toHaveLength(2);
     expect(hrefs.filter((h) => h.endsWith("/pricing"))).toHaveLength(1);
+    expect(hrefs.filter((h) => h.includes("/signup"))).toEqual([]);
   });
 
   it("[V-02] ja 以外の locale でも自分の locale に留まる (ja へ強制送還されない)", () => {
     for (const locale of ["en", "zh", "ko", "de"]) {
       const hrefs = hrefsFor(locale);
-      expect(hrefs).toEqual([`/${locale}/signup`, `/${locale}/signup`, `/${locale}/pricing`]);
+      expect(hrefs).toEqual([`/${locale}/login`, `/${locale}/login`, `/${locale}/pricing`]);
     }
   });
 
@@ -57,6 +61,12 @@ describe("LpPricing: リンクの locale 保持", () => {
       expect(href.startsWith("/en/")).toBe(true);
       expect(href).not.toContain("swim-hub.app");
     }
+  });
+
+  it("[V-04b] CTA の文言は変えない (無料プラン・有料プランの CTA が入口へのリンクに乗っている)", () => {
+    render(<LpPricing locale="ja" t={t} />);
+    expect(screen.getByText("無料ではじめる").closest("a")?.getAttribute("href")).toBe("/ja/login");
+    expect(screen.getByText("プレミアムにする").closest("a")?.getAttribute("href")).toBe("/ja/login");
   });
 
   it("[V-04] detailLink のテキストが料金詳細リンクに乗っている", () => {

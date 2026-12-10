@@ -584,31 +584,29 @@
     }
   },
   "auth": {
+    "entry": {
+      "title": "SwimHub에 오신 것을 환영합니다",
+      "withApple": "Apple로 계속하기",
+      "withGoogle": "Google로 계속하기",
+      "withEmail": "이메일로 계속하기",
+      "crossAppNotice": "하나의 계정으로 SwimHub, Scanner, Timer 모든 앱을 이용할 수 있습니다"
+    },
+    "emailAuth": {
+      "title": "이메일로 계속하기",
+      "tabLogin": "로그인",
+      "tabSignup": "회원가입",
+      "submitLogin": "로그인",
+      "submitSignup": "계정 만들기",
+      "backToLogin": "로그인으로 돌아가기"
+    },
     "signin": {
       "title": "로그인",
-      "subtitle": "SwimHub에 오신 것을 환영합니다",
-      "entrySubtitle": "SwimHub에 오신 것을 환영합니다",
-      "submitButton": "로그인",
       "loadingButton": "처리 중...",
       "loadingMessage": "인증 정보를 확인하는 중...",
       "errorTitle": "인증 오류가 발생했습니다",
       "emailMethodTitle": "이메일로 로그인",
-      "emailMethodButton": "이메일로 로그인",
       "emailPageTitle": "이메일로 로그인",
-      "emailPageSubtitle": "이메일 주소와 비밀번호를 입력해 주세요",
-      "otherMethods": "다른 로그인 방법",
       "lastUsed": "최근 사용"
-    },
-    "signup": {
-      "title": "계정 만들기",
-      "subtitle": "새 계정 만들기",
-      "submitButton": "계정 만들기",
-      "emailMethodTitle": "이메일로 가입",
-      "emailMethodButton": "이메일로 가입",
-      "welcomeTagline": "SwimHub를 시작해 보세요",
-      "startButton": "바로 시작하기",
-      "continueWithEmail": "이메일로 회원가입",
-      "otherMethods": "다른 방법으로 가입"
     },
     "resetPassword": {
       "title": "비밀번호 재설정",
@@ -643,13 +641,8 @@
       "confirmPasswordPlaceholder": "비밀번호 확인"
     },
     "forgotPassword": "비밀번호를 잊으셨나요?",
-    "switchToSignup": "계정이 없으신가요? 가입하기",
-    "switchToSignin": "이미 계정이 있으신가요? 로그인하기",
     "googleSignin": "Google로 로그인",
-    "googleSignup": "Google로 회원가입",
     "appleSignin": "Apple로 로그인",
-    "appleSignup": "Apple로 회원가입",
-    "orSeparator": "또는",
     "validation": {
       "nameRequired": "이름을 입력해 주세요.",
       "emailRequired": "이메일 주소를 입력해 주세요.",
@@ -750,13 +743,6 @@
       "emailConfirmTitle": "확인 메일 전송",
       "emailConfirmation": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일 내 링크를 클릭하여 등록을 완료해 주세요.",
       "emailConfirmationApp": "등록하신 이메일 주소로 확인 메일을 보냈습니다. 메일의 링크를 열어 확인을 마친 후 앱으로 돌아와 로그인해 주세요."
-    },
-    "backToLogin": "로그인 화면으로 돌아가기",
-    "crossLink": {
-      "noAccountPrompt": "계정이 없으신가요?",
-      "signupLink": "회원가입",
-      "haveAccountPrompt": "이미 계정이 있으신가요?",
-      "loginLink": "로그인"
     },
     "logoutConfirmMessage": "로그아웃하시겠습니까?",
     "redirecting": "리디렉션 중...",

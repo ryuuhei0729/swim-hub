@@ -50,6 +50,34 @@ describe("robots.txt", () => {
   });
 });
 
+// ログインと新規登録の入口を /login にまとめた (docs/specs/auth-entry.md 3・成功条件 15)。
+// /signup は /login へ恒久リダイレクトするので、sitemap に載せない (リダイレクトを検索エンジンに渡さない)。
+describe("入口 /login と旧 /signup の扱い", () => {
+  const pathnames = () => sitemap().map((entry) => new URL(entry.url).pathname);
+
+  it("sitemap に全 locale の /{locale}/signup・/{locale}/signup/… が無い", () => {
+    expect(pathnames().filter((p) => /^\/[a-z]{2}\/signup(\/|$)/.test(p))).toEqual([]);
+  });
+
+  it("hreflang の相互参照にも /signup が無い", () => {
+    for (const entry of sitemap()) {
+      for (const href of Object.values(entry.alternates?.languages ?? {})) {
+        expect(new URL(String(href)).pathname, entry.url).not.toMatch(/^\/[a-z]{2}\/signup(\/|$)/);
+      }
+    }
+  });
+
+  it("入口の /{locale}/login は全 locale で載せたまま", () => {
+    for (const locale of routing.locales) {
+      expect(pathnames(), `/${locale}/login`).toContain(`/${locale}/login`);
+    }
+  });
+
+  it("メール画面 /{locale}/login/email は載せない (noindex の手順の途中のページ)", () => {
+    expect(pathnames().filter((p) => p.endsWith("/login/email"))).toEqual([]);
+  });
+});
+
 // 公開ドキュメント /{locale}/ai (docs/specs/mcp-server.md 15章 A31): 他の公開ページと同じ扱い。
 // /mcp (ログインが要る本人確認) は塞いだままで、sitemap にも載せない。
 describe("公開ドキュメント /ai と /mcp の扱い", () => {

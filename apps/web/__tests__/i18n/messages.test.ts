@@ -179,12 +179,24 @@ describe("[V-04] en.json の UI フレームキーに日本語が含まれない
 // ---------------------------------------------------------------------------
 
 describe("[V-05] auth namespace の必須キー確認", () => {
+  // 2026-12-10 (docs/specs/auth-entry.md 4): 入口とメール画面の文言は auth.entry.* / auth.emailAuth.* に移った。
+  // 旧画面の題 (auth.signin.title・subtitle・submitButton) と「Googleでログイン」「Appleでログイン」は
+  // 新しい画面の文言ではないので、ここの必須からは外した (名前空間経由や部品の既定値で使うので messages には残る)。
+  // auth.signup.* などの消したキーが5ロケールから消えていることは authEntryMessages.test.ts が見る。
+  // 5ロケールの揃いと ja の文言は packages/shared/__tests__/i18n/authEntryMessages.test.ts が見る。
   const AUTH_REQUIRED_KEYS = [
-    "auth.signin.title",
-    "auth.signin.subtitle",
-    "auth.signin.submitButton",
-    "auth.signup.title",
-    "auth.signup.submitButton",
+    "auth.entry.title",
+    "auth.entry.withApple",
+    "auth.entry.withGoogle",
+    "auth.entry.withEmail",
+    "auth.entry.crossAppNotice",
+    "auth.emailAuth.title",
+    "auth.emailAuth.tabLogin",
+    "auth.emailAuth.tabSignup",
+    "auth.emailAuth.submitLogin",
+    "auth.emailAuth.submitSignup",
+    "auth.emailAuth.backToLogin",
+    "auth.signin.lastUsed",
     "auth.resetPassword.title",
     "auth.resetPassword.submitButton",
     "auth.updatePassword.title",
@@ -193,8 +205,6 @@ describe("[V-05] auth namespace の必須キー確認", () => {
     "auth.fields.password",
     "auth.fields.name",
     "auth.forgotPassword",
-    "auth.googleSignin",
-    "auth.appleSignin",
   ];
 
   for (const key of AUTH_REQUIRED_KEYS) {

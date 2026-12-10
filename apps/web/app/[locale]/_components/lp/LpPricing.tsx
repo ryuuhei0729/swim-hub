@@ -201,7 +201,7 @@ export default function LpPricing({ locale, t }: LpPricingProps) {
               whiteSpace:nowrap のまま overflow させずに収めるため。0.22em だと
               1カラム表示(~960px)で de テキストがカード幅を超えてしまう。 */}
           <a
-            href={`/${locale}/signup`}
+            href={`/${locale}/login`}
             style={{
               display: "flex",
               alignItems: "center",
@@ -304,7 +304,7 @@ export default function LpPricing({ locale, t }: LpPricingProps) {
             ))}
           </ul>
           <a
-            href={`/${locale}/signup`}
+            href={`/${locale}/login`}
             style={{
               display: "flex",
               alignItems: "center",

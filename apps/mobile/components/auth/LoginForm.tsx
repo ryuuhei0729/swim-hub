@@ -67,6 +67,11 @@ function formatAuthError(t: TFunction, err: unknown): string {
 
 interface LoginFormProps {
   onSuccess?: () => void;
+  /** メール画面の中で使うとき。タイトルを出さない (画面側がタイトルとタブを持つ) */
+  embedded?: boolean;
+  /** メールアドレスの初期値と変更通知 (タブを切り替えても残すため、画面側が持つ) */
+  initialEmail?: string;
+  onEmailChange?: (email: string) => void;
   /** ナビゲーション外で使用する場合に指定。指定時はuseNavigationを呼ばない */
   onResetPassword?: () => void;
 }
@@ -74,23 +79,28 @@ interface LoginFormProps {
 /**
  * ナビゲーションコンテキスト内で使用するLoginForm（useNavigationを使用）
  */
-const LoginFormWithNavigation: React.FC<Pick<LoginFormProps, "onSuccess">> = ({ onSuccess }) => {
+const LoginFormWithNavigation: React.FC<Omit<LoginFormProps, "onResetPassword">> = (props) => {
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
   return (
     <LoginFormContent
-      onSuccess={onSuccess}
+      {...props}
       onResetPassword={() => navigation.navigate("ResetPassword")}
     />
   );
 };
 
-interface LoginFormContentProps {
-  onSuccess?: () => void;
+interface LoginFormContentProps extends Omit<LoginFormProps, "onResetPassword"> {
   onResetPassword: (() => void) | null;
 }
 
-const LoginFormContent: React.FC<LoginFormContentProps> = ({ onSuccess, onResetPassword }) => {
-  const [email, setEmail] = useState("");
+const LoginFormContent: React.FC<LoginFormContentProps> = ({
+  onSuccess,
+  onResetPassword,
+  embedded = false,
+  initialEmail = "",
+  onEmailChange,
+}) => {
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,14 +205,16 @@ const LoginFormContent: React.FC<LoginFormContentProps> = ({ onSuccess, onResetP
       <ScrollView
         ref={scrollViewRef}
         style={styles.scroll}
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, embedded && styles.containerEmbedded]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
       <View style={styles.formContainer}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{t("auth.signin.emailMethodTitle")}</Text>
-        </View>
+        {!embedded && (
+          <View style={styles.header}>
+            <Text style={styles.title}>{t("auth.signin.emailMethodTitle")}</Text>
+          </View>
+        )}
 
         {error && (
           <View style={styles.errorContainer}>
@@ -218,7 +230,10 @@ const LoginFormContent: React.FC<LoginFormContentProps> = ({ onSuccess, onResetP
               placeholder={t("auth.fields.emailPlaceholder")}
               placeholderTextColor="#9CA3AF"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                setEmail(text);
+                onEmailChange?.(text);
+              }}
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
@@ -265,14 +280,14 @@ const LoginFormContent: React.FC<LoginFormContentProps> = ({ onSuccess, onResetP
             onPress={handleSubmit}
             disabled={loading}
             accessibilityRole="button"
-            accessibilityLabel={t("auth.signin.title")}
+            accessibilityLabel={t("auth.emailAuth.submitLogin")}
             accessibilityState={{ disabled: loading }}
             testID="login-submit-button"
           >
             {loading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.buttonText}>{t("auth.signin.title")}</Text>
+              <Text style={styles.buttonText}>{t("auth.emailAuth.submitLogin")}</Text>
             )}
           </Pressable>
 
@@ -306,6 +321,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
     backgroundColor: "#EFF6FF",
+  },
+  containerEmbedded: {
+    // メール画面ではタブのすぐ下に置く (新規登録側と同じ位置。中央寄せだと切り替えで跳ねる)
+    justifyContent: "flex-start",
   },
   formContainer: {
     width: "100%",
@@ -397,9 +416,9 @@ const styles = StyleSheet.create({
  * - onResetPassword未指定: ナビゲーション内で使用（useNavigationでResetPasswordに遷移）
  * - onResetPassword指定: ナビゲーション外で使用（AuthGuardなど）
  */
-export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, onResetPassword }) => {
+export const LoginForm: React.FC<LoginFormProps> = ({ onResetPassword, ...rest }) => {
   if (onResetPassword !== undefined) {
-    return <LoginFormContent onSuccess={onSuccess} onResetPassword={onResetPassword} />;
+    return <LoginFormContent {...rest} onResetPassword={onResetPassword} />;
   }
-  return <LoginFormWithNavigation onSuccess={onSuccess} />;
+  return <LoginFormWithNavigation {...rest} />;
 };

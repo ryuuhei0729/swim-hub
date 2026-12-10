@@ -584,31 +584,29 @@
     }
   },
   "auth": {
+    "entry": {
+      "title": "欢迎使用 SwimHub",
+      "withApple": "通过 Apple 继续",
+      "withGoogle": "通过 Google 继续",
+      "withEmail": "通过电子邮件继续",
+      "crossAppNotice": "一个账号即可使用 SwimHub、Scanner、Timer 所有应用"
+    },
+    "emailAuth": {
+      "title": "通过电子邮件继续",
+      "tabLogin": "登录",
+      "tabSignup": "注册",
+      "submitLogin": "登录",
+      "submitSignup": "创建账号",
+      "backToLogin": "返回登录"
+    },
     "signin": {
       "title": "登录",
-      "subtitle": "欢迎回到 SwimHub",
-      "entrySubtitle": "欢迎来到 SwimHub",
-      "submitButton": "登录",
       "loadingButton": "处理中...",
       "loadingMessage": "正在验证登录信息...",
       "errorTitle": "身份验证出错",
       "emailMethodTitle": "使用邮箱登录",
-      "emailMethodButton": "使用邮箱继续",
       "emailPageTitle": "使用邮箱登录",
-      "emailPageSubtitle": "请输入您的邮箱地址和密码",
-      "otherMethods": "其他登录方式",
       "lastUsed": "最近使用"
-    },
-    "signup": {
-      "title": "创建账户",
-      "subtitle": "创建一个新账户",
-      "submitButton": "创建账户",
-      "emailMethodTitle": "使用邮箱注册",
-      "emailMethodButton": "使用邮箱继续",
-      "welcomeTagline": "开始使用 SwimHub 吧",
-      "startButton": "立即开始",
-      "continueWithEmail": "使用邮箱注册",
-      "otherMethods": "其他注册方式"
     },
     "resetPassword": {
       "title": "重置密码",
@@ -643,13 +641,8 @@
       "confirmPasswordPlaceholder": "确认密码"
     },
     "forgotPassword": "忘记密码？",
-    "switchToSignup": "还没有账户？立即注册",
-    "switchToSignin": "已有账户？立即登录",
     "googleSignin": "使用 Google 登录",
-    "googleSignup": "使用 Google 注册",
     "appleSignin": "使用 Apple 登录",
-    "appleSignup": "使用 Apple 注册",
-    "orSeparator": "或",
     "validation": {
       "nameRequired": "请输入姓名。",
       "emailRequired": "请输入邮箱地址。",
@@ -750,13 +743,6 @@
       "emailConfirmTitle": "确认邮件已发送",
       "emailConfirmation": "我们已向您的邮箱发送确认邮件。请点击邮件中的链接以完成注册。",
       "emailConfirmationApp": "我们已向您的邮箱发送了确认邮件。请打开邮件中的链接完成确认后，返回应用登录。"
-    },
-    "backToLogin": "返回登录页面",
-    "crossLink": {
-      "noAccountPrompt": "还没有账户？",
-      "signupLink": "注册",
-      "haveAccountPrompt": "已有账户？",
-      "loginLink": "登录"
     },
     "logoutConfirmMessage": "确定要退出登录吗？",
     "redirecting": "跳转中...",

@@ -9,10 +9,17 @@
  *   [V-B1-03] login/page.tsx: redirect_to 無し (null) でも /dashboard のまま (非退行)
  *   [V-B1-04] login/page.tsx: redirect_to=/en/mypage (他ロケール) でも /mypage が渡される
  *   [V-B1-05]〜[V-B1-08] login/email/page.tsx で同様の4ケース
- *   [V-B1-09]〜[V-B1-12] EmailSignInForm.tsx (ログイン成功時) で同様の4ケース
+ *   [V-B1-09]〜[V-B1-12] メール画面のログイン側 (ログイン成功時) で同様の4ケース
+ *
+ * 2026-12-10 (docs/specs/auth-entry.md): 入口を1画面にまとめ、メール画面 (/login/email) は
+ * ログインと新規登録を切り替える画面になった。旧 EmailSignInForm を単体で描画していたケースは、
+ * メール画面を未ログインで描画してログイン側から送信する形に書き換えた
+ * (フォームの部品の名前・props に依存しない)。ログイン済みで来る人は、メール確認済み
+ * (email_confirmed_at あり) とする。入口とメール画面は、メール未確認の仮セッションの人を送らない
+ * (signup-email-confirmation.test.tsx の V-05)。
  *
  * 設計判断 (PM確定, 2026-08-25 / Reviewer Critical対応で 2026-08-30 に更新):
- *   - 3箇所 (login/page.tsx, login/email/page.tsx, EmailSignInForm.tsx) は
+ *   - 3箇所 (login/page.tsx, login/email/page.tsx, メール画面のログイン側の送信) は
  *     いずれも `utils/localeRedirect.ts` の `resolveSafeLocalRedirect()` に集約されている
  *     (個別に `stripLocale()`/`getSafeRedirectUrl()` を直書きしているわけではない)。
  *     `resolveSafeLocalRedirect` は多層 locale (`/ja/ja/...`) が来ても `stripLocale` を
@@ -28,9 +35,9 @@
  *     ことを別途確認済み (オープンリダイレクト防御ブロック参照)。
  *   - このテストは3箇所の呼び出し側だけを見る。`utils/redirect.ts` 自体は変更されない
  *     前提であり、本ファイルは `getSafeRedirectUrl` を一切モックしない
- *     (実装を使う)。理由: `LoginPageRedesign.test.tsx` は
+ *     (実装を使う)。理由: 旧 `LoginPageRedesign.test.tsx` は
  *     `vi.mock("@/utils/redirect", ...)` で `getSafeRedirectUrl` を
- *     `url => url ?? "/"` に差し替えているため、そちらの既存テストでは
+ *     `url => url ?? "/"` に差し替えていたため、そちらのテストでは
  *     `resolveSafeLocalRedirect` との組み合わせ (locale 除去) を検証できない。
  *     本ファイルは実装をそのまま使うことで「redirect_to → resolveSafeLocalRedirect
  *     → router.push」という実際のデータフローを検証する。
@@ -61,6 +68,8 @@ const mocks = vi.hoisted(() => ({
   searchParamsGet: vi.fn((_key: string) => null as string | null),
   signIn: vi.fn(),
   signInWithOAuth: vi.fn(),
+  /** true: メール確認済みでログイン済み / false: 未ログイン (メール画面で送信するケース) */
+  loggedIn: true,
 }));
 
 // ログイン・ログアウト直後の遷移はページ全体を読み直す useFullPageRouter を使う
@@ -92,23 +101,27 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
+  useLocale: () => "ja",
 }));
 
 vi.mock("@/contexts", () => ({
   useAuth: () => ({
-    user: { id: "user-1" },
-    session: { access_token: "token" },
+    user: mocks.loggedIn
+      ? { id: "user-1", email: "user@example.com", email_confirmed_at: "2026-01-01T00:00:00.000Z" }
+      : null,
+    session: mocks.loggedIn ? { access_token: "token" } : null,
     loading: false,
     signIn: mocks.signIn,
+    signUp: vi.fn(),
     signInWithOAuth: mocks.signInWithOAuth,
   }),
 }));
 
 import LoginPage from "../../app/[locale]/(unauthenticated)/login/page";
 import LoginEmailPage from "../../app/[locale]/(unauthenticated)/login/email/page";
-import { EmailSignInForm } from "../../components/auth/EmailSignInForm";
 
 beforeEach(() => {
+  mocks.loggedIn = true;
   mocks.signIn.mockResolvedValue({ error: null });
 });
 
@@ -225,10 +238,14 @@ describe("login/email/page.tsx — 認証済みアクセス時の redirect_to �
 });
 
 // ---------------------------------------------------------------------------
-// EmailSignInForm.tsx (メール+パスワード送信成功後の router.push)
+// メール画面のログイン側 (メール+パスワード送信成功後の router.push。旧 EmailSignInForm.tsx)
 // ---------------------------------------------------------------------------
 
-describe("EmailSignInForm.tsx — ログイン成功後の redirect_to は locale を除去して push される", () => {
+describe("メール画面のログイン側 — ログイン成功後の redirect_to は locale を除去して push される", () => {
+  beforeEach(() => {
+    mocks.loggedIn = false;
+  });
+
   function fillAndSubmit() {
     fireEvent.change(screen.getByTestId("email-input"), {
       target: { value: "user@example.com" },
@@ -244,7 +261,7 @@ describe("EmailSignInForm.tsx — ログイン成功後の redirect_to は local
       key === "redirect_to" ? "/ja/dashboard" : null,
     );
 
-    render(<EmailSignInForm />);
+    render(<LoginEmailPage />);
     fillAndSubmit();
 
     await waitFor(() => {
@@ -258,7 +275,7 @@ describe("EmailSignInForm.tsx — ログイン成功後の redirect_to は local
       key === "redirect_to" ? "/dashboard" : null,
     );
 
-    render(<EmailSignInForm />);
+    render(<LoginEmailPage />);
     fillAndSubmit();
 
     await waitFor(() => {
@@ -270,7 +287,7 @@ describe("EmailSignInForm.tsx — ログイン成功後の redirect_to は local
   it("[V-B1-11] redirect_to 無し (null) → push は /dashboard (非退行)", async () => {
     mocks.searchParamsGet.mockImplementation(() => null);
 
-    render(<EmailSignInForm />);
+    render(<LoginEmailPage />);
     fillAndSubmit();
 
     await waitFor(() => {
@@ -284,7 +301,7 @@ describe("EmailSignInForm.tsx — ログイン成功後の redirect_to は local
       key === "redirect_to" ? "/en/mypage" : null,
     );
 
-    render(<EmailSignInForm />);
+    render(<LoginEmailPage />);
     fillAndSubmit();
 
     await waitFor(() => {
@@ -352,7 +369,11 @@ describe("🔴 オープンリダイレクト防御: stripLocale → getSafeRedi
     }
   });
 
-  describe("EmailSignInForm.tsx", () => {
+  describe("メール画面のログイン側", () => {
+    beforeEach(() => {
+      mocks.loggedIn = false;
+    });
+
     function fillAndSubmit() {
       fireEvent.change(screen.getByTestId("email-input"), {
         target: { value: "user@example.com" },
@@ -369,7 +390,7 @@ describe("🔴 オープンリダイレクト防御: stripLocale → getSafeRedi
           key === "redirect_to" ? payload : null,
         );
 
-        render(<EmailSignInForm />);
+        render(<LoginEmailPage />);
         fillAndSubmit();
 
         await waitFor(() => {
@@ -451,7 +472,11 @@ describe("🔴 二重 locale (/ja/ja/...) の redirect_to: 剥がし切るまで
     }
   });
 
-  describe("EmailSignInForm.tsx", () => {
+  describe("メール画面のログイン側", () => {
+    beforeEach(() => {
+      mocks.loggedIn = false;
+    });
+
     function fillAndSubmit() {
       fireEvent.change(screen.getByTestId("email-input"), {
         target: { value: "user@example.com" },
@@ -468,7 +493,7 @@ describe("🔴 二重 locale (/ja/ja/...) の redirect_to: 剥がし切るまで
           key === "redirect_to" ? payload : null,
         );
 
-        render(<EmailSignInForm />);
+        render(<LoginEmailPage />);
         fillAndSubmit();
 
         await waitFor(() => {

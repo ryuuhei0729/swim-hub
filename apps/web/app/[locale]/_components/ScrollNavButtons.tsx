@@ -54,7 +54,7 @@ export default function ScrollNavButtons() {
         ))}
         <div className="mx-2 h-6 w-px bg-gray-300" />
         <Link
-          href="/signup"
+          href="/login"
           className="px-5 py-2.5 text-base font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
         >
           {tNav("signup")}

@@ -105,9 +105,13 @@ async function getMenuCtaState(page: Page) {
       const r = el.getBoundingClientRect();
       return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
     };
-    const links = [...menu.querySelectorAll<HTMLAnchorElement>("a")];
-    const login = links.find((a) => a.href.includes("/login")) ?? null;
-    const signup = links.find((a) => a.href.includes("/signup")) ?? null;
+    // ログインと無料登録はどちらも入口 (/login) へのリンク (docs/specs/auth-entry.md で /signup から変わった)。
+    // メニューの中では ログイン → 無料登録 の順に並ぶので、/login へのリンクの1つ目と2つ目で見分ける
+    const entryLinks = [...menu.querySelectorAll<HTMLAnchorElement>("a")].filter((a) =>
+      new URL(a.href).pathname.endsWith("/login"),
+    );
+    const login = entryLinks.length === 2 ? entryLinks[0]! : null;
+    const signup = entryLinks.length === 2 ? entryLinks[1]! : null;
     return {
       loginVisible: isVisible(login),
       signupVisible: isVisible(signup),
@@ -122,9 +126,11 @@ async function getMenuSignupState(page: Page) {
   return page.evaluate(() => {
     const menu = document.querySelector<HTMLElement>("#nav-menu");
     if (!menu) return null;
-    const signup =
-      [...menu.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.href.includes("/signup")) ??
-      null;
+    // 無料登録はメニューの中の2つ目の入口 (/login) へのリンク (getMenuCtaState と同じ見分け方)
+    const entryLinks = [...menu.querySelectorAll<HTMLAnchorElement>("a")].filter((a) =>
+      new URL(a.href).pathname.endsWith("/login"),
+    );
+    const signup = entryLinks.length === 2 ? entryLinks[1]! : null;
     if (!signup) return null;
     const s = window.getComputedStyle(signup);
     const r = signup.getBoundingClientRect();

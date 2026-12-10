@@ -106,7 +106,7 @@ export default function LpFinalCta({ t }: LpFinalCtaProps) {
           className="lp-final-ctas"
         >
           <Link
-            href="/signup"
+            href="/login"
             style={{
               position: "relative",
               display: "inline-flex",

@@ -3,7 +3,7 @@
 # - 端末ロケールは launchApp の launch arguments (-AppleLanguages / -AppleLocale) で指定する。
 #   expo-localization はこの引数を尊重するため、シミュレータの言語設定を変えなくても
 #   アプリ全体が ${LOCALE} で表示される（fastlane snapshot と同じ仕組み）。
-# - 既にログイン済み（AsyncStorage にセッションが残っている）場合は welcome 画面を
+# - 既にログイン済み（AsyncStorage にセッションが残っている）場合は入口 (Welcome) の画面を
 #   スキップし、そのままダッシュボードの表示を待つ。
 #
 # 必要な env: APP_ID, LOCALE(例 ja/en), REGION(例 JP/US), APP_EMAIL, APP_PASSWORD
@@ -16,14 +16,12 @@ appId: ${APP_ID}
       "-AppleLocale": "${LOCALE}_${REGION}"
     clearState: false
 
-# 未ログインなら welcome → email ログイン
+# 未ログインなら入口 (Welcome) → メール画面 (ログイン側が最初に開く)
 - runFlow:
     when:
       visible:
-        id: "welcome-login-button"
+        id: "login-email-method-button"
     commands:
-      - tapOn:
-          id: "welcome-login-button"
       - tapOn:
           id: "login-email-method-button"
       - tapOn:
