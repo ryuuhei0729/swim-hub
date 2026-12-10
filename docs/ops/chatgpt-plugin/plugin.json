@@ -44,46 +44,31 @@
             {
               "description": "Look up race records and the best time for one event",
               "prompt": "List my 50m freestyle short course races from the last 12 months, newest first, and tell me my best time.",
-              "tools_triggered": [
-                "list_my_records",
-                "get_my_best_times"
-              ],
+              "tools_triggered": "list_my_records, get_my_best_times",
               "expected_behavior": "Only 50m Free short course records from the last 12 months, newest first, with date, meet and time (e.g. 25.84). The best time matches get_my_best_times."
             },
             {
               "description": "Browse practices, one practice in detail, and goals",
               "prompt": "Show my last 3 practices, give me the full menu of the most recent one, and list my goals with how close I am to each.",
-              "tools_triggered": [
-                "list_my_practices",
-                "get_my_practice",
-                "list_my_goals"
-              ],
+              "tools_triggered": "list_my_practices, get_my_practice, list_my_goals",
               "expected_behavior": "Three recent practices with date and title; the latest one's menu with stroke, reps x sets, circle and times; two goals with target, current best and progress."
             },
             {
               "description": "Register one day of practice from pasted text",
               "prompt": "Register today's practice at Tokyo Aqua Center: 4x100 free swim on a 1:40 circle with times 1:12.50, 1:12.00, 1:11.80, 1:11.60, then 8x50 kick on a 1:00 circle, then a 200 IM easy.",
-              "tools_triggered": [
-                "create_practice_log"
-              ],
+              "tools_triggered": "create_practice_log",
               "expected_behavior": "Saves one practice with three menu items and four times; the kick item is saved as Kick. Returns the saved summary and ids with already_saved false. The practice appears in the SwimHub app."
             },
             {
               "description": "Fix the time of an existing record",
               "prompt": "Change the time of my most recent 50m freestyle short course record to 25.80.",
-              "tools_triggered": [
-                "list_my_records",
-                "update_my_record"
-              ],
+              "tools_triggered": "list_my_records, update_my_record",
               "expected_behavior": "ChatGPT asks for approval (destructive). Returns a before → after summary, and best_changes when the best time changes. The SwimHub app shows the new time."
             },
             {
               "description": "Delete the practice created in P3",
               "prompt": "Delete the practice I just registered today at Tokyo Aqua Center.",
-              "tools_triggered": [
-                "list_my_practices",
-                "delete_my_practice"
-              ],
+              "tools_triggered": "list_my_practices, delete_my_practice",
               "expected_behavior": "ChatGPT asks for approval. Returns what was deleted (date, number of menu items). Other practices remain. Asking again returns not_found."
             }
           ],
