@@ -18,6 +18,9 @@ export type AiPageCopy = {
   claudeSteps: string[];
   chatgptTitle: string;
   chatgptSteps: string[];
+  otherTitle: string;
+  otherLead: string;
+  otherPrompt: string;
   connectNote: string;
   toolsTitle: string;
   toolsIntro: string;
@@ -67,6 +70,10 @@ const JA: AiPageCopy = {
     `MCP サーバの URL に ${MCP_URL} を入れて追加します。`,
     "SwimHub のログイン画面が開くので、ログインして連携を許可します。",
   ],
+  otherTitle: "そのほかの AI アプリ",
+  otherLead:
+    "お使いの AI アプリに、次の文をそのまま入力してください。そのアプリでのつなぎ方を案内してくれます（MCP サーバを追加できない AI アプリもあります）。",
+  otherPrompt: `SwimHub の MCP サーバ ${MCP_URL} を、このアプリと連携させたいです。連携のしかたを教えてください。`,
   connectNote:
     "画面の名前や場所は、各 AI アプリの更新で変わることがあります。詳しくは各 AI アプリのヘルプをご覧ください。",
   toolsTitle: "使えるツール",
@@ -167,6 +174,10 @@ const EN: AiPageCopy = {
     `Enter ${MCP_URL} as the MCP server URL and add it.`,
     "A SwimHub sign-in screen opens. Sign in and allow the connection.",
   ],
+  otherTitle: "Other AI apps",
+  otherLead:
+    "Enter the following text in your AI app as it is. The app will guide you through connecting (some AI apps cannot add MCP servers).",
+  otherPrompt: `I want to connect the SwimHub MCP server ${MCP_URL} to this app. Please tell me how to connect it.`,
   connectNote:
     "Screen names and locations may change as each AI app is updated. See the help of each AI app for details.",
   toolsTitle: "Available tools",
