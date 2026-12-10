@@ -25,6 +25,7 @@ import { TeamMemberGoalsScreen } from "@/screens/TeamMemberGoalsScreen";
 import { TeamMemberGoalDetailScreen } from "@/screens/TeamMemberGoalDetailScreen";
 import { AccountPlanScreen } from "@/screens/AccountPlanScreen";
 import { AccountCalendarScreen } from "@/screens/AccountCalendarScreen";
+import { AiConnectionsScreen } from "@/screens/AiConnectionsScreen";
 import { AccountSecurityScreen } from "@/screens/AccountSecurityScreen";
 import { PracticeLogTemplatesScreen } from "@/screens/PracticeLogTemplatesScreen";
 import { PaywallScreen } from "@/screens/PaywallScreen";
@@ -246,6 +247,14 @@ export const MainStack: React.FC = () => {
         options={{
           ...baseHeaderOptions,
           title: t("account.mobile.rows.calendar"),
+        }}
+      />
+      <Stack.Screen
+        name="AccountAiConnections"
+        component={AiConnectionsScreen}
+        options={{
+          ...baseHeaderOptions,
+          title: t("account.mobile.rows.ai"),
         }}
       />
       <Stack.Screen

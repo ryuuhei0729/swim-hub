@@ -424,3 +424,53 @@
 - 規約・ポリシーの文面の法的な妥当性は確かめていない
 - 13歳未満の判定は自己申告の生年月日による。未入力の利用者は通る
 - デモアカウントが週次レポートの利用者数に混ざる
+
+### 15.8 PR3b (Worker と web) の細部 (2026-12-10 PM 裁定)
+
+PR3b は PR3a のブランチ (`ryuuhei0729/mcp-pr3`) の上に重ねる (`ryuuhei0729/mcp-pr3b`)。PR3a と同時に本番に出す (15.2 の 10)。
+
+| 項目 | 決定 |
+|---|---|
+| scope | `scopesSupported`・`requiredScopes` を `["swimhub"]` にする。scope を指定しない・旧 `mcp:read` を指定するクライアントの扱いはライブラリの実物で確かめ、新しい grant が必ず `swimhub` になるようにする。旧 scope だけのトークンは拒否される (A25) |
+| 連携の期限 | `refreshTokenIdleTTL` を 30日 (2,592,000秒) にする。`clientRegistrationTTL` は既定 (90日) のまま。ライブラリが `/token` の成功のたびに残りが半分を切った登録を延ばすので、使っている間は消えない (PR3b の Reviewer の指摘で、当初の 1年から戻した) |
+| grant の metadata | `completeAuthorization` の `metadata` に `clientName` (100字で切る) を入れる |
+| `GET /grants` | `Authorization: Bearer <Supabase の access_token>`。`getUser` で確かめ、無い・失効・改ざんは 401、通信の一時失敗は 503。本人の grant をすべて (ページ送りを最後まで) 読み、`{ "grants": [{ "id", "client_name", "created_at" }] }` を連携した日の新しい順で返す。`client_name` は `metadata.clientName`、無ければ `lookupClient` の `clientName`、それも無ければ null。`created_at` は ISO 8601 |
+| `DELETE /grants/:id` | 同じ認証。本人の grant なら `revokeGrant` して 204。他人の id・無い id・形の不正な id は 404。`userId` は確かめた JWT からだけ取る |
+| その他のメソッド | `/grants` への GET・DELETE 以外は 405。CORS のヘッダは付けない (web はサーバーから、mobile はネイティブの fetch で呼ぶ) |
+| 13歳未満 | `/callback` で保護者の判定の後に、本人のセッションで `users.birthday` を読む。日本時間の今日の時点で 13歳未満 (13歳の誕生日の当日から連携できる) なら、grant を作らず説明の画面を返し、そのセッションを `signOut({ scope: "local" })` で消す。生年月日が未入力なら通す。読み取りの失敗は、既存の `/callback` の失敗と同じ扱い (説明の画面・セッションを消す) |
+| 画面の言語 | 同意画面と、Worker が返すエラー・拒否の画面を ja / en に分ける。`Accept-Language` の一番目の言語が `ja` で始まれば ja、それ以外は en、ヘッダが無ければ ja |
+| 同意画面の文 | 解除の方法に「SwimHub のアカウント設定の『AI と連携』」を足す (今は「AI アプリの設定から」だけ) |
+| ドメイン確認 | `GET /.well-known/openai-apps-challenge` は var `OPENAI_APPS_CHALLENGE` を `text/plain` で、前後の空白や改行を足さずに返す。var が空か無ければ 404 |
+| web の Worker の URL | 既にある `MCP_CALLBACK_URL` の origin を使う (新しい環境変数を増やさない) |
+| web の画面 | アカウント設定のタブ `ai` (ja「AI と連携」・en "AI connections"、5言語)。15.3 の案 A。一覧・空・読み込み中・エラー (再試行)・解除の確認 (アプリ名と「登録済みの記録は消えない」)。解除の後は一覧から外す。説明ページ `/ai` へのリンク。Worker は Server Action からサーバー側で呼び、access_token をブラウザに出さない |
+| アイコン | 名前の頭文字に色を付けたもの。Claude と ChatGPT は決まった色、それ以外は名前から決まる色 |
+| PR3c (mobile) | アカウント設定に「AI と連携」の行と画面。Worker を `EXPO_PUBLIC_MCP_SERVER_URL` (既定 `https://mcp.swim-hub.app`) に直接、本人の access_token で呼ぶ。見た目と状態は web と同じ。保護者アカウントには行を出さない |
+
+#### 15.8.1 PR3b の QA Phase A への裁定 (2026-12-10)
+
+| # | 論点 | 裁定 |
+|---|---|---|
+| Critical | Worker の解除が grant の id を `[A-Za-z0-9]` に限り、`-`・`_` を含む約4割の grant を解除できない (web は 404 を解除済みとして一覧から外すので、解除できたように見える) | 直した (PM)。`^[A-Za-z0-9_-]{1,64}$` |
+| 1 | うるう日生まれ | 平年は 3/1 から 13歳 |
+| 2 | `Accept-Language` の細部 | 大文字小文字は区別しない。一番目の言語の主タグが `ja` のとき ja (`jav` は en)。空のヘッダは無いのと同じで ja。q 値は見ない (PM が直した) |
+| 3 | 旧 scope のトークン | `/mcp` で 403 `insufficient_scope`。リフレッシュで旧 scope のトークンが出るのは許す (`/mcp` で拒否される)。M10 で Claude の挙動を見る |
+| 4 | scope 指定なし・旧 scope・知らない scope での連携 | すべて `swimhub` で許可する (`invalid_scope` で断らない) |
+| 5 | `DELETE /grants`・`GET /grants/:id`・`/grants/` | 405 のまま |
+| 6 | web の解除が 404 | 一覧から外す (本人の一覧に無い = 解除済み)。Critical を直したので、404 は本当に無いときだけ |
+| 7 | web の一覧が unauthorized | 通常のエラーと再試行のまま |
+| 8 | users の行が無い | 未入力と同じく通す |
+| 9 | 保護者の web のタブ | 保護者は web を使えない (アプリ専用) ので対応しない |
+| 10 | `OPENAI_APPS_CHALLENGE` の前後の空白 | `.trim()` してよい |
+
+#### 15.8.2 PR3b の Reviewer・QA Phase B の指摘への裁定 (2026-12-10)
+
+| 指摘 | 裁定 |
+|---|---|
+| [Low] `DELETE /grants/` が 405 にならない | 直した (PM)。id の無い `/grants/` はどのメソッドでも 405 |
+| [Low] `clientRegistrationTTL` を 1年にした理由が誤り (使っている間はライブラリが延ばす) | 既定 (90日) に戻した (PM)。誰でも登録できる DCR のごみを長く残さない |
+| [Low] 解除の存在確認が一覧 (KV の list) 頼みで、反映の遅れで 404 になり得る | 直した (PM)。`grant:{userId}:{id}` を直接読む |
+| [Low] web のカードの中の見出しと説明が、タブの見出し・説明と二重 | 直した (PM)。カードの中は「使い方」のリンクだけ |
+| [Low・QA] ChatGPT のアイコンの頭文字が Claude と同じ「C」 | 直した (PM)。モックの案 A どおり「G」 |
+| [Low] `/token` に `scope=mcp:read` を明示して送るクライアントは `invalid_scope` | 直さない (ライブラリの判定が先)。M10・M12 で Claude・ChatGPT の挙動を見る |
+| [Low] 名前の自己申告で Claude の色になる・生年月日の読み取りの再試行で約7秒 | 受け入れる |
+| テスト | QA が足す: 解除の `not_found` で一覧から外れる、405 の3経路 (`DELETE /grants`・`GET /grants/:id`・`/grants/`)、旧 scope は 403 `insufficient_scope` に絞る、`dataQueries` の除外を `/callback` の読み取りに限る、登録の期限のテストを既定 (90日・使えば延びる) に合わせる |

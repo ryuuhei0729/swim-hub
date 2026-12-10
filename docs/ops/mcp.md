@@ -23,7 +23,11 @@
 | `SUPABASE_ANON_KEY` | anon キー |
 | `BRIDGE_SECRET` | web と共有する署名鍵。32 バイト以上のランダム値 (`openssl rand -base64 48`) |
 
-vars (`wrangler.jsonc` に平文): `PUBLIC_ORIGIN`・`WEB_AUTHORIZE_URL`・`ACCESS_TTL_SECONDS`。
+vars (`wrangler.jsonc` に平文): `PUBLIC_ORIGIN`・`WEB_AUTHORIZE_URL`・`ACCESS_TTL_SECONDS`・`OPENAI_APPS_CHALLENGE`。
+
+### OpenAI のドメイン確認 (`OPENAI_APPS_CHALLENGE`)
+
+ChatGPT (OpenAI) の申請で、ドメインの所有確認のトークンを受け取る。`apps/mcp/wrangler.jsonc` の top-level `vars.OPENAI_APPS_CHALLENGE` にそのトークンを入れてデプロイすると、`GET https://mcp.swim-hub.app/.well-known/openai-apps-challenge` がトークンだけをプレーンテキストで返す (前後の空白・改行は付けない)。空のあいだは 404。secret ではなく公開される値なので vars でよい。preview (`env.preview`) には必要なら `env.preview.vars` に別途書く (vars は環境ごとで継承されない)。
 
 ## web 側の設定
 
@@ -129,3 +133,19 @@ SQL が直接消すのは、`user_id` が対象ユーザーの goals と、`user
 - 保護者アカウントは MCP を使えない。`/callback` で断り、その連携のために作った Supabase セッションを消す
 - ツールを呼ぶたびに `getUser` で Supabase のセッションを確かめる。通信の一時失敗は 503 (再認可を求めない)
 - レート制限の上限に達したツール呼び出しは、HTTP 200 のまま `isError: true`・`code: "rate_limited"`・`retry_at` を返す。予約の RPC に届かないときは 503 で、制限を通さない
+
+## 連携の一覧・解除 API (`/grants`)
+
+web のアカウント設定とモバイルの「AI と連携」が使う。どちらも `Authorization: Bearer <Supabase の access_token>` を要し、Worker が `auth.getUser` で確かめる。対象の利用者は確かめた JWT の user id だけで決まり、パス・クエリ・ボディからは取らない (service_role・`BRIDGE_SECRET` は使わない)。CORS のヘッダは付けない (web はサーバー側の Server Action から、モバイルはネイティブの fetch で呼ぶ)。
+
+| 要求 | 応答 |
+|---|---|
+| `GET /grants` | 200 `{ "grants": [{ "id", "client_name", "created_at" }] }`。連携した日の新しい順。`client_name` は連携時に控えた名前 (無ければ登録クライアントの名前、それも無ければ null)。`created_at` は ISO 8601 |
+| `DELETE /grants/:id` | 本人の grant を解除して 204。他人の id・無い id・形の不正な id は 404 |
+| 上記以外のメソッド | 405 (`Allow` つき) |
+| 共通 | JWT が無い・失効・改ざんは 401、Supabase に届かないときと KV の障害は 503 (`Retry-After`) |
+
+- 解除は KV の結果整合で、他の拠点に届くまで最大 60 秒ほどかかる見込み。MCP 専用の Supabase セッションの行は期限まで残るが、Worker は grant の中身の鍵を持たないので使われない
+- scope は `swimhub` だけ (すべてのツールを使える)。クライアントが何を求めても (scope 無し・旧 `mcp:read` を含む) 新しい grant は `swimhub` になる。旧 scope だけの grant のトークンは `/mcp` が 403 (`insufficient_scope`) で拒否するので、AI アプリでつなぎ直す
+- 連携の期限は、使っている間は延び、30 日使わなければ切れる (`refreshTokenIdleTTL`)。DCR で登録したクライアントは既定の 90 日で消えるが、`/token` が成功するたびにライブラリが延ばすので、使っている間は消えない
+- 13 歳未満 (日本時間の今日の時点。13 歳の誕生日の当日から連携できる) は `/callback` で断り、grant を作らずセッションを消す。生年月日が未入力なら通す

@@ -2189,6 +2189,30 @@
     "password": {
       "title": "パスワード",
       "openButton": "パスワードを変更"
+    },
+    "aiConnections": {
+      "title": "AI と連携",
+      "usage": "使い方",
+      "description": "Claude や ChatGPT から、あなたの練習・大会の記録を読み取り・登録・修正・削除できます。解除すると、そのアプリからは使えなくなります。",
+      "connectedOn": "{date} に連携",
+      "unknownApp": "AI アプリ",
+      "disconnect": "解除",
+      "disconnecting": "解除中…",
+      "disconnectAria": "{name} の連携を解除",
+      "loading": "読み込み中",
+      "empty": {
+        "title": "連携中の AI アプリはありません",
+        "description": "Claude や ChatGPT に SwimHub をつなぐと、ここに表示されます。",
+        "link": "つなぎ方を見る"
+      },
+      "loadError": "読み込めませんでした",
+      "retry": "再試行",
+      "revokeError": "解除できませんでした。時間をおいて、もう一度お試しください。",
+      "confirm": {
+        "title": "{name} との連携を解除しますか？",
+        "message": "解除すると、{name} から SwimHub の記録を読み書きできなくなります。登録済みの記録は消えません。もう一度使うときは、{name} からつなぎ直してください。",
+        "confirm": "解除する"
+      }
     }
   },
   "practiceLogTemplates": {
@@ -4890,6 +4914,7 @@
         "plan": "プラン",
         "calendar": "カレンダー",
         "practiceLogTemplates": "練習ログテンプレート",
+        "ai": "AI と連携",
         "security": "ログインとセキュリティ"
       },
       "planValue": {
@@ -4919,6 +4944,7 @@
         "plan": "プラン",
         "calendar": "カレンダー",
         "templates": "練習ログテンプレート",
+        "ai": "AI と連携",
         "security": "ログインとセキュリティ",
         "terms": "利用規約",
         "privacy": "プライバシーポリシー",
@@ -4937,6 +4963,7 @@
         "plan": "サブスクリプションの確認と変更",
         "calendar": "Googleカレンダー連携と、ダッシュボードの記録の色",
         "templates": "練習ログの入力に使うテンプレートの管理",
+        "ai": "Claude や ChatGPT などの AI アプリとの連携の確認と解除",
         "security": "メールアドレス・パスワード・ログイン方法・アカウント削除"
       },
       "loadError": "アカウント画面の読み込み中に問題が発生しました。"

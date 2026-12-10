@@ -18,6 +18,16 @@ export interface MemoryKv {
   size(): number;
   /** 指定した接頭辞のキーへの get / put を失敗させる (KV の障害の再現)。null で元に戻す */
   failOn: { get: string | null; put: string | null };
+  /**
+   * list の1ページの上限 (null なら limit のまま)。Workers KV の list は limit より少ない件数で
+   * list_complete: false を返すことがあるので、ページ送りを最後まで読むかを確かめるときに小さくする (PR3b)
+   */
+  listPageCap: number | null;
+  /**
+   * list にまだ出さないキー (get では読める)。本番の KV の list は、書き込みが拠点に反映されるまで遅れることがあるので、
+   * その遅れの再現に使う (PR3b 15.8.2)
+   */
+  listHidden: Set<string>;
 }
 
 function readType(options: unknown): string {
@@ -53,7 +63,7 @@ export function createMemoryKv(): MemoryKv {
     return s.value;
   };
 
-  return {
+  const kv: MemoryKv = {
     async get(key, options) {
       check("get", key);
       const s = live(key);
@@ -77,9 +87,9 @@ export function createMemoryKv(): MemoryKv {
     },
     async list(options) {
       const prefix = options?.prefix ?? "";
-      const names = [...store.keys()].filter((k) => k.startsWith(prefix) && live(k)).sort();
+      const names = [...store.keys()].filter((k) => k.startsWith(prefix) && !kv.listHidden.has(k) && live(k)).sort();
       const start = options?.cursor ? Number(options.cursor) : 0;
-      const limit = options?.limit ?? 1000;
+      const limit = Math.min(options?.limit ?? 1000, kv.listPageCap ?? Infinity);
       const page = names.slice(start, start + limit);
       const done = start + limit >= names.length;
       return {
@@ -102,5 +112,8 @@ export function createMemoryKv(): MemoryKv {
       return store.size;
     },
     failOn,
+    listPageCap: null,
+    listHidden: new Set<string>(),
   };
+  return kv;
 }

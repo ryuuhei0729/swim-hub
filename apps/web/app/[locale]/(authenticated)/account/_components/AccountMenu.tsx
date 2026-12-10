@@ -8,6 +8,7 @@ import {
   ChevronRightIcon,
   DocumentTextIcon,
   LockClosedIcon,
+  SparklesIcon,
   StarIcon,
 } from "@heroicons/react/24/outline";
 import { Link } from "@/i18n/navigation";
@@ -127,6 +128,12 @@ export default function AccountMenu({
           iconBg: "bg-green-500",
           label: t("rows.templates"),
           value: templateCount !== undefined ? String(templateCount) : undefined,
+        })}
+        {renderTabRow({
+          tab: "ai",
+          icon: SparklesIcon,
+          iconBg: "bg-violet-500",
+          label: t("rows.ai"),
         })}
         {renderTabRow({
           tab: "security",

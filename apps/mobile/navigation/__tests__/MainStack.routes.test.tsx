@@ -63,6 +63,8 @@ vi.mock("@/screens/TeamMemberGoalsScreen", () => ({ TeamMemberGoalsScreen: () =>
 vi.mock("@/screens/TeamMemberGoalDetailScreen", () => ({ TeamMemberGoalDetailScreen: () => null }));
 vi.mock("@/screens/AccountPlanScreen", () => ({ AccountPlanScreen: () => null }));
 vi.mock("@/screens/AccountCalendarScreen", () => ({ AccountCalendarScreen: () => null }));
+// アカウント > AI と連携 (MCP PR3c)。未モックだと実物が AuthProvider 経由で expo-modules-core まで読み込んで落ちる
+vi.mock("@/screens/AiConnectionsScreen", () => ({ AiConnectionsScreen: () => null }));
 vi.mock("@/screens/AccountSecurityScreen", () => ({ AccountSecurityScreen: () => null }));
 vi.mock("@/screens/PracticeLogTemplatesScreen", () => ({
   PracticeLogTemplatesScreen: () => null,
@@ -97,6 +99,7 @@ vi.mock("@react-navigation/native-stack", () => ({
 }));
 
 import { ScannerHandoffScreen } from "@/screens/ScannerHandoffScreen";
+import { AiConnectionsScreen } from "@/screens/AiConnectionsScreen";
 import { CommonActions, StackRouter } from "@react-navigation/routers";
 import { MainStack } from "../MainStack";
 
@@ -188,12 +191,13 @@ describe("MainStack — 登録された画面", () => {
     expect((registered[0]!.options as { title?: string }).title).toBe(ja.timerHandoff.select.title);
   });
 
-  it("[account] 設定 (Settings) は無く、アカウント配下の3画面がアカウントの行と同じタイトルで登録されている", () => {
+  it("[account] 設定 (Settings) は無く、アカウント配下の4画面がアカウントの行と同じタイトルで登録されている", () => {
     const names = stackMocks.screens.map((s) => s.name);
     expect(names).not.toContain("Settings");
     const titles: Record<string, string> = {
       AccountPlan: "プラン",
       AccountCalendar: "カレンダー",
+      AccountAiConnections: "AI と連携",
       AccountSecurity: "ログインとセキュリティ",
     };
     for (const [name, title] of Object.entries(titles)) {
@@ -201,6 +205,15 @@ describe("MainStack — 登録された画面", () => {
       expect(screen, name).toBeTruthy();
       expect((screen!.options as { title?: string }).title).toBe(title);
     }
+  });
+
+  it("[mcp-pr3c] AccountAiConnections が1つだけ登録され、画面は AiConnectionsScreen、ヘッダーが出る", () => {
+    const registered = stackMocks.screens.filter((s) => s.name === "AccountAiConnections");
+    expect(registered).toHaveLength(1);
+    expect(registered[0]!.component).toBe(AiConnectionsScreen);
+    const options = registered[0]!.options as { title?: string; headerShown?: boolean };
+    expect(options.title).toBe(ja.account.mobile.rows.ai);
+    expect(options.headerShown).toBe(true);
   });
 
   it("[scanner-handoff] SwimHub Scanner の取り込み画面 ScannerHandoff が1つ登録され、タイトルが付いている (docs/specs/scanner-handoff.md A1)", () => {

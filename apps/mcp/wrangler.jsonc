@@ -11,7 +11,9 @@
   "vars": {
     "PUBLIC_ORIGIN": "https://mcp.swim-hub.app",
     "WEB_AUTHORIZE_URL": "https://swim-hub.app/mcp/authorize",
-    "ACCESS_TTL_SECONDS": "3000"
+    "ACCESS_TTL_SECONDS": "3000",
+    // OpenAI のドメイン確認のトークン (申請時に受け取った値を PM が入れる。空のあいだ GET /.well-known/openai-apps-challenge は 404)。docs/ops/mcp.md
+    "OPENAI_APPS_CHALLENGE": ""
   },
   // KV namespace "swim-hub-mcp-oauth" (2026-12-09 作成)
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "2d0deb74e52c414f9e9a4cb0ec280e2e" }],

@@ -29,6 +29,7 @@ import type { UserProfile } from "@swim-hub/shared/types";
 import { colors, sectionSurface } from "@/constants/theme";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useIsGuardian } from "@/hooks/useIsGuardian";
 
 const TERMS_URL = "https://swim-hub.app/terms";
 const PRIVACY_URL = "https://swim-hub.app/privacy";
@@ -45,6 +46,7 @@ export const MyPageScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const { supabase, user, subscription, signOut } = useAuth();
   const { t } = useTranslation();
+  const isGuardian = useIsGuardian();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isCreateTeamModalOpen, setIsCreateTeamModalOpen] = useState(false);
   const [isJoinTeamModalOpen, setIsJoinTeamModalOpen] = useState(false);
@@ -312,6 +314,15 @@ export const MyPageScreen: React.FC = () => {
             onPress={() => navigation.navigate("PracticeLogTemplates")}
             testID="account-row-templates"
           />
+          {!isGuardian && (
+            <ListRow
+              icon="cpu"
+              iconColor="#8B5CF6"
+              label={t("account.mobile.rows.ai")}
+              onPress={() => navigation.navigate("AccountAiConnections")}
+              testID="account-row-ai"
+            />
+          )}
           <ListRow
             icon="lock"
             iconColor="#6B7280"

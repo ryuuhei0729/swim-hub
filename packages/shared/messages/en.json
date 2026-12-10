@@ -2186,6 +2186,30 @@
     "password": {
       "title": "Password",
       "openButton": "Change Password"
+    },
+    "aiConnections": {
+      "title": "AI connections",
+      "usage": "How to use",
+      "description": "Claude and ChatGPT can read, add, edit, and delete your practice and competition records. After you disconnect an app, it can no longer access your records.",
+      "connectedOn": "Connected {date}",
+      "unknownApp": "AI app",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "disconnectAria": "Disconnect {name}",
+      "loading": "Loading",
+      "empty": {
+        "title": "No AI apps are connected",
+        "description": "When you connect SwimHub to Claude or ChatGPT, it will appear here.",
+        "link": "See how to connect"
+      },
+      "loadError": "Could not load your connections",
+      "retry": "Try again",
+      "revokeError": "Could not disconnect. Please try again later.",
+      "confirm": {
+        "title": "Disconnect {name}?",
+        "message": "After you disconnect, {name} can no longer read or write your SwimHub records. Records you have already saved are not deleted. To use it again, reconnect from {name}.",
+        "confirm": "Disconnect"
+      }
     }
   },
   "practiceLogTemplates": {
@@ -4887,6 +4911,7 @@
         "plan": "Plan",
         "calendar": "Calendar",
         "practiceLogTemplates": "Practice log templates",
+        "ai": "AI connections",
         "security": "Login & security"
       },
       "planValue": {
@@ -4916,6 +4941,7 @@
         "plan": "Plan",
         "calendar": "Calendar",
         "templates": "Practice log templates",
+        "ai": "AI connections",
         "security": "Login & security",
         "terms": "Terms of Service",
         "privacy": "Privacy Policy",
@@ -4934,6 +4960,7 @@
         "plan": "Review and change your subscription",
         "calendar": "Google Calendar sync and dashboard record colors",
         "templates": "Manage templates for entering practice logs",
+        "ai": "Review and disconnect AI apps such as Claude and ChatGPT",
         "security": "Email, password, login methods, and account deletion"
       },
       "loadError": "A problem occurred while loading the account page."

@@ -2,6 +2,8 @@ import OAuthProvider, { OAuthError } from "@cloudflare/workers-oauth-provider";
 
 import { authorize } from "./authorize";
 import { callback } from "./callback";
+import { grants } from "./grants";
+import { MCP_SCOPE } from "./scope";
 import { refreshSupabaseSession } from "./auth/refresh";
 import type { Env, Props } from "./env";
 import { handleMcp } from "./mcp";
@@ -17,6 +19,14 @@ const defaultHandler: ExportedHandler<Env> = {
     const { pathname } = new URL(req.url);
     if (pathname === "/authorize" && (req.method === "GET" || req.method === "POST")) return authorize(req, env);
     if (pathname === "/callback" && req.method === "GET") return callback(req, env);
+    if (pathname === "/grants" || pathname.startsWith("/grants/")) return grants(req, env);
+    if (pathname === "/.well-known/openai-apps-challenge" && req.method === "GET") {
+      // OpenAI のドメイン確認。トークンだけをそのまま返す (var が空か無ければ 404)
+      const token = env.OPENAI_APPS_CHALLENGE?.trim();
+      return token
+        ? new Response(token, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } })
+        : new Response("not found", { status: 404 });
+    }
     return new Response("not found", { status: 404 });
   },
 };
@@ -34,8 +44,11 @@ function createProvider(env: Env): OAuthProvider<Env> {
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/token",
     clientRegistrationEndpoint: "/register",
-    scopesSupported: ["mcp:read"],
-    requiredScopes: ["mcp:read"],
+    scopesSupported: [MCP_SCOPE],
+    requiredScopes: [MCP_SCOPE],
+    // 使っている間は連携を延ばし、30日使わなければ切れる。DCR のクライアントの登録 (既定 90日) は、
+    // /token が成功するたびにライブラリが残りの半分を切ったら延ばすので、既定のままにする
+    refreshTokenIdleTTL: 30 * 24 * 60 * 60,
     resourceMetadata: {
       resource: `${env.PUBLIC_ORIGIN}/mcp`,
       authorization_servers: [env.PUBLIC_ORIGIN],

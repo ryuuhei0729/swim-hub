@@ -2189,6 +2189,30 @@
     "password": {
       "title": "Passwort",
       "openButton": "Passwort ändern"
+    },
+    "aiConnections": {
+      "title": "KI-Verbindungen",
+      "usage": "So funktioniert es",
+      "description": "Claude und ChatGPT können deine Trainings- und Wettkampfeinträge lesen, hinzufügen, ändern und löschen. Nach dem Trennen hat die App keinen Zugriff mehr.",
+      "connectedOn": "Verbunden am {date}",
+      "unknownApp": "KI-App",
+      "disconnect": "Trennen",
+      "disconnecting": "Wird getrennt…",
+      "disconnectAria": "{name} trennen",
+      "loading": "Wird geladen",
+      "empty": {
+        "title": "Keine KI-Apps verbunden",
+        "description": "Sobald du SwimHub mit Claude oder ChatGPT verbindest, erscheint die App hier.",
+        "link": "So verbindest du SwimHub"
+      },
+      "loadError": "Konnte nicht geladen werden",
+      "retry": "Erneut versuchen",
+      "revokeError": "Das Trennen ist fehlgeschlagen. Bitte versuche es später noch einmal.",
+      "confirm": {
+        "title": "{name} trennen?",
+        "message": "Nach dem Trennen kann {name} deine SwimHub-Einträge nicht mehr lesen oder schreiben. Bereits gespeicherte Einträge werden nicht gelöscht. Um die App wieder zu nutzen, verbinde sie erneut über {name}.",
+        "confirm": "Trennen"
+      }
     }
   },
   "practiceLogTemplates": {
@@ -4890,6 +4914,7 @@
         "plan": "Tarif",
         "calendar": "Kalender",
         "practiceLogTemplates": "Trainingsprotokoll-Vorlagen",
+        "ai": "KI-Verbindungen",
         "security": "Anmeldung & Sicherheit"
       },
       "planValue": {
@@ -4919,6 +4944,7 @@
         "plan": "Tarif",
         "calendar": "Kalender",
         "templates": "Trainingsprotokoll-Vorlagen",
+        "ai": "KI-Verbindungen",
         "security": "Anmeldung & Sicherheit",
         "terms": "Nutzungsbedingungen",
         "privacy": "Datenschutzerklärung",
@@ -4937,6 +4963,7 @@
         "plan": "Abonnement ansehen und ändern",
         "calendar": "Google-Kalender-Synchronisierung und Farben der Einträge im Dashboard",
         "templates": "Vorlagen für die Eingabe von Trainingsprotokollen verwalten",
+        "ai": "KI-Apps wie Claude und ChatGPT prüfen und trennen",
         "security": "E-Mail, Passwort, Anmeldemethoden und Kontolöschung"
       },
       "loadError": "Beim Laden der Kontoseite ist ein Problem aufgetreten."
