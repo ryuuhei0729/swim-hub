@@ -82,26 +82,32 @@ export default async function AiPage({ params }: { params: Promise<{ locale: str
           <section className="bg-white rounded-lg shadow-sm p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">{c.toolsTitle}</h2>
             <p className="text-gray-700 leading-relaxed mb-4">{c.toolsIntro}</p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-700">
-                <thead>
-                  <tr className="border-b border-gray-200 text-gray-900">
-                    <th className="py-2 pr-4 font-medium">{c.toolHeaders.name}</th>
-                    <th className="py-2 pr-4 font-medium">{c.toolHeaders.summary}</th>
-                    <th className="py-2 font-medium whitespace-nowrap">{c.toolHeaders.kind}</th>
+            {/* 狭い幅では行ごとに縦に積む (ツール名・できること・種類)。sm 以上は表 */}
+            <table className="w-full text-left text-sm text-gray-700">
+              <thead className="hidden sm:table-header-group">
+                <tr className="border-b border-gray-200 text-gray-900">
+                  <th className="py-2 pr-4 font-medium">{c.toolHeaders.name}</th>
+                  <th className="py-2 pr-4 font-medium">{c.toolHeaders.summary}</th>
+                  <th className="py-2 font-medium whitespace-nowrap">{c.toolHeaders.kind}</th>
+                </tr>
+              </thead>
+              <tbody className="block sm:table-row-group">
+                {c.tools.map((tool) => (
+                  <tr
+                    key={tool.name}
+                    className="block sm:table-row border-b border-gray-100 py-2 sm:py-0 align-top"
+                  >
+                    <td className="block sm:table-cell sm:py-2 sm:pr-4 font-mono text-xs break-all sm:whitespace-nowrap sm:break-normal">
+                      {tool.name}
+                    </td>
+                    <td className="block sm:table-cell sm:py-2 sm:pr-4">{tool.summary}</td>
+                    <td className="block sm:table-cell sm:py-2 text-gray-500 sm:text-gray-700 sm:whitespace-nowrap">
+                      {c.kindLabels[tool.kind]}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {c.tools.map((tool) => (
-                    <tr key={tool.name} className="border-b border-gray-100 align-top">
-                      <td className="py-2 pr-4 font-mono text-xs whitespace-nowrap">{tool.name}</td>
-                      <td className="py-2 pr-4">{tool.summary}</td>
-                      <td className="py-2 whitespace-nowrap">{c.kindLabels[tool.kind]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </section>
 
           <section className="bg-white rounded-lg shadow-sm p-6">

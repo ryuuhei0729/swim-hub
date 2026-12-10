@@ -2,18 +2,23 @@
 -- 審査用デモアカウントのサンプルデータを入れ直す (MCP ディレクトリ審査用)
 --
 -- 手順は docs/ops/mcp.md の「審査用デモアカウント」。何度流しても同じ状態になる。
--- 実行方法: Supabase Dashboard > SQL Editor、または psql。上の v_email の 1 行だけを書き換えて流す。
+-- 実行方法: Supabase Dashboard > SQL Editor、または psql。下の v_email の 1 行を書き換えて流す。
+-- 初回 (作ったばかりのアカウント) だけ、v_initialize も true に書き換える。2 回目以降は false のまま。
 --
 -- 対象は auth.users のメールアドレス 1 件。次のどれかなら、何も変えずに例外で止まる。
 --   - そのメールのユーザーが 1 件に決まらない (見つからない・重複)
 --   - 保護者アカウント (team_memberships の role = 'guardian')
 --   - チームに所属している (team_memberships に 1 行でもある。退会済みの行も含めて止める)
 --   - 無料プランでない (user_subscriptions.plan が free 以外)
+--   - v_initialize = false で、users.name が v_name ('SwimHub Demo') でない (メールの書き間違いの防止)
+--   - v_initialize = true で、そのユーザーに記録・練習・目標・大会が 1 件でもある (初回は作ったばかりのアカウントにしか流せない)
 --
 -- 消す対象は user_id が対象ユーザーの個人の行 (team_id が NULL) だけ。
---   goals (milestones も連鎖) / records (split_times も連鎖) / practices (practice_logs・practice_times も連鎖) / competitions
+--   goals / records / practices / competitions。次の行も連鎖して消える。
+--     milestones・split_times・practice_logs・practice_times・practice_log_tags・record_feedbacks・entries
+--     (練習・大会の画像は practices / competitions の image_paths 列なので行ごと消える。Storage のファイルは残る)
 -- 同じ文脈で users のプロフィール (名前・性別・生年月日・オンボーディング済み) も既定値に戻す。
--- 練習タグ・テンプレート・チーム・購読・mcp_tool_calls・auth の行は触らない。
+-- 練習タグ・テンプレート・チーム・購読・mcp_tool_calls・mcp_rate_limits・auth の行は触らない。
 --
 -- 日付は流した日 (日本時間) からの相対。created_at も各行の日付に合わせるので、
 -- 流し直しても週次利用レポートの「その週に作られた行」には数えられない。
@@ -23,11 +28,13 @@
 DO $demo$
 DECLARE
   v_email text := 'REPLACE_WITH_DEMO_EMAIL';  -- ★ ここだけ書き換える (審査用アカウントのメールアドレス)
+  v_initialize boolean := false;  -- ★ 初回 (作ったばかりのアカウント) だけ true に書き換える
   v_name text := 'SwimHub Demo';
   v_birthday date := DATE '1998-04-01';  -- 成人 (13 歳未満の判定にも掛からない)
 
   v_user uuid;
   v_count integer;
+  v_current_name text;
   v_today date := (now() AT TIME ZONE 'Asia/Tokyo')::date;
 BEGIN
   -- 1. 対象の特定と中止の条件
@@ -54,6 +61,19 @@ BEGIN
     RAISE EXCEPTION 'mcp-demo-reset: 無料プランでないので中止。何も変更していない';
   END IF;
 
+  -- 1b. メールの書き間違いの防止 (初回はフラグ + 空のアカウント、2 回目以降は名前がデモのもの)
+  SELECT name INTO v_current_name FROM public.users WHERE id = v_user;
+  IF v_initialize THEN
+    IF EXISTS (SELECT 1 FROM public.records WHERE user_id = v_user)
+       OR EXISTS (SELECT 1 FROM public.practices WHERE user_id = v_user)
+       OR EXISTS (SELECT 1 FROM public.goals WHERE user_id = v_user)
+       OR EXISTS (SELECT 1 FROM public.competitions WHERE user_id = v_user) THEN
+      RAISE EXCEPTION 'mcp-demo-reset: v_initialize = true だが % には記録・練習・目標・大会が既にある (名前: %)。別の利用者のメールを書き間違えていないか確かめる。デモアカウントの 2 回目以降なら v_initialize を false にして流す。何も変更していない', v_email, v_current_name;
+    END IF;
+  ELSIF v_current_name IS DISTINCT FROM v_name THEN
+    RAISE EXCEPTION 'mcp-demo-reset: % の名前が "%" で、デモアカウントの "%" ではない。メールを書き間違えていないか確かめる。作ったばかりのデモアカウントへの初回なら v_initialize を true にして流す。何も変更していない', v_email, v_current_name, v_name;
+  END IF;
+
   -- 2. 個人の行を消す (user_id が対象ユーザーで team_id が NULL のものだけ)
   DELETE FROM public.goals WHERE user_id = v_user;
   DELETE FROM public.records WHERE user_id = v_user AND team_id IS NULL;
@@ -74,17 +94,18 @@ BEGIN
          onboarding_completed = true
    WHERE id = v_user;
 
-  -- 4. 大会 3 件 (短水路・長水路・短水路)
+  -- 4. 大会 4 件 (短水路・長水路・短水路と、目標の期限になる今日より先の短水路)
   INSERT INTO public.competitions (id, user_id, created_by, title, date, end_date, place, pool_type, entry_status, note, created_at, updated_at)
   SELECT md5(v_user::text || ':c:' || c.n)::uuid, v_user, v_user, c.title, v_today - c.days_ago,
          CASE WHEN c.days_ago_end IS NULL THEN NULL ELSE v_today - c.days_ago_end END,
-         c.place, c.pool_type, 'closed', c.note,
-         ((v_today - c.days_ago) + TIME '12:00') AT TIME ZONE 'Asia/Tokyo',
-         ((v_today - c.days_ago) + TIME '12:00') AT TIME ZONE 'Asia/Tokyo'
+         c.place, c.pool_type, CASE WHEN c.days_ago < 0 THEN 'before' ELSE 'closed' END::public.entry_status_type, c.note,
+         ((v_today - greatest(c.days_ago, 10)) + TIME '12:00') AT TIME ZONE 'Asia/Tokyo',
+         ((v_today - greatest(c.days_ago, 10)) + TIME '12:00') AT TIME ZONE 'Asia/Tokyo'
     FROM (VALUES
       (1, 'デモ市民短水路記録会', 22, NULL::integer, 'デモ市民プール (25m)', 0::smallint, 'サンプルデータの大会 (短水路)'),
       (2, 'デモ県選手権 (長水路)', 97, 96, 'デモ県立総合プール (50m)', 1::smallint, 'サンプルデータの大会 (長水路・2 日間)'),
-      (3, 'デモ春季短水路記録会', 214, NULL::integer, 'デモ市民プール (25m)', 0::smallint, 'サンプルデータの大会 (短水路)')
+      (3, 'デモ春季短水路記録会', 214, NULL::integer, 'デモ市民プール (25m)', 0::smallint, 'サンプルデータの大会 (短水路)'),
+      (4, 'デモ冬季短水路記録会', -45, NULL::integer, 'デモ市民プール (25m)', 0::smallint, 'サンプルデータの大会 (これから。目標の期限)')
     ) AS c(n, title, days_ago, days_ago_end, place, pool_type, note);
 
   -- 5. 記録 20 件 (styles.id: 2=50Fr 3=100Fr 4=200Fr 9=50Br 10=100Br 11=200Br 14=100Ba 17=50Fly 18=100Fly 21=200IM)
@@ -183,15 +204,34 @@ BEGIN
     CROSS JOIN LATERAL generate_series(1, pl.rep_count) AS rep(n)
     CROSS JOIN LATERAL generate_series(1, pl.set_count) AS st(n);
 
-  -- 10. 目標 2 件 (大会に紐付けない)
+  -- 10. 目標 2 件 (今日より先の大会 4 に紐付ける。現在のベストは大会と同じ水路の自己ベスト)
   INSERT INTO public.goals (id, user_id, competition_id, style_id, target_time, status, created_at, updated_at)
-  SELECT md5(v_user::text || ':g:' || g.n)::uuid, v_user, NULL, g.style_id, g.target_time, 'active',
+  SELECT md5(v_user::text || ':g:' || g.n)::uuid, v_user, md5(v_user::text || ':c:4')::uuid, g.style_id, g.target_time, 'active',
          ((v_today - g.days_ago) + TIME '12:00') AT TIME ZONE 'Asia/Tokyo',
          ((v_today - g.days_ago) + TIME '12:00') AT TIME ZONE 'Asia/Tokyo'
     FROM (VALUES
       (1, 2,  25.50, 40),
       (2, 10, 72.00, 15)
     ) AS g(n, style_id, target_time, days_ago);
+
+  -- 11. マイルストーン (アプリと同じ形。type = reps_time は練習タイム目標で、1 本 x 1 セットが「タイム目標」)
+  --     達成率 = 達成数 / 全件 (目標 1 = 1/3、目標 2 = 1/2)
+  INSERT INTO public.milestones (id, goal_id, title, type, params, deadline, status, achieved_at, created_at, updated_at)
+  SELECT md5(v_user::text || ':m:' || m.n)::uuid, md5(v_user::text || ':g:' || m.goal)::uuid, m.title, m.type, m.params::jsonb,
+         v_today + m.deadline_in, m.status, CASE WHEN m.status = 'achieved' THEN g.created_at + interval '10 days' END,
+         g.created_at, g.created_at
+    FROM (VALUES
+      (1, 1, '50m × 1本: 26.00秒', 'reps_time',
+        '{"distance": 50, "reps": 1, "sets": 1, "target_average_time": 26.0, "style": "Fr", "swim_category": "Swim", "circle": 0}', 14, 'achieved'),
+      (2, 1, '50m × 6本 × 2セット: 平均 27.50秒', 'reps_time',
+        '{"distance": 50, "reps": 6, "sets": 2, "target_average_time": 27.5, "style": "Fr", "swim_category": "Swim", "circle": 60}', 30, 'in_progress'),
+      (3, 1, 'スタートとターンの確認', 'other', '{}', 40, 'not_started'),
+      (4, 2, '100m × 1本: 75.00秒', 'reps_time',
+        '{"distance": 100, "reps": 1, "sets": 1, "target_average_time": 75.0, "style": "Br", "swim_category": "Swim", "circle": 0}', 14, 'achieved'),
+      (5, 2, '100m × 5本 × 3セット: 平均 78.00秒', 'reps_time',
+        '{"distance": 100, "reps": 5, "sets": 3, "target_average_time": 78.0, "style": "Br", "swim_category": "Swim", "circle": 150}', 35, 'not_started')
+    ) AS m(n, goal, title, type, params, deadline_in, status)
+    JOIN public.goals g ON g.id = md5(v_user::text || ':g:' || m.goal)::uuid;
 
   RAISE NOTICE 'mcp-demo-reset: % (id=%) のサンプルデータを入れ直した', v_email, v_user;
 END

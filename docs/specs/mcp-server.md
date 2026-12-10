@@ -368,6 +368,8 @@
 | 5 | 公開ドキュメントの場所 | `/{locale}/ai` (ログイン不要)。`/mcp` はログインが要る本人確認の画面なので使わない。日本語と英語 |
 | 6 | 規約・ポリシーの言語 | 本文は今は日本語だけ。ja は日本語、それ以外の locale は英語の本文を出す (審査員は英語で読む)。文面はユーザーが確かめる (M14) |
 | 7 | 同意画面・エラー画面の言語 | Worker の画面を `Accept-Language` で ja / en に分ける。ツールの `title`・`description`・返す文は日本語のまま |
+| 9 | 連携の期限 | 今は `refreshTokenTTL` が既定 (30日) のままで、使い続けていても連携から 30日で切れる (PR3a の Reviewer が指摘、PM がライブラリの d.ts で確認)。PR3b で `refreshTokenIdleTTL` を 30日にして、使っている間は延び、30日使わなければ切れるようにする |
+| 10 | PR3a のマージの順序 | PR3a の文面は PR3b・PR3c の機能 (13歳未満の拒否・設定からの解除) を前提にするので、PR3b・PR3c と同時か後にマージする |
 | 8 | OpenAI のドメイン確認 | Worker に `GET /.well-known/openai-apps-challenge` を足し、Worker の var のトークンをプレーンテキストで返す (トークンは申請時にユーザーが受け取り、PM が設定する) |
 
 ### 15.3 PR の分け方
@@ -378,7 +380,7 @@
 | PR3b (Worker と web) | scope の付け替え、grants の API、13歳未満の判定、同意画面の英語、ドメイン確認のルート、grant の `metadata.clientName`、web のアカウント設定の「AI と連携」タブ (一覧・解除の確認・空・エラー・読み込み中、5 言語) |
 | PR3c (mobile) | アカウント設定の「AI と連携」の画面。PR3b の Worker の API を使う。PR3b と同じ時期に出す |
 
-- 画面 (web・mobile の「AI と連携」) は実装の前にモックを見せて選んでもらう
+- 画面 (web・mobile の「AI と連携」) は、モックの案 A (アプリごとのカードと「解除」ボタン、https://claude.ai/artifact/W6ijaDkMKwvQFUM85tSnqH ) にする (2026-12-10 ユーザー決定)。アイコンは名前の頭文字に色を付けたもの (他社のロゴは使わない)。解除の確認には「登録済みの記録は消えない」ことを書く
 - migration は要らない (grant は KV、生年月日は既存の列)
 
 ### 15.4 完了条件 — 自動で検証

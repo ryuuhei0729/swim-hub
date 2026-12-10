@@ -125,7 +125,7 @@ export function PrivacyBodyEn() {
         <ul className="list-disc list-inside space-y-2 text-gray-700 ml-4">
           <li>
             The integration starts with your consent. You can disconnect it at any time from
-            &quot;AI Integration&quot; in your account settings, or from the AI app.
+            &quot;AI connections&quot; in your account settings, or from the AI app.
           </li>
           <li>
             What we pass to the AI app is your own practice and competition records, best times,
@@ -138,12 +138,15 @@ export function PrivacyBodyEn() {
           </li>
           <li>
             To make the integration work, we store encrypted credentials on the Service&apos;s
-            infrastructure. They are deleted when you disconnect.
+            infrastructure. If you disconnect from &quot;AI connections&quot; in your account
+            settings, they are deleted immediately. If you disconnect from the AI app side and
+            the app does not notify SwimHub, they expire 30 days after you last used the
+            integration.
           </li>
           <li>
-            The log of tool calls (see &quot;2. Information We Collect&quot;) is used to limit usage
-            and investigate problems, and is deleted after 90 days. We also count the number of
-            calls to limit usage.
+            The log of tool calls (see &quot;2. Information We Collect&quot;) is used to investigate
+            problems and to compile usage statistics, and is deleted after 90 days. We also count
+            the number of calls separately in order to limit usage.
           </li>
           <li>
             Guardian accounts, and users whose date of birth shows they are under 13, cannot use

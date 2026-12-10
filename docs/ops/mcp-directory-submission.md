@@ -83,7 +83,7 @@ Read and manage your own SwimHub swim data from Claude: race records, best times
 
 | 項目 | 答え | 根拠 |
 |---|---|---|
-| ガイドライン | 準拠 | 全ツールに title と4つの注釈がある。読み取りと書き込みは別のツールで、書き込みも作成・修正・削除に分けてある |
+| ガイドライン | 準拠 | 全ツールに title と readOnlyHint・destructiveHint・openWorldHint がある (修正・削除は idempotentHint も)。読み取りと書き込みは別のツールで、書き込みも作成・修正・削除に分けてある |
 | 自社の API | 準拠 | 自社のドメインと自社の DB だけ |
 | 金融取引 | 該当しない | 上限のときもプランの説明だけで、購入のリンクは出さない |
 | 画像・動画・音声の生成 | 該当しない | 生成も保存もしない |
@@ -116,7 +116,7 @@ What are my best times in the 25m pool?
 
 ## 4. 共通の本文 (Claude の Description・ChatGPT の longDescription)
 
-約 1,760字。「Account > AI connections」は PR3b の画面の英語名に合わせる。
+約 1,940字 (Claude の上限 2,000字に近いので、足すときは削る)。設定画面の英語名は "AI connections" (ja は「AI と連携」)。
 
 ```
 SwimHub is a training and race-record app for competitive swimmers (web, iOS and Android). This connector lets you work with your own SwimHub data by chatting with Claude.
@@ -129,8 +129,8 @@ What you can do
 Good to know
 - You sign in with your SwimHub account and approve access on SwimHub's consent screen. You can disconnect at any time from SwimHub (Account > AI connections, on web and mobile) or from Claude.
 - It works on the free plan with the same limits as the SwimHub app (3 splits per record, 18 times per practice menu). The connector never promotes or sells plans.
-- Only your own personal data is read or changed. Team data is not handled: items managed by a team must be edited in the SwimHub app. Guardian accounts and people under 13 cannot connect.
-- SwimHub returns only what each request needs. The contents of your entries are not kept in connection logs; we log the tool name, the AI app's name, the result and the time, and delete those logs after 90 days.
+- Only your own data is read. Team practices and meets appear only where you have your own entries, and other members' records or profiles are never returned. Items managed by a team cannot be changed or deleted here; edit them in the SwimHub app. Guardian accounts and people under 13 cannot connect.
+- SwimHub returns only what each request needs. The contents of your entries are not kept in connection logs; we log your user ID, the tool name, the AI app's name, success or failure with the error type, the processing time and the date and time, and delete those logs after 90 days.
 - An AI can misread a photo or text. Check the summary Claude shows after each change.
 
 Docs: https://swim-hub.app/en/ai

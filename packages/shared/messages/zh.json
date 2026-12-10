@@ -1714,7 +1714,7 @@
     "ai": {
       "title": "AI 集成",
       "metaTitle": "AI 集成 | SwimHub",
-      "metaDesc": "如何通过 Claude、ChatGPT 等 AI 应用读写 SwimHub 记录,以及数据的处理方式"
+      "metaDesc": "如何通过 Claude、ChatGPT 等 AI 应用读写 SwimHub 记录，以及数据的处理方式"
     }
   },
   "competition": {
