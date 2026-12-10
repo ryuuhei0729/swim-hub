@@ -243,6 +243,8 @@ export type MainStackParamList = {
   AccountPlan: undefined;
   /** アカウント > カレンダー (Google / iOS 連携・記録色) */
   AccountCalendar: undefined;
+  /** アカウント > AI と連携 (連携中の AI アプリの確認と解除) */
+  AccountAiConnections: undefined;
   /** アカウント > ログインとセキュリティ (メール・パスワード・ログイン連携・アカウント削除) */
   AccountSecurity: undefined;
   /** 練習ログテンプレート管理 */

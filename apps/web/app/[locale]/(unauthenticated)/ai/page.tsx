@@ -75,6 +75,16 @@ export default async function AiPage({ params }: { params: Promise<{ locale: str
                   ))}
                 </ol>
               </div>
+              <div className="border-l-4 border-blue-200 pl-4">
+                <h3 className="text-lg font-medium text-gray-900 mb-2">{c.otherTitle}</h3>
+                <p className="text-gray-700 leading-relaxed">{c.otherLead}</p>
+                <p
+                  data-testid="ai-other-prompt"
+                  className="mt-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800 select-all break-words"
+                >
+                  {c.otherPrompt}
+                </p>
+              </div>
             </div>
             <p className="text-sm text-gray-500 mt-4">{c.connectNote}</p>
           </section>

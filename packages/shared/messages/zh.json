@@ -4914,6 +4914,7 @@
         "plan": "套餐",
         "calendar": "日历",
         "practiceLogTemplates": "训练日志模板",
+        "ai": "AI 连接",
         "security": "登录与安全"
       },
       "planValue": {

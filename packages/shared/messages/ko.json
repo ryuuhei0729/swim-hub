@@ -4914,6 +4914,7 @@
         "plan": "플랜",
         "calendar": "캘린더",
         "practiceLogTemplates": "연습 로그 템플릿",
+        "ai": "AI 연동",
         "security": "로그인 및 보안"
       },
       "planValue": {
