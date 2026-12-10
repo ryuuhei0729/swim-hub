@@ -128,7 +128,7 @@ What you can do
 
 Good to know
 - You sign in with your SwimHub account and approve access on SwimHub's consent screen. You can disconnect at any time from SwimHub (Account > AI connections, on web and mobile) or from Claude.
-- It works on the free plan with the same limits as the SwimHub app (3 splits per record, 18 times per practice menu). The connector never promotes or sells plans.
+- Saving follows the same limits as the SwimHub app (for example, up to 3 splits per record and 18 times per practice menu).
 - Only your own data is read. Team practices and meets appear only where you have your own entries, and other members' records or profiles are never returned. Items managed by a team cannot be changed or deleted here; edit them in the SwimHub app. Guardian accounts and people under 13 cannot connect.
 - SwimHub returns only what each request needs. The contents of your entries are not kept in connection logs; we log your user ID, the tool name, the AI app's name, success or failure with the error type, the processing time and the date and time, and delete those logs after 90 days.
 - An AI can misread a photo or text. Check the summary Claude shows after each change.
