@@ -182,7 +182,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: "bold",
+    // ログイン後のヘッダーと同じブランドのフォント (App.tsx で読み込む)
+    fontFamily: "ChakraPetch_700Bold",
     color: "#111827",
   },
   notice: {
