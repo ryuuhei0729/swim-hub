@@ -178,7 +178,7 @@ function LoginPageContent() {
 
       <div className="max-w-md w-full space-y-4 sm:space-y-6 bg-white p-4 sm:p-8 rounded-2xl shadow-xl">
         <div className="text-center">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 mb-2">
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2 font-(family-name:--font-chakra-petch)">
             {tEntry("title")}
           </h2>
           <p className="text-xs sm:text-sm text-gray-600">{tEntry("crossAppNotice")}</p>
