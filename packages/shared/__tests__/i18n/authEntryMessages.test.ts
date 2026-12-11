@@ -40,7 +40,7 @@ function at(messages: unknown, dotted: string): unknown {
 
 /** Contract 2-1・2-2 の ja の文言 (この表は実装から写さず、Contract から書く) */
 const JA_WORDING: Record<string, string> = {
-  "auth.entry.title": "SwimHubへようこそ",
+  "auth.entry.title": "SwimHub", // 入口のタイトルはアプリ名だけ (2026-12-11 に「へようこそ」を外した)
   "auth.entry.withApple": "Appleで続ける",
   "auth.entry.withGoogle": "Googleで続ける",
   "auth.entry.withEmail": "メールアドレスで続ける",
@@ -85,7 +85,8 @@ describe("入口・メール画面のキー (auth.entry.* / auth.emailAuth.*)", 
 
   // 訳し忘れ (ja をそのまま写した) を弾く。ja 以外が ja と同じ文字列なら訳されていない
   describe.each(["en", "zh", "ko", "de"] as const)("%s は ja の写しではない", (locale) => {
-    it.each(NEW_KEYS)("%s", (key) => {
+    // auth.entry.title はアプリ名 (ブランド名) なので訳さず全ロケールで同じ
+    it.each(NEW_KEYS.filter((key) => key !== "auth.entry.title"))("%s", (key) => {
       expect(at(LOCALES[locale], key), `${locale}: ${key}`).not.toBe(at(ja, key));
     });
   });
@@ -96,10 +97,10 @@ describe("入口・メール画面のキー (auth.entry.* / auth.emailAuth.*)", 
     }
   });
 
-  it("入口のタイトルはアプリの正式名 (common.appName) を含む (5ロケール)", () => {
+  it("入口のタイトルはアプリの正式名 (common.appName) そのもの (5ロケール)", () => {
     for (const locale of Object.keys(LOCALES) as Locale[]) {
       const appName = at(LOCALES[locale], "common.appName") as string;
-      expect(at(LOCALES[locale], "auth.entry.title") as string, locale).toContain(appName);
+      expect(at(LOCALES[locale], "auth.entry.title") as string, locale).toBe(appName);
     }
   });
 });

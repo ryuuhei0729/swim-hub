@@ -582,7 +582,7 @@
   },
   "auth": {
     "entry": {
-      "title": "Welcome to SwimHub",
+      "title": "SwimHub",
       "withApple": "Continue with Apple",
       "withGoogle": "Continue with Google",
       "withEmail": "Continue with email",
