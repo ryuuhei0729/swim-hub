@@ -585,7 +585,7 @@
   },
   "auth": {
     "entry": {
-      "title": "SwimHubへようこそ",
+      "title": "SwimHub",
       "withApple": "Appleで続ける",
       "withGoogle": "Googleで続ける",
       "withEmail": "メールアドレスで続ける",

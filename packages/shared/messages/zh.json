@@ -585,7 +585,7 @@
   },
   "auth": {
     "entry": {
-      "title": "欢迎使用 SwimHub",
+      "title": "SwimHub",
       "withApple": "通过 Apple 继续",
       "withGoogle": "通过 Google 继续",
       "withEmail": "通过电子邮件继续",

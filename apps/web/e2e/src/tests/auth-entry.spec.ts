@@ -3,7 +3,7 @@
  *
  * 仕様: docs/specs/auth-entry.md (2-1 入口・2-2 メール画面・3 S web・5 成功条件)
  *
- *   TC-AE-001 入口 (5ロケール): タイトル「<アプリ名>へようこそ」・共通アカウントの案内・
+ *   TC-AE-001 入口 (5ロケール): タイトル (アプリ名)・共通アカウントの案内・
  *             Apple → Google → メールの順・「〜で続ける」・同意文。/signup へのリンクが無い。MISSING_MESSAGE が出ない
  *   TC-AE-002 「メールアドレスで続ける」で /login/email がログイン側で開き、ブラウザの戻るで /login に戻る (成功条件 4・13)
  *   TC-AE-003 メール画面: 切り替えるとメールは残り、パスワードとエラーは消える (成功条件 5)
@@ -124,7 +124,7 @@ test.describe("TC-AE-001 入口 (/{locale}/login)", () => {
 
       await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
       await expect(page.getByTestId("signup-link")).toHaveCount(0);
-      // 見出しは「<アプリ名>へようこそ」の1つだけ (「アカウント作成」「ログイン」の題は無い)
+      // 見出しはアプリ名の1つだけ (「アカウント作成」「ログイン」の題は無い)
       await expect(page.getByRole("heading")).toHaveCount(1);
 
       expect(missing()).toEqual([]);

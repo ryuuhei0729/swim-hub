@@ -2,7 +2,7 @@
  * 入口 (/[locale]/login) — ログインと新規登録の入口を1画面にまとめる (S web)
  *
  * 仕様: docs/specs/auth-entry.md 2-1 (入口)・3 (S web)・5 の成功条件
- *   [W-E01] タイトルは「SwimHubへようこそ」だけ。「アカウント作成」「ログイン」の題と、
+ *   [W-E01] タイトルはアプリ名「SwimHub」だけ (2026-12-11 に「へようこそ」を外した)。「アカウント作成」「ログイン」の題と、
  *           新規登録 (/signup) への行き来のリンクは無い (成功条件 1)
  *   [W-E02] 「1つのアカウントで…すべてのアプリをご利用いただけます」を出す (2-1 の 3)
  *   [W-E03] ボタンは Apple → Google → メールの順で、文言は「〜で続ける」(成功条件 2。今は Google が先)
@@ -85,7 +85,7 @@ async function renderEntry() {
 }
 
 describe("[W-E01] タイトルと、消えるもの", () => {
-  it("見出しは「SwimHubへようこそ」", async () => {
+  it("見出しはアプリ名「SwimHub」", async () => {
     await renderEntry();
     expect(screen.getByRole("heading", { name: ENTRY.title })).toBeInTheDocument();
   });
@@ -93,7 +93,7 @@ describe("[W-E01] タイトルと、消えるもの", () => {
   it("「アカウント作成」「ログイン」の題・サブタイトルは出さない", async () => {
     await renderEntry();
     // 旧画面の題・サブタイトルは、キーを消したので文字列で書く (OLD_AUTH_WORDING_JA)。
-    // 旧入口のサブタイトル auth.signin.entrySubtitle は「SwimHubへようこそ」で新しい題と同じなので、見出しが1つであることで見る
+    // 旧入口のサブタイトル auth.signin.entrySubtitle (「SwimHubへようこそ」) は出さないので、見出しが1つであることで見る
     for (const t of [OLD.signupTitle, OLD.signupSubtitle, ja.auth.signin.title]) {
       expect(screen.queryByText(t), t).toBeNull();
     }
