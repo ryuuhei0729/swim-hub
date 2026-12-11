@@ -40,8 +40,7 @@ import { formatTime } from "@/utils/formatters";
 import { parseTime } from "@apps/shared/utils/time";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
-import { PremiumBadge } from "@/components/shared/PremiumBadge";
-import { VideoUploader, TagChips, TagSelectModal, TagManageModal } from "@/components/shared";
+import { TagChips, TagSelectModal, TagManageModal } from "@/components/shared";
 import { TimeInputHelp } from "@/components/shared/TimeInputHelp";
 import { MemberSelectModal } from "@/components/teams/MemberSelectModal";
 import { StyleCategoryChips, type SwimCategory } from "@/components/practices/StyleCategoryChips";
@@ -65,7 +64,6 @@ import {
  * true に戻せば入口が復活する。web の練習ログ代理入力 (OcrScanModal) は対象外
  */
 const SHOW_TIMESHEET_SCAN_ENTRY = false;
-import { uploadVideoForTeamMember, MissingThumbnailError } from "@/utils/videoUpload";
 import { useQuickTimeInput } from "@/hooks/useQuickTimeInput";
 import { useTagModalTransition } from "@/hooks/useTagModalTransition";
 import type { MainStackParamList } from "@/navigation/types";
@@ -113,8 +111,6 @@ interface PracticeMenu {
   targetUserIds: string[];
   /** user_id → タイムエントリ配列 */
   times: Record<string, MemberTimeEntry[]>;
-  /** user_id → 保留動画アセット */
-  videoAssets: Record<string, { uri: string; mimeType?: string } | null>;
 }
 
 /** RPC へ渡す各ログ（user_id 代理指定） */
@@ -162,7 +158,6 @@ interface ExistingPracticeLog {
  * - メニュー（セット）ごとに対象メンバーを複数選択し、メンバー×メニューでタイム入力
  * - replace_practice_logs RPC で全削除→再挿入（各ログに user_id を代理指定）
  * - 編集モード（既存ログをグループ化してロード → replace セマンティクス）
- * - 代理動画添付（team-assign 経由、Premium ゲート）
  *
  * RPC 本体は DB 側で admin/所有権/メンバー認可ガードを持つ（20260618000000_secure_replace_practice_logs）。
  * 画面側の admin 再判定は UX（早期エラー表示）+ 多層防御として保持する。
@@ -171,7 +166,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { practiceId, teamId, scannerHandoffId } = route.params;
-  const { supabase, subscription, user, getAccessToken } = useAuth();
+  const { supabase, subscription, user } = useAuth();
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -227,7 +222,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const [showTagSelectModal, setShowTagSelectModal] = useState(false);
   // テンプレート選択の対象メニューID。タグと同じ理由で「モーダルの表示状態」とは別に持つ
   // (テンプレートは対象メニュー1件のみへ非破壊マージする。他メニューの
-  // targetUserIds/times/videoAssets は一切変更しない)。
+  // targetUserIds/times は一切変更しない)。
   const [templateModalMenuId, setTemplateModalMenuId] = useState<string | null>(null);
   const [showTemplateSelectModal, setShowTemplateSelectModal] = useState(false);
   const [showScanModal, setShowScanModal] = useState(false);
@@ -283,7 +278,6 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           // デフォルトの対象は出席者のみ。出席者が 0 人なら空 (ユーザー選択から追加する)
           targetUserIds: present,
           times: {},
-          videoAssets: {},
         },
       ];
     }
@@ -324,7 +318,6 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           tags,
           targetUserIds: [],
           times: {},
-          videoAssets: {},
         });
       }
       const group = menuGroups.get(key)!;
@@ -474,13 +467,12 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     );
   }, [scannerHandoffId, scannerHandoff.isLoading, scannerHandoff.isError, scannerResult, t]);
 
-  /** × で消す前に確認するか: 既存ログのメニュー、またはタイム・動画・メモ・タグがあるメニュー */
+  /** × で消す前に確認するか: 既存ログのメニュー、またはタイム・メモ・タグがあるメニュー */
   const shouldConfirmMenuRemove = (menu: PracticeMenu): boolean =>
     loadedLogMenuIdsRef.current.has(menu.id) ||
     Object.values(menu.times).some((entries) =>
       entries.some((e) => e.time > 0 || e.displayValue.trim() !== ""),
     ) ||
-    Object.values(menu.videoAssets).some((asset) => asset != null) ||
     menu.note.trim() !== "" ||
     menu.tags.length > 0;
 
@@ -503,7 +495,6 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           tags: [],
           targetUserIds: presentUserIds,
           times: {},
-          videoAssets: {},
         },
       ];
       setActiveMenuIndex(next.length - 1);
@@ -541,14 +532,12 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     setMenus((prev) =>
       prev.map((menu) => {
         if (menu.id !== menuId) return menu;
-        // 選択解除されたユーザーのタイム・動画も破棄する
+        // 選択解除されたユーザーのタイムも破棄する
         const nextTimes: Record<string, MemberTimeEntry[]> = {};
-        const nextVideos: Record<string, { uri: string; mimeType?: string } | null> = {};
         for (const uid of selectedUserIds) {
           if (menu.times[uid]) nextTimes[uid] = menu.times[uid];
-          if (menu.videoAssets[uid]) nextVideos[uid] = menu.videoAssets[uid];
         }
-        return { ...menu, targetUserIds: selectedUserIds, times: nextTimes, videoAssets: nextVideos };
+        return { ...menu, targetUserIds: selectedUserIds, times: nextTimes };
       }),
     );
     setMemberModalMenuId(null);
@@ -556,9 +545,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
 
   // ---- テンプレートから作成 ----
   // 個人側 handleTemplateSelect (setMenus([templateMenu]) で丸ごと置換) とは異なり、
-  // bulk 画面は各メニューが targetUserIds/times/videoAssets を持つため、
+  // bulk 画面は各メニューが targetUserIds/times を持つため、
   // 対象メニュー (templateModalMenuId) 1件のフィールドのみを上書きし、
-  // targetUserIds/times/videoAssets (対象メニュー自身を含む) と他メニューは一切変更しない。
+  // targetUserIds/times (対象メニュー自身を含む) と他メニューは一切変更しない。
   const handleTemplateSelect = (template: PracticeLogTemplate) => {
     if (!templateModalMenuId) return;
     const circleTime = template.circle || 0;
@@ -619,7 +608,6 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           limitTimes(m.times).map((time) => ({ ...time, displayValue: formatTime(time.time) })),
         ]),
       ),
-      videoAssets: {},
     }));
     if (truncated) {
       Alert.alert(alertTitle, t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember }));
@@ -879,10 +867,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         return;
       }
 
-      // RPC 結果の正規化。success フラグ確認 + 成功時は挿入順の log_ids を取り出す。
-      let logIds: string[] = [];
+      // RPC 結果の正規化。success フラグを確認する。
       if (result && typeof result === "object") {
-        const r = result as { success?: boolean; error?: string; log_ids?: unknown };
+        const r = result as { success?: boolean; error?: string };
         if ("success" in r && !r.success) {
           // r.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
           // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
@@ -898,9 +885,6 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           setSaving(false);
           return;
         }
-        if (Array.isArray(r.log_ids)) {
-          logIds = r.log_ids.filter((v): v is string => typeof v === "string");
-        }
       }
 
       // SwimHub Scanner の取り込み: 保存が成功したら、consume より先に端末へ印を残す。
@@ -909,85 +893,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         await writeScannerHandoffMarker(user.id, scannerHandoffId, practiceId);
       }
 
-      // 代理動画アップロード（Premium のみ）。失敗はログ保存を妨げない（部分失敗は集約）。
-      const videoErrors: string[] = [];
-      const hasPendingVideos = menus.some((menu) =>
-        Object.values(menu.videoAssets).some((a) => a),
-      );
-      if (isPremium && hasPendingVideos) {
-        const accessToken = await getAccessToken();
-        if (!accessToken) {
-          videoErrors.push(t("practice.mobile.videoUploadFailedSession"));
-        } else {
-          // RPC が返す log_ids は logsData と同じ挿入順。logsData 構築と完全同一の反復順
-          // （for menu → for member of members.filter(targetUserIds)）で flatIndex を進め、
-          // 各「メニュー×メンバー」に log_ids[flatIndex] を対応づける。動画添付要求の平坦化も
-          // 同一順で行うことで、index ズレによる別人への誤添付を構造的に排除する（W-1）。
-          let flatIndex = 0;
-          for (const menu of menus) {
-            const targetMembers = members.filter((m) =>
-              menu.targetUserIds.includes(m.user_id),
-            );
-            for (const member of targetMembers) {
-              const logId = logIds[flatIndex];
-              flatIndex += 1;
-
-              const asset = menu.videoAssets[member.user_id];
-              // この「メニュー×メンバー」に保留動画が無ければ添付対象外（flatIndex は進める）。
-              if (!asset) continue;
-
-              // 理論上は起きない（フォーム順=insert順=log_ids順）が、log_ids 長不足で
-              // この行の logId が無い場合はスキップして集約（握りつぶさない）。
-              if (!logId) {
-                videoErrors.push(
-                  t("teamsAdmin.practiceLog.errorVideoLogResolveFailed", {
-                    name: getMemberName(member.user_id),
-                  }),
-                );
-                continue;
-              }
-
-              try {
-                await uploadVideoForTeamMember({
-                  type: "practice-log",
-                  id: logId,
-                  targetUserId: member.user_id,
-                  teamId,
-                  videoUri: asset.uri,
-                  mimeType: asset.mimeType,
-                  accessToken,
-                });
-              } catch (videoErr) {
-                console.error("代理動画アップロードエラー:", videoErr);
-                // サムネ未生成は team-assign が必須のため添付不可。専用メッセージで通知。
-                const key =
-                  videoErr instanceof MissingThumbnailError
-                    ? "teamsAdmin.practiceLog.errorVideoNoThumbnail"
-                    : "teamsAdmin.practiceLog.errorVideoGenericFailed";
-                videoErrors.push(t(key, { name: getMemberName(member.user_id) }));
-              }
-            }
-          }
-        }
-      }
-
       void invalidateCalendarAfterSave(queryClient, { practiceId });
       queryClient.invalidateQueries({ queryKey: practiceKeys.lists() });
       queryClient.invalidateQueries({ queryKey: teamKeys.practices(teamId) });
-
-      // ログ保存は成功済み。動画の部分失敗のみの場合は「保存成功 + 一部動画失敗」を通知して戻る。
-      // （保存自体は完了しているため留まらない。留まると編集モードで二重挿入リスクがある。）
-      if (videoErrors.length > 0) {
-        Alert.alert(
-          t("common.notice"),
-          t("teamsAdmin.practiceLog.videoPartialFailureSaved", {
-            errors: videoErrors.join("\n"),
-          }),
-          [{ text: "OK", onPress: () => setIsSaved(true) }],
-        );
-        setSaving(false);
-        return;
-      }
 
       setIsSaved(true);
     } catch (err) {
@@ -1386,35 +1294,6 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                             {t("teamsAdmin.practiceLog.timeInputOptional")}
                           </Text>
                         )}
-
-                        {/* 代理動画（Premium ゲート） */}
-                        <View style={styles.videoField}>
-                          <Text style={styles.smallLabel}>
-                            {t("teamsAdmin.practiceLog.videoLabel")}
-                          </Text>
-                          {isPremium ? (
-                            <VideoUploader
-                              type="practice-log"
-                              isPremium={isPremium}
-                              existingVideoPath={null}
-                              existingThumbnailPath={null}
-                              onPendingVideoAsset={(asset) =>
-                                setMenus((prev) =>
-                                  prev.map((mm) =>
-                                    mm.id === menu.id
-                                      ? {
-                                          ...mm,
-                                          videoAssets: { ...mm.videoAssets, [userId]: asset },
-                                        }
-                                      : mm,
-                                  ),
-                                )
-                              }
-                            />
-                          ) : (
-                            <PremiumBadge feature="video_upload" compact />
-                          )}
-                        </View>
                       </View>
                     ))}
                   </View>
@@ -1595,7 +1474,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 12, marginBottom: 14 },
   label: { fontSize: 14, fontWeight: "600", color: "#374151", marginBottom: 6 },
   required: { color: "#EF4444" },
-  smallLabel: { fontSize: 12, fontWeight: "600", color: "#6B7280", marginBottom: 4 },
   hintText: { fontSize: 13, color: "#9CA3AF" },
   input: {
     borderWidth: 1,
@@ -1678,7 +1556,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     textAlign: "center",
   },
-  videoField: { marginTop: 12 },
   footer: {
     flexDirection: "row",
     gap: 12,
