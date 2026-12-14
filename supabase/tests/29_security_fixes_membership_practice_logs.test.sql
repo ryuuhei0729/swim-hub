@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(83);
+select plan(84);
 
 create function public.qa_login_as(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -247,17 +247,20 @@ select is(
     where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000009'),
   row('admin', 'approved', true, true)::text, 'B-13: 承認・role 変更の後は、現役の管理者で除名の印も無い');
 
--- 管理者が除名した人を、承認待ちを通さず直接戻すと、除名の印は消える
+-- 管理者は、除名した人を承認待ちを通さず直接戻せない (2026-12-11 F5。以前は戻せて removed_at が消えていた)。
+-- 本人の同意 (招待コードからの再申請 B-7) と管理者の承認 (B-11) を経る経路だけが残る。詳細は pgTAP 47
 select public.qa_login_as('29290000-0000-4000-a000-000000000010');
 update public.team_memberships set is_active = false, left_at = current_date
 where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000009';
-update public.team_memberships set is_active = true, left_at = null
-where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000009';
+select throws_ok(
+  $$ update public.team_memberships set is_active = true, left_at = null
+     where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000009' $$,
+  null, null, 'B-14a: 管理者は除名した人を直接 is_active=true に戻せない');
 select public.qa_logout();
 select is(
   (select row(is_active, removed_at is null)::text from public.team_memberships
     where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000009'),
-  row(true, true)::text, 'B-14: 管理者が除名した人を直接戻すと、removed_at は消える');
+  row(false, false)::text, 'B-14: B-14a の後も除名された人は非アクティブで、除名の印 (removed_at) も残る');
 
 -- 自分で退会した人は、今までどおり自分で戻れる
 select public.qa_login_as('29290000-0000-4000-a000-000000000011');
