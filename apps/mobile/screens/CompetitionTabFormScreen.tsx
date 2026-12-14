@@ -54,6 +54,7 @@ import { ItemTabs } from "@/components/forms/ItemTabs";
 import { StyleChipSelector } from "@/components/forms/StyleChipSelector";
 import { getStyleOption, canRelay } from "@/components/besttime/styleOptions";
 import { LapTimeDisplay, getBestTimeForEntry } from "@/components/records";
+import { withGoalSplit } from "@/utils/lapTimeCalculator";
 import { formatBestTimeBadgeText } from "@/components/records/bestTimeForEntry";
 import {
   uploadImagesViaApi,
@@ -3213,7 +3214,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                     {/* ラップタイムプレビュー (web RecordLogEntry :468) */}
                     {validSplitTimes.length > 0 && (
                       <LapTimeDisplay
-                        splitTimes={validSplitTimes}
+                        splitTimes={withGoalSplit(validSplitTimes, raceDistance, record.time)}
                         raceDistance={raceDistance}
                       />
                     )}

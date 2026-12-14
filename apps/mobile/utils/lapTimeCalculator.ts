@@ -61,6 +61,22 @@ export function calculateAllLapTimes(splitTimes: LapSplitPoint[]): LapTime[] {
 }
 
 /**
+ * ラップ表に渡すスプリットに、ゴール地点 (種目の距離) が無ければ記録のタイムで補う。
+ * 記録のスプリットはゴールを除いて保存し、SwimHub Timer の受け渡しもゴールを含まない。
+ * 補わないと最終ラップが表に出ない (チーム記録の buildDisplaySplits と同じ規則)。
+ * 途中のスプリットが1件も無いときは補わない (表を出さないため)。
+ */
+export function withGoalSplit(
+  splitTimes: LapSplitPoint[],
+  raceDistance: number | undefined,
+  finishTime: number,
+): LapSplitPoint[] {
+  if (splitTimes.length === 0 || !raceDistance || !(finishTime > 0)) return splitTimes;
+  if (splitTimes.some((st) => st.distance === raceDistance)) return splitTimes;
+  return [...splitTimes, { distance: raceDistance, splitTime: finishTime }];
+}
+
+/**
  * 種目の距離に応じたlap間隔を取得
  * @param raceDistance 種目の距離（m）
  * @returns lap間隔の配列（m）（種目の距離と同じ間隔は除外）
