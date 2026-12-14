@@ -16,7 +16,7 @@
 //   メニュー配列を丸ごと置換する。bulk 画面は複数メニューカードが並び、各カードが
 //   targetUserIds (対象メンバー) と times (入力済みタイム) を持つため、個人側の実装を
 //   そのままコピーすると「他カードの対象メンバーと入力済みタイムが消える」。
-//   → bulk 版は当該カードのフィールドのみ上書きし、targetUserIds/times/videoAssets は
+//   → bulk 版は当該カードのフィールドのみ上書きし、targetUserIds/times は
 //     全メニューで保持する設計でなければならない。
 //
 // このファイルは、まだ実装されていない applyTemplateToMenuAt の「あるべき契約」を
@@ -49,7 +49,6 @@ interface Menu {
   tagIds: string[];
   targetUserIds: string[];
   times: Record<string, unknown>;
-  videoAssets: Record<string, unknown>;
 }
 
 interface Template {
@@ -80,7 +79,7 @@ function templateToMenuFields(template: Template) {
 
 /**
  * あるべき実装 (契約) — 対象メニューのフィールドのみ上書きし、
- * targetUserIds/times/videoAssets は対象メニュー自身も含めて全メニューで保持する。
+ * targetUserIds/times は対象メニュー自身も含めて全メニューで保持する。
  */
 function applyTemplateToMenuAt(menus: Menu[], targetId: string, template: Template): Menu[] {
   const fields = templateToMenuFields(template);
@@ -104,7 +103,6 @@ function naiveReplaceAllLikePersonalScreen(
       ...fields,
       targetUserIds: [],
       times: {},
-      videoAssets: {},
     },
   ];
 }
@@ -123,7 +121,6 @@ function makeMenu(overrides: Partial<Menu>): Menu {
     tagIds: [],
     targetUserIds: [],
     times: {},
-    videoAssets: {},
     ...overrides,
   };
 }
@@ -158,20 +155,18 @@ describe("[templateMergeContract] テンプレート適用は当該カードの�
     expect(target.tagIds).toEqual(["tag-x"]);
   });
 
-  it("対象メニュー自身の targetUserIds/times/videoAssets は変更されない", () => {
+  it("対象メニュー自身の targetUserIds/times は変更されない", () => {
     const menus = [
       makeMenu({
         id: "menu-1",
         targetUserIds: ["u-a", "u-b"],
         times: { "u-a": ["9:99"] },
-        videoAssets: { "u-a": { uri: "file://a.mp4" } },
       }),
     ];
     const result = applyTemplateToMenuAt(menus, "menu-1", template);
     expect(result).toHaveLength(1);
     expect(result[0]!.targetUserIds).toEqual(["u-a", "u-b"]);
     expect(result[0]!.times).toEqual({ "u-a": ["9:99"] });
-    expect(result[0]!.videoAssets).toEqual({ "u-a": { uri: "file://a.mp4" } });
   });
 
   it("他メニューはフィールド・targetUserIds・times とも一切変更されない", () => {
@@ -180,7 +175,6 @@ describe("[templateMergeContract] テンプレート適用は当該カードの�
       style: "Fly",
       targetUserIds: ["u-c", "u-d"],
       times: { "u-c": ["1:00"], "u-d": ["1:05"] },
-      videoAssets: { "u-d": { uri: "file://d.mp4" } },
     });
     const menus = [makeMenu({ id: "menu-1", targetUserIds: ["u-a"] }), untouched];
     const result = applyTemplateToMenuAt(menus, "menu-1", template);
