@@ -24,6 +24,7 @@ import {
   calculateAllLapTimes,
   calculateRaceLapTimesTable,
   getLapIntervalsForRace,
+  withGoalSplit,
   type LapSplitPoint,
 } from "@/utils/lapTimeCalculator";
 
@@ -210,5 +211,33 @@ describe("lapTimeCalculator (mobile, web 同値)", () => {
       // 0 が渡っても全ての >= 判定が false になり空配列となることを確認。
       expect(getLapIntervalsForRace(0)).toEqual([]);
     });
+  });
+});
+
+describe("withGoalSplit (ラップ表の最終ラップ)", () => {
+  // SwimHub Timer の受け渡し・保存済みの記録はゴールのスプリットを含まない
+  const splits100: LapSplitPoint[] = [{ distance: 50, splitTime: 28.5 }];
+
+  it("ゴール地点が無ければ記録のタイムで補い、最終ラップが表に出る", () => {
+    const filled = withGoalSplit(splits100, 100, 59.9);
+    expect(filled).toEqual([
+      { distance: 50, splitTime: 28.5 },
+      { distance: 100, splitTime: 59.9 },
+    ]);
+    const table = calculateRaceLapTimesTable(filled, 100);
+    const lap50 = table.map((row) => row.lapTimes[50]).filter((v) => v != null);
+    expect(lap50).toHaveLength(2);
+    expect(lap50[1]).toBeCloseTo(31.4, 5);
+  });
+
+  it("ゴール地点が既にあれば (タイムを手で直した後など) そのまま返す", () => {
+    const withGoal: LapSplitPoint[] = [...splits100, { distance: 100, splitTime: 60.1 }];
+    expect(withGoalSplit(withGoal, 100, 59.9)).toBe(withGoal);
+  });
+
+  it("種目の距離が不明・タイムが 0・途中のスプリットが無いときは補わない", () => {
+    expect(withGoalSplit(splits100, undefined, 59.9)).toBe(splits100);
+    expect(withGoalSplit(splits100, 100, 0)).toBe(splits100);
+    expect(withGoalSplit([], 100, 59.9)).toEqual([]);
   });
 });

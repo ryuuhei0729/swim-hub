@@ -633,9 +633,6 @@ describe("[V-C2C2-01] teamsAdmin namespace の必須キー確認", () => {
     "teamsAdmin.practiceLog.circleSecLabel",
     "teamsAdmin.practiceLog.selectUsersButton",
     "teamsAdmin.practiceLog.selectedCount",
-    "teamsAdmin.practiceLog.videoLabel",
-    "teamsAdmin.practiceLog.videoHas",
-    "teamsAdmin.practiceLog.videoSelect",
     "teamsAdmin.practiceLog.tagLabel",
     "teamsAdmin.practiceLog.memoLabel",
     "teamsAdmin.practiceLog.memoPlaceholder",
@@ -661,7 +658,6 @@ describe("[V-C2C2-01] teamsAdmin namespace の必須キー確認", () => {
     "teamsAdmin.practiceLog.errorAtLeastOne",
     "teamsAdmin.practiceLog.errorSave",
     "teamsAdmin.practiceLog.errorSaveWithMessage",
-    "teamsAdmin.practiceLog.errorVideoUpload",
 
     // --------------------------------------------------------
     // BulkRegister (追加キー: Phase 1-C-2-C-2 新規)

@@ -14,7 +14,7 @@
  * (Planner 実測)。1252行の巨大 client component だが、危険領域とされる
  * TeamTimeInputModal 相当の重量コンポーネントは `currentMenuId` が truthy な時だけ
  * マウントされ、初期状態では非マウントであることをソース (:1059-1060) で確認した上で
- * full render を採用した。OcrScanModal / TeamVideoUploader も同様に state ガードの
+ * full render を採用した。OcrScanModal も同様に state ガードの
  * 内側にあり初期マウントされない。ConfirmDialog は isOpen=false で常時マウントだが
  * 軽量 (isOpen=false で早期 return する実装) のため許容する。
  * これにより jsdom OOM の実績がある TimeInputModal (TimeInputModal.tsx, 前スプリント)
@@ -122,7 +122,7 @@ describe("PracticeLogClient — 遷移先 (V-05: 保存成功後 / V-06: 戻る�
 
   it(
     "デフォルトメニュー(出席者1名)のまま保存すると RPC 成功後に " +
-      "/teams-admin/team-1?tab=practices へ遷移する (part 動画アップロードなし・エラーなしの" +
+      "/teams-admin/team-1?tab=practices へ遷移する (エラーなしの" +
       "最短成功パス)",
     async () => {
       renderPracticeLogClient();

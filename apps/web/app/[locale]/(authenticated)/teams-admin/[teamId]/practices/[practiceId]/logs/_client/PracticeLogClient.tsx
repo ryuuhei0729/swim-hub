@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useMemo, useCallback } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
@@ -39,14 +38,6 @@ import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
 import MemberSelectModal, {
   type MemberSelectOption,
 } from "@/components/team/MemberSelectModal";
-
-// TeamVideoUploaderを動的インポート（重いコンポーネント）
-const TeamVideoUploader = dynamic(
-  () => import("@/components/video/TeamVideoUploader"),
-  {
-    ssr: false,
-  },
-);
 
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useUnsavedChangesWarning } from "@/hooks/useUnsavedChangesWarning";
@@ -91,8 +82,6 @@ interface PracticeMenu {
   tags: Tag[];
   times: TeamTimeEntry[];
   targetUserIds: string[]; // 対象ユーザーのuser_idリスト
-  videoFiles?: Record<string, File | null>; // memberId → File のマップ
-  videoThumbnails?: Record<string, Blob | null>; // memberId → Blob のマップ
 }
 
 interface PracticeWithDetails extends Practice {
@@ -229,11 +218,6 @@ export default function PracticeLogClient({
       ),
     [presentUserIds, swimmerCandidates],
   );
-
-  const [videoUploadModal, setVideoUploadModal] = useState<{
-    menuId: string;
-    memberId: string;
-  } | null>(null);
 
   // 秒数を表示用フォーマットに変換
   const formatTime = (seconds: number) => {
@@ -414,11 +398,10 @@ export default function PracticeLogClient({
     }
   };
 
-  /** 削除前に確認するか: 既存ログのメニュー、またはタイム・動画・メモ・タグがあるメニュー */
+  /** 削除前に確認するか: 既存ログのメニュー、またはタイム・メモ・タグがあるメニュー */
   const shouldConfirmMenuRemove = (menu: PracticeMenu): boolean =>
     loadedLogMenuIds.has(menu.id) ||
     menu.times.some((entry) => entry.times.some((ti) => ti.time > 0 || ti.displayValue.trim() !== "")) ||
-    Object.values(menu.videoFiles ?? {}).some((file) => file != null) ||
     menu.note.trim() !== "" ||
     menu.tags.length > 0;
 
@@ -444,7 +427,7 @@ export default function PracticeLogClient({
 
   // ---- テンプレートから作成 (mobile TeamPracticeLogBulkFormScreen の handleTemplateSelect と同じ) ----
   // 対象メニュー1件の種目・距離・本数・サークル・メモ・タグだけを上書きし、
-  // 対象メンバー・タイム・動画と他のメニューには触れない
+  // 対象メンバー・タイムと他のメニューには触れない
   const handleTemplateSelect = (template: PracticeLogTemplate) => {
     if (!templateMenuId) return;
     const circleTime = template.circle || 0;
@@ -478,33 +461,6 @@ export default function PracticeLogClient({
 
   const handleTimeSave = (menuId: string, times: TeamTimeEntry[]) => {
     updateMenu(menuId, "times", times);
-  };
-
-  const handleVideoReady = (
-    menuId: string,
-    memberId: string,
-    file: File,
-    thumbnail: Blob,
-  ) => {
-    setMenus((prev) =>
-      prev.map((menu) => {
-        if (menu.id !== menuId) return menu;
-        return {
-          ...menu,
-          videoFiles: { ...(menu.videoFiles ?? {}), [memberId]: file },
-          videoThumbnails: {
-            ...(menu.videoThumbnails ?? {}),
-            [memberId]: thumbnail,
-          },
-        };
-      }),
-    );
-    setVideoUploadModal(null);
-  };
-
-  const getMemberName = (memberId: string): string => {
-    const member = members.find((m) => m.user_id === memberId);
-    return member?.users.name ?? memberId;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -626,215 +582,6 @@ export default function PracticeLogClient({
         if (!consumed) {
           // この直後に遷移するので、インラインのエラー表示ではなく alert で伝える
           window.alert(tScannerHandoff("consumeFailed"));
-        }
-      }
-
-      // 保存成功後に動画をアップロード
-      // RPC の戻り値から保存されたログID一覧を取得（構造によってはスキップ）
-      if (
-        result &&
-        typeof result === "object" &&
-        "log_ids" in result &&
-        Array.isArray((result as { log_ids: unknown[] }).log_ids)
-      ) {
-        const logIds = (result as { log_ids: string[] }).log_ids;
-        // logsData と同じ menus → targetMembers の順序で flat index → logId のマップを構築
-        const logIdMap = new Map<string, string>();
-        let flatIdx = 0;
-        for (let mi = 0; mi < menus.length; mi++) {
-          const menuAtIndex = menus[mi];
-          if (!menuAtIndex) continue; // menus は useState の PracticeMenu[] で穴は生じないが、
-          // for ループのインデックスは length チェックだけでは型上絞り込まれないため防御的に扱う
-          const targetMembers = members.filter((m) =>
-            menuAtIndex.targetUserIds.includes(m.user_id),
-          );
-          for (const member of targetMembers) {
-            const logId = logIds[flatIdx];
-            if (logId) {
-              logIdMap.set(`${mi}_${member.user_id}`, logId);
-            }
-            flatIdx++;
-          }
-        }
-        const videoUploadErrors: string[] = [];
-        for (let i = 0; i < menus.length; i++) {
-          const menu = menus[i];
-          if (!menu) continue; // 上記と同じ理由で防御的にスキップ
-          if (!menu.videoFiles) continue;
-          for (const [memberId, videoFile] of Object.entries(menu.videoFiles)) {
-            if (!videoFile) continue;
-            const thumbnail = menu.videoThumbnails?.[memberId];
-            const logId = logIdMap.get(`${i}_${memberId}`);
-            if (!logId) {
-              // 動画は添付されているが保存済みログと突き合わせできなかった
-              // (RPC の log_ids 不足や順序不整合)。無音破棄せず通知する。
-              const memberName =
-                members.find((m) => m.user_id === memberId)?.users?.name ??
-                memberId;
-              videoUploadErrors.push(
-                t("practiceLog.errorVideoLogResolveFailed", {
-                  name: memberName,
-                }),
-              );
-              continue;
-            }
-            try {
-              const uploadUrlRes = await fetch(
-                "/api/storage/videos/upload-url",
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    type: "practice-log",
-                    id: logId,
-                    contentType: "video/mp4",
-                  }),
-                },
-              );
-              if (!uploadUrlRes.ok) {
-                const memberName =
-                  members.find((m) => m.user_id === memberId)?.users?.name ??
-                  memberId;
-                videoUploadErrors.push(
-                  t("practiceLog.errorVideoUploadUrlFailed", {
-                    name: memberName,
-                    status: uploadUrlRes.status,
-                  }),
-                );
-                continue;
-              }
-              const {
-                videoUploadUrl,
-                thumbnailUploadUrl,
-                videoPath: vPath,
-                thumbnailPath: tPath,
-              } = (await uploadUrlRes.json()) as {
-                videoUploadUrl: string;
-                thumbnailUploadUrl: string;
-                videoPath: string;
-                thumbnailPath: string;
-              };
-              const putRes = await fetch(videoUploadUrl, {
-                method: "PUT",
-                body: videoFile,
-              });
-              if (!putRes.ok) {
-                const memberName =
-                  members.find((m) => m.user_id === memberId)?.users?.name ??
-                  memberId;
-                videoUploadErrors.push(
-                  t("practiceLog.errorVideoUploadFailed", {
-                    name: memberName,
-                    status: putRes.status,
-                  }),
-                );
-                continue;
-              }
-              if (thumbnail) {
-                const thumbRes = await fetch(thumbnailUploadUrl, {
-                  method: "PUT",
-                  body: thumbnail,
-                });
-                if (!thumbRes.ok) {
-                  const memberName =
-                    members.find((m) => m.user_id === memberId)?.users?.name ??
-                    memberId;
-                  videoUploadErrors.push(
-                    t("practiceLog.errorVideoThumbnailFailed", {
-                      name: memberName,
-                      status: thumbRes.status,
-                    }),
-                  );
-                  continue;
-                }
-              }
-              const confirmFormData = new FormData();
-              confirmFormData.append("type", "practice-log");
-              confirmFormData.append("id", logId);
-              confirmFormData.append("videoPath", vPath);
-              confirmFormData.append("thumbnailPath", tPath);
-              if (thumbnail) {
-                confirmFormData.append(
-                  "thumbnailBlob",
-                  new File([thumbnail], "thumbnail.jpg", {
-                    type: "image/jpeg",
-                  }),
-                );
-              }
-              const confirmRes = await fetch("/api/storage/videos/confirm", {
-                method: "POST",
-                body: confirmFormData,
-              });
-              if (!confirmRes.ok) {
-                const memberName =
-                  members.find((m) => m.user_id === memberId)?.users?.name ??
-                  memberId;
-                videoUploadErrors.push(
-                  t("practiceLog.errorVideoConfirmFailed", {
-                    name: memberName,
-                    status: confirmRes.status,
-                  }),
-                );
-                continue;
-              }
-              // team-assign はサムネイル必須 (サーバー側で thumbnails/.../{sourceId}.jpg を
-              // コピーする)。サムネイル未生成の場合に空でない tPath を渡すと R2 に存在しない
-              // オブジェクトをコピーしようとして失敗するため、team-assign を呼ばず通知する
-              // (mobile の MissingThumbnailError と同じ扱い)。
-              if (!thumbnail) {
-                const memberName =
-                  members.find((m) => m.user_id === memberId)?.users?.name ??
-                  memberId;
-                videoUploadErrors.push(
-                  t("practiceLog.errorVideoNoThumbnail", { name: memberName }),
-                );
-                continue;
-              }
-              // team-assign APIでターゲットユーザーに移動
-              const assignRes = await fetch("/api/storage/videos/team-assign", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  type: "practice-log",
-                  sourceId: logId,
-                  targetUserId: memberId,
-                  teamId,
-                  tempVideoPath: vPath,
-                  tempThumbnailPath: tPath,
-                }),
-              });
-              if (!assignRes.ok) {
-                const memberName =
-                  members.find((m) => m.user_id === memberId)?.users?.name ??
-                  memberId;
-                videoUploadErrors.push(
-                  t("practiceLog.errorVideoAssignFailed", {
-                    name: memberName,
-                    status: assignRes.status,
-                  }),
-                );
-              }
-            } catch (videoErr) {
-              console.error("動画アップロードエラー:", videoErr);
-              const memberName =
-                members.find((m) => m.user_id === memberId)?.users?.name ??
-                memberId;
-              videoUploadErrors.push(
-                t("practiceLog.errorVideoGenericFailed", { name: memberName }),
-              );
-            }
-          }
-        }
-        if (videoUploadErrors.length > 0) {
-          // 練習ログの保存自体は成功しているが、一部の動画添付に失敗した。
-          // この直後に router.push で遷移するとインラインのエラー表示が見えないため、
-          // ブロッキングな通知 (alert) で「保存成功 + 一部動画失敗」を必ず伝えてから遷移する
-          // (mobile の partial-failure 通知と同じ扱い)。
-          window.alert(
-            t("practiceLog.videoPartialFailureSaved", {
-              errors: videoUploadErrors.join("\n"),
-            }),
-          );
         }
       }
 
@@ -1275,42 +1022,6 @@ export default function PracticeLogClient({
                 )}
               </div>
 
-              {/* 動画アップロード（対象ユーザーごと） */}
-              {menu.targetUserIds.length > 0 && (
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    {t("practiceLog.videoLabel")}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {menu.targetUserIds.map((userId) => {
-                      const hasVideo = !!menu.videoFiles?.[userId];
-                      return (
-                        <button
-                          key={userId}
-                          type="button"
-                          onClick={() =>
-                            setVideoUploadModal({
-                              menuId: menu.id,
-                              memberId: userId,
-                            })
-                          }
-                          className={`px-3 py-1.5 text-xs rounded-full border transition-colors ${
-                            hasVideo
-                              ? "border-green-500 bg-green-50 text-green-700"
-                              : "border-gray-300 bg-white text-gray-600 hover:border-blue-400"
-                          }`}
-                        >
-                          {getMemberName(userId)}:{" "}
-                          {hasVideo
-                            ? t("practiceLog.videoHas")
-                            : t("practiceLog.videoSelect")}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* タグ + テンプレートから作成 (個人側 PracticeTabModal と同じ配置) */}
               <div className="mb-4">
                 <div className="flex items-center justify-between gap-2 mb-2">
@@ -1547,24 +1258,6 @@ export default function PracticeLogClient({
           members={members}
           presentUserIds={presentUserIds}
           initialResult={scannerHandoff?.payload}
-        />
-      )}
-
-      {/* 動画アップロードモーダル */}
-      {videoUploadModal && (
-        <TeamVideoUploader
-          targetUserId={videoUploadModal.memberId}
-          targetUserName={getMemberName(videoUploadModal.memberId)}
-          isPremium={isPremium}
-          onVideoReady={(file, thumbnail) =>
-            handleVideoReady(
-              videoUploadModal.menuId,
-              videoUploadModal.memberId,
-              file,
-              thumbnail,
-            )
-          }
-          onCancel={() => setVideoUploadModal(null)}
         />
       )}
 
