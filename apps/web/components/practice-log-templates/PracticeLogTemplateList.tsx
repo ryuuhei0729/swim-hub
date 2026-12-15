@@ -11,10 +11,10 @@ import {
   useDeletePracticeLogTemplateMutation,
   useTogglePracticeLogTemplateFavoriteMutation,
 } from "@swim-hub/shared/hooks";
+import { PRACTICE_LOG_TEMPLATE_LIMIT } from "@swim-hub/shared/constants/premium";
 import { PracticeLogTemplateCard } from "./PracticeLogTemplateCard";
 import type { PracticeLogTemplate } from "@swim-hub/shared/types";
 
-const MAX_TEMPLATES = 10; // 無料ユーザーの上限
 
 interface PracticeLogTemplateListProps {
   onCreateNew: () => void;
@@ -51,7 +51,7 @@ export function PracticeLogTemplateList({ onCreateNew, onEdit }: PracticeLogTemp
   const favoriteTemplates = templates?.filter((t) => t.is_favorite) || [];
   const otherTemplates = templates?.filter((t) => !t.is_favorite) || [];
 
-  const isAtLimit = (count || 0) >= MAX_TEMPLATES;
+  const isAtLimit = (count || 0) >= PRACTICE_LOG_TEMPLATE_LIMIT;
 
   if (isLoading) {
     return (
@@ -74,7 +74,7 @@ export function PracticeLogTemplateList({ onCreateNew, onEdit }: PracticeLogTemp
       {/* ヘッダー */}
       <div className="flex items-center justify-between">
         <p className="text-sm text-gray-600">
-          {t("list.savedCount", { count: count || 0, max: MAX_TEMPLATES })}
+          {t("list.savedCount", { count: count || 0, max: PRACTICE_LOG_TEMPLATE_LIMIT })}
         </p>
       </div>
 

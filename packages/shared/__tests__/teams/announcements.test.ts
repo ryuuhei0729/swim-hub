@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { TeamAnnouncementsAPI } from "../../api/teams/announcements";
 import { createSupabaseMock } from "../utils/supabase-mock";
+import { UserFacingError } from "../../utils/userFacingError";
 
 describe("TeamAnnouncementsAPI", () => {
   let supabaseMock: ReturnType<typeof createSupabaseMock>;
@@ -393,4 +394,48 @@ describe("TeamAnnouncementsAPI", () => {
       await expect(api.remove("announcement-1")).rejects.toThrow("認証が必要です");
     });
   });
+
+  // ===========================================================================
+  // Sprint Contract v2 D9 (2026-12-14): お知らせの検査は UserFacingError + コードで投げる
+  //   (以前は素の Error で、画面には汎用文言か日本語のまま出ていた)
+  // ===========================================================================
+  describe("エラーのコード (v2 D9)", () => {
+    const base = {
+      team_id: "team-1",
+      title: "タイトル",
+      content: "本文",
+      is_published: true,
+      created_by: "dummy",
+    };
+
+    it("表示終了が現在より前なら announcementEndBeforeNow", async () => {
+      supabaseMock.queueTable("team_memberships", [{ data: { role: "admin" } }]);
+      const err = await api
+        .create({ ...base, start_at: null, end_at: new Date(Date.now() - 1000).toISOString() })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as UserFacingError).code).toBe("announcementEndBeforeNow");
+    });
+
+    it("表示終了が表示開始より前なら announcementEndBeforeStart", async () => {
+      supabaseMock.queueTable("team_memberships", [{ data: { role: "admin" } }]);
+      const err = await api
+        .create({
+          ...base,
+          start_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          end_at: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+        })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as UserFacingError).code).toBe("announcementEndBeforeStart");
+    });
+
+    it("管理者でなければ adminRequired (requireTeamAdmin)", async () => {
+      supabaseMock.queueTable("team_memberships", [{ data: null }]);
+      const err = await api.create({ ...base, start_at: null, end_at: null }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as UserFacingError).code).toBe("adminRequired");
+    });
+  });
 });
+

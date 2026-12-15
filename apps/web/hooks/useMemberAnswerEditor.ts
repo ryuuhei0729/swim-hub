@@ -22,7 +22,7 @@ export interface MemberAnswerTarget {
  * 管理者がメンバーの出欠を代わりに変更する (mobile の useMemberAnswerEditor と同じ)。
  * 行がある人は更新し、無い人は作る (どちらも AttendanceAPI が管理者権限を確認する。
  * RLS も team_attendance の INSERT / UPDATE をチームの管理者に許している)。
- * 備考は本人のものをそのまま残す。
+ * status = null は未回答に戻す (行は消さない)。備考は本人のものをそのまま残す。
  *
  * 失敗したら例外をそのまま投げる (表示は呼び出し側)。
  */
@@ -31,7 +31,7 @@ export function useMemberAnswerEditor(supabase: SupabaseClient, teamId: string) 
   const attendanceAPI = useMemo(() => new AttendanceAPI(supabase), [supabase]);
 
   return useCallback(
-    async (event: TeamEvent, target: MemberAnswerTarget, status: AttendanceStatus) => {
+    async (event: TeamEvent, target: MemberAnswerTarget, status: AttendanceStatus | null) => {
       if (target.attendanceId) {
         await attendanceAPI.updateAttendance(target.attendanceId, { status });
       } else {

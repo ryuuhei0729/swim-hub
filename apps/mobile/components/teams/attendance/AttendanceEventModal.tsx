@@ -55,7 +55,7 @@ const GROUPS: {
 
 /**
  * 1 つの練習・大会の出欠のモーダル
- * - 上: (管理者) 受付状態の切り替え / 自分の出欠と備考
+ * - 上: (管理者) 受付状態の切り替え / (利用者) 自分の出欠と備考
  * - 下: 全員の出欠を 出席・欠席・その他・未回答 に分けて、備考と一緒に並べる
  *   (管理者は各メンバーの「変更」から答えを直せる)
  */
@@ -236,46 +236,49 @@ export const AttendanceEventModal: React.FC<AttendanceEventModalProps> = ({
           </View>
         )}
 
-        <View style={styles.mine}>
-          <View style={styles.mineHeader}>
-            <Text style={styles.sectionLabel}>{t("teams.mobile.attendanceTab.myAnswer")}</Text>
-            <Text style={styles.mineHint}>
-              {t(
-                closed
-                  ? "teams.mobile.attendanceTab.myAnswerHintClosed"
-                  : "teams.mobile.attendanceTab.myAnswerHint",
-              )}
-            </Text>
+        {/* 管理者ビューでは自分の回答と備考欄を出さない (管理者は全員の出欠を見て直す立場) */}
+        {!isAdminView && (
+          <View style={styles.mine}>
+            <View style={styles.mineHeader}>
+              <Text style={styles.sectionLabel}>{t("teams.mobile.attendanceTab.myAnswer")}</Text>
+              <Text style={styles.mineHint}>
+                {t(
+                  closed
+                    ? "teams.mobile.attendanceTab.myAnswerHintClosed"
+                    : "teams.mobile.attendanceTab.myAnswerHint",
+                )}
+              </Text>
+            </View>
+            <AnswerSegment
+              value={myStatus}
+              size="large"
+              dimmed={closed}
+              accessibilityTarget={`${dateLabel} ${title}`}
+              onChange={(next) => onAnswer(current, { status: next, note: savedNote })}
+              testID="attendance-modal-answer"
+            />
+            <TextInput
+              style={styles.noteInput}
+              value={note}
+              onChangeText={setNote}
+              placeholder={t("teams.mobile.attendanceNotePlaceholder")}
+              placeholderTextColor="#9CA3AF"
+              maxLength={ATTENDANCE_NOTE_MAX_LENGTH}
+              multiline
+              testID="attendance-modal-note"
+            />
+            {noteChanged && (
+              <Pressable
+                style={styles.noteSave}
+                onPress={() => onAnswer(current, { status: myStatus, note: note.trim() })}
+                accessibilityRole="button"
+                testID="attendance-modal-note-save"
+              >
+                <Text style={styles.noteSaveText}>{t("teams.mobile.attendanceTab.noteSave")}</Text>
+              </Pressable>
+            )}
           </View>
-          <AnswerSegment
-            value={myStatus}
-            size="large"
-            dimmed={closed}
-            accessibilityTarget={`${dateLabel} ${title}`}
-            onChange={(next) => onAnswer(current, { status: next, note: savedNote })}
-            testID="attendance-modal-answer"
-          />
-          <TextInput
-            style={styles.noteInput}
-            value={note}
-            onChangeText={setNote}
-            placeholder={t("teams.mobile.attendanceNotePlaceholder")}
-            placeholderTextColor="#9CA3AF"
-            maxLength={ATTENDANCE_NOTE_MAX_LENGTH}
-            multiline
-            testID="attendance-modal-note"
-          />
-          {noteChanged && (
-            <Pressable
-              style={styles.noteSave}
-              onPress={() => onAnswer(current, { status: myStatus, note: note.trim() })}
-              accessibilityRole="button"
-              testID="attendance-modal-note-save"
-            >
-              <Text style={styles.noteSaveText}>{t("teams.mobile.attendanceTab.noteSave")}</Text>
-            </Pressable>
-          )}
-        </View>
+        )}
 
         <Text style={[styles.sectionLabel, styles.everyoneLabel]}>
           {t("teams.mobile.attendanceTab.everyone")}

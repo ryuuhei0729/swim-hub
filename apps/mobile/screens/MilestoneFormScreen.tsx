@@ -63,6 +63,7 @@ import {
   timeParamsToRepsTime,
 } from "@apps/shared/types/goals";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
+import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 
 type NavProp = NativeStackNavigationProp<MainStackParamList>;
 type RouteProps = RouteProp<MainStackParamList, "MilestoneForm">;
@@ -378,15 +379,26 @@ export const MilestoneFormScreen: React.FC = () => {
         // テンプレートにも追加する場合 (reps_time / set のみ)
         const p = resolved.params;
         if (form.addToTemplate && (isMilestoneRepsTimeParams(p) || isMilestoneSetParams(p))) {
-          await createTemplateMutation.mutateAsync({
-            name: title,
-            style: p.style || "Fr",
-            swim_category: p.swim_category || "Swim",
-            distance: p.distance,
-            rep_count: p.reps,
-            set_count: p.sets,
-            circle: p.circle || null,
-          });
+          try {
+            await createTemplateMutation.mutateAsync({
+              name: title,
+              style: p.style || "Fr",
+              swim_category: p.swim_category || "Swim",
+              distance: p.distance,
+              rep_count: p.reps,
+              set_count: p.sets,
+              circle: p.circle || null,
+            });
+          } catch (templateError) {
+            // マイルストーンは作成済み。「作成に失敗」とは伝えず、テンプレートだけ作れなかったことと理由
+            // (上限など) を伝える。画面は開いたままにし、再保存するとテンプレートの作成だけを再試行する
+            console.error("Failed to save milestone template:", templateError);
+            void queryClient.invalidateQueries({ queryKey: goalKeys.all });
+            const reason = toUserFacingMessage(templateError, "");
+            const created = t("goals.milestoneCreate.templateSaveFailedButCreated");
+            setSaveError(reason ? `${created}\n${reason}` : created);
+            return;
+          }
         }
       }
       void queryClient.invalidateQueries({ queryKey: goalKeys.all });

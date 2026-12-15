@@ -2,20 +2,23 @@
 -- pgTAP: request_join_team / reactivate_own_membership RPC の実DB検証（回帰固定）
 --
 -- 対象 migration: 20260706000000_membership_join_reactivate_rpc.sql
+--   (20261202000001 で除名の再申請を承認待ちに、2026-12-14 の再参加の承認制で
+--    自己脱退の再参加も承認待ちにし、reactivate_own_membership を常にエラーにした)
 --
 -- 方針:
 --   - SECURITY DEFINER RPC を実際に authenticated ロール + JWT クレームで呼び、
 --     戻り値 jsonb と DB 実状態の両方を検証する（モック不使用）。
---   - reactivate ゲートは「現状の挙動を正として固定」する回帰テスト。
---     製品仕様として「除名済み(approved/inactive/left_at 記録済み)メンバーの
---     再加入は許容」と決定済みのため、ゲートを厳しくする方向のテストは書かない。
+--   - 2026-12-14 から、自分で脱退した人の再参加も管理者の承認が要る (承認待ち / role=user に戻る)。
+--     reactivate_own_membership では誰も復帰できない (承認を飛ばす抜け道を塞ぐ)。
+--     エラーの文は固定しない (常にエラーを返す形なら、文は実装に任せる)。
+--   - 自己脱退の再参加の詳細 (元管理者・見えるもの・承認後) は 48 番で確かめる。
 --
 -- 実行: `supabase test db`（migration 適用済みローカル DB）。全て rollback で消える。
 -- =============================================================================
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(27);
+select plan(35);
 
 -- -----------------------------------------------------------------------------
 -- ヘルパー（rollback で消える）
@@ -50,7 +53,9 @@ end $$;
 -- フィクスチャ
 --   team1(invite='QA-RPC-CODE-1'): owner_admin
 --   users: owner_admin, joiner(未所属), rejected_u(rejected), left_u(退会=approved/inactive/left_at有),
---          removed_u(除名=approved/inactive/left_at有), pending_u(pending/left_at無), active_u(approved/active)
+--          removed_u(approved/inactive/left_at有。postgres で入れるので removed_at は付かず、DB 上は退会済みと同じ。
+--                    removed_at のある本当の除名は 29 の B 節で確かめる),
+--          pending_u(pending/left_at無), active_u(approved/active)
 -- -----------------------------------------------------------------------------
 insert into auth.users (id, email) values
   ('55555555-5555-4555-a555-000000000001', 'qa-rpc-owner@example.test'),
@@ -141,7 +146,7 @@ select is(
 select public.qa_logout();
 
 -- =============================================================================
--- H. request_join_team: rejected 枝の再申請 / approved&active / 退会済み再加入
+-- H. request_join_team: rejected 枝の再申請 / approved&active / 退会済み再参加 (承認待ち)
 -- =============================================================================
 select public.qa_login_as('55555555-5555-4555-a555-000000000003'); -- rejected_u
 select is(
@@ -167,20 +172,20 @@ select is(
 select public.qa_logout();
 
 select public.qa_login_as('55555555-5555-4555-a555-000000000004'); -- left_u (退会済み)
--- 退会済みメンバーが招待コード提示で再加入 → 即 approved+active（仕様=許容として固定）
+-- 退会済みメンバーが招待コードで再参加 → 承認待ちに戻る (即時復帰しない)
 select is(
   public.request_join_team('QA-RPC-CODE-1')->'membership'->>'status',
-  'approved',
-  'H-4: 退会済みメンバーが招待コードで再加入すると即 approved になる（仕様許容・現挙動固定）');
+  'pending',
+  'H-4: 退会済みメンバーが招待コードで再参加すると承認待ち (pending) になる');
 select public.qa_logout();
 
 select results_eq(
-  $$ select status::text, is_active, left_at
+  $$ select role, status::text, is_active, left_at, joined_at = current_date
      from public.team_memberships
      where team_id = '66666666-6666-4666-a666-000000000001'
        and user_id = '55555555-5555-4555-a555-000000000004' $$,
-  $$ values ('approved'::text, true, null::date) $$,
-  'H-5: 退会済み再加入後は approved/active/left_at=null に更新される');
+  $$ values ('user'::text, 'pending'::text, false, null::date, true) $$,
+  'H-5: 退会済みの再参加後は role=user / pending / inactive / left_at=null / joined_at=今日');
 
 -- =============================================================================
 -- I. 認証ガード + GRANT 層防御（未認証・anon）
@@ -192,9 +197,9 @@ select is(
   '認証が必要です',
   'I-1: auth.uid() が NULL のとき request_join_team は認証エラーを返す（関数内ガード）');
 select is(
-  public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'error',
-  '認証が必要です',
-  'I-2: auth.uid() が NULL のとき reactivate_own_membership は認証エラーを返す');
+  (public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'success')::boolean,
+  false,
+  'I-2: auth.uid() が NULL のとき reactivate_own_membership はエラーを返す');
 select public.qa_logout();
 
 -- anon は EXECUTE を REVOKE 済み → GRANT 層で実行拒否（多層防御）
@@ -210,14 +215,14 @@ select throws_ok(
 select public.qa_logout();
 
 -- =============================================================================
--- J. reactivate_own_membership ゲート（現挙動の固定）
+-- J. reactivate_own_membership では誰も復帰できない (常にエラー。文は固定しない)
 -- =============================================================================
 -- J-1: pending(left_at=NULL) は再アクティブ化できない = 自己承認スキップ不可（#38 A2b）
 select public.qa_login_as('55555555-5555-4555-a555-000000000006'); -- pending_u
 select is(
-  public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'error',
-  '再アクティブ化できるメンバーシップではありません',
-  'J-1: pending(left_at=NULL) は reactivate ゲートで弾かれる（承認スキップ不可）');
+  (public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'success')::boolean,
+  false,
+  'J-1: pending(left_at=NULL) は reactivate で復帰できない（承認スキップ不可）');
 select public.qa_logout();
 
 select results_eq(
@@ -228,34 +233,35 @@ select results_eq(
   $$ values ('pending'::text, false) $$,
   'J-2: reactivate 失敗後も pending 行は変化していない');
 
--- J-3: 除名/退会済み(approved/inactive/left_at 記録済み) は再アクティブ化できる（仕様=許容として固定）
-select public.qa_login_as('55555555-5555-4555-a555-000000000005'); -- removed_u
+-- J-3: 退会済み (approved/inactive/left_at 記録済み・removed_at 無し) も reactivate では復帰できない
+--   (2026-12-14 まではここが復帰できた。招待コードからの再参加 = 承認待ちに一本化した)
+select public.qa_login_as('55555555-5555-4555-a555-000000000005'); -- removed_u (removed_at 無しの退会済み行)
 select is(
-  public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->'membership'->>'is_active',
-  'true',
-  'J-3: 除名/退会済みメンバーは reactivate で再アクティブ化できる（仕様許容・現挙動固定）');
+  (public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'success')::boolean,
+  false,
+  'J-3: 退会済みメンバーも reactivate では復帰できない (再参加は招待コードから承認待ちに)');
 select public.qa_logout();
 
 select results_eq(
-  $$ select status::text, is_active, left_at
+  $$ select role, status::text, is_active, left_at
      from public.team_memberships
      where team_id = '66666666-6666-4666-a666-000000000001'
        and user_id = '55555555-5555-4555-a555-000000000005' $$,
-  $$ values ('approved'::text, true, null::date) $$,
-  'J-4: reactivate 成功後は approved/active/left_at=null');
+  $$ values ('user'::text, 'approved'::text, false, '2026-06-15'::date) $$,
+  'J-4: reactivate 失敗後も退会済みの行は変化していない (非アクティブ・left_at のまま)');
 
 -- J-5: 存在しない team_id はメンバーシップ無しエラー
 select public.qa_login_as('55555555-5555-4555-a555-000000000007'); -- active_u
 select is(
-  public.reactivate_own_membership('66666666-6666-4666-a666-0000000000ff')->>'error',
-  'メンバーシップが見つかりません',
-  'J-5: 未所属チームの reactivate はメンバーシップ無しエラー');
+  (public.reactivate_own_membership('66666666-6666-4666-a666-0000000000ff')->>'success')::boolean,
+  false,
+  'J-5: 未所属チームの reactivate はエラー');
 
 -- J-6: active な自分のメンバーシップは reactivate 対象外（is_active=false 条件を満たさない）
 select is(
-  public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'error',
-  '再アクティブ化できるメンバーシップではありません',
-  'J-6: 既に active なメンバーシップは reactivate ゲートで弾かれる');
+  (public.reactivate_own_membership('66666666-6666-4666-a666-000000000001')->>'success')::boolean,
+  false,
+  'J-6: 既に active なメンバーシップへの reactivate もエラー');
 select public.qa_logout();
 
 -- =============================================================================
@@ -300,9 +306,61 @@ select ok(
   and position('team_memberships' in (public.request_join_team('QA-RPC-CODE-1')->>'error')) = 0,
   'K-4: 戻り値の error に内部実装名(current_user / team_memberships)が含まれない');
 
+select is(
+  public.request_join_team('QA-RPC-CODE-1')->>'code',
+  'internalError',
+  'K-5 (v2 D9): 内部例外のときは code = internalError を返す (各言語の文言に引き当てる)');
+
 select public.qa_logout();
 
 drop trigger qa_leak_bi on public.team_memberships;
+
+-- =============================================================================
+-- L (Sprint Contract v2 D9, 2026-12-14): エラーに code を足し、日本語の error も残す
+--   アプリは code で各言語の文言に引き当てる。配布済みの古いアプリは error (日本語) をそのまま出すので消さない。
+--   code の値: authRequired / invalidInviteCode / alreadyMember / alreadyPending / joinFailed / internalError
+-- =============================================================================
+select public.qa_login_as('55555555-5555-4555-a555-000000000002'); -- joiner (pending)
+select is(
+  (select row(r->>'success', r->>'code', r->>'error')::text from (select public.request_join_team('QA-RPC-CODE-1') r) x),
+  row('false', 'alreadyPending', '既に参加申請中です。承認をお待ちください')::text,
+  'L-1: 承認待ちの重複申請は code = alreadyPending、error は日本語のまま');
+select is(
+  (select row(r->>'code', r->>'error')::text from (select public.request_join_team('WRONG-CODE-XYZ') r) x),
+  row('invalidInviteCode', '招待コードが正しくありません')::text,
+  'L-2: 存在しない招待コードは code = invalidInviteCode');
+select is(public.request_join_team('   ')->>'code', 'invalidInviteCode',
+  'L-3: 空白だけの招待コードも code = invalidInviteCode');
+select is(public.request_join_team(null)->>'code', 'invalidInviteCode',
+  'L-4: NULL の招待コードも code = invalidInviteCode');
+select public.qa_logout();
+
+select public.qa_login_as('55555555-5555-4555-a555-000000000007'); -- active_u
+select is(
+  (select row(r->>'code', r->>'error')::text from (select public.request_join_team('QA-RPC-CODE-1') r) x),
+  row('alreadyMember', '既にこのチームに参加しています')::text,
+  'L-5: 参加済みの人の申請は code = alreadyMember');
+select public.qa_logout();
+
+select public.qa_login_authenticated_no_claims();
+select is(
+  (select row(r->>'code', r->>'error')::text from (select public.request_join_team('QA-RPC-CODE-1') r) x),
+  row('authRequired', '認証が必要です')::text,
+  'L-6: 未認証は code = authRequired');
+select public.qa_logout();
+
+-- 成功したときは code を付けない (membership を返す)
+insert into auth.users (id, email) values
+  ('55555555-5555-4555-a555-0000000000f1', 'qa-rpc-codeprobe@example.test');
+insert into public.users (id, name)
+values ('55555555-5555-4555-a555-0000000000f1', 'qa-rpc-codeprobe@example.test')
+on conflict (id) do nothing;
+select public.qa_login_as('55555555-5555-4555-a555-0000000000f1');
+select is(
+  (select row(r->>'success', r->>'code', r->'membership'->>'status')::text from (select public.request_join_team('QA-RPC-CODE-1') r) x),
+  row('true', null, 'pending')::text,
+  'L-7: 成功したときは code を付けず、membership (pending) を返す');
+select public.qa_logout();
 
 select * from finish();
 rollback;

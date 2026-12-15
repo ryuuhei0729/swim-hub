@@ -27,6 +27,7 @@ import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidin
 import { useTeamsQuery } from "@apps/shared/hooks/queries/teams";
 import { teamKeys } from "@apps/shared/hooks/queries/keys";
 import { StyleAPI } from "@apps/shared/api/styles";
+import { isStyleValidForPool } from "@swim-hub/shared/utils/bestTimeInputGrid";
 import { EntryAPI } from "@apps/shared/api/entries";
 import { RecordAPI } from "@apps/shared/api/records";
 import { isCompetitionDateInPast } from "@apps/shared/utils/date";
@@ -1048,20 +1049,29 @@ export const TeamEntryBulkFormScreen: React.FC = () => {
               {t("teams.record.clearSelection")}
             </Text>
           </Pressable>
-          {swimStyles.map((style) => (
-            <Pressable
-              key={style.id}
-              style={styles.pickerOption}
-              onPress={() => {
-                if (stylePickerRowId)
-                  updateRowStyle(stylePickerRowId, style.id);
-                setStylePickerRowId(null);
-              }}
-            >
-              <Text style={styles.pickerOptionText}>
-                {localizedStyleName(style, t)}
-              </Text>
-            </Pressable>
+          {/* 長水路の大会では、長水路で行わない種目 (25m・100m 個人メドレー) を出さない。
+              この行が今選んでいる種目 (既にデータがある) は出す */}
+          {swimStyles
+            .filter(
+              (style) =>
+                competition?.pool_type !== 1 ||
+                isStyleValidForPool(style.id, 1) ||
+                draftRows.some((r) => r.localId === stylePickerRowId && r.styleId === style.id),
+            )
+            .map((style) => (
+              <Pressable
+                key={style.id}
+                style={styles.pickerOption}
+                onPress={() => {
+                  if (stylePickerRowId)
+                    updateRowStyle(stylePickerRowId, style.id);
+                  setStylePickerRowId(null);
+                }}
+              >
+                <Text style={styles.pickerOptionText}>
+                  {localizedStyleName(style, t)}
+                </Text>
+              </Pressable>
           ))}
         </ScrollView>
       </SlideUpModal>

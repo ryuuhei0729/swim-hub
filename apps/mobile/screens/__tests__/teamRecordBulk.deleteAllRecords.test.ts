@@ -137,3 +137,114 @@ describe("種目の記録を0件で保存する", () => {
     ).toBe(true);
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D4 (2026-12-14): 行は残っているのにタイムを空にした既存記録
+//   保存すると削除されるので、書き込む前に確認を求める。全員分を消すときの確認と 1 つのダイアログにまとめる。
+//   (QA が Phase A で決めた形)
+//     - 一部の既存記録のタイムが空 → SaveStyleRecordsValidationError("confirmDeleteCleared")
+//     - 全員のタイムが空 (= 種目の全削除) → 今までどおり "confirmDeleteAll"
+//     - どちらも error.memberNames に、削除される選手名 (行の順・重複なし) を持たせる。
+//       画面は summarizeNamesForConfirm (shared) で「5 名 + ほか N 名」にして出す
+//     - 確認済み (confirmedDeleteAll: true。1 つのダイアログなので確認のフラグも 1 つ) なら保存し、空にした記録を消す
+//   リレー (総合タイムを空にした組) は Developer の実装に合わせて後で足す。
+// =============================================================================
+describe("タイムを空にした既存記録の確認 (v2 D4)", () => {
+  const memberRecord = (id: string, memberName: string, time: number) => ({
+    id,
+    memberUserId: `user-${id}`,
+    memberName,
+    time,
+    timeDisplayValue: time > 0 ? String(time) : "",
+    reactionTime: "",
+    isRelaying: false,
+    note: "",
+    splitTimes: [],
+  });
+
+  async function captureValidationError(promise: Promise<unknown>) {
+    try {
+      await promise;
+      return null;
+    } catch (err) {
+      if (err instanceof SaveStyleRecordsValidationError) return err;
+      throw err;
+    }
+  }
+
+  it("一部の既存記録のタイムを空にして保存すると、何も書かずに確認を求め、削除される選手名を渡す", async () => {
+    const fake = buildRecordSaveSupabaseMock();
+    const entry: StyleEntry = {
+      ...EMPTY_ENTRY,
+      memberRecords: [memberRecord("rec-1", "佐藤", 0), memberRecord("rec-2", "田中", 30.12)],
+    };
+
+    const err = await captureValidationError(
+      runSave(fake, { entries: [entry], existingRecordIds: new Set(["rec-1", "rec-2"]) }),
+    );
+
+    expect(err?.code).toBe("confirmDeleteCleared");
+    expect((err as unknown as { memberNames: string[] }).memberNames).toEqual(["佐藤"]);
+    expect(fake.operations).toHaveLength(0);
+  });
+
+  it("確認済みなら保存し、タイムを空にした記録だけを消して、他は更新する", async () => {
+    const fake = buildRecordSaveSupabaseMock();
+    const entry: StyleEntry = {
+      ...EMPTY_ENTRY,
+      memberRecords: [memberRecord("rec-1", "佐藤", 0), memberRecord("rec-2", "田中", 30.12)],
+    };
+
+    const result = await runSave(fake, {
+      entries: [entry],
+      existingRecordIds: new Set(["rec-1", "rec-2"]),
+      confirmedDeleteAll: true,
+    });
+
+    expect(result.hasError).toBe(false);
+    const deleted = fake.inCalls.find((c) => c.table === "records" && c.op === "delete")?.values;
+    expect(deleted).toEqual(["rec-1"]);
+    expect(fake.updateCalls.filter((c) => c.table === "records").map((c) => c.eq)).toEqual([
+      [{ column: "id", value: "rec-2" }],
+    ]);
+  });
+
+  it("全員のタイムを空にしたとき (種目の全削除) は confirmDeleteAll の 1 つの確認にまとめ、選手名も渡す", async () => {
+    const fake = buildRecordSaveSupabaseMock();
+    const entry: StyleEntry = {
+      ...EMPTY_ENTRY,
+      memberRecords: [memberRecord("rec-1", "佐藤", 0), memberRecord("rec-2", "田中", 0)],
+    };
+
+    const err = await captureValidationError(
+      runSave(fake, { entries: [entry], existingRecordIds: new Set(["rec-1", "rec-2"]) }),
+    );
+
+    expect(err?.code).toBe("confirmDeleteAll");
+    expect((err as unknown as { memberNames: string[] }).memberNames).toEqual(["佐藤", "田中"]);
+    expect(fake.operations).toHaveLength(0);
+  });
+
+  it("新規の行 (既存記録でない) のタイムが空なのは確認しない (今までどおり無視して保存)", async () => {
+    const fake = buildRecordSaveSupabaseMock();
+    const entry: StyleEntry = {
+      ...EMPTY_ENTRY,
+      memberRecords: [memberRecord("entry-9", "鈴木", 0), memberRecord("rec-2", "田中", 30.12)],
+    };
+
+    const result = await runSave(fake, { entries: [entry], existingRecordIds: new Set(["rec-2"]) });
+
+    expect(result.hasError).toBe(false);
+    expect(fake.inCalls.find((c) => c.table === "records" && c.op === "delete")).toBeUndefined();
+  });
+
+  it("行ごと外した既存記録だけなら (タイムを空にした行が無い)、今までどおり確認なしで消す", async () => {
+    const fake = buildRecordSaveSupabaseMock();
+    const entry: StyleEntry = { ...EMPTY_ENTRY, memberRecords: [memberRecord("rec-2", "田中", 30.12)] };
+
+    const result = await runSave(fake, { entries: [entry], existingRecordIds: new Set(["rec-1", "rec-2"]) });
+
+    expect(result.hasError).toBe(false);
+    expect(fake.inCalls.find((c) => c.table === "records" && c.op === "delete")?.values).toEqual(["rec-1"]);
+  });
+});

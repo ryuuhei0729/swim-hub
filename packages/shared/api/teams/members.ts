@@ -6,7 +6,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { format } from "date-fns";
 import { GUARDIAN_ROLE, TeamMembership, TeamMembershipWithUser } from "../../types";
 import { requireAuth, requireTeamAdmin } from "../auth-utils";
-import { UserFacingError } from "../../utils/userFacingError";
+import { UserFacingError, isUserFacingErrorCode } from "../../utils/userFacingError";
 import { compareMembersByBirthday } from "../../utils/memberSort";
 
 export class TeamMembersAPI {
@@ -49,13 +49,16 @@ export class TeamMembersAPI {
     const result = data as {
       success: boolean;
       error?: string;
+      /** 各言語の文言に引き当てるコード (古いサーバーは返さない) */
+      code?: string;
       membership?: TeamMembership;
     };
 
     if (!result.success) {
       // result.error はRPC内の業務ロジックが返すユーザー提示前提のメッセージ
       // (招待コード無効など)。生のPostgrestErrorではないためUserFacingErrorとして扱う。
-      throw new UserFacingError(result.error || "参加申請に失敗しました");
+      const code = isUserFacingErrorCode(result.code) ? result.code : "joinFailed";
+      throw new UserFacingError(result.error || "参加申請に失敗しました", code);
     }
 
     return result.membership as TeamMembership;
@@ -178,12 +181,11 @@ export class TeamMembersAPI {
   }
 
   /**
-   * 退会済み（approved かつ is_active=false）メンバーシップを再アクティブ化
+   * 退会済みメンバーシップの再アクティブ化 (現在は常に失敗する)
    *
-   * SECURITY DEFINER RPC (reactivate_own_membership) 経由。
-   * 「approved かつ is_active=false かつ left_at が記録済み（= leave() で自分で退会した）」
-   * 行のみ再アクティブ化できる。left_at が NULL の pending 行はこのガードで弾かれるため、
-   * 自己承認スキップ（#38 A2b）は起きない。管理者に除名された行 (removed_at あり) も弾かれる。
+   * SECURITY DEFINER RPC (reactivate_own_membership) 経由。承認を飛ばす抜け道になるため、
+   * RPC は常に success=false を返し、ここでは UserFacingError を投げる。アプリからの呼び出しは無い。
+   * 自分で脱退した人も、除名された人と同じく招待コード (join()) から申請し、管理者の承認を受ける。
    */
   async reactivateMembership(teamId: string): Promise<TeamMembership> {
     await requireAuth(this.supabase);
@@ -220,6 +222,7 @@ export class TeamMembersAPI {
       .select("*, users:users(*), teams:teams(*)")
       .eq("team_id", teamId)
       .eq("status", "pending")
+      .order("joined_at", { ascending: false })
       .order("created_at", { ascending: false });
 
     if (error) throw error;
@@ -254,9 +257,9 @@ export class TeamMembersAPI {
       .single();
 
     if (fetchError) throw fetchError;
-    if (!membership) throw new UserFacingError("メンバーシップが見つかりません");
+    if (!membership) throw new UserFacingError("メンバーシップが見つかりません", "membershipNotFound");
     if (membership.status !== "pending") {
-      throw new UserFacingError("承認待ちのメンバーシップのみ承認できます");
+      throw new UserFacingError("承認待ちのメンバーシップのみ承認できます", "onlyPendingCanBeApproved");
     }
 
     // 管理者権限チェック
@@ -268,7 +271,8 @@ export class TeamMembersAPI {
       .update({
         status: "approved",
         is_active: true,
-        joined_at: new Date().toISOString(),
+        // joined_at は date 型。端末の日付で入れる (toISOString は UTC のため日本時間 0〜9 時に前日になる)
+        joined_at: format(new Date(), "yyyy-MM-dd"),
         left_at: null,
       })
       .eq("id", membershipId)
@@ -291,9 +295,9 @@ export class TeamMembersAPI {
       .single();
 
     if (fetchError) throw fetchError;
-    if (!membership) throw new UserFacingError("メンバーシップが見つかりません");
+    if (!membership) throw new UserFacingError("メンバーシップが見つかりません", "membershipNotFound");
     if (membership.status !== "pending") {
-      throw new UserFacingError("承認待ちのメンバーシップのみ拒否できます");
+      throw new UserFacingError("承認待ちのメンバーシップのみ拒否できます", "onlyPendingCanBeRejected");
     }
 
     // 管理者権限チェック

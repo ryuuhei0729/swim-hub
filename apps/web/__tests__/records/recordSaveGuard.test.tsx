@@ -181,6 +181,14 @@ describe("RecordClient — 空タイム行は保存されない (仕様#3の回�
 
       fireEvent.click(screen.getByRole("button", { name: "record.saveButton" }));
 
+      // v2 D4 (2026-12-14): 既存記録 (record-2) のタイムが空のまま保存すると削除されるので、
+      // 書き込む前に確認が出る。了承してから保存する (了承するまでは何も書き込まない)
+      const confirmButton = await screen.findByRole("button", {
+        name: "deleteClearedConfirm.confirmButton",
+      });
+      expect(fake.updateCalls.filter((c) => c.table === "records")).toHaveLength(0);
+      fireEvent.click(confirmButton);
+
       await waitFor(() => {
         // 方式E (2026-08-25確定): RecordClient は teams-admin/ からしか到達できないため、
         // 戻り先は無条件に /teams-admin/ に固定する (/teams/ の一般メンバー画面ではない)。

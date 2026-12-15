@@ -29,18 +29,6 @@ function buildSupabaseMock() {
 
 const supabaseMock = buildSupabaseMock();
 
-vi.mock("@/contexts", () => ({
-  useAuth: () => ({ subscription: null, supabase: supabaseMock }),
-}));
-
-vi.mock("@swim-hub/shared/hooks", () => ({
-  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-
-vi.mock("@/components/practice-log-templates/PracticeLogTemplateSelectModal", () => ({
-  PracticeLogTemplateSelectModal: () => null,
-}));
-
 // 場所の候補取得は関心外
 vi.mock("@apps/shared/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@apps/shared/api")>();
@@ -52,7 +40,10 @@ vi.mock("@apps/shared/api", async (importOriginal) => {
   };
 });
 
+import { harness } from "./practiceTabModalHarness";
 import PracticeTabModal from "@/components/forms/PracticeTabModal";
+
+harness.supabase = supabaseMock;
 
 function renderModal(logOwnerUserId?: string) {
   return render(

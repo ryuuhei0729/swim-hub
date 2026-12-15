@@ -171,3 +171,40 @@ describe("[新Fix] リレー種目カードの件数表示 ({n}チーム、タ�
     expect(card?.groupCount).toBe(1);
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D3 (2026-12-14): 長水路では 100m 個人メドレー (id 20) も既定で隠す
+//   (以前の「100m IM は出す」例外をやめた)。既にデータ (記録・エントリー由来の行) がある種目は表示する
+// =============================================================================
+describe("長水路の既定非表示 (v2 D3)", () => {
+  const style = (id: number, distance: number, s: Style["style"]): Style => ({
+    id,
+    name_jp: `種目${id}`,
+    name: `style-${id}`,
+    style: s,
+    distance,
+  });
+  const STYLES: Style[] = [style(1, 25, "Fr"), style(2, 50, "Fr"), style(20, 100, "IM"), style(21, 200, "IM")];
+  const visibleIds = (entries: StyleEntry[], poolType: 0 | 1) =>
+    buildIndividualStyleCards(STYLES, entries, poolType, new Map())
+      .filter((c) => c.visible)
+      .map((c) => c.styleId);
+
+  it("長水路では 25m と 100m 個人メドレーを隠す", () => {
+    expect(visibleIds([], 1)).toEqual([2, 21]);
+  });
+
+  it("短水路ではすべて出す", () => {
+    expect(visibleIds([], 0)).toEqual([1, 2, 20, 21]);
+  });
+
+  it("長水路でも、100m 個人メドレーに既にデータがあれば出す (誤登録を直せるように)", () => {
+    const entry: StyleEntry = {
+      id: "e-20",
+      styleId: 20,
+      styleName: "種目20",
+      memberRecords: [memberRecord({ id: "rec-20", time: 70.12 })],
+    };
+    expect(visibleIds([entry], 1)).toEqual([2, 20, 21]);
+  });
+});

@@ -38,7 +38,7 @@ export async function requireAuth(supabase: SupabaseClient): Promise<string> {
   } = await supabase.auth.getUser();
   if (!user) {
     if (isNetworkError(authError)) throw authRequiredError(authError);
-    throw new UserFacingError("認証が必要です");
+    throw new UserFacingError("認証が必要です", "authRequired");
   }
   return user.id;
 }
@@ -88,7 +88,7 @@ export async function requireTeamMembership(
       // 通常の Error のまま維持する。
       throw new Error("PENDING_APPROVAL");
     }
-    throw new UserFacingError("チームへのアクセス権限がありません");
+    throw new UserFacingError("チームへのアクセス権限がありません", "teamAccessDenied");
   }
 }
 
@@ -120,6 +120,6 @@ export async function requireTeamAdmin(
     throw error;
   }
   if (!membership) {
-    throw new UserFacingError("管理者権限が必要です");
+    throw new UserFacingError("管理者権限が必要です", "adminRequired");
   }
 }

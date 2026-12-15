@@ -219,7 +219,7 @@ describe("getStyleOrderIndex", () => {
 // 実際に legacy バグが書き込んだのは .toLowerCase() の結果である厳密な全小文字のみで
 // あり、全大文字・混在ケーシングの実データは存在しないため、対応範囲を広げる理由もない。
 // このテストが「新契約」を固定する唯一のテストであり、各消費側 (goalSetCalculator /
-// practiceLogFilter / styleName / racePaceModels 等) はここでの契約を前提にしてよい。
+// styleName / racePaceModels 等) はここでの契約を前提にしてよい。
 // ---------------------------------------------------------------------------
 
 describe("toStyleCode", () => {

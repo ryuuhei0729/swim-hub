@@ -9,6 +9,10 @@
  *   [AT-5] 管理者: 「まとめて変更」で選んだイベントをまとめて受付中 / 締切にする
  *   [AT-6] 過去のイベントは出さない (切り替えのボタンも無い)
  *   [AT-7] 管理者: モーダルの「変更」からメンバーの答えを直せる
+ *   [AT-8] (v2 D5) 選んでいる答えをもう一度押すと未回答 (status = null) に戻す。備考は残す。締切後も同じ
+ *          (締切後の確認ダイアログと「締切後編集」の印は保存のフック useMyAttendanceSaver が持つ)
+ *   [AT-9] (v2 D5) 管理者ビューの出欠モーダルには「自分の回答」と備考欄を出さない
+ *   [AT-10] (v2 D5) 管理者の「変更」で、メンバーの今の答えをもう一度押すと未回答に戻す
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -168,10 +172,39 @@ describe("TeamAttendanceTab", () => {
     expect(screen.queryByText("保存")).toBeNull();
   });
 
-  it("[AT-1b] すでに選んでいる答えを押しても保存しない", () => {
+  // v2 D5 (2026-12-14) で仕様が反転: 以前は「すでに選んでいる答えを押しても保存しない」だった
+  it("[AT-1b / AT-8] すでに選んでいる答えをもう一度押すと、未回答 (status = null) に戻す。備考は残す", () => {
     const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView={false} />);
     fireEvent.click(byTestId(container, "attendance-answer-p-answered-present"));
-    expect(mocks.saveAnswer).not.toHaveBeenCalled();
+    expect(mocks.saveAnswer).toHaveBeenCalledTimes(1);
+    const [savedItem, change] = mocks.saveAnswer.mock.calls[0]!;
+    expect((savedItem as AttendanceListItem).event.id).toBe("p-answered");
+    expect(change).toEqual({ status: null, note: "30分遅れます" });
+  });
+
+  it("[AT-8] 締切後のイベントでも、選んでいる答えをもう一度押すと未回答に戻す (保存のフックに渡す)", () => {
+    mocks.items = [item(event("p-closed", "2026-11-25", { attendance_status: "closed" }), "absent", "")];
+    const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView={false} />);
+    fireEvent.click(byTestId(container, "attendance-answer-p-closed-absent"));
+    expect(mocks.saveAnswer).toHaveBeenCalledTimes(1);
+    expect(mocks.saveAnswer.mock.calls[0]![1]).toEqual({ status: null, note: "" });
+  });
+
+  it("[AT-8] 別の答えを押したときは、今までどおりその答えにする (未回答にはしない)", () => {
+    const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView={false} />);
+    fireEvent.click(byTestId(container, "attendance-answer-p-answered-absent"));
+    expect(mocks.saveAnswer.mock.calls[0]![1]).toEqual({ status: "absent", note: "30分遅れます" });
+  });
+
+  it("[AT-8] 全員の出欠のモーダルの「自分の回答」でも、選んでいる答えをもう一度押すと未回答に戻す", () => {
+    mocks.members = [{ id: "me", name: "自分" }];
+    mocks.rows = [{ id: "r-me", user_id: "me", status: "present", note: "30分遅れます", user: { name: "自分" } }];
+    const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView={false} />);
+    fireEvent.click(byTestId(container, "attendance-row-p-answered"));
+    const answer = byTestId(container, "attendance-modal-answer");
+    fireEvent.click(within(answer).getByText("出席"));
+    expect(mocks.saveAnswer).toHaveBeenCalledTimes(1);
+    expect(mocks.saveAnswer.mock.calls[0]![1]).toEqual({ status: null, note: "30分遅れます" });
   });
 
   it("[AT-2] メンバー: 「＋備考」から備考を入力して保存できる (答えはそのまま)", async () => {
@@ -303,5 +336,52 @@ describe("TeamAttendanceTab", () => {
     expect((ev as TeamEvent).id).toBe("p-open");
     expect(target).toEqual({ userId: "u2", attendanceId: null, note: "" });
     expect(status).toBe("absent");
+  });
+
+  it("[AT-9] 管理者ビューの出欠モーダルには「自分の回答」と備考欄を出さない", () => {
+    mocks.members = [
+      { id: "me", name: "自分" },
+      { id: "u2", name: "佐藤" },
+    ];
+    mocks.rows = [];
+    const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView />);
+    fireEvent.click(byTestId(container, "attendance-row-p-open"));
+
+    // モーダル自体は開いている (全員の出欠と「変更」が出る)
+    expect(screen.getByText("全員の出欠")).toBeTruthy();
+    expect(container.querySelector('[testid="attendance-edit-member-u2"]')).not.toBeNull();
+    // 自分の回答・備考欄は出ない
+    expect(container.querySelector('[testid="attendance-modal-answer"]')).toBeNull();
+    expect(container.querySelector('[data-testid="attendance-modal-note"]')).toBeNull();
+    expect(screen.queryByText("自分の回答")).toBeNull();
+  });
+
+  it("[AT-9] 対照: 利用者ビューのモーダルには「自分の回答」と備考欄が出る", () => {
+    mocks.members = [{ id: "me", name: "自分" }];
+    mocks.rows = [];
+    const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView={false} />);
+    fireEvent.click(byTestId(container, "attendance-row-p-open"));
+    expect(container.querySelector('[testid="attendance-modal-answer"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="attendance-modal-note"]')).not.toBeNull();
+  });
+
+  it("[AT-10] 管理者: 「変更」で、メンバーの今の答えをもう一度押すと未回答 (status = null) に戻す", () => {
+    mocks.members = [
+      { id: "me", name: "自分" },
+      { id: "u2", name: "佐藤" },
+    ];
+    mocks.rows = [{ id: "r-u2", user_id: "u2", status: "absent", note: "試験", user: { name: "佐藤" } }];
+    const { container } = render(<TeamAttendanceTab teamId="team-1" isAdminView />);
+
+    fireEvent.click(byTestId(container, "attendance-row-p-open"));
+    fireEvent.click(byTestId(container, "attendance-edit-member-u2"));
+    const person = byTestId(container, "attendance-edit-member-u2").closest("div")!.parentElement!.parentElement!;
+    fireEvent.click(within(person).getAllByText("欠席")[0]!);
+
+    expect(mocks.editMemberAnswer).toHaveBeenCalledTimes(1);
+    const [ev, target, status] = mocks.editMemberAnswer.mock.calls[0]!;
+    expect((ev as TeamEvent).id).toBe("p-open");
+    expect(target).toEqual(expect.objectContaining({ userId: "u2", attendanceId: "r-u2" }));
+    expect(status).toBeNull();
   });
 });

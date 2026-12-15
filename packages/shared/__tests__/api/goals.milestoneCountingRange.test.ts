@@ -90,7 +90,7 @@ function milestone(type: Milestone["type"], params: Record<string, unknown>, ove
 }
 
 const TIME_PARAMS = { distance: 50, target_time: 26.99, style: "Fr", swim_category: "Swim" };
-// 何セット満たせば達成かは未決 (今は1セット分の平均で判定) なので、1セットの目標だけを扱う
+// 数える期間の確認が主なので 1 セットの目標を使う (セット数の規則は goals.setsAndCircleJudgment.test.ts と下の describe)
 const REPS_PARAMS = {
   distance: 50, reps: 6, sets: 1, target_average_time: 28.81, style: "Fr", swim_category: "Swim", circle: 90,
 };
@@ -99,6 +99,8 @@ const SET_PARAMS = { distance: 50, reps: 6, sets: 1, circle: 40, style: "Fr", sw
 function practiceLog(id: string, date: string, createdAt: string, times: number[], over: Row = {}): Row {
   return {
     id, user_id: "user-1", distance: 50, style: "Fr", swim_category: "Swim", rep_count: times.length || 6, set_count: 1,
+    // サークルイン目標 (SET_PARAMS の 40 秒) を回れたログにする。期間の判定だけを見るため
+    circle: 40,
     created_at: createdAt,
     practices: { date },
     practice_times: times.map((time, i) => ({ id: `${id}-t${i}`, time, set_number: 1, rep_number: i + 1 })),
@@ -267,6 +269,43 @@ describe("set 型", () => {
       achieved: true,
       achievementData: { practiceLogId: "p-new" },
     });
+  });
+
+  // 2026-12-14 の仕様: ログのサークルが目標 (40 秒) と同じか短ければ達成
+  it.each([
+    ["目標より長い", 50],
+    ["未入力 (NULL)", null],
+    ["0 (未入力の扱い)", 0],
+  ])("サークルが%sログでは達成にならない", async (_label, circle) => {
+    practiceRows.push(practiceLog("p-circle", "2026-10-20", AFTER_CREATION, [], { rep_count: 6, set_count: 1, circle }));
+    expect((await check("set", SET_PARAMS)).achieved).toBe(false);
+  });
+
+  it("サークルが目標より短いログでは達成になる", async () => {
+    practiceRows.push(practiceLog("p-fast", "2026-10-20", AFTER_CREATION, [], { rep_count: 6, set_count: 1, circle: 35 }));
+    expect(await check("set", SET_PARAMS)).toMatchObject({ achieved: true, achievementData: { practiceLogId: "p-fast" } });
+  });
+});
+
+describe("reps_time 型のセット数 (2026-12-14 の仕様)", () => {
+  const TWO_SETS = { ...REPS_PARAMS, reps: 2, sets: 2, target_average_time: 30 };
+  const twoSetLog = (id: string, setCount: number, sets: number[][]) =>
+    practiceLog(id, "2026-10-20", AFTER_CREATION, [], {
+      rep_count: 2,
+      set_count: setCount,
+      practice_times: sets.flatMap((reps, s) =>
+        reps.map((time, r) => ({ id: `${id}-${s}-${r}`, time, set_number: s + 1, rep_number: r + 1 })),
+      ),
+    });
+
+  it("セット数が目標に足りないログは、問い合わせの時点で外れて達成にならない", async () => {
+    practiceRows.push(twoSetLog("p-one-set", 1, [[29, 29]]));
+    expect((await check("reps_time", TWO_SETS)).achieved).toBe(false);
+  });
+
+  it("目標のセット数を泳ぎ、どのセットも平均が目標以下なら達成になる", async () => {
+    practiceRows.push(twoSetLog("p-two-sets", 2, [[29, 29], [30, 30]]));
+    expect(await check("reps_time", TWO_SETS)).toMatchObject({ achieved: true, achievementData: { practiceLogId: "p-two-sets" } });
   });
 });
 

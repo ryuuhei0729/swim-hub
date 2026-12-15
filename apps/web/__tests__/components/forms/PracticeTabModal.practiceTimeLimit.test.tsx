@@ -32,18 +32,6 @@ const fakeSupabase = {
   },
 };
 
-vi.mock("@/contexts", () => ({
-  useAuth: () => ({ subscription: null, supabase: fakeSupabase }),
-}));
-
-vi.mock("@swim-hub/shared/hooks", () => ({
-  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-
-vi.mock("@/components/practice-log-templates/PracticeLogTemplateSelectModal", () => ({
-  PracticeLogTemplateSelectModal: () => null,
-}));
-
 vi.mock("@/components/forms/practice-log/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/forms/practice-log/hooks")>();
   return {
@@ -55,7 +43,10 @@ vi.mock("@/components/forms/practice-log/hooks", async (importOriginal) => {
   };
 });
 
+import { harness } from "./practiceTabModalHarness";
 import PracticeTabModal from "@/components/forms/PracticeTabModal";
+
+harness.supabase = fakeSupabase;
 
 function makeMenu(id: string, timeCount: number): PracticeMenu {
   return {

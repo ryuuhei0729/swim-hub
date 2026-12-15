@@ -255,4 +255,44 @@ describe("swim-hub middleware — i18n chain (Issue #32 Phase 1-A)", () => {
       expect(callOrder[1]).toBe("updateSession");
     });
   });
+
+  // -------------------------------------------------------------------------
+  // v2 D9 (2026-12-14): next-intl が判定したロケールを updateSession に渡す要求へ引き継ぐ
+  //   next-intl は応答の x-middleware-request-x-next-intl-locale (要求の上書き) にロケールを載せ、
+  //   getLocale() は要求の X-NEXT-INTL-LOCALE を読む。middleware は updateSession の応答を返すので、
+  //   引き継がないとサーバーアクションの getLocale() が既定の ja になる (英語の画面でも日本語のエラーが出ていた)
+  // -------------------------------------------------------------------------
+  describe("[V-14] next-intl のロケールを updateSession に渡す要求へ引き継ぐ", () => {
+    it("next-intl の応答に x-middleware-request-x-next-intl-locale: en があれば、updateSession の要求の X-NEXT-INTL-LOCALE が en になる", async () => {
+      const { updateSession } = await import("@/lib/supabase-auth/middleware");
+      const mockUpdateSession = vi.mocked(updateSession);
+      const intlResponse = NextResponse.next();
+      intlResponse.headers.set("x-middleware-request-x-next-intl-locale", "en");
+      mockIntlMiddleware.mockReturnValueOnce(intlResponse);
+      mockUpdateSession.mockResolvedValueOnce(NextResponse.next());
+
+      const { middleware } = await import("../middleware");
+      await middleware(makeRequest("/en/account"));
+
+      const passed = mockUpdateSession.mock.calls.at(-1)![0] as NextRequest;
+      expect(passed.headers.get("X-NEXT-INTL-LOCALE")).toBe("en");
+      // nonce・CSP の要求ヘッダーは今までどおり
+      expect(passed.headers.get("x-nonce")).toBeTruthy();
+      expect(passed.headers.get("Content-Security-Policy")).toBeTruthy();
+    });
+
+    it("next-intl の応答にそのヘッダーが無ければ、要求に X-NEXT-INTL-LOCALE を足さない", async () => {
+      const { updateSession } = await import("@/lib/supabase-auth/middleware");
+      const mockUpdateSession = vi.mocked(updateSession);
+      mockIntlMiddleware.mockReturnValueOnce(NextResponse.next());
+      mockUpdateSession.mockResolvedValueOnce(NextResponse.next());
+
+      const { middleware } = await import("../middleware");
+      await middleware(makeRequest("/ja/account"));
+
+      const passed = mockUpdateSession.mock.calls.at(-1)![0] as NextRequest;
+      expect(passed.headers.get("X-NEXT-INTL-LOCALE")).toBeNull();
+    });
+  });
 });
+

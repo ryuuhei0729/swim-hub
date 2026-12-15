@@ -118,4 +118,26 @@ describe("AttendanceGroupingDisplay", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("出欠情報の保存に失敗しました");
     expect(screen.getByTestId("attendance-edit-member-u1-other")).toBeInTheDocument();
   });
+
+  // v2 D5 (2026-12-14): 管理者の「変更」からも、メンバーを未回答 (status = null) に戻せる
+  it("管理者ビュー: メンバーの今の答えをもう一度押すと、未回答 (status = null) に戻す。備考は残す", async () => {
+    const onChange = vi.fn().mockResolvedValue(undefined);
+    renderWithI18n(
+      <AttendanceGroupingDisplay
+        attendanceData={attendanceData}
+        teamMembers={teamMembers}
+        currentUserId="me"
+        onChangeMemberStatus={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("attendance-edit-member-u1"));
+    fireEvent.click(screen.getByTestId("attendance-edit-member-u1-absent"));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(
+        { userId: "u1", attendanceId: "att-u1", note: "体調不良のため" },
+        null,
+      ),
+    );
+  });
 });

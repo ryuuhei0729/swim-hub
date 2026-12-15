@@ -125,6 +125,9 @@ function legacySignupRedirect(request: NextRequest): NextResponse | null {
   return NextResponse.redirect(url, 308);
 }
 
+/** next-intl がロケールを要求に載せるヘッダー名 (next-intl の shared/constants の HEADER_LOCALE_NAME。公開されていない) */
+const INTL_LOCALE_HEADER = "X-NEXT-INTL-LOCALE";
+
 export async function middleware(request: NextRequest) {
   const nonce = generateNonce();
   const csp = buildCsp(nonce);
@@ -162,6 +165,15 @@ export async function middleware(request: NextRequest) {
     applySecurityHeaders(legacyRedirect, nonce);
     return legacyRedirect;
   }
+
+  // next-intl は判定したロケールを「リクエストヘッダー X-NEXT-INTL-LOCALE」として応答の
+  // x-middleware-request-* (リクエストの上書き) に載せ、getLocale() / getTranslations() がそれを読む。
+  // 下の updateSession には requestWithNonce を渡し、その応答 (intlResponse ではない) を返すので、
+  // ここで引き継がないとヘッダーが失われる。ページの描画は [locale] パラメータから言語を取るので
+  // 困らないが、サーバーアクションの要求にはパラメータが無く、getLocale() が既定の ja に
+  // なる (英語の画面でもサーバーアクションが日本語の文言を返していた)
+  const intlLocale = intlResponse.headers.get(`x-middleware-request-${INTL_LOCALE_HEADER.toLowerCase()}`);
+  if (intlLocale) requestWithNonce.headers.set(INTL_LOCALE_HEADER, intlLocale);
 
   // Step 2: Supabase Auth セッション更新と認証ガード
   // 認証ガード内でリダイレクトが発生する場合もあるが、その場合も CSP は付与する

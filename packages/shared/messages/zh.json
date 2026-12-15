@@ -1885,6 +1885,12 @@
         "title": "要删除该项目的所有记录吗？",
         "message": "在未输入任何内容的情况下保存，将删除本次比赛该项目中已登记的所有记录（包括分段成绩）。此操作无法撤销。",
         "confirmButton": "全部删除并保存"
+      },
+      "deleteClearedConfirm": {
+        "title": "要删除时间为空的成绩吗？",
+        "message": "保存时若时间为空，将删除 {count} 人已登记的成绩（包括分段）：{names}。此操作无法撤销。",
+        "andOthers": "另有 {count} 人",
+        "confirmButton": "删除并保存"
       }
     },
     "entries": {
@@ -2148,9 +2154,22 @@
         "confirmLabel": "删除",
         "cancelLabel": "取消"
       },
+      "paidSubscriptionNote": "如果您有付费套餐，删除账户的同时会一并取消订阅。",
+      "appStoreActive": {
+        "title": "请先在 App Store 中取消订阅",
+        "message": "App Store 的自动续订仍处于开启状态，因此无法删除账户。请先在 App Store 的订阅管理中取消订阅，然后再试一次。",
+        "openSubscriptionSettings": "打开订阅管理"
+      },
+      "googlePlayActive": {
+        "title": "请先在 Google Play 中取消订阅",
+        "message": "Google Play 的自动续订仍处于开启状态，因此无法删除账户。请先在 Google Play 的订阅管理中取消订阅，然后再试一次。",
+        "openSubscriptionSettings": "打开订阅管理"
+      },
       "errors": {
         "deleteFailed": "删除账户失败",
-        "genericFailed": "发生错误"
+        "genericFailed": "发生错误",
+        "cancelFailed": "付费套餐取消失败，因此账户尚未删除。请稍后再试。",
+        "deleteFailedAfterCancel": "付费套餐已取消，但账户删除失败。请稍后再次删除。"
       }
     },
     "error": {
@@ -2269,7 +2288,8 @@
       "manageButton": "管理模板",
       "closeAriaLabel": "关闭",
       "templateAriaLabel": "模板：{name}"
-    }
+    },
+    "limitReached": "模板最多可创建 {limit} 个。请先删除不需要的模板。"
   },
   "bulkBestTime": {
     "header": {
@@ -2429,7 +2449,8 @@
       "cancelButton": "取消",
       "goalSetDefaultTitle": "目标组",
       "closeAriaLabel": "关闭",
-      "createFailed": "创建里程碑失败"
+      "createFailed": "创建里程碑失败",
+      "templateSaveFailedButCreated": "里程碑已创建，但添加到模板失败。"
     },
     "milestoneEdit": {
       "title": "编辑里程碑",
@@ -3868,7 +3889,7 @@
       "dangerZoneTitle": "危险操作",
       "leaveTeam": "退出团队",
       "leaveConfirmTitle": "要退出该团队吗？",
-      "leaveConfirmMessage": "你将退出“{name}”。该团队的训练、比赛和出勤将不再显示。",
+      "leaveConfirmMessage": "你将退出“{name}”。该团队的训练、比赛和出勤将不再显示。重新加入需要管理员批准。",
       "leaveFailed": "退出团队失败",
       "leaving": "正在退出...",
       "lastAdminCannotLeave": "你是最后一位管理员，无法退出。请先将其他成员设为管理员。",
@@ -3882,7 +3903,7 @@
         "teamNotFound": "未找到团队，可能已被删除。",
         "authRequired": "登录已过期，请重新登录。"
       },
-      "leaveDescription": "退出后，该团队的训练、比赛和出勤将不再显示。若要重新加入，需要邀请码。你本人的训练记录和比赛记录会保留。",
+      "leaveDescription": "退出后，该团队的训练、比赛和出勤将不再显示。若要重新加入，需要使用邀请码申请并经管理员批准。你本人的训练记录和比赛记录会保留。",
       "leaveButton": "退出该团队",
       "deleteDescription": "删除团队将永久移除比赛、报名、公告和成员信息，且无法恢复。成员的训练记录和比赛记录会作为个人记录保留。",
       "deleteButton": "删除该团队"
@@ -4563,7 +4584,8 @@
       "days_unit": "天",
       "end_date_preview": "结束日期：{date}",
       "days_decrease": "减少",
-      "days_increase": "增加"
+      "days_increase": "增加",
+      "poolChangeClearStylesConfirm": "有 {count} 项使用了长池不进行的项目（25 米项目和 100 米个人混合泳）。更改泳池后，这些项目将被清除（成绩会保留）。要更改吗？"
     },
     "practiceLog": {
       "templateFrom": "模板",
@@ -4577,7 +4599,8 @@
       "save": "保存",
       "saving": "保存中…",
       "videoLabel": "视频",
-      "menuHeader": "菜单 {n}"
+      "menuHeader": "菜单 {n}",
+      "templateSaveFailedButSaved": "模板未能保存，但练习已保存。"
     },
     "practiceMenu": {
       "header": "菜单 {n}",
@@ -5163,6 +5186,26 @@
       "newCompetition": "作为新比赛输入",
       "untitled": "未命名比赛",
       "loadFailed": "无法确认计时结果，请检查网络后重试"
+    }
+  },
+  "errors": {
+    "userFacing": {
+      "authRequired": "需要登录。",
+      "invalidInviteCode": "邀请码无效。",
+      "alreadyMember": "你已经是该团队的成员。",
+      "alreadyPending": "你的加入申请正在审核中，请等待批准。",
+      "joinFailed": "加入申请失败。",
+      "internalError": "处理过程中发生错误。",
+      "teamAccessDenied": "你没有访问该团队的权限。",
+      "adminRequired": "需要管理员权限。",
+      "membershipNotFound": "未找到成员信息。",
+      "onlyPendingCanBeApproved": "只能批准待审核的成员申请。",
+      "onlyPendingCanBeRejected": "只能拒绝待审核的成员申请。",
+      "announcementEndBeforeNow": "显示结束时间必须晚于当前时间。",
+      "announcementEndBeforeStart": "显示结束时间必须晚于开始时间。",
+      "announcementNotFound": "未找到该公告。",
+      "bulkRegisterPracticeFailed": "练习登记失败。",
+      "bulkRegisterCompetitionFailed": "比赛登记失败。"
     }
   }
 }

@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
 /**
  * ログインフォーム
  * - onResetPassword未指定: ナビゲーション内で使用（useNavigationでResetPasswordに遷移）
- * - onResetPassword指定: ナビゲーション外で使用（AuthGuardなど）
+ * - onResetPassword指定: ナビゲーション外で使用（今はアプリ内に呼び出しは無い）
  */
 export const LoginForm: React.FC<LoginFormProps> = ({ onResetPassword, ...rest }) => {
   if (onResetPassword !== undefined) {

@@ -195,15 +195,15 @@ export const PracticeTimeFormScreen: React.FC = () => {
     }
   };
 
-  // タイム入力の確定（フォーカスアウト時 or Enter時）
-  const handleTimeConfirm = (id: string, value: string) => {
+  // タイム入力の確定（フォーカスアウト時 or Enter時）。確定したタイム (空なら 0) を返す
+  const handleTimeConfirm = (id: string, value: string): number => {
     if (!value.trim()) {
       // 空のまま blur / Enter したケースのフォールバック。
       // 通常は handleTimeChange 側の resetContext で解除済みだが、こちらでも
       // 分引き継ぎコンテキストを確実に解除する（setContextState は冪等）。
       resetContext();
       setTimes((prev) => prev.map((t) => (t.id === id ? { ...t, displayValue: "", time: 0 } : t)));
-      return;
+      return 0;
     }
     const { time, displayValue } = parseInput(value);
     setTimes((prev) =>
@@ -217,12 +217,34 @@ export const PracticeTimeFormScreen: React.FC = () => {
           : t,
       ),
     );
+    return time;
   };
 
-  // 次の入力フィールドへフォーカス
-  const focusNextInput = (currentIndex: number) => {
-    const nextIndex = currentIndex + 1;
-    if (nextIndex < inputRefs.current.length) {
+  // 入力済みの件数が上限に達したら、空のマスには入力させない (入力済みのマスは直す・消すことができる)
+  const isPracticeTimeLimitReached = countEnteredPracticeTimes(times) >= practiceTimeAllowance;
+
+  // 次に入力できるマスの位置。上限に達した後の空のマスは入力できない (editable=false) ので飛ばす。
+  // 無ければ null (最後のマス、または上限に達して後ろに入力できるマスが無い)。
+  // confirmedTime は、今のマスで確定したばかりでまだ times に反映されていないタイム (1本目の自由入力の Enter)
+  const findNextEditableIndex = (currentIndex: number, confirmedTime?: number): number | null => {
+    const limitReached =
+      confirmedTime === undefined
+        ? isPracticeTimeLimitReached
+        : countEnteredPracticeTimes(
+            times.map((t, i) => (i === currentIndex ? { ...t, time: confirmedTime } : t)),
+          ) >= practiceTimeAllowance;
+    for (let i = currentIndex + 1; i < times.length; i++) {
+      if (limitReached && (times[i]?.time ?? 0) <= 0) continue;
+      return i;
+    }
+    return null;
+  };
+
+  // 次の入力フィールドへフォーカス。移れるマスが無ければキーボードを閉じる
+  // (入力できないマスに focus しても何も起きず、キーボードが閉じられなくなるため)
+  const focusNextInput = (currentIndex: number, confirmedTime?: number) => {
+    const nextIndex = findNextEditableIndex(currentIndex, confirmedTime);
+    if (nextIndex !== null) {
       inputRefs.current[nextIndex]?.focus();
     } else {
       Keyboard.dismiss();
@@ -304,7 +326,8 @@ export const PracticeTimeFormScreen: React.FC = () => {
     const entry = times[index];
     if (entry && entry.quickSeed === undefined) {
       // 1本目 (自由入力) はキーボードの Enter 相当の確定処理を先に行う
-      handleTimeConfirm(entry.id, entry.displayValue || "");
+      focusNextInput(index, handleTimeConfirm(entry.id, entry.displayValue || ""));
+      return;
     }
     focusNextInput(index);
   };
@@ -335,9 +358,6 @@ export const PracticeTimeFormScreen: React.FC = () => {
     if (validTimes.length === 0) return 0;
     return Math.min(...validTimes.map((t) => t.time));
   };
-
-  // 入力済みの件数が上限に達したら、空のマスには入力させない (入力済みのマスは直す・消すことができる)
-  const isPracticeTimeLimitReached = countEnteredPracticeTimes(times) >= practiceTimeAllowance;
 
   // 保存処理
   const handleSave = () => {
@@ -420,7 +440,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
                 {setTimes.map((timeEntry, repIndex) => {
                   // 全体のインデックスを計算（セット数×本数）
                   const globalIndex = (setNumber - 1) * repCount + repIndex;
-                  const isLastInput = globalIndex === setCount * repCount - 1;
+                  const isLastInput = findNextEditableIndex(globalIndex) === null;
 
                   // Free ユーザーは入力済みが上限 (18件) に達したら、空のマスには入力できない
                   const isDisabledByLimit = isPracticeTimeLimitReached && timeEntry.time <= 0;
@@ -463,7 +483,11 @@ export const PracticeTimeFormScreen: React.FC = () => {
                         }}
                         onSubmitEditing={() => {
                           if (!isQuickInputCell) {
-                            handleTimeConfirm(timeEntry.id, timeEntry.displayValue || "");
+                            focusNextInput(
+                              globalIndex,
+                              handleTimeConfirm(timeEntry.id, timeEntry.displayValue || ""),
+                            );
+                            return;
                           }
                           focusNextInput(globalIndex);
                         }}
@@ -523,7 +547,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
       */}
       {Platform.OS === "ios" &&
         times.map((entry, index) => {
-          const isLast = index === times.length - 1;
+          const isLast = findNextEditableIndex(index) === null;
           return (
             <InputAccessoryView key={entry.id} nativeID={`${QUICK_INPUT_ACCESSORY_ID}-${index}`}>
               <View style={styles.accessoryBar}>

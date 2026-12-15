@@ -76,6 +76,8 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
   const storedTab = useTeamViewStore((state) => state.byTeam[teamId]?.tab);
   const setTab = useTeamViewStore((state) => state.setTab);
   const [membersSegment, setMembersSegment] = useState<MembersSegment>("members");
+  const [hasRetried, setHasRetried] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const {
     currentTeam,
@@ -110,6 +112,19 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
     0,
     badgeTotal - thisTeamCount.unanswered - thisTeamCount.pendingMembers,
   );
+
+  // 承認待ちの間はお知らせ・設定・管理者スイッチを出さない (脱退前の管理者情報がキャッシュに残っていても)
+  const isPendingApproval = isError && error?.message === "PENDING_APPROVAL";
+
+  const handlePendingRetry = async () => {
+    setIsRefreshing(true);
+    try {
+      await refetch();
+      setHasRetried(true);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const header = (
     <View style={styles.header}>
@@ -165,6 +180,7 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
           )}
         </Pressable>
       )}
+      {!isPendingApproval && (
       <View style={styles.headerActions}>
         <Pressable
           style={styles.headerIconButton}
@@ -194,10 +210,11 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
           </>
         )}
       </View>
+      )}
     </View>
   );
 
-  if (isError && error?.message === "PENDING_APPROVAL") {
+  if (isPendingApproval) {
     return (
       <View style={styles.container}>
         {header}
@@ -205,10 +222,21 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
           <Feather name="clock" size={48} color="#F59E0B" />
           <Text style={styles.pendingTitle}>{t("teams.mobile.statusPending")}</Text>
           <Text style={styles.pendingMessage}>{t("teams.mobile.pendingMessage")}</Text>
-          <Pressable style={styles.pendingRetryButton} onPress={() => refetch()}>
+          <Pressable
+            style={styles.pendingRetryButton}
+            onPress={handlePendingRetry}
+            disabled={isRefreshing}
+            accessibilityRole="button"
+            accessibilityLabel={t("teams.mobile.pendingRetry")}
+          >
             <Feather name="refresh-cw" size={16} color="#FFFFFF" />
             <Text style={styles.pendingRetryText}>{t("teams.mobile.pendingRetry")}</Text>
           </Pressable>
+          {hasRetried && !isRefreshing && (
+            <Text style={styles.pendingStillText} accessibilityRole="alert">
+              {t("teams.mobile.pendingStillPending")}
+            </Text>
+          )}
         </View>
       </View>
     );
@@ -454,6 +482,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
     marginBottom: 24,
+  },
+  pendingStillText: {
+    marginTop: 16,
+    fontSize: 13,
+    color: "#4B5563",
+    textAlign: "center",
   },
   pendingRetryButton: {
     flexDirection: "row",

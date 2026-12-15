@@ -56,7 +56,10 @@ import { ItemTabs } from "@/components/forms/ItemTabs";
 import { DistanceChips } from "@/components/practices/DistanceChips";
 import { StyleCategoryChips } from "@/components/practices/StyleCategoryChips";
 import { PracticeLogTemplateSelectModal } from "@/components/practices/PracticeLogTemplateSelectModal";
-import { useCreatePracticeLogTemplateMutation } from "@apps/shared/hooks/queries/practiceLogTemplates";
+import {
+  useCreatePracticeLogTemplateMutation,
+  usePracticeLogTemplatesQuery,
+} from "@apps/shared/hooks/queries/practiceLogTemplates";
 import {
   uploadImagesViaApi,
   deleteImagesViaApi,
@@ -65,7 +68,12 @@ import {
 } from "@/utils/imageUpload";
 import { randomUUID } from "expo-crypto";
 import { uploadVideo } from "@/utils/videoUpload";
-import { checkIsPremium, canUploadImage } from "@swim-hub/shared/utils/premium";
+import {
+  checkIsPremium,
+  canUploadImage,
+  countEnteredPracticeTimes,
+  findLogsOverPracticeTimeLimit,
+} from "@swim-hub/shared/utils/premium";
 import { formatTime, formatTimeAverage } from "@/utils/formatters";
 import {
   hasUnsavedChanges,
@@ -77,7 +85,7 @@ import { usePracticeTimeStore } from "@/stores/practiceTimeStore";
 import { useScannerHandoffQuery } from "@/hooks/useScannerHandoffQuery";
 import { consumeScannerHandoffWithRetry } from "@/lib/scannerHandoff";
 import { limitHandoffTimes } from "@/utils/scannerHandoffImport";
-import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
+import { FREE_PLAN_LIMITS, PRACTICE_LOG_TEMPLATE_LIMIT } from "@swim-hub/shared/constants/premium";
 import type { MainStackParamList } from "@/navigation/types";
 import type { PracticeTag, PracticeWithLogs } from "@apps/shared/types";
 import type { PracticeLogTemplate, CreatePracticeLogTemplateInput } from "@apps/shared/types/practiceLogTemplate";
@@ -283,6 +291,8 @@ export const PracticeTabFormScreen: React.FC = () => {
 
   // ---- 未保存変更検知用スナップショット ----
   const snapshotRef = useRef<{ practice: PracticeTabState; menus: PracticeMenu[] } | null>(null);
+  /** 読み込み時点の、メニュー ID ごとの保存済みタイム件数 (time > 0)。新しいメニューは無し = 0 */
+  const savedTimeCountsRef = useRef<Record<string, number>>({});
 
   // ---- ユーザープロフィール ----
   const { profile } = useUserQuery(supabase, { enableRealtime: false });
@@ -385,6 +395,8 @@ export const PracticeTabFormScreen: React.FC = () => {
   const [templateName, setTemplateName] = useState("");
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
   const createTemplateMutation = useCreatePracticeLogTemplateMutation(supabase);
+  const templatesQuery = usePracticeLogTemplatesQuery(supabase);
+  const templateLimitReached = (templatesQuery.data?.length ?? 0) >= PRACTICE_LOG_TEMPLATE_LIMIT;
 
   // ---- 場所サジェスト ----
   const [placeSuggestions, setPlaceSuggestions] = useState<string[]>([]);
@@ -516,6 +528,11 @@ export const PracticeTabFormScreen: React.FC = () => {
           });
 
           setMenus(detailedMenus);
+          // 読み込んだ時点の保存済みタイム件数 (入力したタイム = time > 0 だけ数える)。
+          // Premium の期間に上限を超えて保存したログを Free で保存し直すときの許容件数に使う
+          savedTimeCountsRef.current = Object.fromEntries(
+            detailedMenus.map((m) => [m.id, countEnteredPracticeTimes(m.times)]),
+          );
           // スナップショットは実際の既存ログで初期化(破棄警告の誤検知を防ぐ)
           snapshotRef.current = { practice: practiceState, menus: detailedMenus };
           // 初期化成功。ここで初めて保存可能な状態にする。
@@ -768,8 +785,9 @@ export const PracticeTabFormScreen: React.FC = () => {
   }, [validatePracticeTab]);
 
   // ---- 保存ハンドラ ----
-  const executeSave = useCallback(async () => {
-    if (isSubmittingRef.current) return;
+  /** 保存に成功したら true (失敗・中断は false) */
+  const executeSave = useCallback(async (): Promise<boolean> => {
+    if (isSubmittingRef.current) return false;
 
     isSubmittingRef.current = true;
     setIsSaving(true);
@@ -785,7 +803,7 @@ export const PracticeTabFormScreen: React.FC = () => {
       accessToken = await getAccessToken();
       if (!accessToken) {
         Alert.alert(t("common.error"), t("practice.mobile.sessionInvalid"), [{ text: "OK" }]);
-        return;
+        return false;
       }
 
       let savedPracticeId = resolvedPracticeId;
@@ -835,7 +853,7 @@ export const PracticeTabFormScreen: React.FC = () => {
         practiceBasicChanged
       ) {
         setSaveError(t("forms.tabModal.practiceSaveBlockedNoPermission"));
-        return;
+        return false;
       }
 
       // --- 練習 INSERT or UPDATE ---
@@ -1085,11 +1103,14 @@ export const PracticeTabFormScreen: React.FC = () => {
           hasLogChanges = true;
           await api.replacePracticeTimes(
             menu.existingLogId,
-            menu.times.map((ti) => ({
-              set_number: ti.setNumber,
-              rep_number: ti.repNumber,
-              time: ti.time,
-            })),
+            // 空欄 (time <= 0) のマスは保存しない。入力したタイムだけを保存する
+            menu.times
+              .filter((ti) => ti.time > 0)
+              .map((ti) => ({
+                set_number: ti.setNumber,
+                rep_number: ti.repNumber,
+                time: ti.time,
+              })),
             // ログの持ち主 = 呼び出し元本人。チーム練習でも読み込むのは自分のログだけなので、
             // 既存ログのタイムの持ち主も本人になる (代理入力は一括入力画面で行う)。
             logOwnerId,
@@ -1151,11 +1172,13 @@ export const PracticeTabFormScreen: React.FC = () => {
           hasLogChanges = true;
           await api.replacePracticeTimes(
             createdLog.id,
-            menu.times.map((ti) => ({
-              set_number: ti.setNumber,
-              rep_number: ti.repNumber,
-              time: ti.time,
-            })),
+            menu.times
+              .filter((ti) => ti.time > 0)
+              .map((ti) => ({
+                set_number: ti.setNumber,
+                rep_number: ti.repNumber,
+                time: ti.time,
+              })),
             logOwnerId,
           );
           // 作成済みのログを再保存するときは、タグを全部外した場合も空で置き換える
@@ -1229,6 +1252,7 @@ export const PracticeTabFormScreen: React.FC = () => {
       // navigation.goBack() はここで直接呼ばず、isSaved を state 化してレンダーを
       // 経由させる (usePreventRemove が preventRemove=false を読んだ後に goBack() する)
       setIsSaved(true);
+      return true;
     } catch (error) {
       console.error("保存エラー:", error);
       // 保存失敗時はアップロードした画像をロールバック（Web API 経由。R2 に孤児オブジェクトを残さない）
@@ -1242,6 +1266,7 @@ export const PracticeTabFormScreen: React.FC = () => {
       const msg = toUserFacingMessage(error, t("practice.mobile.saveFailed"));
       setSaveError(msg);
       Alert.alert(t("common.error"), msg, [{ text: "OK" }]);
+      return false;
     } finally {
       isSubmittingRef.current = false;
       setIsSaving(false);
@@ -1276,6 +1301,26 @@ export const PracticeTabFormScreen: React.FC = () => {
     if (isSubmittingRef.current) return;
     if (!validateAll()) return;
 
+    // Free の練習タイム上限 (1 メニュー 18 件) は、空欄を除いた入力済みのタイムで数える。
+    // 超えたメニューがあれば、何も書き込まずに知らせる (web の PracticeTabModal と同じ判定)
+    const overLimitMenuIndices = findLogsOverPracticeTimeLimit(
+      menus.map((menu) => countEnteredPracticeTimes(menu.times)),
+      isPremium,
+      menus.map((menu) => savedTimeCountsRef.current[menu.id] ?? 0),
+    );
+    if (overLimitMenuIndices.length > 0) {
+      Alert.alert(
+        t("common.notice"),
+        t("forms.premium.practiceTimeLimitPerMenu", {
+          menus: overLimitMenuIndices
+            .map((index) => t("forms.practiceLog.menuHeader", { n: index + 1 }))
+            .join(", "),
+          limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG,
+        }),
+      );
+      return;
+    }
+
     // 「テンプレートとして保存する」チェック時は名前入力モーダルを先に表示 (web と同じ)
     if (saveAsTemplate) {
       setShowTemplateSaveModal(true);
@@ -1283,7 +1328,19 @@ export const PracticeTabFormScreen: React.FC = () => {
     }
 
     await executeSave();
-  }, [validateAll, saveAsTemplate, executeSave]);
+  }, [validateAll, menus, isPremium, t, saveAsTemplate, executeSave]);
+
+  // 「テンプレートとして保存する」: 上限 (全員 10 件) に達しているときは選ぶ時点で知らせる
+  const handleToggleSaveAsTemplate = useCallback(() => {
+    if (!saveAsTemplate && templateLimitReached) {
+      Alert.alert(
+        t("common.notice"),
+        t("practiceLogTemplates.limitReached", { limit: PRACTICE_LOG_TEMPLATE_LIMIT }),
+      );
+      return;
+    }
+    setSaveAsTemplate((prev) => !prev);
+  }, [saveAsTemplate, templateLimitReached, t]);
 
   // ---- テンプレート保存 (名前入力モーダルの保存ボタン) ----
   const handleTemplateSave = useCallback(async () => {
@@ -1305,14 +1362,29 @@ export const PracticeTabFormScreen: React.FC = () => {
         note: firstMenu.note || null,
         tag_ids: firstMenu.tags.map((tag) => tag.id),
       };
-      await createTemplateMutation.mutateAsync(input);
+      let templateError: unknown = null;
+      try {
+        await createTemplateMutation.mutateAsync(input);
+      } catch (error) {
+        templateError = error;
+      }
       setShowTemplateSaveModal(false);
       setTemplateName("");
       setSaveAsTemplate(false);
 
-      await executeSave();
+      // テンプレートが作れなくても練習ログは保存する。練習の保存が成功したあとで、
+      // テンプレートだけ作れなかった理由 (上限など) を知らせる (練習の保存も失敗したら出さない)
+      const saved = await executeSave();
+      if (templateError) {
+        console.error("テンプレート保存エラー:", templateError);
+        if (saved) {
+          const reason = toUserFacingMessage(templateError, "");
+          const savedNote = t("forms.practiceLog.templateSaveFailedButSaved");
+          Alert.alert(t("common.notice"), reason ? `${savedNote}\n${reason}` : savedNote);
+        }
+      }
     } catch (error) {
-      console.error("テンプレート保存エラー:", error);
+      console.error("練習保存エラー:", error);
       Alert.alert(
         t("common.error"),
         toUserFacingMessage(error, t("practice.mobile.saveFailed")),
@@ -1883,7 +1955,7 @@ export const PracticeTabFormScreen: React.FC = () => {
                       <Feather name="clock" size={16} color="#374151" />
                       <Text style={styles.timeButtonText}>
                         {menu.times && menu.times.length > 0
-                          ? t("practice.form.editTimes", { count: menu.times.length })
+                          ? t("practice.form.editTimes", { count: countEnteredPracticeTimes(menu.times) })
                           : t("practice.form.inputTimes")}
                       </Text>
                     </Pressable>
@@ -2159,7 +2231,7 @@ export const PracticeTabFormScreen: React.FC = () => {
         {!isEditMode && activeTab === "log" && (
           <Pressable
             style={styles.templateCheckboxRow}
-            onPress={() => setSaveAsTemplate((prev) => !prev)}
+            onPress={handleToggleSaveAsTemplate}
             disabled={isSaving}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: saveAsTemplate }}

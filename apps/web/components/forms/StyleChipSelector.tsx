@@ -3,7 +3,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { StyleOption } from "@/components/forms/record-log/types";
-import { styleIdToCodeKey, canStyleRelay, type StyleCodeKey } from "@/utils/swimStyle";
+import { styleIdToCodeKey, canStyleRelay, isStyleOptionValidForPool, type StyleCodeKey } from "@/utils/swimStyle";
 import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
 import { cn } from "@/utils/cn";
 import {
@@ -28,6 +28,8 @@ interface StyleChipSelectorProps {
   onToggleRelaying?: (next: boolean) => void;
   /** リレートグルのラベル */
   relayLabel?: string;
+  /** 水路 (0: 短水路 / 1: 長水路)。長水路では行わない種目 (25m・100m 個人メドレー) を出さない。未指定は全種目 */
+  poolType?: 0 | 1;
 }
 
 const chipClass = (active: boolean) =>
@@ -44,7 +46,7 @@ const chipClass = (active: boolean) =>
  * 一意性判定は nameJp 文字列ではなく CodeKey ベース。
  */
 export default function StyleChipSelector({
-  styles,
+  styles: allStyles,
   value,
   onChange,
   disabled = false,
@@ -52,8 +54,15 @@ export default function StyleChipSelector({
   isRelaying = false,
   onToggleRelaying,
   relayLabel,
+  poolType,
 }: StyleChipSelectorProps) {
   const tStyles = useTranslations("practice.styles");
+
+  // 水路で行わない種目は出さない。ただし選択中の種目 (既存データ) は残す
+  const styles =
+    poolType === undefined
+      ? allStyles
+      : allStyles.filter((s) => s.id.toString() === value || isStyleOptionValidForPool(s, poolType));
 
   const currentStyle = styles.find((s) => s.id.toString() === value);
   const raceDistance = currentStyle?.distance;

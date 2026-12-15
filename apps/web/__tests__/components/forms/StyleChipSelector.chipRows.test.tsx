@@ -200,3 +200,66 @@ describe("StyleChipSelector — セグメントスイッチ (グレーの枠 + �
     expect(blueTestIds(STROKE_ROW)).toEqual([]);
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D3 (2026-12-14): 水路 (poolType) を渡すと、長水路では行わない種目を出さない
+//   長水路 (1): 25m の距離 (25m しか無い距離) と 100m 個人メドレーを出さない。短水路 (0)・未指定は全部
+// =============================================================================
+describe("StyleChipSelector — 水路で選べる種目を絞る (v2 D3)", () => {
+  const FULL: StyleOption[] = [
+    { id: 1, nameJp: "25m自由形", distance: 25 },
+    { id: 2, nameJp: "50m自由形", distance: 50 },
+    { id: 3, nameJp: "100m自由形", distance: 100 },
+    { id: 4, nameJp: "200m自由形", distance: 200 },
+    { id: 8, nameJp: "25m平泳ぎ", distance: 25 },
+    { id: 10, nameJp: "100m平泳ぎ", distance: 100 },
+    { id: 12, nameJp: "25m背泳ぎ", distance: 25 },
+    { id: 14, nameJp: "100m背泳ぎ", distance: 100 },
+    { id: 16, nameJp: "25mバタフライ", distance: 25 },
+    { id: 18, nameJp: "100mバタフライ", distance: 100 },
+    { id: 20, nameJp: "100m個人メドレー", distance: 100 },
+    { id: 21, nameJp: "200m個人メドレー", distance: 200 },
+  ];
+  const renderPool = (value: string, poolType?: 0 | 1) =>
+    render(
+      <NextIntlClientProvider locale="ja" messages={messages as unknown as AbstractIntlMessages}>
+        <StyleChipSelector
+          styles={FULL}
+          value={value}
+          onChange={() => {}}
+          testIdPrefix={PREFIX}
+          {...(poolType === undefined ? {} : { poolType })}
+        />
+      </NextIntlClientProvider>,
+    );
+  const has = (testId: string) => screen.queryByTestId(testId) !== null;
+
+  it("長水路では 25m の距離チップを出さない", () => {
+    renderPool("2", 1);
+    expect(has(`${PREFIX}-distance-25`)).toBe(false);
+    expect(has(`${PREFIX}-distance-50`)).toBe(true);
+  });
+
+  it("長水路の 100m では個人メドレーのチップを出さない", () => {
+    renderPool("3", 1);
+    expect(has(`${PREFIX}-stroke-IM`)).toBe(false);
+    expect(has(`${PREFIX}-stroke-Fr`)).toBe(true);
+  });
+
+  it("長水路の 200m では個人メドレーを出す", () => {
+    renderPool("4", 1);
+    expect(has(`${PREFIX}-stroke-IM`)).toBe(true);
+  });
+
+  it("短水路・未指定では 25m と 100m 個人メドレーを出す", () => {
+    renderPool("3", 0);
+    expect(has(`${PREFIX}-distance-25`)).toBe(true);
+    expect(has(`${PREFIX}-stroke-IM`)).toBe(true);
+  });
+
+  it("水路を渡さなければ今までどおり全部出す", () => {
+    renderPool("3");
+    expect(has(`${PREFIX}-distance-25`)).toBe(true);
+    expect(has(`${PREFIX}-stroke-IM`)).toBe(true);
+  });
+});

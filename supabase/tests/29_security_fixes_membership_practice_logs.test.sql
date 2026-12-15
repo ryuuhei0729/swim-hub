@@ -4,7 +4,7 @@
 --   A (S1) チームの作成者が、他人を任意の role でチームに入れられない / guardian は運用者だけが作れる /
 --          team_id・user_id を書き換えられない
 --   B (S2) 除名されたメンバー (作成者を含む) が承認なしで復帰できない・権限を取り戻せない。
---          自分で退会した人は今までどおり戻れる
+--          自分で退会した人も reactivate_own_membership では戻れない (2026-12-14 から。再参加は承認制、48 番)
 --   C (S3) replace_practice_logs: チーム練習は現役の管理者だけ / 個人練習では他人のログを消さない /
 --          保護者名義・見えないタグを入れない
 --   D (S4) Free の件数上限 (タイム18件/ログ、スプリット3件/記録) をサーバーで守る。上限は入力者の Premium で決まる (代理入力も同じ)
@@ -262,7 +262,7 @@ select is(
     where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000009'),
   row(false, false)::text, 'B-14: B-14a の後も除名された人は非アクティブで、除名の印 (removed_at) も残る');
 
--- 自分で退会した人は、今までどおり自分で戻れる
+-- 自分で退会した人も、reactivate_own_membership では戻れない (2026-12-14 から再参加は承認制。詳細は 48 番)
 select public.qa_login_as('29290000-0000-4000-a000-000000000011');
 update public.team_memberships set is_active = false, left_at = current_date
 where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000011';
@@ -270,8 +270,8 @@ select is(
   (select removed_at from public.team_memberships
     where team_id = '29291000-0000-4000-a000-000000000002' and user_id = '29290000-0000-4000-a000-000000000011'),
   null, 'B-9: 自分で退会したときは removed_at が付かない');
-select is((public.reactivate_own_membership('29291000-0000-4000-a000-000000000002')->>'success')::boolean, true,
-  'B-10: 自分で退会した人は reactivate_own_membership で戻れる');
+select is((public.reactivate_own_membership('29291000-0000-4000-a000-000000000002')->>'success')::boolean, false,
+  'B-10: 自分で退会した人も reactivate_own_membership では戻れない (承認を飛ばさない)');
 select public.qa_logout();
 
 -- =============================================================================

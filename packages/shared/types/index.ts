@@ -48,3 +48,6 @@ export * from "./goalTargets";
 
 // チーム内フィードバック (大会記録へのフィードバック) 型
 export * from "./recordFeedback";
+
+// アカウント削除前の有料契約の状況
+export * from "./accountDelete";

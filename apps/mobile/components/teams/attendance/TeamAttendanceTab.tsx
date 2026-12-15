@@ -100,8 +100,7 @@ export function TeamAttendanceTab({ teamId, isAdminView }: TeamAttendanceTabProp
   );
 
   const handleAnswer = useCallback(
-    (item: AttendanceListItem, status: AttendanceStatus) => {
-      if (item.myAttendance?.status === status) return;
+    (item: AttendanceListItem, status: AttendanceStatus | null) => {
       void saveAnswer(item, { status, note: item.myAttendance?.note ?? "" });
     },
     [saveAnswer],

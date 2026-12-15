@@ -21,13 +21,11 @@ import { invalidateCalendarAfterSave } from "@/hooks/dayDetailQueries";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/providers/ToastProvider";
-import { hasPendingAchievementPrompt, requestStoreReviewOnce } from "@/lib/storeReview";
 import { useSafeInsets } from "@/hooks/useSafeInsets";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 import { getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import { useAuth } from "@/contexts/AuthProvider";
 import {
-  useCreateRecordMutation,
   useUpdateRecordMutation,
   useUpdateCompetitionMutation,
   useCompetitionsListQuery,
@@ -37,8 +35,7 @@ import {
 import { useRecordStore } from "@/stores/recordStore";
 import { useShallow } from "zustand/react/shallow";
 import { StyleAPI } from "@apps/shared/api/styles";
-import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
-import { createOrUpdateById } from "@apps/shared/utils/idempotentWrite";
+import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
 import { ImageUploader, ImageFile, ExistingImage } from "@/components/shared/ImageUploader";
@@ -50,8 +47,6 @@ import {
   resolveGalleryImages,
   mergeImagePaths,
 } from "@/utils/imageUpload";
-import { randomUUID } from "expo-crypto";
-import { uploadVideo } from "@/utils/videoUpload";
 import { localizedStyleName } from "@/utils/styleName";
 import { canRelay, getStyleOption } from "@/components/besttime/styleOptions";
 import { checkIsPremium, canUploadImage } from "@swim-hub/shared/utils/premium";
@@ -70,13 +65,13 @@ type RecordFormScreenRouteProp = RouteProp<MainStackParamList, "RecordForm">;
 type RecordFormScreenNavigationProp = NativeStackNavigationProp<MainStackParamList>;
 
 /**
- * 大会記録作成・編集画面
+ * 大会記録の編集画面 (新規作成の入口は無い。大会記録は大会フォームから作る)
  * 大会記録の基本情報（大会、種目、タイム、反応時間、スプリットタイム、メモ）を入力・編集
  */
 export const RecordFormScreen: React.FC = () => {
   const route = useRoute<RecordFormScreenRouteProp>();
   const navigation = useNavigation<RecordFormScreenNavigationProp>();
-  const { recordId, competitionId: routeCompetitionId } = route.params || {};
+  const { recordId, competitionId: routeCompetitionId } = route.params;
   const { supabase, user: authUser, subscription, getAccessToken } = useAuth();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -87,7 +82,6 @@ export const RecordFormScreen: React.FC = () => {
   // KeyboardAvoidingView の外側を SafeAreaView で包むとキーボード表示時に
   // インセットぶんの隙間が空くため、スクロール余白として足す方式を採る)。
   const insets = useSafeInsets();
-  const isEditMode = !!recordId;
   const isPremium = checkIsPremium(subscription);
 
   // Zustandストア
@@ -146,7 +140,7 @@ export const RecordFormScreen: React.FC = () => {
   );
 
   // 既存データの取得（編集モード時）
-  const [loadingRecord, setLoadingRecord] = useState(isEditMode);
+  const [loadingRecord, setLoadingRecord] = useState(true);
   const [styleList, setStyleList] = useState<Style[]>([]);
   const [loadingStyles, setLoadingStyles] = useState(true);
   const [competitions, setCompetitions] = useState<Competition[]>([]);
@@ -154,13 +148,13 @@ export const RecordFormScreen: React.FC = () => {
   // 大会未紐付けレコード（一括入力）の編集かどうか。編集対象読み込み完了後に確定する
   // (大会に紐づけない = CompetitionTabForm を使わず、この画面をそのまま再利用する)
   const isStandaloneRecord =
-    isEditMode && !routeCompetitionId && !loadingRecord && storeCompetitionId === null;
+    !routeCompetitionId && !loadingRecord && storeCompetitionId === null;
   // 編集対象レコードが読み込み時点で持っていた pool_type。大会未紐付けレコードは
   // 選択中の大会から pool_type を導出できないため保存時にそのまま使う。加えて、
   // 大会に紐付いてはいるが RLS 等で大会情報が取得できない編集時（退会済みチームの
   // 大会など）にも、記録自身の pool_type を維持するためのフォールバックとして使う。
   // 初期値の 0（=短水路）は「未読込」と区別が付かないため、fetchedRecord が読み込まれる
-  // までは参照しないこと（handleSave 側で isEditMode && fetchedRecord をガードにする）
+  // までは参照しないこと（handleSave 側で fetchedRecord をガードにする）
   const [loadedRecordPoolType, setLoadedRecordPoolType] = useState<PoolType>(0);
 
   // ドロップダウンピッカーの状態
@@ -193,8 +187,6 @@ export const RecordFormScreen: React.FC = () => {
   // 動画の状態管理
   const [existingVideoPath, setExistingVideoPath] = useState<string | null>(null);
   const [existingThumbnailPath, setExistingThumbnailPath] = useState<string | null>(null);
-  // 新規作成時：保存前に選択された動画アセット（URI + mimeType）を保留
-  const pendingVideoAssetRef = useRef<{ uri: string; mimeType?: string } | null>(null);
 
   // 秒数を表示用文字列に変換
   const formatSecondsToDisplay = (seconds: number): string => {
@@ -223,7 +215,7 @@ export const RecordFormScreen: React.FC = () => {
     isFetching: isFetchingFetchedRecord,
     isError: isFetchedRecordError,
     refetch: refetchFetchedRecord,
-  } = useRecordByIdQuery(supabase, isEditMode && recordId ? recordId : "");
+  } = useRecordByIdQuery(supabase, recordId);
 
   // 種目一覧を取得
   useEffect(() => {
@@ -251,14 +243,6 @@ export const RecordFormScreen: React.FC = () => {
     setCompetitions(competitionsData);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [competitionsKey]);
-
-  // routeCompetitionIdが渡された場合はストアに設定
-  useEffect(() => {
-    if (routeCompetitionId && !isEditMode) {
-      setCompetitionId(routeCompetitionId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeCompetitionId, isEditMode]);
 
   // 大会が選択されたら既存画像・大会名を ID 直指定で読み込む（Issue #48）。
   // dropdown 一覧 (useCompetitionsListQuery = RecordAPI.getCompetitions() の
@@ -313,32 +297,15 @@ export const RecordFormScreen: React.FC = () => {
   // 二重送信防止用のref
   const isSubmittingRef = useRef(false);
 
-  // 新規作成する記録の ID。最初の保存で決めて、再保存でも同じ ID を使う。
-  // 低速回線で「保存できたが応答が戻らなかった」後に再保存しても、同じ ID の行が
-  // 既にあることで判別でき、記録が二重に登録されない (createOrUpdateById)。
-  const draftRecordIdRef = useRef<string | null>(null);
-  // この画面で作成済みの記録 ID。スプリットタイム等の後続の保存で失敗して再保存したときは、
-  // 作成ではなく更新として扱う。
-  const createdRecordIdRef = useRef<string | null>(null);
-
-  // 編集モード切り替え・レコードID変更時に初期化フラグをリセット
+  // レコードID変更時に初期化フラグをリセットし、ロード中フラグを立てる（実際の初期化は下のeffectで行う）
   useEffect(() => {
-    if (!isEditMode || !recordId) {
-      hasInitializedForEdit.current = false;
-      initialize();
-      setLoadingRecord(false);
-      return;
-    }
-
-    // 編集モード開始時にロード中フラグを立てる（実際の初期化は下のeffectで行う）
     setLoadingRecord(true);
     hasInitializedForEdit.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditMode, recordId]);
+  }, [recordId]);
 
   // 編集モード時の初回初期化を一度だけ行う（recordId で直接解決したレコードを使う）
   useEffect(() => {
-    if (!isEditMode || !recordId || hasInitializedForEdit.current) {
+    if (hasInitializedForEdit.current) {
       return;
     }
     if (loadingFetchedRecord) return;
@@ -371,10 +338,9 @@ export const RecordFormScreen: React.FC = () => {
       setLoadingRecord(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchedRecord, loadingFetchedRecord, isEditMode, recordId]);
+  }, [fetchedRecord, loadingFetchedRecord, recordId]);
 
   // ミューテーション
-  const createMutation = useCreateRecordMutation(supabase);
   const updateMutation = useUpdateRecordMutation(supabase);
   const replaceSplitTimesMutation = useReplaceSplitTimesMutation(supabase);
   const updateCompetitionMutation = useUpdateCompetitionMutation(supabase);
@@ -500,14 +466,9 @@ export const RecordFormScreen: React.FC = () => {
 
         if (competitionError || !competition) {
           // 大会情報が取得できない場合（退会済みチームの大会など、RLS で
-          // competitions だけが参照できないケース）、編集モードで記録自身の
-          // pool_type が既知なら、その値を維持して保存を継続する。新規作成時は
-          // 維持すべき値が存在しないため従来どおり throw する
-          if (isEditMode && fetchedRecord) {
-            poolType = loadedRecordPoolType;
-          } else {
-            throw competitionError || new UserFacingError(t("recordMobile.competitionFetchFailed"));
-          }
+          // competitions だけが参照できないケース）は、記録自身の pool_type を
+          // 維持して保存を継続する
+          poolType = loadedRecordPoolType;
         } else {
           poolType = competition.pool_type as PoolType;
         }
@@ -523,58 +484,10 @@ export const RecordFormScreen: React.FC = () => {
         pool_type: poolType,
       };
 
-      let savedRecord;
-      // 編集中の記録、または前回の保存で作成済みの記録 (後続の保存に失敗して再保存しているケース)
-      const existingRecordId = (isEditMode && recordId) || createdRecordIdRef.current;
-      if (existingRecordId) {
-        // 更新
-        savedRecord = await updateMutation.mutateAsync({
-          id: existingRecordId,
-          updates: recordData,
-        });
-      } else {
-        // 作成 (ID をクライアントで決め、再保存でも二重登録しない)
-        if (!draftRecordIdRef.current) draftRecordIdRef.current = randomUUID();
-        const newRecordId = draftRecordIdRef.current;
-        savedRecord = await createOrUpdateById({
-          table: "records",
-          create: () => createMutation.mutateAsync({ ...recordData, id: newRecordId }),
-          update: () => updateMutation.mutateAsync({ id: newRecordId, updates: recordData }),
-        });
-        createdRecordIdRef.current = savedRecord.id;
-
-        // 新規作成時：保留中の動画をアップロード
-        if (pendingVideoAssetRef.current) {
-          // Supabase の read replica 反映を待つ (動画アップロード API が records を SELECT するため)
-          await new Promise((resolve) => setTimeout(resolve, 300));
-
-          const videoToken = await getAccessToken();
-          if (!videoToken) {
-            Alert.alert(
-              t("recordMobile.videoUploadFailedTitle"),
-              t("recordMobile.videoUploadFailedSession"),
-            );
-          } else {
-            try {
-              await uploadVideo({
-                type: "record",
-                id: savedRecord.id,
-                videoUri: pendingVideoAssetRef.current.uri,
-                mimeType: pendingVideoAssetRef.current.mimeType,
-                accessToken: videoToken,
-              });
-            } catch (err) {
-              console.error("動画アップロードエラー:", err);
-              const errorDetail = toUserFacingMessage(err, t("common.error"));
-              Alert.alert(
-                t("recordMobile.videoUploadFailedTitle"),
-                `${t("recordMobile.videoUploadFailedSaved")}\n\n${errorDetail}`,
-              );
-            }
-          }
-        }
-        pendingVideoAssetRef.current = null;
-      }
+      const savedRecord = await updateMutation.mutateAsync({
+        id: recordId,
+        updates: recordData,
+      });
 
       // スプリットタイムを保存（編集時は空配列でも置き換え、種目距離と同じsplitは除外）
       if (savedRecord) {
@@ -682,9 +595,6 @@ export const RecordFormScreen: React.FC = () => {
       // 成功: 前の画面に戻る
       reset();
       toast.success(t("common.savedToast"));
-      if (!isEditMode) {
-        void requestStoreReviewOnce(() => hasPendingAchievementPrompt(queryClient, supabase));
-      }
       navigation.goBack();
     } catch (error) {
       console.error("保存エラー:", error);
@@ -939,7 +849,7 @@ export const RecordFormScreen: React.FC = () => {
   }
 
   // 編集対象レコードが見つからない、または取得エラー
-  if (isEditMode && !fetchedRecord) {
+  if (!fetchedRecord) {
     // エラー表示からのリトライ中は isLoading (初回ロード専用) が false のままなので、
     // isFetching で明示的にリトライ中インジケータへ切り替える
     // (出さないと、リトライを押しても同じエラー表示が続き、成功した瞬間に唐突に
@@ -1311,9 +1221,6 @@ export const RecordFormScreen: React.FC = () => {
               existingVideoPath={existingVideoPath}
               existingThumbnailPath={existingThumbnailPath}
               isPremium={isPremium}
-              onPendingVideoAsset={(asset) => {
-                pendingVideoAssetRef.current = asset;
-              }}
               onUploadComplete={(vPath, tPath) => {
                 setExistingVideoPath(vPath);
                 setExistingThumbnailPath(tPath);

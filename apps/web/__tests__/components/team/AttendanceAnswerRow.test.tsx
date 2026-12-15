@@ -45,7 +45,9 @@ function renderRow(item: MyAttendanceItem, locale: "ja" | "en" = "ja") {
 }
 
 describe("AttendanceAnswerRow の備考", () => {
-  it("備考を入れて、選択中の「出席」をもう一度押すと備考を保存する", async () => {
+  // v2 D5 (2026-12-14) で仕様が変わった: 選択中のボタンをもう一度押すと未回答 (status = null) に戻す。
+  // 以前は「備考を保存する (ステータスはそのまま)」だった
+  it("備考を入れて、選択中の「出席」をもう一度押すと、未回答に戻して備考を保存する", async () => {
     const user = userEvent.setup();
     const { onSave } = renderRow({ event, myAttendance: attendance("present", null) });
 
@@ -53,7 +55,7 @@ describe("AttendanceAnswerRow の備考", () => {
     await user.click(screen.getByRole("button", { name: "出席" }));
 
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0]![1]).toEqual({ status: "present", note: "遅れます" });
+    expect(onSave.mock.calls[0]![1]).toEqual({ status: null, note: "遅れます" });
   });
 
   it("備考欄から同じ行のボタンへ移り、押さずに行の外へ出たら備考を保存する", async () => {
@@ -99,13 +101,26 @@ describe("AttendanceAnswerRow の備考", () => {
     expect(onSave.mock.calls[0]![1]).toEqual({ status: "present", note: "そのまま!" });
   });
 
-  it("選択中のボタンを押しても、備考が変わっていなければ保存しない", async () => {
+  // v2 D5 (2026-12-14) で仕様が反転: 以前は「選択中のボタンを押しても、備考が変わっていなければ保存しない」
+  it("選択中のボタンを押すと、未回答 (status = null) に戻す。備考は残す", async () => {
     const user = userEvent.setup();
-    const { onSave } = renderRow({ event, myAttendance: attendance("present", null) });
+    const { onSave } = renderRow({ event, myAttendance: attendance("absent", "試験") });
+
+    await user.click(screen.getByRole("button", { name: "欠席" }));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![1]).toEqual({ status: null, note: "試験" });
+  });
+
+  it("締切後のイベントでも、選択中のボタンを押すと未回答に戻す (締切後の確認は保存側が持つ)", async () => {
+    const user = userEvent.setup();
+    const closedEvent = { ...event, attendance_status: "closed" } as unknown as TeamEvent;
+    const { onSave } = renderRow({ event: closedEvent, myAttendance: attendance("present", null) });
 
     await user.click(screen.getByRole("button", { name: "出席" }));
 
-    expect(onSave).not.toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![1]).toEqual(expect.objectContaining({ status: null }));
   });
 });
 

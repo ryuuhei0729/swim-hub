@@ -440,3 +440,74 @@ describe("saveStyleRecords — リアクションタイムの範囲", () => {
     expect(rtByUser).toEqual({ A: 0.65, B: -1, C: 2 });
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D4 (2026-12-14): 行は残っているのにタイムを空にした既存記録 (保存すると削除される)
+//   書き込む前に確認を求める。全員分を消すときの確認 (deleteAllNeedsConfirmation) と 1 つのダイアログにまとめる。
+//   (QA が Phase A で決めた形。mobile は teamRecordBulk.deleteAllRecords.test.ts)
+//     - 一部の既存記録のタイムが空 → SaveStyleRecordsValidationError("deleteClearedNeedsConfirmation")
+//     - 全部消える → 今までどおり "deleteAllNeedsConfirmation" (params.count)
+//     - どちらも error.memberNames に、削除される選手名 (行の順・重複なし) を持たせる
+//     - 確認のフラグは 1 つ (allowDeleteAll) のまま
+// =============================================================================
+describe("saveStyleRecords — タイムを空にした既存記録の確認 (v2 D4)", () => {
+  const named = (id: string, name: string, time: number) => ({ ...row(id, `u-${id}`, time), memberName: name });
+
+  it("一部の既存記録のタイムを空にして保存すると、何も書かずに確認を求め、削除される選手名を渡す", async () => {
+    const { db, save } = setup();
+    db.tables.records!.push({ id: "rec-1", user_id: "u-rec-1", style_id: 2 }, { id: "rec-2", user_id: "u-rec-2", style_id: 2 });
+
+    const error = await save(individual([named("rec-1", "佐藤", 0), named("rec-2", "田中", 30.1)]), [
+      { id: "rec-1", is_relaying: false },
+      { id: "rec-2", is_relaying: false },
+    ]).catch((e) => e);
+
+    expect(error).toBeInstanceOf(SaveStyleRecordsValidationError);
+    expect((error as SaveStyleRecordsValidationError).code).toBe("deleteClearedNeedsConfirmation");
+    expect((error as unknown as { memberNames: string[] }).memberNames).toEqual(["佐藤"]);
+    expect(db.tables.records).toHaveLength(2);
+  });
+
+  it("確認で了承したら (allowDeleteAll) タイムを空にした記録だけを消し、他は残す", async () => {
+    const { db, save } = setup();
+    db.tables.records!.push({ id: "rec-1", user_id: "u-rec-1", style_id: 2 }, { id: "rec-2", user_id: "u-rec-2", style_id: 2 });
+
+    const result = await save(
+      individual([named("rec-1", "佐藤", 0), named("rec-2", "田中", 30.1)]),
+      [
+        { id: "rec-1", is_relaying: false },
+        { id: "rec-2", is_relaying: false },
+      ],
+      { allowDeleteAll: true },
+    );
+
+    expect(result.hasError).toBe(false);
+    expect(db.tables.records!.map((r) => r.id)).toEqual(["rec-2"]);
+  });
+
+  it("全員のタイムを空にしたときは deleteAllNeedsConfirmation の 1 つの確認にまとめ、選手名も渡す", async () => {
+    const { db, save } = setup();
+    db.tables.records!.push({ id: "rec-1", user_id: "u-rec-1", style_id: 2 }, { id: "rec-2", user_id: "u-rec-2", style_id: 2 });
+
+    const error = await save(individual([named("rec-1", "佐藤", 0), named("rec-2", "田中", 0)]), [
+      { id: "rec-1", is_relaying: false },
+      { id: "rec-2", is_relaying: false },
+    ]).catch((e) => e);
+
+    expect((error as SaveStyleRecordsValidationError).code).toBe("deleteAllNeedsConfirmation");
+    expect((error as unknown as { memberNames: string[] }).memberNames).toEqual(["佐藤", "田中"]);
+    expect(db.tables.records).toHaveLength(2);
+  });
+
+  it("新規の行のタイムが空なのは確認しない (今までどおり無視して保存)", async () => {
+    const { db, save } = setup();
+    db.tables.records!.push({ id: "rec-2", user_id: "u-rec-2", style_id: 2 });
+
+    const result = await save(individual([named("row-new", "鈴木", 0), named("rec-2", "田中", 30.1)]), [
+      { id: "rec-2", is_relaying: false },
+    ]);
+
+    expect(result.hasError).toBe(false);
+    expect(db.tables.records!.map((r) => r.id)).toEqual(["rec-2"]);
+  });
+});

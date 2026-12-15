@@ -1,10 +1,9 @@
 // =============================================================================
-// 大会記録用統合Zustandストア (Form + Filter) - モバイル版
+// 大会記録フォーム用Zustandストア - モバイル版
 // =============================================================================
 
 import type { RecordWithDetails } from "@swim-hub/shared/types";
 import { create } from "zustand";
-import type { RecordRelayFilterMode, RecordSortBy, RecordSortOrder } from "@/utils/recordFilter";
 
 // -----------------------------------------------------------------------------
 // Types
@@ -38,21 +37,6 @@ interface RecordFormState {
   };
 }
 
-interface RecordFilterState {
-  // フィルター条件(グループ間 AND・グループ内 OR。ボトムシートでドラフト編集→適用でコミットされる)
-  filterDistances: string[];
-  filterStyles: string[];
-  filterCompetitionNames: string[];
-  filterPlaces: string[];
-  /** "" = すべて, "short" | "long" */
-  filterPoolType: string;
-  filterRelayMode: RecordRelayFilterMode;
-
-  // ソート設定
-  sortBy: RecordSortBy;
-  sortOrder: RecordSortOrder;
-}
-
 interface RecordFormActions {
   // データ操作
   setCompetitionId: (competitionId: string | null) => void;
@@ -74,27 +58,10 @@ interface RecordFormActions {
   resetForm: () => void;
 }
 
-interface RecordFilterActions {
-  // フィルター操作
-  setFilterDistances: (distances: string[]) => void;
-  setFilterStyles: (styles: string[]) => void;
-  setFilterCompetitionNames: (names: string[]) => void;
-  setFilterPlaces: (places: string[]) => void;
-  setFilterPoolType: (poolType: string) => void;
-  setFilterRelayMode: (mode: RecordRelayFilterMode) => void;
-
-  // ソート操作
-  setSortBy: (sortBy: RecordSortBy) => void;
-  setSortOrder: (sortOrder: RecordSortOrder) => void;
-
-  resetFilter: () => void;
-}
-
-type RecordState = RecordFormState & RecordFilterState;
-type RecordActions = RecordFormActions &
-  RecordFilterActions & {
-    reset: () => void;
-  };
+type RecordState = RecordFormState;
+type RecordActions = RecordFormActions & {
+  reset: () => void;
+};
 
 // -----------------------------------------------------------------------------
 // Initial State
@@ -112,21 +79,7 @@ const initialFormState: RecordFormState = {
   errors: {},
 };
 
-const initialFilterState: RecordFilterState = {
-  filterDistances: [],
-  filterStyles: [],
-  filterCompetitionNames: [],
-  filterPlaces: [],
-  filterPoolType: "",
-  filterRelayMode: "all",
-  sortBy: "date",
-  sortOrder: "desc",
-};
-
-const initialState: RecordState = {
-  ...initialFormState,
-  ...initialFilterState,
-};
+const initialState: RecordState = initialFormState;
 
 // -----------------------------------------------------------------------------
 // Store
@@ -195,20 +148,6 @@ export const useRecordStore = create<RecordState & RecordActions>()((set) => ({
   },
 
   resetForm: () => set(initialFormState),
-
-  // ---------------------------------------------------------------------------
-  // Filter: 操作
-  // ---------------------------------------------------------------------------
-  setFilterDistances: (distances) => set({ filterDistances: distances }),
-  setFilterStyles: (styles) => set({ filterStyles: styles }),
-  setFilterCompetitionNames: (names) => set({ filterCompetitionNames: names }),
-  setFilterPlaces: (places) => set({ filterPlaces: places }),
-  setFilterPoolType: (poolType) => set({ filterPoolType: poolType }),
-  setFilterRelayMode: (mode) => set({ filterRelayMode: mode }),
-  setSortBy: (sortBy) => set({ sortBy }),
-  setSortOrder: (sortOrder) => set({ sortOrder }),
-
-  resetFilter: () => set(initialFilterState),
 
   // ---------------------------------------------------------------------------
   // 全体リセット

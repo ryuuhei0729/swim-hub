@@ -30,11 +30,14 @@ export default function TeamJoinModal({ isOpen, onClose, onSuccess }: TeamJoinMo
       setIsLoading(true);
       setError(null);
 
-      // Server Action経由でチームに参加（既存メンバーシップチェックと再アクティブ化も含む）
+      // Server Action経由でチームに参加申請（新規・除名・却下・自己脱退からの再参加はいずれも承認待ちになる）
       const result = await joinTeam(inviteId);
 
       if (!result.success) {
-        throw new Error(result.error || t("joinModal.joinFailed"));
+        // result.error はサーバーアクションが表示言語の文言 (コードの文言か汎用の fallback) に
+        // 畳んでから返したもの。生の DB メッセージは含まれないので、そのまま表示する
+        setError(result.error || t("joinModal.joinFailed"));
+        return;
       }
 
       // 成功時の処理（team_idを取得するために、membershipから取得）

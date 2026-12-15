@@ -29,8 +29,7 @@ import { Alert } from "react-native";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 // expo-auth-session / expo-web-browser: useSafeInsets 等の依存チェーン経由で
-// vitest のモジュール解決過程に引き込まれる可能性があるためスタブ化する
-// (components/practices/__tests__/PracticeLogItem.test.tsx と同一パターン)。
+// vitest のモジュール解決過程に引き込まれる可能性があるためスタブ化する。
 vi.mock("expo-auth-session", () => ({
   makeRedirectUri: vi.fn(() => "swimhub://auth/callback"),
   ResponseType: { Token: "token", Code: "code" },

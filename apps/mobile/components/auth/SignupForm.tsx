@@ -16,7 +16,9 @@ import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidin
 import { GenderToggle } from "@/components/ui/GenderToggle";
 import { BirthdayInput } from "@/components/ui/BirthdayInput";
 import { LegalAgreement } from "@/components/auth/LegalAgreement";
-import { validatePassword, type PasswordChecks } from "@/utils/validatePassword";
+import { validatePasswordStrength, validateDisplayName } from "@swim-hub/shared/utils/validators";
+import { displayNameErrorMessage } from "@/utils/displayNameError";
+import { PasswordRequirementsList } from "@/components/auth/PasswordRequirementsList";
 
 interface SignupFormProps {
   onSuccess?: () => void;
@@ -100,14 +102,15 @@ export const SignupForm: React.FC<SignupFormProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const passwordValidation = useMemo(() => validatePassword(password), [password]);
+  const passwordValidation = useMemo(() => validatePasswordStrength(password), [password]);
 
   const { signUp } = useAuth();
   const { t } = useTranslation();
 
   const validateForm = (): boolean => {
-    if (!name.trim()) {
-      setError(t("auth.validation.nameRequired"));
+    const nameResult = validateDisplayName(name);
+    if (!nameResult.valid) {
+      setError(displayNameErrorMessage(t, nameResult.reason ?? "empty", "auth.validation.nameRequired"));
       return false;
     }
 
@@ -169,7 +172,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({
     setMessage(null);
 
     try {
-      const { error } = await signUp(email, password, name, gender, birthday || undefined);
+      const { error } = await signUp(email, password, name.trim(), gender, birthday || undefined);
       if (error) {
         setError(formatSignupError(t, error));
       } else {
@@ -313,37 +316,6 @@ export const SignupForm: React.FC<SignupFormProps> = ({
   );
 };
 
-function PasswordRequirementsList({ checks }: { checks: PasswordChecks }) {
-  const { t } = useTranslation();
-  const items: { key: keyof PasswordChecks; labelKey: string }[] = [
-    { key: "minLength", labelKey: "auth.passwordRequirements.minLength" },
-    { key: "lowercase", labelKey: "auth.passwordRequirements.lowercase" },
-    { key: "uppercase", labelKey: "auth.passwordRequirements.uppercase" },
-    { key: "digit", labelKey: "auth.passwordRequirements.digit" },
-    { key: "symbol", labelKey: "auth.passwordRequirements.symbol" },
-  ];
-  return (
-    <View style={styles.requirements}>
-      <Text style={styles.requirementsTitle}>{t("auth.passwordRequirements.title")}</Text>
-      {items.map(({ key, labelKey }) => {
-        const met = checks[key];
-        return (
-          <View key={key} style={styles.requirementRow}>
-            <Ionicons
-              name={met ? "checkmark-circle" : "ellipse-outline"}
-              size={14}
-              color={met ? "#10B981" : "#9CA3AF"}
-            />
-            <Text style={[styles.requirementText, met && styles.requirementTextMet]}>
-              {t(labelKey)}
-            </Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
@@ -450,27 +422,5 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "600",
-  },
-  requirements: {
-    marginTop: 8,
-    gap: 4,
-  },
-  requirementsTitle: {
-    fontSize: 12,
-    color: "#6B7280",
-    fontWeight: "500",
-    marginBottom: 2,
-  },
-  requirementRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  requirementText: {
-    fontSize: 12,
-    color: "#9CA3AF",
-  },
-  requirementTextMet: {
-    color: "#10B981",
   },
 });

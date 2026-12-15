@@ -1,5 +1,6 @@
 import i18next from "i18next";
 import { parseTimeFlexible } from "@apps/shared/utils/time";
+import { isStyleValidForPool } from "@swim-hub/shared/utils/bestTimeInputGrid";
 
 // =============================================================================
 // 型定義
@@ -99,9 +100,7 @@ export function genKey(): string {
  * 25m 種目と 100m 個人メドレーは長水路では実施されない。
  */
 export function isValidForLongCourse(style: StyleOption): boolean {
-  if (style.distance === 25) return false;
-  if (style.styleKey === "IM" && style.distance === 100) return false;
-  return true;
+  return isStyleValidForPool(style.id, 1);
 }
 
 /**

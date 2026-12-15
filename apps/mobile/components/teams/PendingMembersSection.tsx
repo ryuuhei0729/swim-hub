@@ -100,7 +100,13 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({ te
     );
   }
 
-  const members = pendingMembers ?? [];
+  const appliedAtOf = (m: { joined_at?: string | null; created_at?: string | null }) =>
+    m.joined_at ?? m.created_at ?? null;
+  const members = [...(pendingMembers ?? [])].sort((a, b) => {
+    const ta = appliedAtOf(a);
+    const tb = appliedAtOf(b);
+    return (tb ? Date.parse(tb) || 0 : 0) - (ta ? Date.parse(ta) || 0 : 0);
+  });
 
   if (members.length === 0) {
     return (
@@ -131,10 +137,10 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({ te
               </View>
               <View style={styles.memberTextBlock}>
                 <Text style={styles.memberName}>{memberName}</Text>
-                {item.created_at && isValid(parseISO(item.created_at)) && (
+                {appliedAtOf(item) && isValid(parseISO(appliedAtOf(item) as string)) && (
                   <Text style={styles.memberAppliedAt}>
                     {t("teams.pending.appliedAtLabel")}{" "}
-                    {format(parseISO(item.created_at), "yyyy/MM/dd")}
+                    {format(parseISO(appliedAtOf(item) as string), "yyyy/MM/dd")}
                   </Text>
                 )}
               </View>

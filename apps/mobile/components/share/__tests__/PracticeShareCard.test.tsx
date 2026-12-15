@@ -34,8 +34,7 @@ import jaMessages from "@apps/shared/messages/ja.json";
 
 // expo-auth-session / expo-web-browser: PracticeShareCard → CompetitionShareCard →
 // BestTimeBadge → contexts/AuthProvider → google-auth.ts という依存チェーン経由で
-// vitest のモジュール解決過程に引き込まれるためスタブ化する
-// (components/practices/__tests__/PracticeLogItem.test.tsx と同一パターン)。
+// vitest のモジュール解決過程に引き込まれるためスタブ化する。
 vi.mock("expo-auth-session", () => ({
   makeRedirectUri: vi.fn(() => "swimhub://auth/callback"),
   ResponseType: { Token: "token", Code: "code" },

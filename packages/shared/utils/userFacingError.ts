@@ -16,10 +16,63 @@ import { detectPlanLimitError, type PlanLimitKind } from "./planLimitError";
  * 使うことで、UI 側は `instanceof UserFacingError` で安全に判定できる。
  */
 export class UserFacingError extends Error {
-  constructor(message: string) {
+  /**
+   * 各言語の文言に引き当てるコード (messages の `errors.userFacing.<code>`)。
+   * message は日本語の既定文言で、コードが無い・引き当てられないときに出す。
+   */
+  readonly code?: UserFacingErrorCode;
+
+  constructor(message: string, code?: UserFacingErrorCode) {
     super(message);
     this.name = "UserFacingError";
+    this.code = code;
   }
+}
+
+/** UserFacingError に持たせるコードの一覧 (messages の `errors.userFacing.<code>` に 5 言語ある) */
+export const USER_FACING_ERROR_CODES = [
+  // 参加 RPC (request_join_team) が返す code
+  "authRequired",
+  "invalidInviteCode",
+  "alreadyMember",
+  "alreadyPending",
+  "joinFailed",
+  "internalError",
+  // 共有 API
+  "teamAccessDenied",
+  "adminRequired",
+  "membershipNotFound",
+  "onlyPendingCanBeApproved",
+  "onlyPendingCanBeRejected",
+  "announcementEndBeforeNow",
+  "announcementEndBeforeStart",
+  "announcementNotFound",
+  "bulkRegisterPracticeFailed",
+  "bulkRegisterCompetitionFailed",
+] as const;
+
+export type UserFacingErrorCode = (typeof USER_FACING_ERROR_CODES)[number];
+
+/** 文字列が UserFacingError のコードか */
+export function isUserFacingErrorCode(value: unknown): value is UserFacingErrorCode {
+  return typeof value === "string" && (USER_FACING_ERROR_CODES as readonly string[]).includes(value);
+}
+
+/** コードに対応する messages のキー (web のサーバーアクションでも getTranslations で引ける) */
+export function userFacingErrorMessageKey(code: UserFacingErrorCode): string {
+  return `errors.userFacing.${code}`;
+}
+
+/** コードに対応する文言を返す関数 (null なら message を使う) */
+export type UserFacingErrorMessageResolver = (code: UserFacingErrorCode) => string | null;
+
+let userFacingMessageResolver: UserFacingErrorMessageResolver | null = null;
+
+/** アプリ起動時 (web はロケールが決まった後) に、コード → 各言語の文言の引き当てを登録する */
+export function configureUserFacingErrorMessage(
+  resolver: UserFacingErrorMessageResolver | null,
+): void {
+  userFacingMessageResolver = resolver;
 }
 
 /**
@@ -33,7 +86,13 @@ export class UserFacingError extends Error {
  * @param fallback - ユーザー提示用メッセージが無い場合に表示する汎用メッセージ
  */
 export function toUserFacingMessage(error: unknown, fallback: string): string {
-  if (error instanceof UserFacingError) return error.message;
+  if (error instanceof UserFacingError) {
+    if (error.code && userFacingMessageResolver) {
+      const localized = userFacingMessageResolver(error.code);
+      if (localized) return localized;
+    }
+    return error.message;
+  }
   // DB が Free の件数上限で拒否したエラーは、アプリの上限メッセージにする (planLimitError.ts)
   const limitKind = planLimitMessageResolver ? detectPlanLimitError(error) : null;
   if (limitKind) {

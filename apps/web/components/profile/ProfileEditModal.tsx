@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useTranslations } from "next-intl";
+import { DISPLAY_NAME_MAX_LENGTH, validateDisplayName } from "@apps/shared/utils/validators";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import BirthdayInput from "@/components/ui/BirthdayInput";
@@ -30,6 +31,7 @@ export default function ProfileEditModal({
 }: ProfileEditModalProps) {
   const t = useTranslations("mypage.profileEdit");
   const tCommon = useTranslations("common");
+  const tNameValidation = useTranslations("onboarding.step2.validation");
   const [formData, setFormData] = useState({
     name: "",
     birthday: "",
@@ -69,8 +71,18 @@ export default function ProfileEditModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!formData.name.trim()) {
+    // 新規登録・オンボーディングと同じ規則。既存の名前が規則違反の人は、ここで直してもらう
+    const nameResult = validateDisplayName(formData.name);
+    if (nameResult.reason === "empty") {
       setError(t("nameRequired"));
+      return;
+    }
+    if (nameResult.reason === "email") {
+      setError(tNameValidation("nameEmailFormat"));
+      return;
+    }
+    if (nameResult.reason === "tooLong") {
+      setError(tNameValidation("nameTooLong", { max: DISPLAY_NAME_MAX_LENGTH }));
       return;
     }
 

@@ -382,9 +382,11 @@ export function useMemberAnswerEditor(teamId: string) {
     async (
       event: TeamEvent,
       target: { userId: string; attendanceId: string | null; note: string },
-      status: AttendanceStatus,
+      /** null = 未回答に戻す (行は消さず、備考も残す) */
+      status: AttendanceStatus | null,
     ): Promise<boolean> => {
       try {
+        if (status === null && !target.attendanceId) return true;
         if (target.attendanceId) {
           await attendanceAPI.updateAttendance(target.attendanceId, { status });
         } else {

@@ -55,3 +55,9 @@ export function formatYen(value: number): string {
     Math.round(value),
   );
 }
+
+/** メンバーシップの在籍列。承認待ち (pending) は is_active=false だが退会ではない */
+export function formatMembershipPresence(membership: { status: string; is_active: boolean }): string {
+  if (membership.status === "pending") return "承認待ち";
+  return membership.is_active ? "在籍中" : "退会";
+}

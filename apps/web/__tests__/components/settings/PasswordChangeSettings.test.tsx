@@ -86,15 +86,47 @@ describe("PasswordChangeSettings (D2)", () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
-  it("[V-D2-03b] 境界値: ちょうど6文字なら送信ボタンが有効になる", async () => {
+  // v2 D7 (2026-12-14) で書き換え: 以前は「6 文字 (abc123) なら有効」。今は新規登録と同じ条件
+  // (6 文字以上・小文字・大文字・数字・記号) をすべて満たしたときだけ有効
+  it("[V-D2-03b] 境界値: 条件をすべて満たすちょうど6文字 (Abc12!) なら送信ボタンが有効になる", async () => {
     const user = userEvent.setup();
     render(<PasswordChangeSettings />);
     await user.click(screen.getByRole("button", { name: /パスワード/ }));
 
-    await user.type(screen.getByLabelText(/新しいパスワード/), "abc123");
-    await user.type(screen.getByLabelText(/パスワード確認/), "abc123");
+    await user.type(screen.getByLabelText(/新しいパスワード/), "Abc12!");
+    await user.type(screen.getByLabelText(/パスワード確認/), "Abc12!");
 
     expect(screen.getByRole("button", { name: "パスワードを更新" })).not.toBeDisabled();
+  });
+
+  it.each([
+    ["大文字と記号が無い", "abc123"],
+    ["記号が無い", "Abc123"],
+    ["大文字が無い", "abc12!"],
+    ["数字が無い", "Abcde!"],
+    ["小文字が無い", "ABC12!"],
+  ])("[V-D2-03c] (v2 D7) %s (%s) と送信できない", async (_label, password) => {
+    const user = userEvent.setup();
+    render(<PasswordChangeSettings />);
+    await user.click(screen.getByRole("button", { name: /パスワード/ }));
+
+    await user.type(screen.getByLabelText(/新しいパスワード/), password);
+    await user.type(screen.getByLabelText(/パスワード確認/), password);
+    const submitButton = screen.getByRole("button", { name: "パスワードを更新" });
+    if (!(submitButton as HTMLButtonElement).disabled) await user.click(submitButton);
+
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("[V-D2-03d] (v2 D7) 新規登録と同じ条件のチェックリストを出す", async () => {
+    const user = userEvent.setup();
+    render(<PasswordChangeSettings />);
+    await user.click(screen.getByRole("button", { name: /パスワード/ }));
+    await user.type(screen.getByLabelText(/新しいパスワード/), "abc");
+
+    for (const label of ["6文字以上", "小文字を含む", "大文字を含む", "数字を含む", "記号を含む"]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
   });
 
   it("[V-D2-04] パスワード不一致の場合は送信できない (disabled または送信ブロック)", async () => {
@@ -117,13 +149,13 @@ describe("PasswordChangeSettings (D2)", () => {
     render(<PasswordChangeSettings />);
     await user.click(screen.getByRole("button", { name: /パスワード/ }));
 
-    await user.type(screen.getByLabelText(/新しいパスワード/), "newpass123");
-    await user.type(screen.getByLabelText(/パスワード確認/), "newpass123");
+    await user.type(screen.getByLabelText(/新しいパスワード/), "NewPass1!");
+    await user.type(screen.getByLabelText(/パスワード確認/), "NewPass1!");
     await user.click(screen.getByRole("button", { name: "パスワードを更新" }));
 
     await waitFor(() => {
       expect(mocks.updateUser).toHaveBeenCalledWith(
-        expect.objectContaining({ password: "newpass123" }),
+        expect.objectContaining({ password: "NewPass1!" }),
       );
     });
     expect(await screen.findByText("パスワードを正常に更新しました")).toBeInTheDocument();
@@ -135,8 +167,8 @@ describe("PasswordChangeSettings (D2)", () => {
     render(<PasswordChangeSettings />);
     await user.click(screen.getByRole("button", { name: /パスワード/ }));
 
-    await user.type(screen.getByLabelText(/新しいパスワード/), "newpass123");
-    await user.type(screen.getByLabelText(/パスワード確認/), "newpass123");
+    await user.type(screen.getByLabelText(/新しいパスワード/), "NewPass1!");
+    await user.type(screen.getByLabelText(/パスワード確認/), "NewPass1!");
     await user.click(screen.getByRole("button", { name: "パスワードを更新" }));
 
     expect(await screen.findByText("パスワードの更新に失敗しました")).toBeInTheDocument();

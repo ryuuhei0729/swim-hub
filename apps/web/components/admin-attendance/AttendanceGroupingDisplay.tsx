@@ -14,9 +14,9 @@ interface AttendanceGroupingDisplayProps {
   /**
    * 管理者ビュー: メンバーの回答を代わりに変更する。指定したときだけ各メンバー
    * (自分以外) に「変更」を出す (mobile の AttendanceEventModal と同じ。swimhub-tasks #61)。
-   * 失敗したら例外を投げる
+   * 今の回答をもう一度選ぶと status = null (未回答) に戻す。失敗したら例外を投げる
    */
-  onChangeMemberStatus?: (target: MemberAnswerTarget, status: AttendanceStatus) => Promise<void>;
+  onChangeMemberStatus?: (target: MemberAnswerTarget, status: AttendanceStatus | null) => Promise<void>;
   /** 自分には「変更」を出さない (自分の回答は出欠タブの一覧から) */
   currentUserId?: string;
 }
@@ -103,16 +103,14 @@ export function AttendanceGroupingDisplay({
   const handleChange = async (userId: string, status: AttendanceStatus) => {
     if (!onChangeMemberStatus || savingUserId) return;
     const row = rowByUserId.get(userId);
-    if (row?.status === status) {
-      setEditingUserId(null);
-      return;
-    }
+    // 今の回答をもう一度選んだら未回答に戻す (行は消さず、備考は残す)
+    const nextStatus = row?.status === status ? null : status;
     setSavingUserId(userId);
     setEditError(null);
     try {
       await onChangeMemberStatus(
         { userId, attendanceId: row?.id || null, note: row?.note ?? null },
-        status,
+        nextStatus,
       );
       setEditingUserId(null);
     } catch (err) {

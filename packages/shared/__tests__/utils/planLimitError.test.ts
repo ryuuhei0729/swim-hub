@@ -74,3 +74,34 @@ describe("toUserFacingMessage と上限エラー", () => {
     expect(toUserFacingMessage(new UserFacingError("practice_times limit"), "x")).toBe("practice_times limit");
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D2 (2026-12-14): 練習ログテンプレートの 10 件上限 (DB トリガの HINT template_limit)
+//   を、共有の判別で "practice_log_templates" として引き当てる
+// =============================================================================
+describe("detectPlanLimitError: テンプレートの上限 (v2 D2)", () => {
+  it("hint = template_limit は practice_log_templates", () => {
+    expect(
+      detectPlanLimitError({ code: "23514", message: "TEMPLATE_LIMIT: practice_log_templates", hint: "template_limit" }),
+    ).toBe("practice_log_templates");
+  });
+
+  it("hint が無くても、メッセージに識別子 template_limit が語として入っていれば practice_log_templates", () => {
+    expect(detectPlanLimitError({ code: "P0001", message: "template_limit (10 templates per user)" })).toBe(
+      "practice_log_templates",
+    );
+  });
+
+  it("対照: 練習タイムの上限は今までどおり practice_times", () => {
+    expect(detectPlanLimitError({ hint: "practice_time_limit" })).toBe("practice_times");
+  });
+
+  it("対照: テンプレート表の RLS 拒否 (hint 無し・42501) は上限とみなさない", () => {
+    expect(
+      detectPlanLimitError({
+        code: "42501",
+        message: 'new row violates row-level security policy for table "practice_log_templates"',
+      }),
+    ).toBeNull();
+  });
+});

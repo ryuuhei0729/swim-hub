@@ -353,3 +353,55 @@ export function validateAll(validations: ValidationResult[]): ValidationResult {
   }
   return success();
 }
+
+// =============================================================================
+// パスワード・表示名 (新規登録・オンボーディング・プロフィール編集・パスワード変更で共通)
+// ログインには使わない (既存の 6 文字のパスワードでも入れること)
+// =============================================================================
+
+export type PasswordChecks = {
+  minLength: boolean;
+  lowercase: boolean;
+  uppercase: boolean;
+  digit: boolean;
+  symbol: boolean;
+};
+
+export type PasswordStrengthResult = {
+  valid: boolean;
+  checks: PasswordChecks;
+};
+
+/** 6 文字以上・小文字・大文字・数字・記号 (英数字以外) をすべて含むか */
+export function validatePasswordStrength(password: string): PasswordStrengthResult {
+  const checks: PasswordChecks = {
+    minLength: password.length >= 6,
+    lowercase: /[a-z]/.test(password),
+    uppercase: /[A-Z]/.test(password),
+    digit: /\d/.test(password),
+    symbol: /[^a-zA-Z0-9]/.test(password),
+  };
+  return { valid: Object.values(checks).every(Boolean), checks };
+}
+
+/** メールアドレスの形 (表示名に入れさせない) */
+export const DISPLAY_NAME_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const DISPLAY_NAME_MAX_LENGTH = 50;
+
+export type DisplayNameInvalidReason = "empty" | "email" | "tooLong";
+
+export type DisplayNameResult = {
+  valid: boolean;
+  /** 前後の空白を除いた値 */
+  value: string;
+  reason?: DisplayNameInvalidReason;
+};
+
+/** 前後の空白を除いてから、空・メール形式・50 文字超を拒否する */
+export function validateDisplayName(name: string): DisplayNameResult {
+  const value = name.trim();
+  if (value === "") return { valid: false, value, reason: "empty" };
+  if (DISPLAY_NAME_EMAIL_REGEX.test(value)) return { valid: false, value, reason: "email" };
+  if (value.length > DISPLAY_NAME_MAX_LENGTH) return { valid: false, value, reason: "tooLong" };
+  return { valid: true, value };
+}

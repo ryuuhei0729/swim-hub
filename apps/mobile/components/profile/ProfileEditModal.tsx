@@ -15,6 +15,8 @@ import { GenderToggle } from "@/components/ui/GenderToggle";
 import { CenterModal } from "@/components/ui/CenterModal";
 import { useAuth } from "@/contexts/AuthProvider";
 import type { UserProfile } from "@swim-hub/shared/types";
+import { validateDisplayName } from "@swim-hub/shared/utils/validators";
+import { displayNameErrorMessage } from "@/utils/displayNameError";
 import { uploadProfileImageViaApi } from "@/utils/imageUpload";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 
@@ -76,8 +78,12 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
   };
 
   const handleSubmit = async () => {
-    if (!formData.name.trim()) {
-      setError(t("mypage.profileEdit.nameRequired"));
+    // 新規登録・オンボーディングと同じ規則。既存の名前が規則に合わない人はここで直させる
+    const nameResult = validateDisplayName(formData.name);
+    if (!nameResult.valid) {
+      setError(
+        displayNameErrorMessage(t, nameResult.reason ?? "empty", "mypage.profileEdit.nameRequired"),
+      );
       return;
     }
 
@@ -116,7 +122,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
       const birthday = formData.birthday || null;
 
       await onUpdate({
-        name: formData.name.trim(),
+        name: nameResult.value,
         birthday,
         bio: formData.bio.trim() || null,
         gender: formData.gender,

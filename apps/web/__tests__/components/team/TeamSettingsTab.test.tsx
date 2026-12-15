@@ -540,3 +540,33 @@ describe("[V-A78] カレンダー記録色は既存実装を再利用する", ()
     ).toBeTypeOf("function");
   });
 });
+
+// =============================================================================
+// 再参加の承認制 (Sprint Contract 2026-12-14 Deliverable 6)
+//   脱退の説明と確認ダイアログに「再び参加するには管理者の承認が必要」の趣旨が出る。
+//   文言そのものは messages が正なので、ja.json のキーから取って描画を確かめ、
+//   趣旨 (「承認」を含む) は ja の値に対して確かめる。5 言語の趣旨は
+//   packages/shared/__tests__/i18n/teamLeaveRejoinApproval.messages.test.ts が見る。
+// =============================================================================
+describe("[再参加の承認制] 脱退の説明と確認に、再参加には承認が要ることを出す", () => {
+  it("脱退カードの説明 (leaveDescription) を出し、その文は再参加に承認が要ることを含む", () => {
+    renderTab({ isAdmin: false });
+
+    const description = label("teams.settingsTab.leaveDescription");
+    expect(description).toMatch(/承認/);
+    expect(screen.getByText(description)).toBeInTheDocument();
+  });
+
+  it("脱退の確認ダイアログ (leaveConfirmMessage) にチーム名と、再参加に承認が要ることを出す", async () => {
+    renderTab({ isAdmin: false, teamName: "テストチームA" });
+
+    await userEvent.click(screen.getByTestId("team-settings-leave"));
+
+    const message = label("teams.settingsTab.leaveConfirmMessage").replace(
+      "{name}",
+      "テストチームA",
+    );
+    expect(label("teams.settingsTab.leaveConfirmMessage").replace("{name}", "")).toMatch(/承認/);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+});

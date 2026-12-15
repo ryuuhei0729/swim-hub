@@ -54,6 +54,7 @@ import {
 import { GoalTargetBadge } from "@/components/records/GoalTargetBadge";
 import { TeamGoalTargetsAPI } from "@apps/shared/api/teams/goalTargets";
 import { findGoalTargetTime } from "@apps/shared/utils/goalTarget";
+import { summarizeNamesForConfirm } from "@apps/shared/utils/recordSaveDiff";
 import type { TeamGoalTarget } from "@apps/shared/types";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
@@ -1256,7 +1257,7 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
   };
 
   // ---- 保存 ----
-  // confirmedDeleteAll: 入力0件でこの種目の記録を全部消すことを確認済み (確認ダイアログから)
+  // confirmedDeleteAll: 記録が消えること (入力0件での全削除・タイムを空にした記録) を確認済み (確認ダイアログから)
   const handleSubmit = async (confirmedDeleteAll = false) => {
     if (saving || entries.length === 0 || !data) return;
     setSaving(true);
@@ -1320,6 +1321,31 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
 
       setIsSaved(true);
     } catch (err) {
+      if (err instanceof SaveStyleRecordsValidationError && err.code === "confirmDeleteCleared") {
+        // 行は残っているのにタイムを空にした既存記録がある = 保存すると削除される。
+        // 削除される人数と名前 (5 名まで + ほか N 名) を出して確認し、了承されたら保存し直す
+        const { shown, restCount } = summarizeNamesForConfirm(err.memberNames);
+        const names = [
+          ...shown,
+          ...(restCount > 0 ? [t("competition.records.deleteClearedConfirm.andOthers", { count: restCount })] : []),
+        ].join(", ");
+        Alert.alert(
+          t("competition.records.deleteClearedConfirm.title"),
+          t("competition.records.deleteClearedConfirm.message", {
+            count: err.memberNames.length,
+            names,
+          }),
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("competition.records.deleteClearedConfirm.confirmButton"),
+              style: "destructive",
+              onPress: () => void handleSubmit(true),
+            },
+          ],
+        );
+        return;
+      }
       if (err instanceof SaveStyleRecordsValidationError && err.code === "confirmDeleteAll") {
         // 既存の記録がある種目を0件で保存しようとした = 全削除。確認してから保存し直す
         Alert.alert(

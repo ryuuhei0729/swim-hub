@@ -32,7 +32,10 @@ import { randomUUID } from "expo-crypto";
 import type { RecordInsert, PoolType } from "@apps/shared/types";
 import { toReactionTimeValue } from "@apps/shared/utils/reactionTime";
 import { formatTimeBest } from "@apps/shared/utils/time";
-import { computeRecordSaveDiff } from "@apps/shared/utils/recordSaveDiff";
+import {
+  computeRecordSaveDiff,
+  findClearedExistingRecordNames,
+} from "@apps/shared/utils/recordSaveDiff";
 import { isPrimaryKeyConflict } from "@apps/shared/utils/idempotentWrite";
 import {
   resolveRelayGenderCategory,
@@ -111,7 +114,13 @@ export type SaveStyleRecordsValidationCode =
    * エラーではなく確認待ち。画面は確認ダイアログを出し、了承されたら
    * `confirmedDeleteAll: true` を付けて保存し直す。
    */
-  | "confirmDeleteAll";
+  | "confirmDeleteAll"
+  /**
+   * 行は残っているのにタイムを空にした既存の記録がある (= 保存するとその記録を消す)。
+   * `confirmDeleteAll` と同じく確認待ちで、同じ `confirmedDeleteAll: true` で保存し直す
+   * (画面の確認ダイアログは 1 つ)。削除される選手名は `memberNames`。
+   */
+  | "confirmDeleteCleared";
 
 /**
  * 書き込む前に弾くバリデーション失敗。呼び出し側 (画面) がこの `code` を
@@ -123,6 +132,8 @@ export class SaveStyleRecordsValidationError extends Error {
   constructor(
     public readonly code: SaveStyleRecordsValidationCode,
     public readonly params?: Record<string, number>,
+    /** 確認待ち (confirmDeleteAll / confirmDeleteCleared) で、タイムを空にして削除される選手名 (行の順・重複なし) */
+    public readonly memberNames: string[] = [],
   ) {
     super(code);
     this.name = "SaveStyleRecordsValidationError";
@@ -176,6 +187,7 @@ export interface SaveStyleRecordsParams {
   /**
    * 入力が0件のとき、この種目の既存の記録を全部消してよいと利用者が確認済みか。
    * false (既定) で既存の記録があれば `confirmDeleteAll` を投げる。
+   * 一部の既存記録のタイムを空にして保存するとき (`confirmDeleteCleared`) の確認済みも、同じフラグで表す。
    */
   confirmedDeleteAll?: boolean;
 }
@@ -492,6 +504,22 @@ export async function saveStyleRecords(
     }
   }
 
+  // 行は残っているのにタイムを空にした既存記録 (保存すると削除される) の選手名。
+  // リレーは総合 (通算) タイムが空の脚。前回の保存で作成済みの行も既存記録として数える
+  const knownRowIds = new Set<string>([...existingRecordIds, ...createdRecordIds.keys()]);
+  const clearedNames = findClearedExistingRecordNames(
+    entries.flatMap((entry) => {
+      if (entry.styleId === "" || isUntouchedRelayGroup(entry)) return [];
+      return entry.memberRecords.map((mr) => ({
+        id: mr.id,
+        memberKey: mr.memberUserId,
+        memberName: mr.memberName,
+        time: entry.relayEventId ? (mr.cumulativeTimeSeconds ?? 0) : mr.time,
+      }));
+    }),
+    knownRowIds,
+  );
+
   // 前回の保存で作成済みの行も既存行として扱う (下の差分計算と同じ集合)
   const hasExistingRecords =
     existingRecordIds.size > 0 || createdRecordIds.size > 0 || existingRelayRecordIds.size > 0;
@@ -503,8 +531,10 @@ export async function saveStyleRecords(
     // 既存の記録がある種目では、0件の保存 = その種目の記録の全削除。管理者が他人の
     // チーム大会記録を消す手段はここしか無いので止めない。ただし確認を取ってから行う
     if (!confirmedDeleteAll) {
-      throw new SaveStyleRecordsValidationError("confirmDeleteAll");
+      throw new SaveStyleRecordsValidationError("confirmDeleteAll", undefined, clearedNames);
     }
+  } else if (clearedNames.length > 0 && !confirmedDeleteAll) {
+    throw new SaveStyleRecordsValidationError("confirmDeleteCleared", undefined, clearedNames);
   }
 
   let hasError = false;

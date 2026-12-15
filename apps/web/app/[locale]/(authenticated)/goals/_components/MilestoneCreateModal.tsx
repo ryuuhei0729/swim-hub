@@ -6,6 +6,8 @@ import Button from "@/components/ui/Button";
 import { useAuth } from "@/contexts";
 import { GoalAPI } from "@apps/shared/api/goals";
 import { PracticeLogTemplateAPI } from "@swim-hub/shared/api";
+import { detectPlanLimitError } from "@apps/shared/utils/planLimitError";
+import { PRACTICE_LOG_TEMPLATE_LIMIT } from "@apps/shared/constants/premium";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import {
   isMilestoneParamsSavable,
@@ -68,6 +70,7 @@ export default function MilestoneCreateModal({
   goalCompetitionDate,
 }: MilestoneCreateModalProps) {
   const t = useTranslations("goals");
+  const tTemplates = useTranslations("practiceLogTemplates");
   const { supabase } = useAuth();
   const [tab, setTab] = useState<MilestoneFormTab>("practice_time");
   const [title, setTitle] = useState("");
@@ -254,15 +257,28 @@ export default function MilestoneCreateModal({
         canAddToPracticeTemplate(tab, params) &&
         (isMilestoneRepsTimeParams(p) || isMilestoneSetParams(p))
       ) {
-        await templateAPI.createTemplate({
-          name: milestoneTitle,
-          style: p.style || "Fr",
-          swim_category: p.swim_category || "Swim",
-          distance: p.distance,
-          rep_count: p.reps,
-          set_count: p.sets,
-          circle: p.circle || null,
-        });
+        try {
+          await templateAPI.createTemplate({
+            name: milestoneTitle,
+            style: p.style || "Fr",
+            swim_category: p.swim_category || "Swim",
+            distance: p.distance,
+            rep_count: p.reps,
+            set_count: p.sets,
+            circle: p.circle || null,
+          });
+        } catch (templateError) {
+          // マイルストーンは作成済み。テンプレートだけ作れなかったと伝える (「作成に失敗」とは出さない)。
+          // 作成済みの行は createdMilestoneIdRef が持つので、そのまま再保存できる
+          console.error("テンプレート作成エラー:", templateError);
+          const limitMessage =
+            detectPlanLimitError(templateError) === "practice_log_templates"
+              ? tTemplates("limitReached", { limit: PRACTICE_LOG_TEMPLATE_LIMIT })
+              : null;
+          alert([t("milestoneCreate.templateSaveFailedButCreated"), limitMessage].filter(Boolean).join("\n"));
+          await onSuccess(); // 作成済みのマイルストーンを一覧に反映する (モーダルは開いたまま再保存できる)
+          return;
+        }
       }
 
       await onSuccess();

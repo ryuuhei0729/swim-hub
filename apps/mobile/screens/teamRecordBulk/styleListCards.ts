@@ -18,10 +18,10 @@ import type { PoolType, Style } from "@apps/shared/types";
 import type { StyleEntry } from "./buildStyleEntries";
 
 /**
- * 長水路大会で既定非表示にする個人種目 (25m種目4つ)。
- * 100m個人メドレー (id 20) はここに含めない (PM確定の例外)。
+ * 長水路大会で既定非表示にする個人種目 (25m種目4つと 100m個人メドレー)。
+ * 長水路で行わない種目 (shared の isStyleValidForPool) と同じ。既にデータがある種目は表示する。
  */
-export const DEFAULT_HIDDEN_LONG_COURSE_STYLE_IDS: readonly number[] = [1, 8, 12, 16];
+export const DEFAULT_HIDDEN_LONG_COURSE_STYLE_IDS: readonly number[] = [1, 8, 12, 16, 20];
 
 /** 長水路大会で既定非表示にするリレー種目 (4x25m の2種目) */
 export const DEFAULT_HIDDEN_LONG_COURSE_RELAY_EVENT_IDS: readonly RelayEventId[] = [

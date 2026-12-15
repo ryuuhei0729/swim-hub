@@ -9,6 +9,7 @@ import type { ParsedData, RegisterResult } from "@/types/bulk-register";
 
 export function useBulkRegister(supabase: SupabaseClient | null, teamId: string) {
   const t = useTranslations("teamsAdmin.bulkRegisterHook");
+  const tUserFacing = useTranslations("errors.userFacing");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [parsedData, setParsedData] = useState<ParsedData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -138,7 +139,7 @@ export function useBulkRegister(supabase: SupabaseClient | null, teamId: string)
         setSelectedFile(null);
         setParsedData(null);
       } else {
-        setError(t("partialFailure", { errors: result.errors.join(", ") }));
+        setError(t("partialFailure", { errors: result.errors.map((e) => tUserFacing(e.code)).join(", ") }));
       }
     } catch (err) {
       setError(toUserFacingMessage(err, t("registerFailed")));
@@ -146,7 +147,7 @@ export function useBulkRegister(supabase: SupabaseClient | null, teamId: string)
     } finally {
       setLoading(false);
     }
-  }, [parsedData, bulkRegisterAPI, teamId, t]);
+  }, [parsedData, bulkRegisterAPI, teamId, t, tUserFacing]);
 
   return {
     selectedFile,

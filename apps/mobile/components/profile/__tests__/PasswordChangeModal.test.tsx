@@ -150,11 +150,11 @@ describe("PasswordChangeModal — 入力・送信 (回帰)", () => {
       CONFIRM_PW_PLACEHOLDER,
     ) as HTMLInputElement;
 
-    fireEvent.change(newPasswordInput, { target: { value: "newpass123" } });
-    fireEvent.change(confirmPasswordInput, { target: { value: "newpass123" } });
+    fireEvent.change(newPasswordInput, { target: { value: "NewPass1!" } });
+    fireEvent.change(confirmPasswordInput, { target: { value: "NewPass1!" } });
 
-    expect(newPasswordInput.value).toBe("newpass123");
-    expect(confirmPasswordInput.value).toBe("newpass123");
+    expect(newPasswordInput.value).toBe("NewPass1!");
+    expect(confirmPasswordInput.value).toBe("NewPass1!");
   });
 
   it(
@@ -195,13 +195,15 @@ describe("PasswordChangeModal — 入力・送信 (回帰)", () => {
     },
   );
 
-  it("[V-PW-05b] 6文字ちょうどのときは送信ボタンが disabled にならない (境界値)", () => {
+  // v2 D7 (2026-12-14) で書き換え: 以前は「6 文字 (abc123) なら有効」。今は新規登録と同じ条件
+  // (6 文字以上・小文字・大文字・数字・記号) をすべて満たしたときだけ有効
+  it("[V-PW-05b] 条件をすべて満たす6文字ちょうど (Abc12!) のときは送信ボタンが disabled にならない (境界値)", () => {
     render(<PasswordChangeModal visible={true} onClose={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText(NEW_PW_PLACEHOLDER), {
-      target: { value: "abc123" }, // 6文字
+      target: { value: "Abc12!" }, // 6文字
     });
     fireEvent.change(screen.getByPlaceholderText(CONFIRM_PW_PLACEHOLDER), {
-      target: { value: "abc123" },
+      target: { value: "Abc12!" },
     });
 
     const submitButton = screen.getByText("パスワードを更新").closest("button") as
@@ -218,10 +220,10 @@ describe("PasswordChangeModal — 入力・送信 (回帰)", () => {
         const onClose = vi.fn();
         render(<PasswordChangeModal visible={true} onClose={onClose} />);
         fireEvent.change(screen.getByPlaceholderText(NEW_PW_PLACEHOLDER), {
-          target: { value: "newpass123" },
+          target: { value: "NewPass1!" },
         });
         fireEvent.change(screen.getByPlaceholderText(CONFIRM_PW_PLACEHOLDER), {
-          target: { value: "newpass123" },
+          target: { value: "NewPass1!" },
         });
 
         await act(async () => {
@@ -249,10 +251,10 @@ describe("PasswordChangeModal — 入力・送信 (回帰)", () => {
       const onClose = vi.fn();
       render(<PasswordChangeModal visible={true} onClose={onClose} />);
       fireEvent.change(screen.getByPlaceholderText(NEW_PW_PLACEHOLDER), {
-        target: { value: "newpass123" },
+        target: { value: "NewPass1!" },
       });
       fireEvent.change(screen.getByPlaceholderText(CONFIRM_PW_PLACEHOLDER), {
-        target: { value: "newpass123" },
+        target: { value: "NewPass1!" },
       });
 
       await act(async () => {
@@ -263,6 +265,40 @@ describe("PasswordChangeModal — 入力・送信 (回帰)", () => {
       expect(onClose).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("PasswordChangeModal — 新規登録と同じ条件 (v2 D7)", () => {
+  beforeEach(() => {
+    mocks.updatePassword.mockResolvedValue({ error: null });
+  });
+
+  it.each([
+    ["大文字と記号が無い", "abc123"],
+    ["記号が無い", "Abc123"],
+    ["大文字が無い", "abc12!"],
+    ["数字が無い", "Abcde!"],
+    ["小文字が無い", "ABC12!"],
+  ])("%s (%s) と送信できない", async (_label, password) => {
+    render(<PasswordChangeModal visible={true} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText(NEW_PW_PLACEHOLDER), { target: { value: password } });
+    fireEvent.change(screen.getByPlaceholderText(CONFIRM_PW_PLACEHOLDER), { target: { value: password } });
+
+    const submitButton = screen.getByText("パスワードを更新").closest("button") as HTMLButtonElement | null;
+    if (submitButton && !submitButton.disabled) {
+      await act(async () => {
+        fireEvent.click(submitButton);
+      });
+    }
+    expect(mocks.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it("新規登録と同じ条件のチェックリストを出す", () => {
+    render(<PasswordChangeModal visible={true} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText(NEW_PW_PLACEHOLDER), { target: { value: "abc" } });
+    for (const label of ["6文字以上", "小文字を含む", "大文字を含む", "数字を含む", "記号を含む"]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+  });
 });
 
 afterEach(() => {

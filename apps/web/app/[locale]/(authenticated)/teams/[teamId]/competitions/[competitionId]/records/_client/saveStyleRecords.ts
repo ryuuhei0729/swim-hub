@@ -31,7 +31,7 @@ import {
   type RelaySavePlan,
 } from "@apps/shared/utils/relayRecordSave";
 import type { TeamRelayRecordsAPI } from "@apps/shared/api/teams/relayRecords";
-import { computeRecordSaveDiff } from "@apps/shared/utils/recordSaveDiff";
+import { computeRecordSaveDiff, findClearedExistingRecordNames } from "@apps/shared/utils/recordSaveDiff";
 import { isPrimaryKeyConflict } from "@apps/shared/utils/idempotentWrite";
 import {
   REACTION_TIME_MAX,
@@ -82,13 +82,22 @@ export type SaveStyleRecordsValidationCode =
    * 画面は確認ダイアログを出し、了承されたら `allowDeleteAll: true` で保存し直す
    * (params.count = 消える記録の件数)
    */
-  | "deleteAllNeedsConfirmation";
+  | "deleteAllNeedsConfirmation"
+  /**
+   * 行は残っているのにタイムを空にした既存の記録 (リレーは総合タイムを空にしたもの) がある。
+   * 保存するとその記録が削除されるので、画面は確認ダイアログを出し、了承されたら
+   * `allowDeleteAll: true` で保存し直す (params.count = 削除される人数、memberNames = その選手名)。
+   * 確認のフラグは deleteAllNeedsConfirmation と同じ 1 つ。
+   */
+  | "deleteClearedNeedsConfirmation";
 
 /** 書き込む前に弾いた入力の問題。画面が code に対応する文言を出す */
 export class SaveStyleRecordsValidationError extends Error {
   constructor(
     public readonly code: SaveStyleRecordsValidationCode,
     public readonly params?: Record<string, number>,
+    /** deleteAllNeedsConfirmation / deleteClearedNeedsConfirmation で、削除される選手名 (行の順・重複なし) */
+    public readonly memberNames: string[] = [],
   ) {
     super(code);
     this.name = "SaveStyleRecordsValidationError";
@@ -121,8 +130,9 @@ export interface SaveStyleRecordsParams {
   /** 新規 records.id の生成 (テスト差し替え用) */
   generateRecordId?: () => string;
   /**
-   * 保存する行が0件のとき、この種目の既存の記録を全部消してよい (確認ダイアログで了承済み)。
-   * false なら `deleteAllNeedsConfirmation` を throw して何も書き込まない。
+   * 保存する行が0件のとき (この種目の既存の記録を全部消す)、またはタイムを空にした既存の記録を
+   * 消すときに、削除してよい (確認ダイアログで了承済み)。
+   * false なら `deleteAllNeedsConfirmation` / `deleteClearedNeedsConfirmation` を throw して何も書き込まない。
    */
   allowDeleteAll?: boolean;
 }
@@ -384,6 +394,22 @@ export async function saveStyleRecords(
     ...createdRecordIds.values(),
   ]);
 
+  // 行は残っているのにタイムを空にした既存の記録は、保存すると削除される。確認を取るために数える
+  // (リレーは総合タイム = 通算タイムが空のレグ。新規の行・触っていないリレーの組は数えない)
+  const clearedNames = findClearedExistingRecordNames(
+    entries
+      .filter((entry) => entry.styleId !== "" && !isUntouchedRelayGroup(entry))
+      .flatMap((entry) =>
+        entry.memberRecords.map((mr) => ({
+          id: createdRecordIds.get(mr.id) ?? mr.id,
+          memberKey: mr.memberUserId,
+          memberName: mr.memberName,
+          time: entry.relayEventId ? (mr.cumulativeTimeSeconds ?? 0) : mr.time,
+        })),
+      ),
+    effectiveExistingIds,
+  );
+
   // 保存する行が0件 = この種目の記録を全部消す保存。既存が無ければ入力漏れとして止め、
   // 既存があれば確認を取ってから消す (種目単位の保存で「最後の1件」を消せるようにする)
   if (validRecords.length === 0) {
@@ -391,10 +417,18 @@ export async function saveStyleRecords(
       throw new SaveStyleRecordsValidationError("atLeastOneRecord");
     }
     if (!allowDeleteAll) {
-      throw new SaveStyleRecordsValidationError("deleteAllNeedsConfirmation", {
-        count: effectiveExistingIds.size,
-      });
+      throw new SaveStyleRecordsValidationError(
+        "deleteAllNeedsConfirmation",
+        { count: effectiveExistingIds.size },
+        clearedNames,
+      );
     }
+  } else if (clearedNames.length > 0 && !allowDeleteAll) {
+    throw new SaveStyleRecordsValidationError(
+      "deleteClearedNeedsConfirmation",
+      { count: clearedNames.length },
+      clearedNames,
+    );
   }
 
   let hasError = false;

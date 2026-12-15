@@ -53,6 +53,7 @@ import { FormTabBar, FormTab } from "@/components/forms/FormTabBar";
 import { ItemTabs } from "@/components/forms/ItemTabs";
 import { StyleChipSelector } from "@/components/forms/StyleChipSelector";
 import { getStyleOption, canRelay } from "@/components/besttime/styleOptions";
+import { isStyleValidForPool } from "@swim-hub/shared/utils/bestTimeInputGrid";
 import { LapTimeDisplay, getBestTimeForEntry } from "@/components/records";
 import { withGoalSplit } from "@/utils/lapTimeCalculator";
 import { formatBestTimeBadgeText } from "@/components/records/bestTimeForEntry";
@@ -136,6 +137,11 @@ type EntryDraftRow = DraftEntryRow;
 type SplitTimeData = DraftSplitTime;
 type RecordDraftRow = DraftRecordRow;
 
+/** 水路で選べる種目だけに絞る (長水路は 25m と 100m 個人メドレーを除く) */
+function stylesForPool(styles: Style[], poolType: number): Style[] {
+  return poolType === 1 ? styles.filter((s) => isStyleValidForPool(s.id, 1)) : styles;
+}
+
 function createEmptyEntry(): EntryDraftRow {
   return {
     draftId: `entry-${Date.now()}-${Math.random()}`,
@@ -211,6 +217,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
   const [title, setTitle] = useState("");
   const [place, setPlace] = useState("");
   const [poolType, setPoolType] = useState<number>(0);
+  // Timer 連携の非同期処理 (依存配列に水路を入れたくない effect) から最新の水路を読むための ref
+  const poolTypeRef = useRef(poolType);
+  poolTypeRef.current = poolType;
   const [competitionNote, setCompetitionNote] = useState("");
   const [competitionErrors, setCompetitionErrors] = useState<Record<string, string>>({});
 
@@ -870,7 +879,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
         nextActiveRecordIndex = nextRecords.findIndex((r) => r.draftId === targetRow.draftId);
         registerTimerTarget(targetRow, filled, handoff, isPremium);
 
-        const notices = buildHandoffNotices(t, handoff, input.droppedSplitCount, filled, swimStyles);
+        const notices = buildHandoffNotices(
+          t,
+          handoff,
+          input.droppedSplitCount,
+          filled,
+          stylesForPool(swimStyles, poolTypeRef.current),
+        );
         if (notices.length > 0) Alert.alert(t("common.notice"), notices.join("\n\n"));
       }
     }
@@ -906,7 +921,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
         setRecords((prev) => prev.map((r) => (r.draftId === filled.draftId ? filled : r)));
         setActiveRecordIndex(records.findIndex((r) => r.draftId === filled.draftId));
         registerTimerTarget(targetRow, filled, handoff, isPremium);
-        const notices = buildHandoffNotices(t, handoff, input.droppedSplitCount, filled, swimStyles);
+        const notices = buildHandoffNotices(
+          t,
+          handoff,
+          input.droppedSplitCount,
+          filled,
+          stylesForPool(swimStyles, poolTypeRef.current),
+        );
         if (notices.length > 0) Alert.alert(t("common.notice"), notices.join("\n\n"));
       } catch (error) {
         console.error("計測結果の取得エラー:", error);
@@ -2083,9 +2104,42 @@ export const CompetitionTabFormScreen: React.FC = () => {
 
   // ---- 水路 (pool_type) 変更 ----
   // poolType は大会1件に対して1値 (全エントリー行が共有)。
-  const handlePoolTypeChange = useCallback((value: number) => {
-    setPoolType(value);
-  }, []);
+  // 長水路に変えたとき、長水路では行わない種目 (25m・100m 個人メドレー) を選んでいる行があれば
+  // 確認する。了承したらその行の種目を未選択に戻す (タイムは残す)。やめたら水路は変えない
+  const handlePoolTypeChange = useCallback(
+    (value: number) => {
+      if (value !== 1) {
+        setPoolType(value);
+        return;
+      }
+      const isInvalid = (styleId: string) =>
+        styleId !== "" && !isStyleValidForPool(Number(styleId), 1);
+      // エントリー行とひも付いたレース記録行は 1 件として数える (同じ種目を 2 回数えない)
+      const invalidEntries = entries.filter((e) => isInvalid(e.styleId));
+      const unlinkedInvalidRecords = records.filter(
+        (r) =>
+          isInvalid(r.styleId) &&
+          !invalidEntries.some((e) => findLinkedRowDraftId(entries, e.draftId, records) === r.draftId),
+      );
+      const count = invalidEntries.length + unlinkedInvalidRecords.length;
+      if (count === 0) {
+        setPoolType(value);
+        return;
+      }
+      Alert.alert(t("common.notice"), t("forms.competition.poolChangeClearStylesConfirm", { count }), [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("common.ok"),
+          onPress: () => {
+            setPoolType(value);
+            setEntries((prev) => prev.map((e) => (isInvalid(e.styleId) ? { ...e, styleId: "" } : e)));
+            setRecords((prev) => prev.map((r) => (isInvalid(r.styleId) ? { ...r, styleId: "" } : r)));
+          },
+        },
+      ]);
+    },
+    [entries, records, t],
+  );
 
   const handleEntryToggleRelaying = useCallback(
     (draftId: string, next: boolean) => {
@@ -2710,6 +2764,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                     </Text>
                     <StyleChipSelector
                       styles={swimStyles}
+                      poolType={poolType === 1 ? 1 : 0}
                       value={entry.styleId}
                       onChange={(styleId) =>
                         handleEntryStyleChange(entry.draftId, styleId)
@@ -2857,7 +2912,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
               const isTimerTargetRow = !!timerTarget;
               const recordStyleOptions =
                 timerTarget && timerTarget.narrowDistance != null
-                  ? narrowStylesByRaceDistance(swimStyles, timerTarget.narrowDistance).styles
+                  ? narrowStylesByRaceDistance(
+                      stylesForPool(swimStyles, poolType),
+                      timerTarget.narrowDistance,
+                    ).styles
                   : swimStyles;
               // 受け渡しの動画のプレビュー (削除・差し替えはできない。保存すると記録に紐づく)
               const isTimerPreviewVideo =
@@ -2991,6 +3049,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                     </Text>
                     <StyleChipSelector
                       styles={recordStyleOptions}
+                      poolType={poolType === 1 ? 1 : 0}
                       value={record.styleId}
                       onChange={(styleId) =>
                         handleRecordStyleChange(record.draftId, styleId)

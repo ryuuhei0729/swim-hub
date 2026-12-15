@@ -20,6 +20,9 @@ export const FREE_PLAN_LIMITS = {
   VIDEO_UPLOAD_ENABLED: false,
 } as const;
 
+/** 練習ログテンプレートの上限 (Premium を含む全員。DB トリガ enforce_practice_log_templates_limit と同じ) */
+export const PRACTICE_LOG_TEMPLATE_LIMIT = 10;
+
 export const PREMIUM_PLAN_LIMITS = {
   SPLIT_TIMES_PER_RECORD: Infinity,
   PRACTICE_TIMES_PER_LOG: Infinity,

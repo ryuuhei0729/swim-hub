@@ -10,7 +10,7 @@ import {
 } from "@/components/billing";
 import { Empty, Pill, Table, TabNav } from "@/components/ui";
 import { listRcSubscriptions, listStripeInvoices, listStripeSubscriptions } from "@/lib/billing";
-import { formatAgo, formatDay, formatDayTime, formatPool, formatStyle } from "@/lib/format";
+import { formatAgo, formatDay, formatDayTime, formatPool, formatStyle, formatMembershipPresence } from "@/lib/format";
 import {
   getOverview,
   getUserHeader,
@@ -146,7 +146,7 @@ function TeamsTab({ header }: { header: UserHeader }) {
           </td>
           <td>{membership.role === "admin" ? "管理者" : "メンバー"}</td>
           <td>{membership.status}</td>
-          <td>{membership.is_active ? "在籍中" : "退会"}</td>
+          <td>{formatMembershipPresence(membership)}</td>
           <td>{formatDay(membership.joined_at)}</td>
           <td>{formatDay(membership.left_at)}</td>
         </tr>

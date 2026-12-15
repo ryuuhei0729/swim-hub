@@ -4,6 +4,7 @@
  */
 
 import type { SwimStyle } from "@apps/shared/types";
+import { isEventValidForPool, isStyleValidForPool } from "@apps/shared/utils/bestTimeInputGrid";
 
 /**
  * next-intl practice.styles.* / practice.styleAbbrev.* のキー。
@@ -78,4 +79,20 @@ export function canStyleRelay(styleId: number | string, distance: number): boole
   if (code === "Br" && [25, 50, 100].includes(distance)) return true;
   if (code === "Fly" && [25, 50, 100].includes(distance)) return true;
   return false;
+}
+
+/**
+ * 種目の選択肢 (id と距離) が、その水路で選べるか。長水路では 25m と 100m 個人メドレーを選べない。
+ * 距離は選択肢のものを使い、泳法は id から引く (styleIdToCodeKey)。泳法が分からない種目は出す。
+ */
+export function isStyleOptionValidForPool(
+  style: { id: number | string; distance?: number },
+  poolType: number,
+): boolean {
+  const pool = poolType === 1 ? 1 : 0;
+  // 距離が無い選択肢は styles マスターの id から判定する
+  if (style.distance === undefined) return isStyleValidForPool(Number(style.id), pool);
+  const codeKey = styleIdToCodeKey(style.id);
+  if (!codeKey) return true;
+  return isEventValidForPool(style.distance, codeKey, pool);
 }

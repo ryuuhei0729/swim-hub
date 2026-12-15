@@ -1885,6 +1885,12 @@
         "title": "Alle Zeiten dieser Disziplin löschen?",
         "message": "Wenn du ohne Eingaben speicherst, werden alle bereits gespeicherten Zeiten dieser Disziplin in diesem Wettkampf (einschließlich Zwischenzeiten) gelöscht. Das kann nicht rückgängig gemacht werden.",
         "confirmButton": "Alle löschen und speichern"
+      },
+      "deleteClearedConfirm": {
+        "title": "Einträge mit leerer Zeit löschen?",
+        "message": "Wenn du mit leerer Zeit speicherst, werden die gespeicherten Einträge (inkl. Zwischenzeiten) von {count} Person(en) gelöscht: {names}. Das kann nicht rückgängig gemacht werden.",
+        "andOthers": "und {count} weitere",
+        "confirmButton": "Löschen und speichern"
       }
     },
     "entries": {
@@ -2148,9 +2154,22 @@
         "confirmLabel": "Löschen",
         "cancelLabel": "Abbrechen"
       },
+      "paidSubscriptionNote": "Wenn Sie einen kostenpflichtigen Tarif haben, wird er zusammen mit dem Konto gekündigt.",
+      "appStoreActive": {
+        "title": "Zuerst im App Store kündigen",
+        "message": "Ihr Konto kann nicht gelöscht werden, solange die automatische Verlängerung im App Store aktiv ist. Kündigen Sie Ihr Abonnement in den App-Store-Abonnementeinstellungen und versuchen Sie es dann erneut.",
+        "openSubscriptionSettings": "Abonnementeinstellungen öffnen"
+      },
+      "googlePlayActive": {
+        "title": "Zuerst bei Google Play kündigen",
+        "message": "Ihr Konto kann nicht gelöscht werden, solange die automatische Verlängerung bei Google Play aktiv ist. Kündigen Sie Ihr Abonnement in den Google-Play-Abonnementeinstellungen und versuchen Sie es dann erneut.",
+        "openSubscriptionSettings": "Abonnementeinstellungen öffnen"
+      },
       "errors": {
         "deleteFailed": "Löschen des Kontos fehlgeschlagen",
-        "genericFailed": "Ein Fehler ist aufgetreten"
+        "genericFailed": "Ein Fehler ist aufgetreten",
+        "cancelFailed": "Ihr kostenpflichtiger Tarif konnte nicht gekündigt werden, daher wurde das Konto nicht gelöscht. Bitte versuchen Sie es später erneut.",
+        "deleteFailedAfterCancel": "Ihr kostenpflichtiger Tarif wurde gekündigt, aber das Konto konnte nicht gelöscht werden. Bitte versuchen Sie das Löschen später erneut."
       }
     },
     "error": {
@@ -2269,7 +2288,8 @@
       "manageButton": "Vorlagen verwalten",
       "closeAriaLabel": "Schließen",
       "templateAriaLabel": "Vorlage: {name}"
-    }
+    },
+    "limitReached": "Du kannst bis zu {limit} Vorlagen anlegen. Lösche zuerst eine nicht mehr benötigte Vorlage."
   },
   "bulkBestTime": {
     "header": {
@@ -2429,7 +2449,8 @@
       "cancelButton": "Abbrechen",
       "goalSetDefaultTitle": "Goal Set",
       "closeAriaLabel": "Schließen",
-      "createFailed": "Meilenstein konnte nicht erstellt werden"
+      "createFailed": "Meilenstein konnte nicht erstellt werden",
+      "templateSaveFailedButCreated": "Der Meilenstein wurde angelegt, aber das Hinzufügen zu den Vorlagen ist fehlgeschlagen."
     },
     "milestoneEdit": {
       "title": "Meilenstein bearbeiten",
@@ -3868,7 +3889,7 @@
       "dangerZoneTitle": "Gefahrenzone",
       "leaveTeam": "Team verlassen",
       "leaveConfirmTitle": "Dieses Team verlassen?",
-      "leaveConfirmMessage": "Sie verlassen „{name}“. Trainings, Wettkämpfe und Anwesenheiten werden nicht mehr angezeigt.",
+      "leaveConfirmMessage": "Sie verlassen „{name}“. Trainings, Wettkämpfe und Anwesenheiten werden nicht mehr angezeigt. Für einen erneuten Beitritt ist die Genehmigung eines Admins erforderlich.",
       "leaveFailed": "Das Team konnte nicht verlassen werden",
       "leaving": "Team wird verlassen...",
       "lastAdminCannotLeave": "Sie sind der letzte Administrator und können das Team nicht verlassen. Machen Sie zuerst ein anderes Mitglied zum Administrator.",
@@ -3882,7 +3903,7 @@
         "teamNotFound": "Team nicht gefunden. Möglicherweise wurde es bereits gelöscht.",
         "authRequired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an."
       },
-      "leaveDescription": "Nach dem Verlassen werden Trainings, Wettkämpfe und Anwesenheiten dieses Teams nicht mehr angezeigt. Für einen erneuten Beitritt benötigen Sie einen Einladungscode. Ihre eigenen Trainings- und Wettkampfergebnisse bleiben erhalten.",
+      "leaveDescription": "Nach dem Verlassen werden Trainings, Wettkämpfe und Anwesenheiten dieses Teams nicht mehr angezeigt. Für einen erneuten Beitritt benötigen Sie einen Einladungscode und die Genehmigung eines Admins. Ihre eigenen Trainings- und Wettkampfergebnisse bleiben erhalten.",
       "leaveButton": "Team verlassen",
       "deleteDescription": "Beim Löschen werden Wettkämpfe, Meldungen, Ankündigungen und die Mitgliederliste des Teams endgültig entfernt. Das lässt sich nicht rückgängig machen. Die Trainings- und Wettkampfergebnisse der Mitglieder bleiben als persönliche Einträge erhalten.",
       "deleteButton": "Team löschen"
@@ -4563,7 +4584,8 @@
       "days_unit": "Tage",
       "end_date_preview": "Ende: {date}",
       "days_decrease": "Verringern",
-      "days_increase": "Erhöhen"
+      "days_increase": "Erhöhen",
+      "poolChangeClearStylesConfirm": "{count} Eintrag/Einträge verwenden Strecken, die im 50-m-Becken nicht geschwommen werden (25-m-Strecken und 100 m Lagen). Wenn du das Becken wechselst, werden diese Strecken zurückgesetzt (die Zeiten bleiben erhalten). Wechseln?"
     },
     "practiceLog": {
       "templateFrom": "Vorlage",
@@ -4577,7 +4599,8 @@
       "save": "Speichern",
       "saving": "Wird gespeichert...",
       "videoLabel": "Video",
-      "menuHeader": "Menü {n}"
+      "menuHeader": "Menü {n}",
+      "templateSaveFailedButSaved": "Die Vorlage konnte nicht gespeichert werden, das Training wurde aber gespeichert."
     },
     "practiceMenu": {
       "header": "Menü {n}",
@@ -5163,6 +5186,26 @@
       "newCompetition": "Als neuen Wettkampf eingeben",
       "untitled": "Wettkampf ohne Namen",
       "loadFailed": "Das Messergebnis konnte nicht geprüft werden. Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut"
+    }
+  },
+  "errors": {
+    "userFacing": {
+      "authRequired": "Bitte melde dich an, um fortzufahren.",
+      "invalidInviteCode": "Der Einladungscode ist ungültig.",
+      "alreadyMember": "Du bist bereits Mitglied dieses Teams.",
+      "alreadyPending": "Deine Beitrittsanfrage ist bereits offen. Bitte warte auf die Freigabe.",
+      "joinFailed": "Die Beitrittsanfrage ist fehlgeschlagen.",
+      "internalError": "Bei der Verarbeitung ist ein Fehler aufgetreten.",
+      "teamAccessDenied": "Du hast keinen Zugriff auf dieses Team.",
+      "adminRequired": "Administratorrechte sind erforderlich.",
+      "membershipNotFound": "Die Mitgliedschaft wurde nicht gefunden.",
+      "onlyPendingCanBeApproved": "Nur offene Mitgliedschaftsanfragen können freigegeben werden.",
+      "onlyPendingCanBeRejected": "Nur offene Mitgliedschaftsanfragen können abgelehnt werden.",
+      "announcementEndBeforeNow": "Das Ende der Anzeige muss nach der aktuellen Zeit liegen.",
+      "announcementEndBeforeStart": "Das Ende der Anzeige muss nach dem Beginn liegen.",
+      "announcementNotFound": "Die Mitteilung wurde nicht gefunden.",
+      "bulkRegisterPracticeFailed": "Die Trainings konnten nicht angelegt werden.",
+      "bulkRegisterCompetitionFailed": "Die Wettkämpfe konnten nicht angelegt werden."
     }
   }
 }

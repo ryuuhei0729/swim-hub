@@ -6,10 +6,12 @@
 -- 退会者・除名者の行を is_active=true にすると removed_at もトリガーで消え、shares_active_team が
 -- 真に戻り、個人記録・プロフィール・目標が再び見える。
 --
---   X-01〜X-14 管理者は、is_active=false かつ pending でない行 (退会・除名・拒否) を is_active=true に
+--   X-01〜X-15 管理者は、is_active=false かつ pending でない行 (退会・除名・拒否) を is_active=true に
 --              できない。pending でない行を status='pending' にもできない (F5-1)
---   Y-01〜Y-22 管理者の承認・拒否・role / is_swimmer の変更・除名、本人の reactivate_own_membership・
---              request_join_team、service_role / 運用者の更新は従来どおり (F5-2)
+--   Y-01〜Y-23 管理者の承認・拒否・role / is_swimmer の変更・除名、本人の request_join_team、
+--              service_role / 運用者の更新は従来どおり (F5-2)。
+--              自分で退会した人の再参加は承認制 (2026-12-14 決定・20261214000000。pgTAP 48 も参照):
+--              reactivate_own_membership は常に失敗し、request_join_team は承認待ちに戻す
 --
 -- 拒否の SQLSTATE は契約で決めていないため throws_ok の errcode は null にし、行が変わっていないことを
 -- 別に確かめる。拒否の文はどれも、実装前の DB では成功する (= 赤の理由は「守りが無い」だけ)。
@@ -55,10 +57,10 @@ $$;
 --   03 U1   現役の一般メンバー             04 SL  自分で退会した (approved / 非アクティブ / left_at あり)
 --   05 RM   管理者に除名された              06 RJ  参加申請を拒否された (rejected)
 --   07 P    参加申請中 (承認される)        08 P2  参加申請中 (拒否される)
---   09 RM2  除名された (service_role が戻す)  10 SL2 自分で退会した (招待コードで戻る)
+--   09 RM2  除名された (service_role が戻す)  10 SL2 自分で退会した (招待コードで再申請)
 --   11 RM3  除名された (招待コードで再申請 → 承認)  12 U2 現役の一般メンバー (除名される)
 --   13 RMb  除名された (pending に戻す攻撃用)  14 SLb 自分で退会した (pending に戻す攻撃用)
---   15 RJb  拒否された (pending に戻す攻撃用)  16 SL3 自分で退会した (reactivate_own_membership で戻る)
+--   15 RJb  拒否された (pending に戻す攻撃用)  16 SL3 自分で退会した (reactivate_own_membership では戻れない)
 --   17 RJ2  拒否された (招待コードで再申請)
 -- 攻撃ごとに別の行を使う。実装前は攻撃が成功するので、同じ行を使い回すと後のテストが
 -- 「前の攻撃で行が変わったせい」で赤・緑になり、守りの有無を見られなくなる。
@@ -196,19 +198,19 @@ select is(
   row('admin', false)::text, 'Y-08: U1 の role・is_swimmer の変更は反映されている');
 select is(pg_temp.qa_m(12), row('approved', false, false, false)::text, 'Y-09: U2 は除名された (removed_at が付く)');
 
--- 本人: 自分で退会した人は reactivate_own_membership で戻れる
+-- 本人: 自分で退会した人は reactivate_own_membership では戻れない (承認を飛ばす抜け道を塞いだ)
 select public.qa_login_as('47470000-0000-4000-a000-000000000016'); -- SL3
-select is((public.reactivate_own_membership('47471000-0000-4000-a000-000000000001')->>'success')::boolean, true,
-  'Y-10: 自分で退会した人は reactivate_own_membership で戻れる');
+select is((public.reactivate_own_membership('47471000-0000-4000-a000-000000000001')->>'success')::boolean, false,
+  'Y-10: 自分で退会した人は reactivate_own_membership では戻れない');
 select public.qa_logout();
-select is(pg_temp.qa_m(16), row('approved', true, true, true)::text, 'Y-11: SL3 は現役に戻った');
+select is(pg_temp.qa_m(16), row('approved', false, false, true)::text, 'Y-11: SL3 の行は退会したまま変わらない');
 
--- 本人: 自分で退会した人は招待コードでも戻れる (request_join_team が即時に再アクティブ化する)
+-- 本人: 自分で退会した人は招待コードから再申請する (request_join_team は承認待ちに戻す)
 select public.qa_login_as('47470000-0000-4000-a000-000000000010'); -- SL2
 select is((public.request_join_team('QA-F5-M')->>'success')::boolean, true,
-  'Y-12: 自分で退会した人は request_join_team で戻れる');
+  'Y-12: 自分で退会した人は request_join_team で再申請できる');
 select public.qa_logout();
-select is(pg_temp.qa_m(10), row('approved', true, true, true)::text, 'Y-13: SL2 は現役に戻った');
+select is(pg_temp.qa_m(10), row('pending', false, true, true)::text, 'Y-13: SL2 は承認待ちになった (すぐには戻らない)');
 
 -- 本人: 除名された人は招待コードから再申請 → 管理者の承認で戻れる
 select public.qa_login_as('47470000-0000-4000-a000-000000000011'); -- RM3

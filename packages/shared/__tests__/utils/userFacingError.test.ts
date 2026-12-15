@@ -26,6 +26,11 @@ import {
   configureNetworkErrorMessage,
   toUserFacingMessage,
 } from "../../utils/userFacingError";
+import {
+  USER_FACING_ERROR_CODES,
+  configureUserFacingErrorMessage,
+  userFacingErrorMessageKey,
+} from "../../utils/userFacingError";
 
 describe("toUserFacingMessage", () => {
   it("[V-F1-01] RPC が返す内部識別子文字列 (生のError) はそのまま露出せず、fallback に畳まれる", () => {
@@ -91,5 +96,92 @@ describe("configureNetworkErrorMessage", () => {
     expect(toUserFacingMessage(new UserFacingError("管理者権限が必要です"), "x")).toBe(
       "管理者権限が必要です",
     );
+  });
+});
+
+// =============================================================================
+// Sprint Contract v2 D9 (2026-12-14): UserFacingError にコードを持たせ、各言語の文言に引き当てる
+//   (QA が Phase A で決めた形)
+//     new UserFacingError(message, code?)   message は日本語の既定文言 (引き当てられないときに出す)
+//     USER_FACING_ERROR_CODES               コードの一覧 (messages の errors.userFacing.<code> に 5 言語ある)
+//     userFacingErrorMessageKey(code)       "errors.userFacing.<code>" (web のサーバーアクションでも getTranslations で引ける)
+//     configureUserFacingErrorMessage(fn)   アプリ起動時に (code) => 文言 | null を登録する
+//     toUserFacingMessage(error, fallback)  コードがあり文言が引ければその文言、無ければ message
+// =============================================================================
+describe("UserFacingError のコードと引き当て (v2 D9)", () => {
+  afterEach(() => {
+    configureUserFacingErrorMessage(null);
+  });
+
+  it("コードを持たせられ、message は日本語の既定文言のまま", () => {
+    const err = new UserFacingError("招待コードが正しくありません", "invalidInviteCode");
+    expect(err.code).toBe("invalidInviteCode");
+    expect(err.message).toBe("招待コードが正しくありません");
+    expect(err).toBeInstanceOf(Error);
+  });
+
+  it("コードなしでも今までどおり作れる (code は undefined)", () => {
+    expect(new UserFacingError("表示してよい文").code).toBeUndefined();
+  });
+
+  it("引き当てを登録すると、toUserFacingMessage はコードの文言を返す", () => {
+    configureUserFacingErrorMessage((code) => (code === "alreadyPending" ? "Your request is pending." : null));
+    const err = new UserFacingError("既に参加申請中です。承認をお待ちください", "alreadyPending");
+    expect(toUserFacingMessage(err, "fallback")).toBe("Your request is pending.");
+  });
+
+  it("引き当てが null を返したら、日本語の message に戻す (fallback ではない)", () => {
+    configureUserFacingErrorMessage(() => null);
+    const err = new UserFacingError("既に参加申請中です。承認をお待ちください", "alreadyPending");
+    expect(toUserFacingMessage(err, "fallback")).toBe("既に参加申請中です。承認をお待ちください");
+  });
+
+  it("引き当てを登録していなければ、今までどおり message を返す", () => {
+    const err = new UserFacingError("招待コードが正しくありません", "invalidInviteCode");
+    expect(toUserFacingMessage(err, "fallback")).toBe("招待コードが正しくありません");
+  });
+
+  it("コードの無い UserFacingError は引き当てを呼ばずに message を返す", () => {
+    const resolver = (code: string) => `resolved:${code}`;
+    configureUserFacingErrorMessage(resolver);
+    expect(toUserFacingMessage(new UserFacingError("そのまま"), "fallback")).toBe("そのまま");
+  });
+
+  it("対照: 生の Error は今までどおり fallback (引き当ては使わない)", () => {
+    configureUserFacingErrorMessage(() => "should not be used");
+    expect(toUserFacingMessage(new Error("relation secret_table"), "保存に失敗しました")).toBe(
+      "保存に失敗しました",
+    );
+  });
+
+  it("userFacingErrorMessageKey は errors.userFacing.<code>", () => {
+    expect(userFacingErrorMessageKey("invalidInviteCode")).toBe("errors.userFacing.invalidInviteCode");
+  });
+
+  it("コードの一覧には、参加 RPC・権限・承認・お知らせ・一括登録のコードが入っている", () => {
+    expect([...USER_FACING_ERROR_CODES].sort()).toEqual(
+      expect.arrayContaining([
+        "authRequired",
+        "teamAccessDenied",
+        "adminRequired",
+        "invalidInviteCode",
+        "alreadyMember",
+        "alreadyPending",
+        "joinFailed",
+        "internalError",
+        "membershipNotFound",
+        "onlyPendingCanBeApproved",
+        "onlyPendingCanBeRejected",
+        "announcementEndBeforeNow",
+        "announcementEndBeforeStart",
+        "announcementNotFound",
+        "bulkRegisterPracticeFailed",
+        "bulkRegisterCompetitionFailed",
+      ]),
+    );
+  });
+
+  it("コードの一覧に重複が無い", () => {
+    expect(new Set(USER_FACING_ERROR_CODES).size).toBe(USER_FACING_ERROR_CODES.length);
   });
 });

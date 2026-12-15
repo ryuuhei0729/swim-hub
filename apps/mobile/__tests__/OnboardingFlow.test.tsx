@@ -8,7 +8,6 @@
  *   [V-IC02] OnboardingBestTime: 絵文字 🏊 が Feather アイコン (watch/trending-up 等) に置換される
  *   [V-IC03] OnboardingBestTime の BenefitRow: "✓" Unicode が Feather "check" アイコンに置換される
  *   [V-IC04] Stepper: 完了ステップの "✓" Unicode が Feather "check" アイコンに置換される
- *   [V-IC05] OnboardingGuide: 絵文字 4 箇所 (📋🏆👥👤) が Feather アイコンに置換される
  *   [V-IC06] BestTimesTable: 引き継ぎチェックボックスの "✓" Unicode が Feather "check" に置換される (整合性)
  *
  * [ベストタイム入力 UX (Step3 昇格)]
@@ -40,7 +39,6 @@
  *   apps/mobile/screens/OnboardingScreen.tsx
  *   apps/mobile/components/onboarding/OnboardingWelcome.tsx
  *   apps/mobile/components/onboarding/OnboardingBestTime.tsx (昇格後)
- *   apps/mobile/components/onboarding/OnboardingGuide.tsx
  *   apps/mobile/components/shared/Stepper.tsx
  *   apps/mobile/components/profile/BestTimesTable.tsx
  */
@@ -200,12 +198,6 @@ describe("[V-IC] アイコン置換 — 絵文字/Unicode チェックマーク�
 
   // Stepper
   it.todo("[V-IC04] Stepper: 完了ステップの \"✓\" Unicode テキストが表示されず Feather check アイコン (data-testid=\"icon-check\") が表示される");
-
-  // OnboardingGuide
-  it.todo("[V-IC05a] OnboardingGuide: 練習カードに Feather clipboard アイコンが表示される (絵文字 📋 なし)");
-  it.todo("[V-IC05b] OnboardingGuide: 大会カードに Feather award アイコンが表示される (絵文字 🏆 なし)");
-  it.todo("[V-IC05c] OnboardingGuide: チームカードに Feather users アイコンが表示される (絵文字 👥 なし)");
-  it.todo("[V-IC05d] OnboardingGuide: マイページカードに Feather user アイコンが表示される (絵文字 👤 なし)");
 
   // BestTimesTable (整合性)
   it.todo("[V-IC06] BestTimesTable: 「引き継ぎ含む」チェックボックスのチェックマークが Feather check アイコンになる (\"✓\" Unicode なし)");

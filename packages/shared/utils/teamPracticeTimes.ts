@@ -4,12 +4,11 @@
 // 練習の practice_logs を「同じメニュー」ごとにまとめ、メニューの中でメンバーを
 // 平均タイムの速い順に並べる。UI から分離してテストできるようにしている。
 //
-// メニューのまとめ方は web `apps/web/components/team/TeamPracticeDetailModal.tsx` の
-// getMenuKey と同じ (泳法・距離・本数・セット数・サークル・種別がすべて同じものを 1 つにする)。
+// メニューは下の getMenuKey でまとめる (泳法・距離・本数・セット数・サークル・種別がすべて同じものを 1 つにする)。
 // practice_logs.style は CHECK 制約の無い自由記述列で "fr" のような小文字の旧データが
 // 混ざり得るため、toStyleCode() で正規化してからキーにする。
 //
-// タイムの 0 以下は「未入力」として扱う (web / PracticeLogItem と同じ)。
+// タイムの 0 以下は「未入力」として扱う (web・mobile の練習タイム表示と同じ)。
 //
 // 個人メモ (practice_logs.note) と個人タグ (practice_tags は user_id 単位) は、その行の本人と
 // チームの管理者にだけ出す (PracticeTimesViewer)。タグはメニュー単位ではなく行ごとに、

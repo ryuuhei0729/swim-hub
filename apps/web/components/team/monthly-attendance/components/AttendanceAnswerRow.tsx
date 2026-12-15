@@ -44,7 +44,7 @@ const ANSWER_BUTTONS: ReadonlyArray<{
 
 /**
  * 自分の出欠の 1 行 (直近の出欠・月の詳細で共通)。
- * 出席 / 欠席 / その他 は押した時点で保存する。備考は入力欄から離れたとき・Enter で保存する。
+ * 出席 / 欠席 / その他 は押した時点で保存する (選択中のものをもう一度押すと未回答に戻す)。備考は入力欄から離れたとき・Enter で保存する。
  */
 export const AttendanceAnswerRow = React.memo(
   ({ item, onSave, onOpen }: AttendanceAnswerRowProps) => {
@@ -77,9 +77,10 @@ export const AttendanceAnswerRow = React.memo(
     };
 
     const handleAnswer = (status: AttendanceStatus) => {
-      // 選択中のステータスをもう一度押したときも、未保存の備考があれば保存する
+      // 選択中のステータスをもう一度押したら未回答 (status = null) に戻す。行は消さず、備考は残す
+      // (締切後なら、保存側が今までどおり確認ダイアログと「締切後編集」の印を扱う)
       if (savedStatus === status) {
-        commitNote();
+        onSave(item, { status: null, note: draftNote });
         return;
       }
       onSave(item, { status, note: draftNote });
