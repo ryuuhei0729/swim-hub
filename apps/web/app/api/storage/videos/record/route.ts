@@ -4,6 +4,7 @@
  */
 import { authenticateApiRequest } from "@/lib/auth-api";
 import { deleteVideosFromR2 } from "@/lib/r2-video";
+import { partitionVideoKeysForDelete } from "@/lib/video-key";
 import { authorizeRecordVideoMutation } from "@/lib/video-authz";
 import { NextRequest, NextResponse } from "next/server";
 import { rejectIfGuardian } from "@/lib/guardian-guard";
@@ -72,12 +73,18 @@ export async function DELETE(request: NextRequest) {
 
     // R2から削除 (DB更新成功後のみ。ここで失敗しても壊れた参照は残らず、
     // 参照のない R2 オブジェクトが残るだけに留まる)
-    const keysToDelete: string[] = [];
-    if (record.video_path) keysToDelete.push(record.video_path);
-    if (record.video_thumbnail_path) keysToDelete.push(record.video_thumbnail_path);
+    // 行の id に縛られた規約の形のキーだけを消す。DB の値は本人が書き換えられるため、
+    // 他人の動画のキーが入っていても R2 には触れない (外れたキーはログだけ残す)
+    const { deletable, rejected } = partitionVideoKeysForDelete(record, "records", recordId);
+    if (rejected.length > 0) {
+      console.error("記録の動画キーが規約外のため R2 から削除しませんでした", {
+        id: recordId,
+        keys: rejected,
+      });
+    }
 
-    if (keysToDelete.length > 0) {
-      await deleteVideosFromR2(keysToDelete);
+    if (deletable.length > 0) {
+      await deleteVideosFromR2(deletable);
     }
 
     return NextResponse.json({ success: true });

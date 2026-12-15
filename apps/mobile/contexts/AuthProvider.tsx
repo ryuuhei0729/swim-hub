@@ -863,6 +863,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // signup / email_change / email / magiclink のいずれか)
       const tokenHashResult = extractTokenHashFromUrl(url);
       if (tokenHashResult) {
+        // ログイン中かは React の state ではなく getSession で決める (コールドスタートでは
+        // state より先に走る)。エラーのときもログイン中とみなして断る。
+        // 断ったリンクは使われずに残るので、ログアウト後に開き直せる
+        let isLoggedIn = true;
+        try {
+          const { data, error: sessionError } = await supabase.auth.getSession();
+          isLoggedIn = !!sessionError || !!data?.session;
+        } catch {
+          isLoggedIn = true;
+        }
+        if (!isMounted) return;
+        if (isLoggedIn) {
+          Alert.alert(
+            i18n.t("auth.deepLinkAlreadyLoggedIn.title"),
+            i18n.t("auth.deepLinkAlreadyLoggedIn.message"),
+          );
+          return;
+        }
         const { error: otpError } = await supabase.auth.verifyOtp({
           type: tokenHashResult.type,
           token_hash: tokenHashResult.tokenHash,
@@ -893,7 +911,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // PKCE 移行後、provider_refresh_token は URL (フラグメント) には現れず
       // exchangeCodeForSession のセッション結果にのみ含まれる想定のため、
       // ここでの判定は hasCalendarConnectFlowFlag が主たる根拠になる。
-      // tokens.providerRefreshToken は implicit フォールバック経路のための保険として残す。
+      // tokens.providerRefreshToken は、フラグメントで届いたときにカレンダー連携の復帰と判定する
+      // 手がかりにだけ使う (フラグメントのトークンで setSession する経路は無い)。
       const isCalendarConnectRecovery =
         isPendingFlagSet && (hasCalendarConnectFlowFlag(url) || !!tokens.providerRefreshToken);
 
@@ -982,35 +1001,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      // implicit フォールバック (flowType が pkce でない/フラグメント形式で返ってきた場合)
-      if (tokens.accessToken && tokens.refreshToken) {
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: tokens.accessToken,
-          refresh_token: tokens.refreshToken,
-        });
-        // setSession 完了後にマウント状態を確認してから UI 操作
-        if (!isMounted) return;
-        if (sessionError) {
-          Alert.alert(
-            i18n.t("common.alertErrorTitle"),
-            i18n.t("auth.supabaseErrors.invalidToken"),
-          );
-          return;
-        }
-
-        // コールドスタート復帰でカレンダー連携が中断していた場合、
-        // provider_refresh_token の保存をここで完了させる（取りこぼし防止）。
-        // isCalendarConnectRecovery が false の場合（無関係な認証コールバックへの
-        // 誤爆判定回避）は、通常のメール確認/ログイン処理のみで完了する。
-        if (isCalendarConnectRecovery) {
-          await completeCalendarConnectRecovery(tokens.accessToken, tokens.providerRefreshToken);
-        }
-        // 成功時は onAuthStateChange が発火し自動でルート切替する
-        return;
-      }
-
       if (!isMounted) return;
-      // code / access_token / refresh_token いずれも取れなかった場合
+      // code が取れなかった場合 (#access_token の setSession 経路は、リンクでアカウントが切り替わるため持たない)
       if (isCalendarConnectRecovery) {
         // カレンダー連携中断からの復帰なのにトークンが無い場合もサイレントに
         // 握りつぶさず、再試行を促すエラーを表示する
