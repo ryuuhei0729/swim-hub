@@ -2156,6 +2156,11 @@
         "message": "App Store の自動更新が有効なため、アカウントを削除できません。App Store のサブスクリプション管理で解約したあと、もう一度お試しください。",
         "openSubscriptionSettings": "サブスクリプションの管理を開く"
       },
+      "googlePlayActive": {
+        "title": "先に Google Play で解約してください",
+        "message": "Google Play の自動更新が有効なため、アカウントを削除できません。Google Play の定期購入の管理で解約したあと、もう一度お試しください。",
+        "openSubscriptionSettings": "定期購入の管理を開く"
+      },
       "errors": {
         "deleteFailed": "アカウントの削除に失敗しました",
         "genericFailed": "エラーが発生しました",

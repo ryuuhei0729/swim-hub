@@ -8,7 +8,8 @@ import { useAuth } from "@/contexts";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
 import {
-  APP_STORE_SUBSCRIPTIONS_URL,
+  blockedByStorePreview,
+  storeCancelNotice,
   type AccountDeleteErrorCode,
   type AccountDeletePreview,
 } from "@swim-hub/shared/types/accountDelete";
@@ -44,7 +45,7 @@ export default function AccountDeleteSettings() {
     return () => controller.abort();
   }, [accessToken]);
 
-  const appStoreActive = preview?.appStoreAutoRenewing === true;
+  const storeNotice = storeCancelNotice(preview);
 
   const handleDeleteAccount = useCallback(async () => {
     setIsDeleting(true);
@@ -63,14 +64,12 @@ export default function AccountDeleteSettings() {
           error?: string;
           code?: AccountDeleteErrorCode;
         };
-        if (data.code === "APP_STORE_SUBSCRIPTION_ACTIVE") {
+        if (
+          data.code === "APP_STORE_SUBSCRIPTION_ACTIVE" ||
+          data.code === "GOOGLE_PLAY_SUBSCRIPTION_ACTIVE"
+        ) {
           // 画面を開いたあとに契約が変わったとき。削除ボタンを案内に切り替える
-          setPreview({
-            canDelete: false,
-            cancelsOnDelete: [],
-            appStoreAutoRenewing: true,
-            appStoreManagementUrl: APP_STORE_SUBSCRIPTIONS_URL,
-          });
+          setPreview(blockedByStorePreview(data.code));
           setIsDeleting(false);
           return;
         }
@@ -112,17 +111,19 @@ export default function AccountDeleteSettings() {
             {error}
           </div>
         )}
-        {appStoreActive ? (
+        {storeNotice ? (
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-md" role="alert">
-            <p className="text-sm font-medium text-amber-900">{t("appStoreActive.title")}</p>
-            <p className="mt-1 text-sm text-amber-800">{t("appStoreActive.message")}</p>
+            <p className="text-sm font-medium text-amber-900">
+              {t(`${storeNotice.messageKey}.title`)}
+            </p>
+            <p className="mt-1 text-sm text-amber-800">{t(`${storeNotice.messageKey}.message`)}</p>
             <a
-              href={preview?.appStoreManagementUrl ?? APP_STORE_SUBSCRIPTIONS_URL}
+              href={storeNotice.managementUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-3 inline-block px-4 py-2 text-sm font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
             >
-              {t("appStoreActive.openSubscriptionSettings")}
+              {t(`${storeNotice.messageKey}.openSubscriptionSettings`)}
             </a>
           </div>
         ) : (

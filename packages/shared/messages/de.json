@@ -2156,6 +2156,11 @@
         "message": "Ihr Konto kann nicht gelöscht werden, solange die automatische Verlängerung im App Store aktiv ist. Kündigen Sie Ihr Abonnement in den App-Store-Abonnementeinstellungen und versuchen Sie es dann erneut.",
         "openSubscriptionSettings": "Abonnementeinstellungen öffnen"
       },
+      "googlePlayActive": {
+        "title": "Zuerst bei Google Play kündigen",
+        "message": "Ihr Konto kann nicht gelöscht werden, solange die automatische Verlängerung bei Google Play aktiv ist. Kündigen Sie Ihr Abonnement in den Google-Play-Abonnementeinstellungen und versuchen Sie es dann erneut.",
+        "openSubscriptionSettings": "Abonnementeinstellungen öffnen"
+      },
       "errors": {
         "deleteFailed": "Löschen des Kontos fehlgeschlagen",
         "genericFailed": "Ein Fehler ist aufgetreten",

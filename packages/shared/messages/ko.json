@@ -2156,6 +2156,11 @@
         "message": "App Store의 자동 갱신이 켜져 있어 계정을 삭제할 수 없습니다. App Store의 구독 관리에서 해지한 후 다시 시도해 주세요.",
         "openSubscriptionSettings": "구독 관리 열기"
       },
+      "googlePlayActive": {
+        "title": "먼저 Google Play에서 해지해 주세요",
+        "message": "Google Play의 자동 갱신이 켜져 있어 계정을 삭제할 수 없습니다. Google Play의 정기 결제 관리에서 해지한 후 다시 시도해 주세요.",
+        "openSubscriptionSettings": "정기 결제 관리 열기"
+      },
       "errors": {
         "deleteFailed": "계정 삭제에 실패했습니다",
         "genericFailed": "오류가 발생했습니다",

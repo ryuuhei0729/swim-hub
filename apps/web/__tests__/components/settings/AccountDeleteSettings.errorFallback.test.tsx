@@ -101,13 +101,14 @@ describe("AccountDeleteSettings — 削除失敗時のエラー表示 — 情報
 // =============================================================================
 // Sprint Contract v2 D8 (2026-12-14): 有料契約の扱いを削除画面に出す
 //   画面を開くと GET /api/account/delete/preview を呼ぶ。
-//   App Store の自動更新中は削除ボタンの代わりに案内と管理画面へのリンクを出す。削除の確認文に有料契約の扱いを 1 文足す。
-//   DELETE が 409 APP_STORE_SUBSCRIPTION_ACTIVE なら案内に切り替え、502 SUBSCRIPTION_CANCEL_FAILED なら解約失敗の文言を出す
+//   App Store・Google Play の自動更新中は削除ボタンの代わりに案内と管理画面へのリンクを出す。削除の確認文に有料契約の扱いを 1 文足す。
+//   DELETE が 409 APP_STORE_ / GOOGLE_PLAY_SUBSCRIPTION_ACTIVE なら案内に切り替え、502 SUBSCRIPTION_CANCEL_FAILED なら解約失敗の文言を出す
 // =============================================================================
 describe("AccountDeleteSettings — 有料契約 (v2 D8)", () => {
   const del = ja.settings.accountDelete as unknown as {
     paidSubscriptionNote: string;
     appStoreActive: { title: string; message: string; openSubscriptionSettings: string };
+    googlePlayActive: { title: string; message: string; openSubscriptionSettings: string };
     errors: { cancelFailed: string; deleteFailedAfterCancel: string };
   };
   const preview = (over: Record<string, unknown> = {}) => ({
@@ -115,6 +116,8 @@ describe("AccountDeleteSettings — 有料契約 (v2 D8)", () => {
     cancelsOnDelete: [],
     appStoreAutoRenewing: false,
     appStoreManagementUrl: "https://apps.apple.com/account/subscriptions",
+    googlePlayAutoRenewing: false,
+    googlePlayManagementUrl: "https://play.google.com/store/account/subscriptions",
     ...over,
   });
   const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
@@ -151,6 +154,28 @@ describe("AccountDeleteSettings — 有料契約 (v2 D8)", () => {
     expect(screen.queryByRole("button", { name: "アカウントを削除する" })).not.toBeInTheDocument();
   });
 
+  it("Google Play の自動更新中は、削除ボタンの代わりに案内と Google Play の管理画面へのリンクを出す", async () => {
+    stubFetch(preview({ canDelete: false, googlePlayAutoRenewing: true }), () => ok({ success: true }));
+    render(<AccountDeleteSettings />);
+
+    expect(await screen.findByText(del.googlePlayActive.title)).toBeInTheDocument();
+    expect(screen.getByText(del.googlePlayActive.message)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: del.googlePlayActive.openSubscriptionSettings });
+    expect(link).toHaveAttribute("href", "https://play.google.com/store/account/subscriptions");
+    expect(screen.queryByText(del.appStoreActive.title)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "アカウントを削除する" })).not.toBeInTheDocument();
+  });
+
+  it("App Store と Google Play の両方が自動更新中なら、App Store の案内を先に出す", async () => {
+    stubFetch(preview({ canDelete: false, appStoreAutoRenewing: true, googlePlayAutoRenewing: true }), () =>
+      ok({ success: true }),
+    );
+    render(<AccountDeleteSettings />);
+
+    expect(await screen.findByText(del.appStoreActive.title)).toBeInTheDocument();
+    expect(screen.queryByText(del.googlePlayActive.title)).not.toBeInTheDocument();
+  });
+
   it("削除の確認文に、有料契約の扱いの 1 文が入る", async () => {
     const user = userEvent.setup();
     stubFetch(preview({ cancelsOnDelete: ["stripe"] }), () => ok({ success: true }));
@@ -169,9 +194,20 @@ describe("AccountDeleteSettings — 有料契約 (v2 D8)", () => {
     expect(screen.queryByRole("button", { name: "アカウントを削除する" })).not.toBeInTheDocument();
   });
 
+  it("削除が 409 GOOGLE_PLAY_SUBSCRIPTION_ACTIVE なら、Google Play の案内に切り替える", async () => {
+    const user = userEvent.setup();
+    stubFetch(preview(), () => ng(409, { code: "GOOGLE_PLAY_SUBSCRIPTION_ACTIVE", error: "x" }));
+    render(<AccountDeleteSettings />);
+    await clickDeleteAndConfirmD8(user);
+
+    expect(await screen.findByText(del.googlePlayActive.title)).toBeInTheDocument();
+    expect(screen.queryByText(del.appStoreActive.title)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "アカウントを削除する" })).not.toBeInTheDocument();
+  });
+
   it("削除が 502 SUBSCRIPTION_CANCEL_FAILED なら、解約に失敗した文言を出す (サーバーの日本語の error は出さない)", async () => {
     const user = userEvent.setup();
-    stubFetch(preview({ cancelsOnDelete: ["google_play"] }), () =>
+    stubFetch(preview({ cancelsOnDelete: ["stripe"] }), () =>
       ng(502, { code: "SUBSCRIPTION_CANCEL_FAILED", error: "サーバー側の文" }),
     );
     render(<AccountDeleteSettings />);

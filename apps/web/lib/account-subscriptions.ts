@@ -4,11 +4,11 @@ import "server-only";
 //
 // 削除の前に、契約の経路ごとに次のことをする。
 // - Stripe: Stripe 側の契約の一覧を見て、有効なものを即時解約する
-// - Google Play: RevenueCat 経由で自動更新を止める (返金しない)
-// - App Store: サーバーから解約できない。自動更新が有効なら削除を拒否する
+// - App Store・Google Play: サーバーからは解約しない (RevenueCat API v2 の解約は Web Billing 専用)。
+//   自動更新が有効なら削除を拒否し、利用者にストアで解約してもらう
 //
 // 経路は user_subscriptions に保存せず、削除のたびに RevenueCat に問い合わせて判定する。
-// RevenueCat の購読には store が付いており (customer-info-model の subscriptions[].store)、
+// RevenueCat の購読には store が付いており (subscription-data-model の store)、
 // 保存済みの値が古い・無い既存の行にも使え、3 アプリ共通の Webhook を変えずに済む。
 // =============================================================================
 
@@ -16,15 +16,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import {
   APP_STORE_SUBSCRIPTIONS_URL,
+  GOOGLE_PLAY_SUBSCRIPTIONS_URL,
   type AccountDeleteCancelRoute,
   type AccountDeletePreview,
 } from "@swim-hub/shared/types/accountDelete";
 import { getStripe } from "@/lib/stripe";
-import {
-  cancelGooglePlaySubscription,
-  getRevenueCatSubscriber,
-  type RevenueCatSubscription,
-} from "@/lib/revenuecat";
+import { listRevenueCatSubscriptions, type RevenueCatSubscription } from "@/lib/revenuecat";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Stripe の契約のうち、もう請求が起きない状態 (これ以外は解約の対象) */
@@ -36,9 +33,8 @@ const APP_STORE_STORES: ReadonlySet<string> = new Set(["app_store", "mac_app_sto
 
 export interface AccountSubscriptionPlan {
   stripeSubscriptionIds: string[];
-  /** 自動更新が続いている Google Play の購読の store_transaction_id */
-  googlePlayTransactionIds: string[];
   appStoreAutoRenewing: boolean;
+  googlePlayAutoRenewing: boolean;
 }
 
 interface SubscriptionRow {
@@ -57,13 +53,13 @@ function hasRevenueCatTrace(row: SubscriptionRow | null): boolean {
   );
 }
 
-function isStillValid(sub: RevenueCatSubscription, now: number): boolean {
-  if (sub.refunded_at) return false;
-  const expiresAt = Math.max(
-    sub.expires_date ? Date.parse(sub.expires_date) : Number.POSITIVE_INFINITY,
-    sub.grace_period_expires_date ? Date.parse(sub.grace_period_expires_date) : 0,
-  );
-  return expiresAt > now;
+/**
+ * この先も請求が起き得る購読か。期限切れ (expired) と、自動更新の停止を検知済み (will_not_renew) 以外は
+ * 請求が続き得るとみなす (一時停止 will_pause・商品変更 will_change_product なども、再開すれば請求される)。
+ * status に将来の値が足されても、削除を許す側には倒さない
+ */
+function isAutoRenewing(sub: RevenueCatSubscription): boolean {
+  return sub.status !== "expired" && sub.auto_renewal_status !== "will_not_renew";
 }
 
 async function findStripeSubscriptionIds(
@@ -111,61 +107,51 @@ export async function inspectAccountSubscriptions(
 
   const stripeSubscriptionIds = await findStripeSubscriptionIds(userId, row);
 
-  const googlePlayTransactionIds: string[] = [];
   let appStoreAutoRenewing = false;
+  let googlePlayAutoRenewing = false;
   // 行の status や provider だけでは判断しない。行は 3 アプリ (swim-hub・Timer・Scanner) で 1 ユーザー 1 行なので、
   // 別アプリの EXPIRATION で expired に上書きされたり、後から Stripe で契約して provider が変わったりしても、
   // App Store の自動更新が残っていることがある。
   // RevenueCat の Webhook は必ず provider_environment を書き、Stripe の Webhook はそれを消さない。
   // そのため provider_environment があるか provider が revenuecat なら、RevenueCat の課金の履歴があり得る。
-  // 履歴が無いユーザーでは、問い合わせると RevenueCat に顧客が作られるので呼ばない
+  // 履歴が無いユーザーでは RevenueCat を呼ばない (課金の無い大半のユーザーで外部 API を待たせない)
   if (hasRevenueCatTrace(row)) {
-    const { subscriptions } = await getRevenueCatSubscriber(userId);
-    const now = Date.now();
-    for (const sub of Object.values(subscriptions)) {
-      if (!isStillValid(sub, now)) continue;
-      // unsubscribe_detected_at があれば自動更新は止まっている (期限が来れば終わる)
-      const autoRenewing = !sub.unsubscribe_detected_at;
-      if (!autoRenewing) continue;
+    const subscriptions = await listRevenueCatSubscriptions(userId);
+    for (const sub of subscriptions) {
+      if (!isAutoRenewing(sub)) continue;
       if (APP_STORE_STORES.has(sub.store)) {
         appStoreAutoRenewing = true;
       } else if (sub.store === "play_store") {
-        googlePlayTransactionIds.push(String(sub.store_transaction_id));
+        googlePlayAutoRenewing = true;
       }
     }
   }
 
   return {
     stripeSubscriptionIds,
-    googlePlayTransactionIds,
     appStoreAutoRenewing,
+    googlePlayAutoRenewing,
   };
 }
 
 export function toAccountDeletePreview(plan: AccountSubscriptionPlan): AccountDeletePreview {
   const cancelsOnDelete: AccountDeleteCancelRoute[] = [];
   if (plan.stripeSubscriptionIds.length > 0) cancelsOnDelete.push("stripe");
-  if (plan.googlePlayTransactionIds.length > 0) cancelsOnDelete.push("google_play");
   return {
-    canDelete: !plan.appStoreAutoRenewing,
+    canDelete: !plan.appStoreAutoRenewing && !plan.googlePlayAutoRenewing,
     cancelsOnDelete,
     appStoreAutoRenewing: plan.appStoreAutoRenewing,
     appStoreManagementUrl: APP_STORE_SUBSCRIPTIONS_URL,
+    googlePlayAutoRenewing: plan.googlePlayAutoRenewing,
+    googlePlayManagementUrl: GOOGLE_PLAY_SUBSCRIPTIONS_URL,
   };
 }
 
-/** Stripe は即時解約、Google Play は自動更新の停止。1 件でも失敗したら throw する */
-export async function cancelAccountSubscriptions(
-  userId: string,
-  plan: AccountSubscriptionPlan,
-): Promise<void> {
-  if (plan.stripeSubscriptionIds.length > 0) {
-    const stripe = getStripe();
-    for (const id of plan.stripeSubscriptionIds) {
-      await stripe.subscriptions.cancel(id);
-    }
-  }
-  for (const transactionId of plan.googlePlayTransactionIds) {
-    await cancelGooglePlaySubscription(userId, transactionId);
+/** Stripe の契約を即時解約する。1 件でも失敗したら throw する */
+export async function cancelAccountSubscriptions(plan: AccountSubscriptionPlan): Promise<void> {
+  if (plan.stripeSubscriptionIds.length === 0) return;
+  const stripe = getStripe();
+  for (const id of plan.stripeSubscriptionIds) {
+    await stripe.subscriptions.cancel(id);
   }
 }

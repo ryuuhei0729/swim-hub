@@ -2153,6 +2153,11 @@
         "message": "Your account can't be deleted while auto-renewal is on in the App Store. Cancel your subscription in the App Store subscription settings, then try again.",
         "openSubscriptionSettings": "Open subscription settings"
       },
+      "googlePlayActive": {
+        "title": "Cancel in Google Play first",
+        "message": "Your account can't be deleted while auto-renewal is on in Google Play. Cancel your subscription in Google Play's subscription settings, then try again.",
+        "openSubscriptionSettings": "Open subscription settings"
+      },
       "errors": {
         "deleteFailed": "Failed to delete account",
         "genericFailed": "An error occurred",

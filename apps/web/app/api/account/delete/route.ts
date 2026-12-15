@@ -76,8 +76,8 @@ async function invokeDeleteUserStorageWithRetry(
  * アカウント削除API
  *
  * 削除フロー:
- * 0. 有料契約を解約する (Sprint Contract v2 D8)。App Store で自動更新が有効なら削除を拒否 (409)、
- *    Stripe・Google Play の解約や契約状況の確認に失敗したら中断 (502)。課金だけ残るのを防ぐ
+ * 0. 有料契約を解約する (Sprint Contract v2 D8)。App Store・Google Play で自動更新が有効なら削除を拒否 (409)、
+ *    Stripe の解約や契約状況の確認に失敗したら中断 (502)。課金だけ残るのを防ぐ
  * 1. 個人の大会（team_id IS NULL）を手動削除
  * 2. delete-user-storage Edge Function でストレージ（画像・動画）を削除。
  *    リトライしても失敗したら中断し、auth user は削除しない（孤児ストレージ防止）
@@ -125,9 +125,17 @@ export async function DELETE(request: NextRequest) {
           { status: 409 },
         );
       }
-      await cancelAccountSubscriptions(userId, plan);
-      subscriptionsCancelled =
-        plan.stripeSubscriptionIds.length > 0 || plan.googlePlayTransactionIds.length > 0;
+      if (plan.googlePlayAutoRenewing) {
+        return NextResponse.json(
+          {
+            error: "Google Play の自動更新が有効です。先に Google Play で解約してください",
+            code: "GOOGLE_PLAY_SUBSCRIPTION_ACTIVE",
+          },
+          { status: 409 },
+        );
+      }
+      await cancelAccountSubscriptions(plan);
+      subscriptionsCancelled = plan.stripeSubscriptionIds.length > 0;
     } catch (subscriptionError) {
       console.error("有料契約の解約エラー:", subscriptionError);
       return NextResponse.json(

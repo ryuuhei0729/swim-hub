@@ -13,7 +13,8 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { env } from "@/lib/env";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import {
-  APP_STORE_SUBSCRIPTIONS_URL,
+  blockedByStorePreview,
+  storeCancelNotice,
   type AccountDeleteErrorCode,
   type AccountDeletePreview,
 } from "@apps/shared/types";
@@ -52,10 +53,11 @@ export const AccountDeleteSettings: React.FC = () => {
     };
   }, [accessToken]);
 
-  const appStoreActive = preview?.appStoreAutoRenewing === true;
-  const managementUrl = preview?.appStoreManagementUrl || APP_STORE_SUBSCRIPTIONS_URL;
+  const storeNotice = storeCancelNotice(preview);
+  const managementUrl = storeNotice?.managementUrl;
 
   const openSubscriptionSettings = useCallback(() => {
+    if (!managementUrl) return;
     Linking.openURL(managementUrl).catch((err: unknown) => {
       console.error("サブスクリプション管理画面を開けませんでした:", err);
     });
@@ -81,14 +83,12 @@ export const AccountDeleteSettings: React.FC = () => {
           error?: string;
           code?: AccountDeleteErrorCode;
         };
-        if (data.code === "APP_STORE_SUBSCRIPTION_ACTIVE") {
+        if (
+          data.code === "APP_STORE_SUBSCRIPTION_ACTIVE" ||
+          data.code === "GOOGLE_PLAY_SUBSCRIPTION_ACTIVE"
+        ) {
           // 画面を開いたあとに契約が変わったとき。削除ボタンを案内に切り替える
-          setPreview({
-            canDelete: false,
-            cancelsOnDelete: [],
-            appStoreAutoRenewing: true,
-            appStoreManagementUrl: APP_STORE_SUBSCRIPTIONS_URL,
-          });
+          setPreview(blockedByStorePreview(data.code));
           setIsDeleting(false);
           return;
         }
@@ -137,20 +137,24 @@ export const AccountDeleteSettings: React.FC = () => {
     <View style={styles.container}>
       <Text style={styles.title}>{t("settings.accountDelete.title")}</Text>
       <Text style={styles.description}>{t("settings.accountDelete.description")}</Text>
-      {appStoreActive ? (
+      {storeNotice ? (
         <View style={styles.notice}>
-          <Text style={styles.noticeTitle}>{t("settings.accountDelete.appStoreActive.title")}</Text>
+          <Text style={styles.noticeTitle}>
+            {t(`settings.accountDelete.${storeNotice.messageKey}.title`)}
+          </Text>
           <Text style={styles.noticeMessage}>
-            {t("settings.accountDelete.appStoreActive.message")}
+            {t(`settings.accountDelete.${storeNotice.messageKey}.message`)}
           </Text>
           <Pressable
             style={styles.noticeButton}
             onPress={openSubscriptionSettings}
             accessibilityRole="button"
-            accessibilityLabel={t("settings.accountDelete.appStoreActive.openSubscriptionSettings")}
+            accessibilityLabel={t(
+              `settings.accountDelete.${storeNotice.messageKey}.openSubscriptionSettings`,
+            )}
           >
             <Text style={styles.noticeButtonText}>
-              {t("settings.accountDelete.appStoreActive.openSubscriptionSettings")}
+              {t(`settings.accountDelete.${storeNotice.messageKey}.openSubscriptionSettings`)}
             </Text>
           </Pressable>
         </View>

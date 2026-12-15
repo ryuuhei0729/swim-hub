@@ -7,7 +7,7 @@ import { inspectAccountSubscriptions, toAccountDeletePreview } from "@/lib/accou
 /**
  * GET /api/account/delete/preview
  * アカウント削除の前に、有料契約の状況を返す。何も変更しない。
- * 削除画面が、App Store の自動更新が有効なら案内を、Stripe・Google Play なら「契約も解約される」旨を出す。
+ * 削除画面が、App Store・Google Play の自動更新が有効なら解約の案内を、Stripe なら「契約も解約される」旨を出す。
  */
 export async function GET(request: NextRequest) {
   try {

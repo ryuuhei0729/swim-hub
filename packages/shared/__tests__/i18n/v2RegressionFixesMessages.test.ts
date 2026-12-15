@@ -8,6 +8,7 @@
 //        message は {names} (表示する名前) と {count} (削除される人数)、andOthers は {count} (「ほか N 名」)
 //   D8 settings.accountDelete.paidSubscriptionNote                削除の確認文に足す有料契約の扱い
 //      settings.accountDelete.appStoreActive.title / message / openSubscriptionSettings
+//      settings.accountDelete.googlePlayActive.title / message / openSubscriptionSettings
 //      settings.accountDelete.errors.cancelFailed                 解約に失敗したので削除を中断した
 //   D9 errors.userFacing.<code>                                   USER_FACING_ERROR_CODES のすべて
 // D7 の名前の文言は既存の onboarding.step2.validation.{nameRequired,nameEmailFormat,nameTooLong} を使ってよい
@@ -51,6 +52,9 @@ const FIXED_KEYS: Record<string, string[]> = {
   "settings.accountDelete.appStoreActive.title": [],
   "settings.accountDelete.appStoreActive.message": [],
   "settings.accountDelete.appStoreActive.openSubscriptionSettings": [],
+  "settings.accountDelete.googlePlayActive.title": [],
+  "settings.accountDelete.googlePlayActive.message": [],
+  "settings.accountDelete.googlePlayActive.openSubscriptionSettings": [],
   "settings.accountDelete.errors.cancelFailed": [],
 };
 
