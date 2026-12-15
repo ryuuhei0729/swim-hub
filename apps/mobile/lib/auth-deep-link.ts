@@ -32,7 +32,8 @@ const isEmailOtpLinkType = (value: string | null): value is EmailOtpLinkType =>
  *   2. (新形式) クエリに `token_hash` が含まれる。`type` が `recovery` の場合は対象外
  *   3. (PKCE) クエリに `code` が含まれる (Google OAuth の認可コード。
  *      email 確認/パスワードリセットは token_hash 方式のためここには来ない)
- *   4. (旧形式=implicit フォールバック) フラグメントに `access_token` または `error` が含まれる。
+ *   4. (旧形式) フラグメントに `access_token` または `error` が含まれる。受け付けるのはエラーを
+ *      表示するためだけで、フラグメントのトークンで setSession はしない。
  *      フラグメントの `type` が `recovery` の場合は対象外
  *      (パスワード再設定メールの戻り先は web の /api/auth/callback で、web の /update-password で
  *      再設定するため、アプリのディープリンクでは扱わない)
@@ -56,7 +57,7 @@ export const isEmailAuthCallback = (url: string): boolean => {
   // パスワードリセットは token_hash 方式で flowType に依存しない)。
   if (queryParams.has("code")) return true;
 
-  // 旧形式 (implicit フォールバック): フラグメント部分を解析
+  // 旧形式: フラグメント部分を解析 (エラー表示のためだけに受け付ける)
   const hash = url.split("#")[1] ?? "";
   const params = new URLSearchParams(hash);
 

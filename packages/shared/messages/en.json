@@ -581,6 +581,10 @@
     }
   },
   "auth": {
+    "deepLinkAlreadyLoggedIn": {
+      "title": "You're already logged in",
+      "message": "To use this link, log out first and open it again."
+    },
     "entry": {
       "title": "SwimHub",
       "withApple": "Continue with Apple",

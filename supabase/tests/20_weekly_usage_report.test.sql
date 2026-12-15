@@ -282,10 +282,10 @@ insert into public.records (id, user_id, team_id, competition_id, style_id, time
   (public.qa_e(501), public.qa_u(3),  null, public.qa_e(401), 1, 30.00, 0, null, '2026-10-30 23:59:59+09'),
   (public.qa_e(502), public.qa_u(1),  null, public.qa_e(401), 1, 30.00, 0, null, '2026-10-31 00:00:00+09'),
   (public.qa_e(503), public.qa_u(3),  null, public.qa_e(401), 1, 30.00, 0, null, '2026-11-07 00:00:00+09'),
-  (public.qa_e(504), public.qa_u(1),  null, public.qa_e(401), 2, 60.00, 0, 'qa/wr/v1.mp4', '2026-11-02 12:00:00+09'), -- PR1 動画・ラップ2
+  (public.qa_e(504), public.qa_u(1),  null, public.qa_e(401), 2, 60.00, 0, 'videos/' || public.qa_u(1) || '/records/' || public.qa_e(504) || '.mp4', '2026-11-02 12:00:00+09'), -- PR1 動画・ラップ2
   (public.qa_e(505), public.qa_u(1),  null, public.qa_e(401), 2, 61.00, 0, '',             '2026-11-02 12:00:00+09'), -- PR2 空文字
   (public.qa_e(506), public.qa_u(1),  null, public.qa_e(401), 2, 62.00, 0, null,           '2026-11-02 12:00:00+09'), -- PR3 NULL・ラップ1
-  (public.qa_e(507), public.qa_u(2),  public.qa_e(101), public.qa_e(402), 2, 63.00, 0, 'qa/wr/t1.mp4', '2026-11-02 12:00:00+09'), -- TR1 ラップ2
+  (public.qa_e(507), public.qa_u(2),  public.qa_e(101), public.qa_e(402), 2, 63.00, 0, 'videos/' || public.qa_u(2) || '/records/' || public.qa_e(507) || '.mp4', '2026-11-02 12:00:00+09'), -- TR1 ラップ2
   (public.qa_e(508), public.qa_u(2),  public.qa_e(101), public.qa_e(402), 2, 64.00, 0, null,           '2026-11-02 12:00:00+09'), -- TR2
   (public.qa_e(509), public.qa_u(35), null, public.qa_e(401), 3, 65.00, 0, null, '2026-10-27 11:00:00+09'); -- c5 (前週)
 

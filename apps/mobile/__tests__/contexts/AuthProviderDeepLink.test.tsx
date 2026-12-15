@@ -4,25 +4,27 @@
  * Sprint Contract: メール確認リンクのディープリンク復帰修正
  *
  * 検証観点:
- * [DLH-01] cold start — Linking.getInitialURL() が auth callback URL を返すとき setSession が呼ばれる
- * [DLH-02] warm start — Linking.addEventListener "url" イベントで setSession が呼ばれる
+ * 2026-12-11 F6 (SPRINT-CONTRACT.md F6、PM 裁定 D4) で `#access_token` を setSession する経路を削除した。
+ * それまで setSession を前提にしていた DLH-01/02/07/09/10/11/13 は、token_hash (verifyOtp) と
+ * PKCE (exchangeCodeForSession) の経路で同じ観点を見る形に書き換えてある。
+ *
+ * [DLH-01] cold start — Linking.getInitialURL() の token_hash リンクで verifyOtp が呼ばれる (未ログイン)
+ * [DLH-02] warm start — Linking.addEventListener "url" イベントの token_hash リンクで verifyOtp が呼ばれる
  * [DLH-03] cleanup — unmount 時に Linking subscription が remove される
  * [DLH-04] oauthSessionGuard — active=true のとき setSession が呼ばれない
  * [DLH-05] error 経路 — URL に #error= が含まれるとき Alert が表示され setSession は呼ばれない
  * [DLH-06] tokens missing 経路 — access_token/refresh_token なしのとき Alert が表示される
- * [DLH-07] setSession error — setSession が error を返すとき Alert が表示される
+ * [DLH-07] verifyOtp error — verifyOtp が error を返すとき Alert が表示される
  * [DLH-08] 無関係 URL は無視される
  * [DLH-09] getInitialURL reject — Promise が reject してもクラッシュしない
  *
  * --- Round2 (Reviewer Critical #2 対応): カレンダー連携コールドスタート復旧 統合テスト ---
- * [DLH-10] 正常復旧 — 永続フラグあり + flow=calendar-connect + provider_refresh_token あり
- *          → saveGoogleCalendarRefreshToken が呼ばれ、成功 Alert が表示される
- * [DLH-11] 誤爆防止 — 永続フラグあり(TTL内) だが無関係なメール確認 URL (flow なし・
- *          provider_refresh_token なし) → 復旧処理に入らず、通常の setSession のみ実行され、
- *          カレンダー関連の Alert / API 呼び出しは発生しない
+ * [DLH-10] (F6 で反転) フラグあり + flow=calendar-connect でも、フラグメントのトークン
+ *          (#access_token・provider_refresh_token) では setSession も保存 API も呼ばない
+ * [DLH-11] (F6 で反転) フラグあり(TTL内) のメール確認のフラグメント URL でも setSession しない
  * [DLH-12] token 欠落 — 永続フラグあり + flow=calendar-connect だが refresh_token なし
  *          → googleCalendarPermissionDenied の Alert が表示され、保存 API は呼ばれない
- * [DLH-13] 保存 API 失敗 — 正常復旧条件は揃うが saveGoogleCalendarRefreshToken が失敗を返す
+ * [DLH-13] 保存 API 失敗 (PKCE) — 正常復旧条件は揃うが saveGoogleCalendarRefreshToken が失敗を返す
  *          → エラー Alert が表示され、リトライやフラグ復活は起きない (再度 consume しても false)
  * [DLH-14] Warning3 — 復旧中の #error= コールバックは googleCalendarPermissionDenied を表示し、
  *          フラグが無い通常のメール確認の #error= は従来どおり tokenExpired を表示する (回帰防止)
@@ -38,6 +40,15 @@
  *          setSession は呼ばれず Alert が表示される (カレンダー復旧中か否かでメッセージが変わる)
  * [DLH-18] PKCE 通常メール確認 (回帰) — flow=calendar-connect が無い通常の code コールバックは
  *          exchangeCodeForSession のみ呼ばれ、カレンダー関連の Alert / API 呼び出しは発生しない
+ *
+ * --- 2026-12-11 F6 ログイン CSRF (細工したリンクで確認なしに別アカウントへ切り替わる) ---
+ * [F6-1] ログイン中 (supabase.auth.getSession() にセッションあり) に token_hash のリンクが来たら
+ *        verifyOtp を呼ばず「ログイン中です」の Alert (auth.deepLinkAlreadyLoggedIn) を出す。
+ *        判定は React の state ではなく getSession で行う。断ったリンクはログアウト後に開き直せる
+ * [F6-2] 未ログインなら従来どおり verifyOtp する (signup・email_change・magiclink)。recovery は対象外のまま
+ * [F6-3] `#access_token=…&refresh_token=…` を開いても、ログイン中・未ログインとも setSession しない
+ * [F6-4] `?code` (Google/Apple の PKCE) はログイン中でも従来どおり exchangeCodeForSession する
+ * [F6-6] auth.deepLinkAlreadyLoggedIn.{title,message} が5言語すべてにある
  */
 
 import React from "react";
@@ -101,6 +112,7 @@ const mocks = vi.hoisted(() => {
 
     // supabase auth
     setSession: vi.fn(),
+    verifyOtp: vi.fn(),
     exchangeCodeForSession: vi.fn(),
     onAuthStateChange: vi.fn(),
     getSession: vi.fn(),
@@ -145,6 +157,7 @@ vi.mock("@/lib/supabase", () => ({
   supabase: {
     auth: {
       setSession: mocks.setSession,
+      verifyOtp: mocks.verifyOtp,
       exchangeCodeForSession: mocks.exchangeCodeForSession,
       onAuthStateChange: mocks.onAuthStateChange,
       getSession: mocks.getSession,
@@ -192,6 +205,11 @@ vi.mock("@/providers/QueryProvider", () => ({
 // ---- インポート（モック設定後に行う）------------------------------------------
 
 import { AuthProvider } from "@/contexts/AuthProvider";
+import ja from "@apps/shared/messages/ja.json";
+import en from "@apps/shared/messages/en.json";
+import de from "@apps/shared/messages/de.json";
+import zh from "@apps/shared/messages/zh.json";
+import ko from "@apps/shared/messages/ko.json";
 
 // ---- ヘルパー -----------------------------------------------------------------
 
@@ -238,19 +256,19 @@ beforeEach(() => {
   vi.mocked(AsyncStorage.getItem).mockImplementation(async (key: string) =>
     key === CALENDAR_CONNECT_PENDING_KEY ? (calendarPendingQueue.shift() ?? null) : null,
   );
+  // 既定は未ログイン (getSession にセッション無し)。F6 のログイン中の判定は getSession で行う
+  mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+  mocks.verifyOtp.mockResolvedValue({ data: { session: null, user: null }, error: null });
 });
 
-describe("[DLH-01] cold start — getInitialURL が auth callback URL を返すとき setSession を呼ぶ", () => {
+describe("[DLH-01] cold start — getInitialURL の token_hash リンクで verifyOtp を呼ぶ (未ログイン)", () => {
   beforeEach(() => {
     mocks.oauthGuardActive = false;
-    mocks.setSession.mockResolvedValue({ error: null });
-    setupImmediateInitialSession({ user: { id: "uid-1" }, access_token: "tok" });
+    setupImmediateInitialSession(null);
   });
 
-  it("有効な access_token + refresh_token を持つ initial URL で setSession が呼ばれる", async () => {
-    const callbackUrl =
-      "swimhub://auth/callback#access_token=at-cold&refresh_token=rt-cold&expires_in=3600&token_type=bearer";
-    mocks.setInitialUrl(callbackUrl);
+  it("token_hash を持つ initial URL で verifyOtp が呼ばれる", async () => {
+    mocks.setInitialUrl("swimhub://auth/callback?token_hash=th-cold&type=signup");
 
     await act(async () => {
       renderAuthProvider();
@@ -258,13 +276,11 @@ describe("[DLH-01] cold start — getInitialURL が auth callback URL を返す�
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "at-cold",
-      refresh_token: "rt-cold",
-    });
+    expect(mocks.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ type: "signup", token_hash: "th-cold" });
   });
 
-  it("initial URL が null のときは setSession は呼ばれない", async () => {
+  it("initial URL が null のときは verifyOtp も setSession も呼ばれない", async () => {
     mocks.setInitialUrl(null);
 
     await act(async () => {
@@ -272,21 +288,20 @@ describe("[DLH-01] cold start — getInitialURL が auth callback URL を返す�
       await new Promise((r) => setTimeout(r, 0));
     });
 
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
     expect(mocks.setSession).not.toHaveBeenCalled();
   });
 });
 
-describe("[DLH-02] warm start — addEventListener 'url' イベントで setSession を呼ぶ", () => {
+describe("[DLH-02] warm start — addEventListener 'url' イベントの token_hash リンクで verifyOtp を呼ぶ", () => {
   beforeEach(() => {
     mocks.oauthGuardActive = false;
     mocks.setInitialUrl(null);
-    mocks.setSession.mockResolvedValue({ error: null });
-    setupImmediateInitialSession({ user: { id: "uid-1" }, access_token: "tok" });
+    setupImmediateInitialSession(null);
   });
 
-  it("warm link イベントで access_token + refresh_token があれば setSession が呼ばれる", async () => {
-    const callbackUrl =
-      "swimhub://auth/callback#access_token=at-warm&refresh_token=rt-warm";
+  it("warm link イベントで token_hash があれば verifyOtp が呼ばれる", async () => {
+    const callbackUrl = "swimhub://auth/callback?token_hash=th-warm&type=email_change";
 
     await act(async () => {
       renderAuthProvider();
@@ -298,10 +313,8 @@ describe("[DLH-02] warm start — addEventListener 'url' イベントで setSess
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "at-warm",
-      refresh_token: "rt-warm",
-    });
+    expect(mocks.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ type: "email_change", token_hash: "th-warm" });
   });
 });
 
@@ -421,28 +434,26 @@ describe("[DLH-06] tokens missing 経路 — access_token なし refresh_token �
   });
 });
 
-describe("[DLH-07] setSession error — setSession が error を返すとき Alert が表示される", () => {
+describe("[DLH-07] verifyOtp error — verifyOtp が error を返すとき Alert が表示される", () => {
   beforeEach(() => {
     mocks.oauthGuardActive = false;
     mocks.setInitialUrl(null);
-    mocks.setSession.mockResolvedValue({ error: { message: "Invalid JWT" } });
-    setupImmediateInitialSession();
+    mocks.verifyOtp.mockResolvedValue({ data: { session: null, user: null }, error: { message: "Token has expired or is invalid" } });
+    setupImmediateInitialSession(null);
   });
 
-  it("setSession が error を返すとき Alert.alert が呼ばれる", async () => {
+  it("verifyOtp が error を返すとき Alert.alert が呼ばれる", async () => {
     await act(async () => {
       renderAuthProvider();
       await new Promise((r) => setTimeout(r, 0));
     });
 
     await act(async () => {
-      mocks.fireLinkingUrl(
-        "swimhub://auth/callback#access_token=at&refresh_token=rt",
-      );
+      mocks.fireLinkingUrl("swimhub://auth/callback?token_hash=th-bad&type=signup");
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(mocks.setSession).toHaveBeenCalled();
+    expect(mocks.verifyOtp).toHaveBeenCalledTimes(1);
     expect(mocks.alertFn).toHaveBeenCalled();
     const [, message] = mocks.alertFn.mock.calls[0] as [string, string];
     // auth.supabaseErrors.invalidToken = 「認証トークンが無効です」
@@ -493,7 +504,7 @@ describe("[DLH-08] 無関係 URL は無視される", () => {
 describe("[DLH-09] getInitialURL reject — Promise が reject してもクラッシュしない", () => {
   beforeEach(() => {
     mocks.oauthGuardActive = false;
-    setupImmediateInitialSession({ user: { id: "uid-1" }, access_token: "tok" });
+    setupImmediateInitialSession(null);
   });
 
   it("getInitialURL が reject しても setSession / Alert は呼ばれず、アプリがクラッシュしない", async () => {
@@ -512,25 +523,19 @@ describe("[DLH-09] getInitialURL reject — Promise が reject してもクラ�
 
   it("getInitialURL が reject した後も warm link は正常に動作する", async () => {
     mocks.getInitialURL.mockRejectedValueOnce(new Error("Linking unavailable"));
-    mocks.setSession.mockResolvedValue({ error: null });
 
     await act(async () => {
       renderAuthProvider();
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    // reject 後でも warm link ハンドラは動作する
+    // reject 後でも warm link ハンドラは動作する (未ログインの token_hash リンク)
     await act(async () => {
-      mocks.fireLinkingUrl(
-        "swimhub://auth/callback#access_token=at-warm&refresh_token=rt-warm",
-      );
+      mocks.fireLinkingUrl("swimhub://auth/callback?token_hash=th-after-reject&type=signup");
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "at-warm",
-      refresh_token: "rt-warm",
-    });
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ type: "signup", token_hash: "th-after-reject" });
   });
 });
 
@@ -541,7 +546,7 @@ describe("[DLH-09] getInitialURL reject — Promise が reject してもクラ�
 //  「フラグあり」を再現するケースでは明示的に mockResolvedValueOnce で上書きする)
 // =============================================================================
 
-describe("[DLH-10] 正常復旧 — フラグあり + flow=calendar-connect + provider_refresh_token あり", () => {
+describe("[DLH-10] (F6 で反転) フラグあり + flow=calendar-connect でも、フラグメントのトークンでは復旧しない", () => {
   beforeEach(() => {
     mocks.oauthGuardActive = false;
     mocks.setInitialUrl(null);
@@ -550,7 +555,7 @@ describe("[DLH-10] 正常復旧 — フラグあり + flow=calendar-connect + pr
     setupImmediateInitialSession();
   });
 
-  it("saveGoogleCalendarRefreshToken が呼ばれ、成功 Alert が表示される", async () => {
+  it("#access_token・provider_refresh_token のリンクでは setSession も保存 API も呼ばれない (復旧は PKCE の DLH-15 だけ)", async () => {
     // 永続フラグが「有効期限内」で存在する状態を再現する
     queueCalendarPendingFlag(String(Date.now()));
 
@@ -566,18 +571,8 @@ describe("[DLH-10] 正常復旧 — フラグあり + flow=calendar-connect + pr
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "at-recover",
-      refresh_token: "rt-recover",
-    });
-    expect(mocks.saveGoogleCalendarRefreshToken).toHaveBeenCalledWith(
-      "at-recover",
-      "prt-recover",
-    );
-    expect(mocks.alertFn).toHaveBeenCalled();
-    const [title, message] = mocks.alertFn.mock.calls[0] as [string, string];
-    expect(title).toBe("お知らせ");
-    expect(message).toBe("Googleカレンダー連携が完了しました");
+    expect(mocks.setSession).not.toHaveBeenCalled();
+    expect(mocks.saveGoogleCalendarRefreshToken).not.toHaveBeenCalled();
   });
 });
 
@@ -589,7 +584,7 @@ describe("[DLH-11] 誤爆防止 — フラグあり(TTL内) だが無関係な�
     setupImmediateInitialSession();
   });
 
-  it("flow クエリも provider_refresh_token も無いメール確認 URL では復旧処理に入らず、通常の setSession のみ実行される", async () => {
+  it("(F6 で反転) フラグメントのトークンのメール確認 URL では setSession せず、復旧処理にも入らない", async () => {
     // 別の中断済みカレンダー連携から残った、TTL内の永続フラグを再現する
     queueCalendarPendingFlag(String(Date.now()));
 
@@ -605,14 +600,8 @@ describe("[DLH-11] 誤爆防止 — フラグあり(TTL内) だが無関係な�
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(mocks.setSession).toHaveBeenCalledWith({
-      access_token: "at-mail",
-      refresh_token: "rt-mail",
-    });
-    // 誤爆していれば saveGoogleCalendarRefreshToken 呼び出しや成功/失敗 Alert が発生するはずだが、
-    // 通常のメール確認完了時は何の Alert も出さない (onAuthStateChange 側に処理を委ねる)
+    expect(mocks.setSession).not.toHaveBeenCalled();
     expect(mocks.saveGoogleCalendarRefreshToken).not.toHaveBeenCalled();
-    expect(mocks.alertFn).not.toHaveBeenCalled();
   });
 });
 
@@ -646,12 +635,15 @@ describe("[DLH-12] token 欠落 — フラグあり + flow=calendar-connect だ�
   });
 });
 
-describe("[DLH-13] 保存 API 失敗 — エラー Alert のみでリトライ・フラグ復活が無い", () => {
+describe("[DLH-13] 保存 API 失敗 (PKCE) — エラー Alert のみでリトライ・フラグ復活が無い", () => {
   beforeEach(() => {
     mocks.oauthGuardActive = false;
     mocks.setInitialUrl(null);
-    mocks.setSession.mockResolvedValue({ error: null });
     setupImmediateInitialSession();
+    mocks.exchangeCodeForSession.mockResolvedValue({
+      data: { session: { access_token: "at-fail", provider_refresh_token: "prt-fail" } },
+      error: null,
+    });
   });
 
   it("保存 API が失敗を返すとローカライズ済みエラー Alert が表示される (POST は1回のみ)", async () => {
@@ -667,13 +659,12 @@ describe("[DLH-13] 保存 API 失敗 — エラー Alert のみでリトライ�
     });
 
     await act(async () => {
-      mocks.fireLinkingUrl(
-        "swimhub://auth/callback?flow=calendar-connect#access_token=at-fail&refresh_token=rt-fail&provider_refresh_token=prt-fail",
-      );
+      mocks.fireLinkingUrl("swimhub://auth/callback?flow=calendar-connect&code=dlh13-code-1");
       await new Promise((r) => setTimeout(r, 0));
     });
 
     expect(mocks.saveGoogleCalendarRefreshToken).toHaveBeenCalledTimes(1);
+    expect(mocks.saveGoogleCalendarRefreshToken).toHaveBeenCalledWith("at-fail", "prt-fail");
     expect(mocks.alertFn).toHaveBeenCalledTimes(1);
     const [title, message] = mocks.alertFn.mock.calls[0] as [string, string];
     expect(title).toBe("エラー");
@@ -697,21 +688,18 @@ describe("[DLH-13] 保存 API 失敗 — エラー Alert のみでリトライ�
     });
 
     await act(async () => {
-      mocks.fireLinkingUrl(
-        "swimhub://auth/callback?flow=calendar-connect#access_token=at-fail&refresh_token=rt-fail&provider_refresh_token=prt-fail",
-      );
+      mocks.fireLinkingUrl("swimhub://auth/callback?flow=calendar-connect&code=dlh13-code-2");
       await new Promise((r) => setTimeout(r, 0));
     });
+    expect(mocks.saveGoogleCalendarRefreshToken).toHaveBeenCalledTimes(1);
 
     mocks.alertFn.mockClear();
     mocks.saveGoogleCalendarRefreshToken.mockClear();
 
     await act(async () => {
-      // 通常のメール確認リンクが直後に届いても、フラグは既に消費済みなので
+      // 通常のログインのコールバック (flow なしの code) が直後に届いても、フラグは既に消費済みなので
       // カレンダー復旧処理は再実行されない
-      mocks.fireLinkingUrl(
-        "swimhub://auth/callback#access_token=at-later&refresh_token=rt-later",
-      );
+      mocks.fireLinkingUrl("swimhub://auth/callback?code=dlh13-code-later");
       await new Promise((r) => setTimeout(r, 0));
     });
 
@@ -916,5 +904,257 @@ describe("[DLH-18] PKCE 通常メール確認 (回帰) — flow=calendar-connect
     expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith("auth-code-normal");
     expect(mocks.saveGoogleCalendarRefreshToken).not.toHaveBeenCalled();
     expect(mocks.alertFn).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================
+// 2026-12-11 F6 ログイン CSRF: ログイン中は token_hash のリンクでアカウントを切り替えない
+// (SPRINT-CONTRACT.md F6-1〜F6-4・F6-6、PM 裁定 D4・「F6 のログイン中の判定」)
+// =============================================================================
+
+const SIGNED_IN_SESSION = { user: { id: "uid-signed-in" }, access_token: "tok-signed-in" };
+
+/** dotted key で messages を引く (無ければ undefined) */
+function msg(messages: unknown, dotted: string): unknown {
+  return dotted
+    .split(".")
+    .reduce<unknown>(
+      (node, key) => (node && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined),
+      messages,
+    );
+}
+
+/** 「ログイン中です」の Alert が1回だけ、ja の文言で出たこと */
+function expectAlreadyLoggedInAlert() {
+  const title = msg(ja, "auth.deepLinkAlreadyLoggedIn.title");
+  const message = msg(ja, "auth.deepLinkAlreadyLoggedIn.message");
+  // キーが無いと i18n はキー名をそのまま返す。undefined 同士の一致で通らないよう、先に文言の存在を確かめる
+  expect(typeof title).toBe("string");
+  expect(typeof message).toBe("string");
+  expect(mocks.alertFn).toHaveBeenCalledTimes(1);
+  const [actualTitle, actualMessage] = mocks.alertFn.mock.calls[0] as [string, string];
+  expect([actualTitle, actualMessage]).toEqual([title, message]);
+}
+
+async function renderAndFire(url: string) {
+  await act(async () => {
+    renderAuthProvider();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  await act(async () => {
+    mocks.fireLinkingUrl(url);
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+describe("[F6-1] ログイン中に token_hash のリンクが来たら verifyOtp を呼ばず「ログイン中です」と出す", () => {
+  beforeEach(() => {
+    mocks.oauthGuardActive = false;
+    mocks.setInitialUrl(null);
+    setupImmediateInitialSession(SIGNED_IN_SESSION);
+    mocks.getSession.mockResolvedValue({ data: { session: SIGNED_IN_SESSION }, error: null });
+  });
+
+  it.each([
+    ["magiclink", "swimhub://auth/callback?token_hash=th-attacker&type=magiclink"],
+    ["signup", "swimhub://auth/callback?token_hash=th-attacker&type=signup"],
+    ["email", "swimhub://auth/callback?token_hash=th-attacker&type=email"],
+    ["email_change", "swimhub://auth/callback?token_hash=th-attacker&type=email_change"],
+  ])("warm start の type=%s のリンクで verifyOtp を呼ばない", async (_type, url) => {
+    await renderAndFire(url);
+
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.setSession).not.toHaveBeenCalled();
+    expectAlreadyLoggedInAlert();
+  });
+
+  it("cold start (getInitialURL) のリンクでも verifyOtp を呼ばない", async () => {
+    mocks.setInitialUrl("swimhub://auth/callback?token_hash=th-cold-attacker&type=magiclink");
+
+    await act(async () => {
+      renderAuthProvider();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expectAlreadyLoggedInAlert();
+  });
+
+  it("React の state がまだ未ログインでも、getSession にセッションがあればログイン中として断る (コールドスタートで state より先に走る)", async () => {
+    setupImmediateInitialSession(null);
+    mocks.getSession.mockResolvedValue({ data: { session: SIGNED_IN_SESSION }, error: null });
+
+    await renderAndFire("swimhub://auth/callback?token_hash=th-attacker&type=magiclink");
+
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expectAlreadyLoggedInAlert();
+  });
+
+  it("React の state がログイン中でも、getSession にセッションが無ければ未ログインとして verifyOtp する (判定は getSession)", async () => {
+    setupImmediateInitialSession(SIGNED_IN_SESSION);
+    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+
+    await renderAndFire("swimhub://auth/callback?token_hash=th-after-logout&type=signup");
+
+    expect(mocks.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ type: "signup", token_hash: "th-after-logout" });
+  });
+
+  it("getSession がエラーを返したときは、ログイン中とみなして断る (Contract v2)", async () => {
+    setupImmediateInitialSession(null);
+    mocks.getSession.mockResolvedValue({ data: { session: null }, error: { message: "storage unavailable" } });
+
+    await renderAndFire("swimhub://auth/callback?token_hash=th-session-error&type=magiclink");
+
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expectAlreadyLoggedInAlert();
+  });
+
+  it("getSession が例外を投げたときも、ログイン中とみなして断る (Contract v2)", async () => {
+    setupImmediateInitialSession(null);
+    mocks.getSession.mockRejectedValue(new Error("storage unavailable"));
+
+    await renderAndFire("swimhub://auth/callback?token_hash=th-session-throw&type=magiclink");
+
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expectAlreadyLoggedInAlert();
+  });
+
+  it("断ったリンクは使われずに残り、ログアウト後に同じリンクを開き直すと verifyOtp される", async () => {
+    const url = "swimhub://auth/callback?token_hash=th-reopen&type=signup";
+    await renderAndFire(url);
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expectAlreadyLoggedInAlert();
+
+    // ログアウトした
+    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    mocks.alertFn.mockClear();
+
+    await act(async () => {
+      mocks.fireLinkingUrl(url);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(mocks.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ type: "signup", token_hash: "th-reopen" });
+    expect(mocks.alertFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("[F6-2] 未ログインなら従来どおり verifyOtp する", () => {
+  beforeEach(() => {
+    mocks.oauthGuardActive = false;
+    mocks.setInitialUrl(null);
+    setupImmediateInitialSession(null);
+  });
+
+  it.each([
+    ["signup"],
+    ["email_change"],
+    ["magiclink"],
+  ])("type=%s のリンクで verifyOtp が type と token_hash をそのまま渡して呼ばれ、Alert は出ない", async (type) => {
+    await renderAndFire(`swimhub://auth/callback?token_hash=th-${type}&type=${type}`);
+
+    expect(mocks.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ type, token_hash: `th-${type}` });
+    expect(mocks.alertFn).not.toHaveBeenCalled();
+  });
+
+  it("type=recovery のリンクは従来どおり扱わない (パスワード再設定は web の /update-password)", async () => {
+    await renderAndFire("swimhub://auth/callback?token_hash=th-recovery&type=recovery");
+
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.setSession).not.toHaveBeenCalled();
+    expect(mocks.alertFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("[F6-3] #access_token のリンクでは setSession しない (#error の表示は残す)", () => {
+  beforeEach(() => {
+    mocks.oauthGuardActive = false;
+    mocks.setInitialUrl(null);
+    mocks.setSession.mockResolvedValue({ error: null });
+  });
+
+  it("未ログインで warm start の #access_token&refresh_token を開いても setSession しない", async () => {
+    setupImmediateInitialSession(null);
+
+    await renderAndFire("swimhub://auth/callback#access_token=at-attacker&refresh_token=rt-attacker&type=magiclink");
+
+    expect(mocks.setSession).not.toHaveBeenCalled();
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+
+  it("ログイン中に #access_token&refresh_token を開いても setSession しない", async () => {
+    setupImmediateInitialSession(SIGNED_IN_SESSION);
+    mocks.getSession.mockResolvedValue({ data: { session: SIGNED_IN_SESSION }, error: null });
+
+    await renderAndFire("swimhub://auth/callback#access_token=at-attacker&refresh_token=rt-attacker");
+
+    expect(mocks.setSession).not.toHaveBeenCalled();
+  });
+
+  it("cold start (getInitialURL) の #access_token&refresh_token でも setSession しない", async () => {
+    setupImmediateInitialSession(null);
+    mocks.setInitialUrl("swimhub://auth/callback#access_token=at-cold-attacker&refresh_token=rt-cold-attacker");
+
+    await act(async () => {
+      renderAuthProvider();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(mocks.setSession).not.toHaveBeenCalled();
+  });
+
+  it("#error= のリンクは従来どおり tokenExpired の Alert を出す", async () => {
+    setupImmediateInitialSession(null);
+
+    await renderAndFire("swimhub://auth/callback#error=access_denied&error_description=Email+link+is+invalid+or+has+expired");
+
+    expect(mocks.setSession).not.toHaveBeenCalled();
+    expect(mocks.alertFn).toHaveBeenCalledTimes(1);
+    const [, message] = mocks.alertFn.mock.calls[0] as [string, string];
+    expect(message).toBe(msg(ja, "auth.supabaseErrors.tokenExpired"));
+  });
+});
+
+describe("[F6-4] ?code (PKCE) はログイン中でも従来どおり exchangeCodeForSession する", () => {
+  beforeEach(() => {
+    mocks.oauthGuardActive = false;
+    mocks.setInitialUrl(null);
+    setupImmediateInitialSession(SIGNED_IN_SESSION);
+    mocks.getSession.mockResolvedValue({ data: { session: SIGNED_IN_SESSION }, error: null });
+    mocks.exchangeCodeForSession.mockResolvedValue({
+      data: { session: { access_token: "at-linked" } },
+      error: null,
+    });
+  });
+
+  it("ログイン中の ?code= (identity link・カレンダー連携など) は exchangeCodeForSession され、「ログイン中です」は出ない", async () => {
+    await renderAndFire("swimhub://auth/callback?code=f6-4-code-signed-in");
+
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledTimes(1);
+    expect(mocks.exchangeCodeForSession).toHaveBeenCalledWith("f6-4-code-signed-in");
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
+    expect(mocks.alertFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("[F6-6] auth.deepLinkAlreadyLoggedIn の文言が5言語すべてにある", () => {
+  const LOCALES = { ja, en, de, zh, ko } as const;
+
+  it.each(Object.keys(LOCALES) as (keyof typeof LOCALES)[])("%s に title・message が空でない文字列である", (locale) => {
+    for (const leaf of ["title", "message"]) {
+      const value = msg(LOCALES[locale], `auth.deepLinkAlreadyLoggedIn.${leaf}`);
+      expect(typeof value, `${locale}.auth.deepLinkAlreadyLoggedIn.${leaf}`).toBe("string");
+      expect((value as string).trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(["en", "de", "zh", "ko"] as const)("%s の message は ja の写しではない (翻訳されている)", (locale) => {
+    const value = msg(LOCALES[locale], "auth.deepLinkAlreadyLoggedIn.message");
+    expect(typeof value).toBe("string");
+    expect(value).not.toBe(msg(ja, "auth.deepLinkAlreadyLoggedIn.message"));
   });
 });

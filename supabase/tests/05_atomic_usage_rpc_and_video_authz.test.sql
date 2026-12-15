@@ -86,11 +86,11 @@ insert into public.team_memberships (team_id, user_id, role, status, is_active, 
 
 -- チーム記録 (records): swimmer 所有・team_id あり
 insert into public.records (id, user_id, team_id, style_id, time, pool_type, video_path) values
-  ('66666666-6666-4666-a666-000000000020', '66666666-6666-4666-a666-000000000002', '66666666-6666-4666-a666-000000000010', 1, 30.00, 0, 'videos/qa-record-active.mp4');
+  ('66666666-6666-4666-a666-000000000020', '66666666-6666-4666-a666-000000000002', '66666666-6666-4666-a666-000000000010', 1, 30.00, 0, 'videos/66666666-6666-4666-a666-000000000002/records/66666666-6666-4666-a666-000000000020.mp4');
 
 -- 退会済みメンバーの過去記録
 insert into public.records (id, user_id, team_id, style_id, time, pool_type, video_path) values
-  ('66666666-6666-4666-a666-000000000021', '66666666-6666-4666-a666-000000000003', '66666666-6666-4666-a666-000000000010', 1, 31.00, 0, 'videos/qa-record-retired.mp4');
+  ('66666666-6666-4666-a666-000000000021', '66666666-6666-4666-a666-000000000003', '66666666-6666-4666-a666-000000000010', 1, 31.00, 0, 'videos/66666666-6666-4666-a666-000000000003/records/66666666-6666-4666-a666-000000000021.mp4');
 
 -- チーム練習 (practices): coach が作成 (practices.user_id = coach)、swimmer がログ所有者
 select public.qa_login_as('66666666-6666-4666-a666-000000000001');
@@ -99,7 +99,7 @@ insert into public.practices (id, user_id, team_id, date) values
 select public.qa_logout();
 
 insert into public.practice_logs (id, user_id, practice_id, style, rep_count, set_count, distance, video_path) values
-  ('66666666-6666-4666-a666-000000000040', '66666666-6666-4666-a666-000000000002', '66666666-6666-4666-a666-000000000030', 'Fr', 1, 1, 50, 'videos/qa-practicelog-active.mp4');
+  ('66666666-6666-4666-a666-000000000040', '66666666-6666-4666-a666-000000000002', '66666666-6666-4666-a666-000000000030', 'Fr', 1, 1, 50, 'videos/66666666-6666-4666-a666-000000000002/practice-logs/66666666-6666-4666-a666-000000000040.mp4');
 
 -- =============================================================================
 -- A. C-1 records: RLS の「本人」「代理」判定は authorizeRecordVideoMutation と同じ列を使う
@@ -140,7 +140,7 @@ select public.qa_logout();
 
 select is(
   (select video_path from public.records where id = '66666666-6666-4666-a666-000000000021'),
-  'videos/qa-record-retired.mp4',
+  'videos/66666666-6666-4666-a666-000000000003/records/66666666-6666-4666-a666-000000000021.mp4',
   'A-5: A-4 の攻撃(代理)後も退会済みメンバーの記録の video_path は変更されていない (= 修正後は403でR2も消えないはずの前提が成立)');
 
 -- =============================================================================
@@ -231,7 +231,7 @@ select public.qa_logout();
 
 -- 攻撃対象ログ: home_swimmer 所有、home_team の practice_home_1 に属する
 insert into public.practice_logs (id, user_id, practice_id, style, rep_count, set_count, distance, video_path) values
-  ('77777777-7777-4777-b777-000000000040', '77777777-7777-4777-b777-000000000002', '77777777-7777-4777-b777-000000000030', 'Fr', 1, 1, 50, 'videos/qa-g-attack.mp4');
+  ('77777777-7777-4777-b777-000000000040', '77777777-7777-4777-b777-000000000002', '77777777-7777-4777-b777-000000000030', 'Fr', 1, 1, 50, 'videos/77777777-7777-4777-b777-000000000002/practice-logs/77777777-7777-4777-b777-000000000040.mp4');
 
 -- G-1: home_swimmer は自分のログの user_id を他人 (home_coach) に書き換えられない
 select public.qa_login_as('77777777-7777-4777-b777-000000000002');
@@ -283,7 +283,7 @@ select is(
 -- =============================================================================
 
 insert into public.practice_logs (id, user_id, practice_id, style, rep_count, set_count, distance, video_path) values
-  ('77777777-7777-4777-b777-000000000041', '77777777-7777-4777-b777-000000000004', '77777777-7777-4777-b777-000000000030', 'Fr', 1, 1, 50, 'videos/qa-h-retired.mp4');
+  ('77777777-7777-4777-b777-000000000041', '77777777-7777-4777-b777-000000000004', '77777777-7777-4777-b777-000000000030', 'Fr', 1, 1, 50, 'videos/77777777-7777-4777-b777-000000000004/practice-logs/77777777-7777-4777-b777-000000000041.mp4');
 
 select public.qa_login_as('77777777-7777-4777-b777-000000000004'); -- retired (home_team を退会済み、is_active=false)
 select is(
@@ -294,7 +294,7 @@ select public.qa_logout();
 
 select is(
   (select video_path from public.practice_logs where id = '77777777-7777-4777-b777-000000000041'),
-  'videos/qa-h-retired.mp4',
+  'videos/77777777-7777-4777-b777-000000000004/practice-logs/77777777-7777-4777-b777-000000000041.mp4',
   'H-2: H-1 の後も video_path は変更されていない (0行更新は見せかけではなく実際に無変更)');
 
 -- H-3/H-4: [対比・非対称の裏付け] records の「本人」枝 ((select auth.uid()) = user_id) は

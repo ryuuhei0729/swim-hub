@@ -584,6 +584,10 @@
     }
   },
   "auth": {
+    "deepLinkAlreadyLoggedIn": {
+      "title": "您已登录",
+      "message": "要使用此链接，请先退出登录，然后重新打开。"
+    },
     "entry": {
       "title": "SwimHub",
       "withApple": "通过 Apple 继续",

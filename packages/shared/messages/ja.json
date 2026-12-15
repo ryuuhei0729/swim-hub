@@ -584,6 +584,10 @@
     }
   },
   "auth": {
+    "deepLinkAlreadyLoggedIn": {
+      "title": "ログイン中です",
+      "message": "このリンクを使うには、ログアウトしてからもう一度開いてください。"
+    },
     "entry": {
       "title": "SwimHub",
       "withApple": "Appleで続ける",
