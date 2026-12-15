@@ -234,6 +234,26 @@ describe("テンプレート作成だけ失敗した再保存", () => {
   });
 });
 
+// v2 D2 (2026-12-14): テンプレートだけ失敗したときは「作成に失敗」ではなく、マイルストーンは作成済みと伝える
+// (このファイルは next-intl を キーを返すモックにしているので、文言はキーで見る)
+describe("テンプレート作成だけ失敗したときの知らせ方 (v2 D2)", () => {
+  const alerted = () => vi.mocked(window.alert).mock.calls.map((c) => String(c[0]));
+
+  it("テンプレートが上限で作れなくても「作成に失敗」は出さず、作成済みであることを伝える", async () => {
+    const user = userEvent.setup();
+    openCreate();
+    await user.click(screen.getByLabelText("goals.milestoneForm.type.set.label"));
+    await user.click(screen.getByLabelText(/goals.milestoneCreate.addToTemplateLabel/));
+    mocks.createTemplate.mockRejectedValueOnce({ code: "23514", message: "TEMPLATE_LIMIT", hint: "template_limit" });
+    await submit();
+
+    expect(mocks.createMilestone).toHaveBeenCalledTimes(1);
+    const shown = [...alerted(), document.body.textContent ?? ""].join(" ");
+    expect(shown).not.toMatch(/milestoneCreate\.createFailed/);
+    expect(shown).toMatch(/milestoneCreate\.templateSaveFailedButCreated/);
+  });
+});
+
 describe("一覧: 手動で完了にする / 未完了に戻す", () => {
   it("「完了にする」は確認なしで setMilestoneCompletion(milestone, true)", async () => {
     const onUpdate = vi.fn().mockResolvedValue(undefined);

@@ -171,3 +171,56 @@ describe("[V-A40] 設定タブの i18n キー (5ロケール)", () => {
     expect(new Set(values).size).toBe(values.length);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 再参加の承認制 (Sprint Contract 2026-12-14 Deliverable 6)
+//
+// 脱退の確認 (leaveConfirmMessage) と説明 (leaveDescription) に「再び参加するには管理者の承認が
+// 必要です」の趣旨を加える。文面は Developer が決めるので literal では固定せず、各言語で
+// 「承認」に当たる語を含むことを確かめる。管理者用の別の文は作らない (全員共通) ので、
+// キーは増やさない。
+// 確認の文の {name} (チーム名) は残す。
+// ---------------------------------------------------------------------------
+const APPROVAL_WORD: Record<LocaleName, RegExp> = {
+  ja: /承認/,
+  en: /approv/i,
+  de: /genehmig|freigabe|freigegeben|freischalt|bestätig|zustimm/i,
+  ko: /승인/,
+  zh: /批准|审批|审核|同意/,
+};
+
+describe("[再参加の承認制] 脱退の確認と説明に、再参加には承認が要ることを書く (5ロケール)", () => {
+  it.each(Object.keys(LOCALES) as LocaleName[])(
+    "%s: leaveDescription は再参加に承認が要ることを含む",
+    (locale) => {
+      const value = getByDottedKey(LOCALES[locale], "teams.settingsTab.leaveDescription");
+      expect(typeof value).toBe("string");
+      expect(value as string).toMatch(APPROVAL_WORD[locale]);
+    },
+  );
+
+  it.each(Object.keys(LOCALES) as LocaleName[])(
+    "%s: leaveConfirmMessage は再参加に承認が要ることを含み、{name} を残す",
+    (locale) => {
+      const value = getByDottedKey(LOCALES[locale], "teams.settingsTab.leaveConfirmMessage");
+      expect(typeof value).toBe("string");
+      expect(value as string).toMatch(APPROVAL_WORD[locale]);
+      expect(value as string).toContain("{name}");
+    },
+  );
+
+  it("en の脱退の確認と説明に日本語が混ざっていない", () => {
+    for (const key of ["teams.settingsTab.leaveDescription", "teams.settingsTab.leaveConfirmMessage"]) {
+      const value = getByDottedKey(enMessages, key);
+      expect(typeof value === "string" && JAPANESE_RE.test(value), key).toBe(false);
+    }
+  });
+
+  it("管理者用の脱退の文は作らない (teams.settingsTab に leave*Admin* のキーが無い)", () => {
+    for (const locale of Object.keys(LOCALES) as LocaleName[]) {
+      const tab = getByDottedKey(LOCALES[locale], "teams.settingsTab") as Record<string, unknown>;
+      const adminLeaveKeys = Object.keys(tab).filter((k) => /^leave/i.test(k) && /admin/i.test(k));
+      expect(adminLeaveKeys, locale).toEqual([]);
+    }
+  });
+});

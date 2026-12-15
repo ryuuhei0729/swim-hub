@@ -8,7 +8,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { authRequiredError, requireAuth } from "../../api/auth-utils";
+import { authRequiredError, requireAuth, requireTeamAdmin, requireTeamMembership } from "../../api/auth-utils";
+import { createSupabaseMock } from "../utils/supabase-mock";
 import { PracticeLogTemplateAPI } from "../../api/practiceLogTemplates";
 import { UserFacingError } from "../../utils/userFacingError";
 import { isNetworkError } from "../../utils/networkError";
@@ -59,9 +60,10 @@ describe("requireAuth", () => {
         status: 400,
       }),
     });
-    await expect(requireAuth(supabase)).rejects.toThrow(
-      new UserFacingError("認証が必要です"),
-    );
+    // v2 D9 で code (authRequired) が付いた。message と型で比べる
+    const err = await requireAuth(supabase).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UserFacingError);
+    expect((err as UserFacingError).message).toBe("認証が必要です");
   });
 
   it("ユーザーが取れれば id を返す", async () => {
@@ -98,3 +100,45 @@ describe("API メソッド (例: PracticeLogTemplateAPI.createTemplate)", () => 
     ).rejects.toThrow("認証が必要です");
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D9 (2026-12-14): 権限の確認で投げる UserFacingError にコードを持たせる
+//   (各言語の文言に引き当てる。message は日本語の既定文言のまま)
+// =============================================================================
+describe("権限の確認のコード (v2 D9)", () => {
+  async function caught(promise: Promise<unknown>): Promise<UserFacingError> {
+    const err = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(UserFacingError);
+    return err as UserFacingError;
+  }
+
+  it("requireAuth: ログインしていなければ code = authRequired (message は「認証が必要です」)", async () => {
+    const err = await caught(requireAuth(clientWithGetUser({ data: { user: null }, error: null })));
+    expect(err.code).toBe("authRequired");
+    expect(err.message).toBe("認証が必要です");
+  });
+
+  it("requireTeamMembership: メンバーでなければ code = teamAccessDenied", async () => {
+    const mock = createSupabaseMock();
+    // 1 回目: 現役のメンバーシップの確認 / 2 回目: 承認待ちかの確認。どちらも無い (承認待ちなら PENDING_APPROVAL になる)
+    mock.queueTable("team_memberships", [
+      { data: null, configure: (b) => { b.single.mockResolvedValue({ data: null, error: null }); } },
+      { data: null, configure: (b) => { b.single.mockResolvedValue({ data: null, error: null }); } },
+    ]);
+    const err = await caught(requireTeamMembership(mock.client, "team-1"));
+    expect(err.code).toBe("teamAccessDenied");
+  });
+
+  it("requireTeamAdmin: 管理者でなければ code = adminRequired", async () => {
+    const mock = createSupabaseMock();
+    mock.queueTable("team_memberships", [
+      { data: null, configure: (b) => { b.single.mockResolvedValue({ data: null, error: null }); } },
+    ]);
+    const err = await caught(requireTeamAdmin(mock.client, "team-1"));
+    expect(err.code).toBe("adminRequired");
+  });
+});
+

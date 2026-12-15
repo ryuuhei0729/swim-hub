@@ -36,6 +36,7 @@ const ENTRY_MODES: { mode: EntryMode; labelKey: "modeTabCalendar" | "modeTabFile
 
 export default function TeamBulkRegister({ teamId, isAdmin = false }: TeamBulkRegisterProps) {
   const t = useTranslations("teamsAdmin");
+  const tUserFacing = useTranslations("errors.userFacing");
   const { supabase } = useAuth();
   const [entryMode, setEntryMode] = useState<EntryMode>("calendar");
   // 手動入力は一度開いたら隠すだけにして、入力方式を切り替えても入力を残す
@@ -189,7 +190,7 @@ export default function TeamBulkRegister({ teamId, isAdmin = false }: TeamBulkRe
               <li>{t("bulkRegister.result.competitionsCreated", { count: registerResult.competitionsCreated })}</li>
             )}
             {registerResult.errors.length > 0 && (
-              <li className="text-red-700">{t("bulkRegister.result.errors", { errors: registerResult.errors.join(", ") })}</li>
+              <li className="text-red-700">{t("bulkRegister.result.errors", { errors: registerResult.errors.map((e) => tUserFacing(e.code)).join(", ") })}</li>
             )}
           </ul>
         </div>

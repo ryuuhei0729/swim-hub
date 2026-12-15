@@ -96,6 +96,17 @@ describe("PracticeTimeFormScreen の Free の件数上限", () => {
     expect(limitedIndices(container)).toEqual([19]);
   });
 
+  it("上限に達したら、後ろに入力できるマスが無いマスのキーは「完了」になる (入力できないマスへ進もうとしてキーボードが閉じられなくなるのを防ぐ)", () => {
+    // 先頭から 18 件入れて、19・20マス目は空 (入力できない)
+    h.params = { setCount: 4, repCount: 5, initialTimes: timesAt(Array.from({ length: 18 }, (_, i) => i)) };
+
+    const { container } = render(<PracticeTimeFormScreen />);
+
+    const keys = inputs(container).map((input) => input.getAttribute("returnKeyType"));
+    expect(keys[16]).toBe("next");
+    expect(keys[17]).toBe("done");
+  });
+
   it("Premium は件数に関係なく全部入力できる", () => {
     h.subscription = { plan: "premium", status: "active", premiumExpiresAt: null };
     h.params = { setCount: 4, repCount: 5, initialTimes: timesAt(Array.from({ length: 19 }, (_, i) => i)) };

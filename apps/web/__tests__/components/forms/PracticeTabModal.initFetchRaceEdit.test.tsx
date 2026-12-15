@@ -29,7 +29,6 @@ const state = vi.hoisted(() => ({
     resolve: (v: { data: unknown[] | null; error: { message: string } | null }) => void;
     reject: (e: unknown) => void;
   }>,
-  supabase: null as unknown,
 }));
 
 /** practice_logs の初期化 fetch だけ手動で解決/拒否。その他のクエリは即時に空で返す */
@@ -57,18 +56,7 @@ function createSupabaseMock() {
   };
 }
 
-vi.mock("@/contexts", () => ({
-  useAuth: () => ({ subscription: null, supabase: state.supabase }),
-}));
-
-vi.mock("@swim-hub/shared/hooks", () => ({
-  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-
-vi.mock("@/components/practice-log-templates/PracticeLogTemplateSelectModal", () => ({
-  PracticeLogTemplateSelectModal: () => null,
-}));
-
+import { harness } from "./practiceTabModalHarness";
 import PracticeTabModal from "@/components/forms/PracticeTabModal";
 
 const PRACTICE_ID = "11111111-1111-4111-8111-111111111111";
@@ -187,7 +175,7 @@ describe("PracticeTabModal: 読み込み中は入力不可 / 読み込み後の�
   beforeEach(() => {
     state.pendingLogFetches.length = 0;
     resolvedIdx.clear();
-    state.supabase = createSupabaseMock();
+    harness.supabase = createSupabaseMock();
   });
 
   describe("(a)(b) 読み込み中の入力不可と、完了後の解除", () => {

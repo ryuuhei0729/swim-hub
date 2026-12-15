@@ -236,3 +236,51 @@ describe("ProfileEditModal — 画像未変更時の通常更新 (回帰)", () =
     });
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D7 (2026-12-14): 名前の条件を新規登録・オンボーディングとそろえる
+//   (shared の validateDisplayName: 前後の空白を除き、空・メール形式・50 文字超を拒否)
+//   既存の名前が条件に合わない人は、プロフィールを保存するときに直させる (保存しない)
+//   文言は onboarding.step2.validation.* と同じ文を使う (キーの置き場所は固定しない)
+// =============================================================================
+describe("ProfileEditModal — 名前の条件 (v2 D7)", () => {
+  const EMAIL_MESSAGE = "メールアドレス形式ではなく、お名前を入力してください";
+  const TOO_LONG_MESSAGE = "名前は50文字以内で入力してください";
+
+  async function submit() {
+    const button = screen.getByText("更新").closest("button") as HTMLButtonElement | null;
+    if (button && !button.disabled) {
+      await act(async () => {
+        fireEvent.click(button);
+      });
+    }
+  }
+
+  it("既存の名前がメール形式なら、保存せずに直すよう出す", async () => {
+    const { onUpdate } = renderModal({ profile: { ...BASE_PROFILE, name: "taro@example.com" } });
+    await submit();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(EMAIL_MESSAGE)).toBeTruthy();
+  });
+
+  it("51 文字の名前は保存しない", async () => {
+    const { onUpdate } = renderModal({ profile: { ...BASE_PROFILE, name: "あ".repeat(51) } });
+    await submit();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(TOO_LONG_MESSAGE)).toBeTruthy();
+  });
+
+  it("前後の空白は除いて保存する (50 文字ちょうどは保存できる)", async () => {
+    const name = "あ".repeat(50);
+    const { onUpdate } = renderModal({ profile: { ...BASE_PROFILE, name: `  ${name}  ` } });
+    await submit();
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ name }));
+  });
+
+  it("空白だけの名前は保存しない", async () => {
+    const { onUpdate } = renderModal({ profile: { ...BASE_PROFILE, name: "   " } });
+    await submit();
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+});

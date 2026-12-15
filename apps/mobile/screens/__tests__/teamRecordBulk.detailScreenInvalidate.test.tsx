@@ -34,6 +34,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { recordKeys, teamKeys } from "@apps/shared/hooks/queries/keys";
 import { Alert } from "react-native";
+import ja from "@apps/shared/messages/ja.json";
 import {
   createWrapper,
   harness,
@@ -359,6 +360,25 @@ describe("[V-M32] 部分失敗時のランキングキャッシュ無効化 (M-1
    * しか描画されない (findAllByTestId が2件返る前提は崩れた)。次郎のタブ
    * (item-tab-2、選手の登場順=太郎→次郎) に切り替えてから該当欄を空にする。
    */
+  /**
+   * v2 D4 (2026-12-14): 既存記録 (次郎) のタイムを空にして保存すると、削除の前に確認が出る。
+   * 部分失敗の経路を通すため、確認を了承してから保存を進める。確認の Alert の後に出る Alert (失敗) を待つ
+   */
+  const confirmClearedDeletion = async () => {
+    const title = (ja as unknown as { competition: { records: { deleteClearedConfirm: { title: string } } } })
+      .competition.records.deleteClearedConfirm.title;
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(title, expect.any(String), expect.any(Array)),
+    );
+    const buttons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] as Array<{
+      style?: string;
+      onPress?: () => void;
+    }>;
+    const before = vi.mocked(Alert.alert).mock.calls.length;
+    buttons.find((b) => b.style === "destructive")?.onPress?.();
+    await waitFor(() => expect(vi.mocked(Alert.alert).mock.calls.length).toBeGreaterThan(before));
+  };
+
   const clearJiroTime = async () => {
     fireEvent.click(screen.getByTestId("item-tab-2"));
     const timeInputs = (await screen.findAllByTestId(
@@ -391,10 +411,11 @@ describe("[V-M32] 部分失敗時のランキングキャッシュ無効化 (M-1
     };
 
     fireEvent.click(screen.getByText("記録を保存"));
+    await confirmClearedDeletion();
 
     // まず「部分失敗の経路を実際に通った」ことを Alert で確認する。
     // これを確認しないと、成功経路を測って緑になっているのと区別できない
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    // (confirmClearedDeletion が、確認の後の Alert (失敗) を待っている)
     // その上で、無効化が飛ばされていないこと (太郎の UPDATE は既に確定しているため)
     expect(rankingInvalidateCount()).toBeGreaterThanOrEqual(1);
     // 画面に留まる (リダイレクトしない) のも Web 準拠の既存挙動
@@ -414,7 +435,7 @@ describe("[V-M32] 部分失敗時のランキングキャッシュ無効化 (M-1
     };
 
     fireEvent.click(screen.getByText("記録を保存"));
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await confirmClearedDeletion();
 
     const invalidatedKeys = invalidateSpy.mock.calls
       .map(([arg]) => (arg as { queryKey?: unknown[] } | undefined)?.queryKey)

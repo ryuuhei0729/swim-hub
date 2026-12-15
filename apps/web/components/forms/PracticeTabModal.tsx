@@ -31,14 +31,18 @@ import {
   countEnteredPracticeTimes,
   findLogsOverPracticeTimeLimit,
 } from "@swim-hub/shared/utils/premium";
-import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
-import { useCreatePracticeLogTemplateMutation } from "@swim-hub/shared/hooks";
+import { FREE_PLAN_LIMITS, PRACTICE_LOG_TEMPLATE_LIMIT } from "@swim-hub/shared/constants/premium";
+import {
+  useCreatePracticeLogTemplateMutation,
+  usePracticeLogTemplateCountQuery,
+} from "@swim-hub/shared/hooks";
 import { PracticeAPI } from "@apps/shared/api";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { isDbUuid } from "@/utils/isDbUuid";
 import { getTabNavAdjacency } from "@/utils/tabModalUtils";
 import { hasPracticeMenuData } from "@/utils/tabModalDiff";
 import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
+import { detectPlanLimitError } from "@swim-hub/shared/utils/planLimitError";
 import type { PracticeImageFile, ExistingImage } from "@/components/forms/PracticeImageUploader";
 import type { PracticeImageData } from "@/components/forms/PracticeBasicForm";
 import type { PracticeLogEditData, PracticeLogSubmitData, PracticeMenu } from "@/components/forms/practice-log/types";
@@ -155,6 +159,7 @@ export default function PracticeTabModal({
   const t = useTranslations("forms.practice");
   const tTabModal = useTranslations("forms.tabModal");
   const tPracticeLog = useTranslations("forms.practiceLog");
+  const tTemplates = useTranslations("practiceLogTemplates");
   const tPremium = useTranslations("forms.premium");
   const formatter = useFormatter();
   const tCommon = useTranslations("common");
@@ -240,6 +245,9 @@ export default function PracticeTabModal({
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
   const createTemplateMutation = useCreatePracticeLogTemplateMutation(supabase);
+  // テンプレートは全員 10 件まで (DB のトリガでも強制)。上限なら「テンプレートとして保存する」を選んだ時点で知らせる
+  const { data: templateCount } = usePracticeLogTemplateCountQuery(supabase);
+  const isTemplateLimitReached = (templateCount ?? 0) >= PRACTICE_LOG_TEMPLATE_LIMIT;
 
   // Practice time limit check
   // 上限は「1メニュー(= 1練習ログ)あたり」で、入力済みの件数で数える。練習全体の合計・マスの位置では
@@ -581,20 +589,9 @@ export default function PracticeTabModal({
     onSave,
   ]);
 
-  const handleSave = useCallback(async () => {
-    if (isSubmittingRef.current) return;
-    if (!validateAll()) return;
-
-    if (saveAsTemplate) {
-      setShowTemplateSaveModal(true);
-      return;
-    }
-
-    isSubmittingRef.current = true;
-    setIsSubmitted(true);
-    try {
-      await executeSave();
-    } catch (error) {
+  // 練習の保存に失敗したときの後始末とエラー表示 (通常の保存・テンプレートとして保存の両方で使う)
+  const handleSaveFailure = useCallback(
+    (error: unknown) => {
       console.error("練習一括保存に失敗しました:", error);
       isSubmittingRef.current = false;
       // 親保存済み(editingPracticeId セット済み)の場合は beforeunload を抑止するため isSubmitted を true のまま保持
@@ -605,8 +602,28 @@ export default function PracticeTabModal({
         : toUserFacingMessage(error, tCommon("error"));
       setBasicValidationError(msg);
       setActiveTab("practice");
+    },
+    [editingPracticeId, tTabModal, tCommon],
+  );
+
+  const handleSave = useCallback(async () => {
+    if (isSubmittingRef.current) return;
+    if (!validateAll()) return;
+
+    // 上限に達しているときは名前の入力を求めず、練習だけ保存する (上限は選択時に知らせ済み)
+    if (saveAsTemplate && !isTemplateLimitReached) {
+      setShowTemplateSaveModal(true);
+      return;
     }
-  }, [validateAll, saveAsTemplate, executeSave, editingPracticeId, tTabModal, tCommon]);
+
+    isSubmittingRef.current = true;
+    setIsSubmitted(true);
+    try {
+      await executeSave();
+    } catch (error) {
+      handleSaveFailure(error);
+    }
+  }, [validateAll, saveAsTemplate, isTemplateLimitReached, executeSave, handleSaveFailure]);
 
   const handleTemplateSave = useCallback(async () => {
     if (!templateName.trim()) return;
@@ -626,7 +643,21 @@ export default function PracticeTabModal({
         note: firstMenu.note || null,
         tag_ids: firstMenu.tags.map((tag) => tag.id),
       };
-      await createTemplateMutation.mutateAsync(input);
+      // テンプレートだけ作れなかったときの知らせ。練習の保存に成功してから出す
+      let templateFailureNotice: string | null = null;
+      try {
+        await createTemplateMutation.mutateAsync(input);
+      } catch (error) {
+        // テンプレートが作れなくても練習ログは保存する。失敗は黙らずに知らせる
+        console.error("テンプレート保存エラー:", error);
+        const reason =
+          detectPlanLimitError(error) === "practice_log_templates"
+            ? tTemplates("limitReached", { limit: PRACTICE_LOG_TEMPLATE_LIMIT })
+            : null;
+        templateFailureNotice = [tPracticeLog("templateSaveFailedButSaved"), reason]
+          .filter(Boolean)
+          .join("\n");
+      }
       setShowTemplateSaveModal(false);
       setTemplateName("");
       setSaveAsTemplate(false);
@@ -635,17 +666,18 @@ export default function PracticeTabModal({
       setIsSubmitted(true);
       try {
         await executeSave();
+        // 保存が成功するとモーダルは閉じるので、画面内の表示ではなく alert で知らせる
+        // (保存の後の一部失敗の知らせに alert を使う usePracticeTabSave と同じ)
+        if (templateFailureNotice) window.alert(templateFailureNotice);
       } catch (error) {
-        console.error("練習一括保存に失敗しました:", error);
-        isSubmittingRef.current = false;
-        setIsSubmitted(false);
+        // 通常の保存と同じエラーをモーダルの中に出す。テンプレートの作成後に「テンプレートとして保存する」の
+        // チェックは外してあるので (上の setSaveAsTemplate(false))、押し直してもテンプレートは 2 件作らない
+        handleSaveFailure(error);
       }
-    } catch (error) {
-      console.error("テンプレート保存エラー:", error);
     } finally {
       setIsSavingTemplate(false);
     }
-  }, [templateName, menus, createTemplateMutation, executeSave]);
+  }, [templateName, menus, createTemplateMutation, executeSave, handleSaveFailure, tPracticeLog, tTemplates]);
 
   // ボタンは各メニューカードの中にあるので、表示中のメニュー1件の設定欄だけを上書きする。
   // タイム・動画・既存ログ ID と他のメニューは変えない (mobile PracticeTabFormScreen と同じ)。
@@ -1028,6 +1060,7 @@ export default function PracticeTabModal({
             {/* Template checkbox — only on log tab, new mode
                 (既存の練習の編集では出さない。mobile PracticeTabFormScreen の「新規作成のときだけ」と同じ) */}
             {activeTab === "practiceLog" && !logEditData && !isEditingExistingPractice ? (
+              <div className="flex flex-col gap-1">
               <div className="flex items-center">
                 <input
                   type="checkbox"
@@ -1043,6 +1076,12 @@ export default function PracticeTabModal({
                 >
                   {tPracticeLog("saveAsTemplate")}
                 </label>
+              </div>
+              {saveAsTemplate && isTemplateLimitReached && (
+                <p role="status" className="text-xs text-amber-700">
+                  {tTemplates("limitReached", { limit: PRACTICE_LOG_TEMPLATE_LIMIT })}
+                </p>
+              )}
               </div>
             ) : (
               <div />

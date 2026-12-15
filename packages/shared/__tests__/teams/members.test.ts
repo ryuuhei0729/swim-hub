@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TeamMembersAPI } from "../../api/teams/members";
 import { createSupabaseMock } from "../utils/supabase-mock";
+import { UserFacingError } from "../../utils/userFacingError";
 
 describe("TeamMembersAPI", () => {
   let supabaseMock: ReturnType<typeof createSupabaseMock>;
@@ -177,6 +178,68 @@ describe("TeamMembersAPI", () => {
 
       const updateArg = supabaseMock.getBuilder("team_memberships").update.mock.calls[0]![0];
       expect(updateArg.left_at).toBe("2025-01-02");
+    });
+  });
+
+  describe("承認日 (joined_at) は端末の日付で記録する (再参加の承認制 2026-12-14)", () => {
+    // joined_at は date 型。approve() が toISOString (UTC) を入れていたため、日本時間 0〜9 時に
+    // 承認すると前日の日付になっていた。日本時間 2025-01-02 08:30 (= UTC 2025-01-01 23:30) で確かめる
+    const ORIGINAL_TZ = process.env.TZ;
+    beforeEach(() => {
+      process.env.TZ = "Asia/Tokyo";
+      vi.setSystemTime(new Date("2025-01-01T23:30:00Z"));
+    });
+    afterEach(() => {
+      if (ORIGINAL_TZ === undefined) delete process.env.TZ;
+      else process.env.TZ = ORIGINAL_TZ;
+    });
+
+    const queueApprove = () => {
+      const membership = { id: "membership-1", team_id: "team-1", user_id: "user-1", status: "pending" };
+      const adminMembership = { role: "admin" };
+      supabaseMock.queueTable("team_memberships", [
+        {
+          data: membership,
+          configure: (builder) => {
+            builder.single.mockResolvedValue({ data: membership, error: null });
+          },
+        },
+        {
+          data: adminMembership,
+          configure: (builder) => {
+            builder.single.mockResolvedValue({ data: adminMembership, error: null });
+          },
+        },
+        {
+          data: { ...membership, status: "approved", is_active: true },
+          configure: (builder) => {
+            builder.update.mockReturnValue(builder);
+            builder.single.mockResolvedValue({
+              data: { ...membership, status: "approved", is_active: true },
+              error: null,
+            });
+          },
+        },
+      ]);
+    };
+
+    it("approve: 日本時間の朝に承認 → 日本の日付 (2025-01-02) を yyyy-MM-dd で記録する", async () => {
+      queueApprove();
+
+      await api.approve("membership-1");
+
+      const updateArg = supabaseMock.getBuilder("team_memberships", 2).update.mock.calls[0]![0]; // approve は 3 回目の from で update する
+      expect(updateArg.joined_at).toBe("2025-01-02");
+    });
+
+    it("approve: 承認は approved / 現役 / left_at=null にし、role は書き換えない (再参加者は承認待ちの時点で user)", async () => {
+      queueApprove();
+
+      await api.approve("membership-1");
+
+      const updateArg = supabaseMock.getBuilder("team_memberships", 2).update.mock.calls[0]![0];
+      expect(updateArg).toMatchObject({ status: "approved", is_active: true, left_at: null });
+      expect(updateArg).not.toHaveProperty("role");
     });
   });
 
@@ -420,6 +483,30 @@ describe("TeamMembersAPI", () => {
       const listBuilder = supabaseMock.getBuilder("team_memberships", 1);
       expect(listBuilder.eq).toHaveBeenCalledWith("team_id", "team-1");
       expect(listBuilder.eq).toHaveBeenCalledWith("status", "pending");
+    });
+
+    // 再参加の承認制 (2026-12-14): 再申請した人は行の created_at が古いままで、joined_at だけが
+    // 申請日 (今日) に更新される。created_at で並べると、再申請した人が一覧の下に埋もれる。
+    // 並べ替えの第一キーが joined_at の新しい順であることを確かめる
+    it("並び順の第一キーは joined_at の新しい順 (再申請した人も申請日で上に来る)", async () => {
+      const adminMembership = { role: "admin" };
+      supabaseMock.queueTable("team_memberships", [
+        {
+          data: adminMembership,
+          configure: (builder) => {
+            builder.single.mockResolvedValue({ data: adminMembership, error: null });
+          },
+        },
+        { data: [] },
+      ]);
+
+      await api.listPending("team-1");
+
+      const listBuilder = supabaseMock.getBuilder("team_memberships", 1);
+      expect(listBuilder.order).toHaveBeenCalled();
+      const [firstColumn, firstOptions] = listBuilder.order.mock.calls[0]!; // toHaveBeenCalled() を直前で確認済み
+      expect(firstColumn).toBe("joined_at");
+      expect(firstOptions).toEqual(expect.objectContaining({ ascending: false }));
     });
   });
 
@@ -665,6 +752,43 @@ describe("TeamMembersAPI", () => {
     });
   });
 
+  describe("join - 自分で脱退した人の再参加 (2026-12-14 から承認制)", () => {
+    // 判定は request_join_team RPC (pgTAP 02 の H-4・H-5、45 番) が担う。API 層は RPC が返した
+    // 承認待ちの membership をそのまま返し、現役に戻ったかのように加工しないことを確かめる
+    it("自己脱退者の再参加は承認待ち (pending / 非アクティブ / user) の membership を返す", async () => {
+      const pendingAgain = {
+        id: "membership-1",
+        team_id: "team-1",
+        user_id: "test-user-id",
+        role: "user",
+        status: "pending",
+        is_active: false,
+        joined_at: "2025-01-01",
+        left_at: null,
+      };
+      const rpcMock = vi.fn().mockResolvedValue({
+        data: { success: true, membership: pendingAgain },
+        error: null,
+      });
+      supabaseMock.client.rpc = rpcMock;
+
+      const result = await api.join("CODE");
+
+      expect(result).toEqual(pendingAgain);
+      expect(rpcMock).toHaveBeenCalledTimes(1);
+      expect(rpcMock).toHaveBeenCalledWith("request_join_team", { p_invite_code: "CODE" });
+    });
+
+    it("承認待ちに戻った人がもう一度申請すると、RPC のエラー文をそのまま投げる", async () => {
+      supabaseMock.client.rpc = vi.fn().mockResolvedValue({
+        data: { success: false, error: "既に参加申請中です。承認をお待ちください" },
+        error: null,
+      });
+
+      await expect(api.join("CODE")).rejects.toThrow("既に参加申請中です。承認をお待ちください");
+    });
+  });
+
   describe("reactivateMembership", () => {
     // reactivateMembership() は reactivate_own_membership RPC (SECURITY DEFINER) の
     // 薄いラッパー。「approved かつ is_active=false かつ left_at 記録済み」の行のみ
@@ -723,4 +847,88 @@ describe("TeamMembersAPI", () => {
       await expect(api.reactivateMembership("team-1")).rejects.toThrow("認証が必要です");
     });
   });
+
+  // ===========================================================================
+  // Sprint Contract v2 D9 (2026-12-14): 利用者に出るエラーにコードを持たせる
+  //   参加 RPC の code をそのまま UserFacingError の code にし、message は RPC の日本語の error のまま
+  // ===========================================================================
+  describe("エラーのコード (v2 D9)", () => {
+    async function caught(promise: Promise<unknown>): Promise<UserFacingError> {
+      const err = await promise.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(UserFacingError);
+      return err as UserFacingError;
+    }
+
+    it.each([
+      ["alreadyPending", "既に参加申請中です。承認をお待ちください"],
+      ["alreadyMember", "既にこのチームに参加しています"],
+      ["invalidInviteCode", "招待コードが正しくありません"],
+      ["internalError", "処理中にエラーが発生しました"],
+    ])("join: RPC の code = %s を UserFacingError の code にし、message は日本語のまま", async (code, message) => {
+      supabaseMock.client.rpc = vi.fn().mockResolvedValue({
+        data: { success: false, code, error: message },
+        error: null,
+      });
+      const err = await caught(api.join("CODE"));
+      expect(err.code).toBe(code);
+      expect(err.message).toBe(message);
+    });
+
+    it("join: code を返さない古いサーバーでも、日本語の error を出せる (code は joinFailed)", async () => {
+      supabaseMock.client.rpc = vi.fn().mockResolvedValue({
+        data: { success: false, error: "既に参加申請中です。承認をお待ちください" },
+        error: null,
+      });
+      const err = await caught(api.join("CODE"));
+      expect(err.message).toBe("既に参加申請中です。承認をお待ちください");
+      expect(err.code).toBe("joinFailed");
+    });
+
+    it("join: RPC が未知の code を返したら joinFailed にする (引き当てられない文言を作らない)", async () => {
+      supabaseMock.client.rpc = vi.fn().mockResolvedValue({
+        data: { success: false, code: "somethingNew", error: "新しいエラー" },
+        error: null,
+      });
+      const err = await caught(api.join("CODE"));
+      expect(err.code).toBe("joinFailed");
+      expect(err.message).toBe("新しいエラー");
+    });
+
+    it("join: 未認証は authRequired", async () => {
+      supabaseMock = createSupabaseMock({ userId: "" });
+      api = new TeamMembersAPI(supabaseMock.client);
+      const err = await caught(api.join("CODE"));
+      expect(err.code).toBe("authRequired");
+    });
+
+    it("approve: 承認待ちでない行は onlyPendingCanBeApproved", async () => {
+      const membership = { id: "membership-1", team_id: "team-1", user_id: "user-1", status: "approved" };
+      supabaseMock.queueTable("team_memberships", [
+        { data: membership, configure: (b) => { b.single.mockResolvedValue({ data: membership, error: null }); } },
+      ]);
+      const err = await caught(api.approve("membership-1"));
+      expect(err.code).toBe("onlyPendingCanBeApproved");
+    });
+
+    it("reject: 承認待ちでない行は onlyPendingCanBeRejected", async () => {
+      const membership = { id: "membership-1", team_id: "team-1", user_id: "user-1", status: "approved" };
+      supabaseMock.queueTable("team_memberships", [
+        { data: membership, configure: (b) => { b.single.mockResolvedValue({ data: membership, error: null }); } },
+      ]);
+      const err = await caught(api.reject("membership-1"));
+      expect(err.code).toBe("onlyPendingCanBeRejected");
+    });
+
+    it("approve: 行が見つからない (data: null) ときは membershipNotFound", async () => {
+      supabaseMock.queueTable("team_memberships", [
+        { data: null, configure: (b) => { b.single.mockResolvedValue({ data: null, error: null }); } },
+      ]);
+      const err = await caught(api.approve("membership-x"));
+      expect(err.code).toBe("membershipNotFound");
+    });
+  });
 });
+

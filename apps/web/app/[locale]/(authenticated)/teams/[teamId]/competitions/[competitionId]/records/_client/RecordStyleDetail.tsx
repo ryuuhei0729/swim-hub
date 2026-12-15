@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import Button from "@/components/ui/Button";
@@ -37,6 +37,7 @@ import {
 import { TeamRelayRecordsAPI } from "@apps/shared/api/teams/relayRecords";
 import type { MemberRecord, StyleEntry, SplitTimeEntry } from "./buildStyleEntries";
 import type { TeamGoalTarget } from "@apps/shared/types/goalTargets";
+import { summarizeNamesForConfirm } from "@apps/shared/utils/recordSaveDiff";
 import { findGoalTargetTime } from "@apps/shared/utils/goalTarget";
 import GoalTargetBadge from "@/components/forms/GoalTargetBadge";
 import { getBestTimeForEntry } from "@/utils/bestTimeForEntry";
@@ -200,6 +201,7 @@ export default function RecordStyleDetail({
   goalTargets,
 }: RecordStyleDetailProps) {
   const router = useRouter();
+  const locale = useLocale();
   const t = useTranslations("teams");
   const tCommon = useTranslations("common");
   const tRecords = useTranslations("competition.records");
@@ -374,7 +376,12 @@ export default function RecordStyleDetail({
   const [saving, setSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   /** 保存すると種目の記録が全部消える (確認待ち)。値は消える件数 */
-  const [deleteAllConfirmCount, setDeleteAllConfirmCount] = useState<number | null>(null);
+  // 削除を伴う保存の確認 (全員分を消す / タイムを空にした既存記録を消す) を 1 つのダイアログで出す
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    kind: "all" | "cleared";
+    count: number;
+    memberNames: string[];
+  } | null>(null);
   // この画面で作成済みの records (フォーム行 id → records.id) と、新規行に割り当てた
   // records.id。保存が途中で失敗しても作成できた行を覚えておき、保存し直したときに
   // もう一度 INSERT しない (saveStyleRecords の createdRecordIds / draftRecordIds 参照。
@@ -1305,6 +1312,7 @@ export default function RecordStyleDetail({
       case "atLeastOneRecord":
         return tRecords("validation.atLeastOneRecord");
       case "deleteAllNeedsConfirmation":
+      case "deleteClearedNeedsConfirmation":
         // 確認ダイアログで扱うので alert には来ない (来たら入力漏れと同じ文言を出す)
         return tRecords("validation.atLeastOneRecord");
     }
@@ -1354,8 +1362,12 @@ export default function RecordStyleDetail({
         });
       } catch (err) {
         if (err instanceof SaveStyleRecordsValidationError) {
-          if (err.code === "deleteAllNeedsConfirmation") {
-            setDeleteAllConfirmCount(err.params?.count ?? 0);
+          if (err.code === "deleteAllNeedsConfirmation" || err.code === "deleteClearedNeedsConfirmation") {
+            setDeleteConfirm({
+              kind: err.code === "deleteAllNeedsConfirmation" ? "all" : "cleared",
+              count: err.params?.count ?? 0,
+              memberNames: err.memberNames,
+            });
             return;
           }
           alert(validationMessage(err));
@@ -1434,8 +1446,15 @@ export default function RecordStyleDetail({
     void runSave(false);
   };
 
+  /** 確認ダイアログに出す選手名 (先頭 5 名と「ほか N 名」) */
+  const clearedNamesText = (names: readonly string[]): string => {
+    const { shown, restCount } = summarizeNamesForConfirm(names);
+    const list = shown.join(locale === "ja" || locale === "zh" ? "、" : ", ");
+    return restCount > 0 ? `${list} ${tRecords("deleteClearedConfirm.andOthers", { count: restCount })}` : list;
+  };
+
   const confirmDeleteAll = () => {
-    setDeleteAllConfirmCount(null);
+    setDeleteConfirm(null);
     void runSave(true);
   };
 
@@ -2253,16 +2272,31 @@ export default function RecordStyleDetail({
         </form>
       </div>
 
-      {/* 種目の記録を全部消す保存の確認 */}
+      {/* 削除を伴う保存の確認 (種目の記録を全部消す / タイムを空にした既存記録を消す) */}
       <ConfirmDialog
-        isOpen={deleteAllConfirmCount !== null}
+        isOpen={deleteConfirm !== null}
         onConfirm={confirmDeleteAll}
-        onCancel={() => setDeleteAllConfirmCount(null)}
-        title={t("record.deleteAllConfirmTitle")}
-        message={t("record.deleteAllConfirmMessage", {
-          n: deleteAllConfirmCount ?? 0,
-        })}
-        confirmLabel={t("record.deleteAllConfirmButton")}
+        onCancel={() => setDeleteConfirm(null)}
+        title={
+          deleteConfirm?.kind === "cleared"
+            ? tRecords("deleteClearedConfirm.title")
+            : t("record.deleteAllConfirmTitle")
+        }
+        message={
+          deleteConfirm?.kind === "cleared"
+            ? tRecords("deleteClearedConfirm.message", {
+                count: deleteConfirm.count,
+                names: clearedNamesText(deleteConfirm.memberNames),
+              })
+            : t("record.deleteAllConfirmMessage", {
+                n: deleteConfirm?.count ?? 0,
+              })
+        }
+        confirmLabel={
+          deleteConfirm?.kind === "cleared"
+            ? tRecords("deleteClearedConfirm.confirmButton")
+            : t("record.deleteAllConfirmButton")
+        }
         cancelLabel={tCommon("cancel")}
         variant="danger"
         initialFocus="cancel"

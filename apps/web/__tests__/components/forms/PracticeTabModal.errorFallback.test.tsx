@@ -17,20 +17,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { UserFacingError } from "@swim-hub/shared/utils/userFacingError";
 
-vi.mock("@/contexts", () => ({
-  useAuth: () => ({ subscription: null, supabase: {} }),
-}));
-
-vi.mock("@swim-hub/shared/hooks", () => ({
-  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-
-// PracticeLogTemplateSelectModal は常時マウントされ next-intl の useRouter を呼ぶため、
-// AppRouterContext 無しの単体テストではクラッシュする (本テストの関心事とは無関係)。
-vi.mock("@/components/practice-log-templates/PracticeLogTemplateSelectModal", () => ({
-  PracticeLogTemplateSelectModal: () => null,
-}));
-
+import "./practiceTabModalHarness";
 import PracticeTabModal from "@/components/forms/PracticeTabModal";
 
 const FUTURE_DATE = new Date("2099-01-01");

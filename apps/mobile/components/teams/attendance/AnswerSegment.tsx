@@ -19,7 +19,8 @@ export const ANSWER_COLORS: Record<AttendanceStatus, string> = {
 
 interface AnswerSegmentProps {
   value: AttendanceStatus | null;
-  onChange: (status: AttendanceStatus) => void;
+  /** 選んでいる答えをもう一度押したときは null (未回答に戻す) */
+  onChange: (status: AttendanceStatus | null) => void;
   /** 一覧の行に置く小さい形 / モーダルに置く横いっぱいの形 */
   size?: "compact" | "large";
   /** 締切後: 色を薄くして「締切」と分かるようにする (押すことはできる) */
@@ -29,7 +30,7 @@ interface AnswerSegmentProps {
   testID?: string;
 }
 
-/** 出席 / 欠席 / その他 の 3 択。押した時点で onChange を呼ぶ (保存は呼び出し側) */
+/** 出席 / 欠席 / その他 の 3 択。押した時点で onChange を呼ぶ (保存は呼び出し側)。選んでいる答えの再タップは未回答 (null) */
 export const AnswerSegment: React.FC<AnswerSegmentProps> = ({
   value,
   onChange,
@@ -48,7 +49,7 @@ export const AnswerSegment: React.FC<AnswerSegmentProps> = ({
         return (
           <Pressable
             key={status}
-            onPress={() => onChange(status)}
+            onPress={() => onChange(selected ? null : status)}
             hitSlop={large ? 0 : { top: 6, bottom: 6 }}
             style={[
               styles.button,

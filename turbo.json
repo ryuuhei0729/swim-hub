@@ -13,6 +13,7 @@
         "NEXT_PUBLIC_ENVIRONMENT",
         "SUPABASE_SERVICE_ROLE_KEY",
         "STRIPE_SECRET_KEY",
+        "REVENUECAT_SECRET_API_KEY",
         "STRIPE_WEBHOOK_SECRET"
       ]
     },

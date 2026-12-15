@@ -406,20 +406,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearQueryCache();
 
       try {
-        const [
-          { usePracticeFormStore },
-          { usePracticeFilterStore },
-          { usePracticeTimeStore },
-          { useRecordStore },
-        ] = await Promise.all([
-          import("@/stores/practiceFormStore"),
-          import("@/stores/practiceFilterStore"),
+        const [{ usePracticeTimeStore }, { useRecordStore }] = await Promise.all([
           import("@/stores/practiceTimeStore"),
           import("@/stores/recordStore"),
         ]);
 
-        usePracticeFormStore.getState().reset();
-        usePracticeFilterStore.getState().reset();
         usePracticeTimeStore.getState().reset();
         useRecordStore.getState().reset();
       } catch {
@@ -811,25 +802,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         clearQueryCache();
 
-        Promise.all([
-          import("@/stores/practiceFormStore"),
-          import("@/stores/practiceFilterStore"),
-          import("@/stores/practiceTimeStore"),
-          import("@/stores/recordStore"),
-        ])
-          .then(
-            ([
-              { usePracticeFormStore },
-              { usePracticeFilterStore },
-              { usePracticeTimeStore },
-              { useRecordStore },
-            ]) => {
-              usePracticeFormStore.getState().reset();
-              usePracticeFilterStore.getState().reset();
-              usePracticeTimeStore.getState().reset();
-              useRecordStore.getState().reset();
-            },
-          )
+        Promise.all([import("@/stores/practiceTimeStore"), import("@/stores/recordStore")])
+          .then(([{ usePracticeTimeStore }, { useRecordStore }]) => {
+            usePracticeTimeStore.getState().reset();
+            useRecordStore.getState().reset();
+          })
           .catch((error) => {
             console.warn("ストアのリセットに失敗:", error);
           });

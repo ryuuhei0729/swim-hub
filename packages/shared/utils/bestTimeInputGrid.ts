@@ -62,10 +62,31 @@ export function getInputGridStyleById(styleId: number): InputGridStyle | undefin
 }
 
 /** 長水路で行う種目か (25m と 100m 個人メドレーは長水路では行わない) */
-export function isValidForLongCourse(style: InputGridStyle): boolean {
-  if (style.distance === 25) return false;
-  if (style.styleKey === "IM" && style.distance === 100) return false;
+export function isEventValidForLongCourse(distance: number, styleKey: InputGridStyleKey): boolean {
+  if (distance === 25) return false;
+  if (styleKey === "IM" && distance === 100) return false;
   return true;
+}
+
+/** 長水路で行う種目か (25m と 100m 個人メドレーは長水路では行わない) */
+export function isValidForLongCourse(style: InputGridStyle): boolean {
+  return isEventValidForLongCourse(style.distance, style.styleKey);
+}
+
+/** 距離と泳法がその水路で行う種目か (長水路は 25m と 100m 個人メドレーを除く。短水路は全種目) */
+export function isEventValidForPool(
+  distance: number,
+  styleKey: InputGridStyleKey,
+  poolType: 0 | 1,
+): boolean {
+  return poolType !== 1 || isEventValidForLongCourse(distance, styleKey);
+}
+
+/** 種目 id がその水路で選べるか (styles マスターの id から判定する) */
+export function isStyleValidForPool(styleId: number, poolType: 0 | 1): boolean {
+  if (poolType !== 1) return true;
+  const style = getInputGridStyleById(styleId);
+  return style ? isValidForLongCourse(style) : true;
 }
 
 /**

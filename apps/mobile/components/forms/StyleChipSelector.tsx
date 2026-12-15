@@ -7,6 +7,7 @@ import {
   type StyleKey,
 } from "@/components/besttime/styleOptions";
 import { SwitchTrack, getSwitchItemStyles } from "@/components/ui/SegmentedSwitch";
+import { isStyleValidForPool } from "@swim-hub/shared/utils/bestTimeInputGrid";
 import type { Style } from "@apps/shared/types";
 
 interface StyleChipSelectorProps {
@@ -17,6 +18,11 @@ interface StyleChipSelectorProps {
   /** 種目ID変更時のコールバック */
   onChange: (styleId: string) => void;
   disabled?: boolean;
+  /**
+   * 水路 (0: 短水路 / 1: 長水路)。長水路では行わない種目 (25m と 100m 個人メドレー) と、
+   * その種目しか無い距離を出さない。未指定なら全種目。選択中の種目は無効でも出す (データがあるため)
+   */
+  poolType?: 0 | 1;
   /** リレー区分。onToggleRelaying と併せて渡すとリレートグルを表示する */
   isRelaying?: boolean;
   onToggleRelaying?: (next: boolean) => void;
@@ -33,16 +39,22 @@ interface StyleChipSelectorProps {
  * リレートグルは canRelay (besttime/styleOptions) で選択種目がリレー可能なときのみ表示。
  */
 export const StyleChipSelector: React.FC<StyleChipSelectorProps> = ({
-  styles: styleList,
+  styles: allStyles,
   value,
   onChange,
   disabled = false,
+  poolType,
   isRelaying = false,
   onToggleRelaying,
   relayLabel,
   testID,
 }) => {
   const { t } = useTranslation();
+
+  const styleList =
+    poolType === undefined
+      ? allStyles
+      : allStyles.filter((s) => s.id.toString() === value || isStyleValidForPool(s.id, poolType));
 
   const currentStyle = styleList.find((s) => s.id.toString() === value);
   const raceDistance = currentStyle?.distance;

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
 import { CenterModal } from "@/components/ui/CenterModal";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
+import { validatePasswordStrength } from "@swim-hub/shared/utils/validators";
+import { PasswordRequirementsList } from "@/components/auth/PasswordRequirementsList";
 
 interface PasswordChangeModalProps {
   visible: boolean;
@@ -36,6 +38,8 @@ export const PasswordChangeModal: React.FC<PasswordChangeModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // 新規登録と同じ条件 (6 文字以上・小文字・大文字・数字・記号)
+  const passwordStrength = useMemo(() => validatePasswordStrength(newPassword), [newPassword]);
 
   const handleClose = () => {
     if (loading) return;
@@ -57,7 +61,7 @@ export const PasswordChangeModal: React.FC<PasswordChangeModalProps> = ({
       return;
     }
 
-    if (newPassword.length < 6) {
+    if (!passwordStrength.valid) {
       setError(t("mypage.passwordChange.passwordMinLength"));
       setLoading(false);
       return;
@@ -150,6 +154,7 @@ export const PasswordChangeModal: React.FC<PasswordChangeModalProps> = ({
             secureTextEntry
             editable={!loading}
           />
+          <PasswordRequirementsList checks={passwordStrength.checks} />
         </View>
 
         <View style={styles.formGroup}>
@@ -187,7 +192,7 @@ export const PasswordChangeModal: React.FC<PasswordChangeModalProps> = ({
           ]}
           onPress={handleSubmit}
           disabled={
-            loading || newPassword.length < 6 || newPassword !== confirmPassword
+            loading || !passwordStrength.valid || newPassword !== confirmPassword
           }
         >
           <Text style={styles.submitButtonText}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { isStyleOptionValidForPool } from "@/utils/swimStyle";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import Button from "@/components/ui/Button";
@@ -501,7 +502,13 @@ export default function EntryLogForm({
                           data-testid={`entry-style-${index + 1}`}
                         >
                           <option value="">{t("stylePlaceholder")}</option>
-                          {styles.map((style) => (
+                          {styles
+                            .filter(
+                              (style) =>
+                                style.id.toString() === entry.styleId ||
+                                isStyleOptionValidForPool(style, poolType),
+                            )
+                            .map((style) => (
                             <option key={style.id} value={style.id}>
                               {style.nameJp}
                             </option>

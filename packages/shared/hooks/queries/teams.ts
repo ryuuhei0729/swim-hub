@@ -292,8 +292,11 @@ export function useJoinTeamMutation(
     mutationFn: async (inviteCode: string) => {
       return await membersApi.join(inviteCode);
     },
-    onSuccess: () => {
+    onSuccess: (membership: TeamMembership) => {
       queryClient.invalidateQueries({ queryKey: teamKeys.lists() });
+      // 脱退したチームへ再参加すると承認待ちに戻り、チームの中身は見えなくなる。
+      // 脱退前にキャッシュした練習・大会・メンバー等が staleTime の間残らないよう remove する
+      queryClient.removeQueries({ queryKey: teamKeys.detail(membership.team_id) });
     },
   });
 }
@@ -312,8 +315,10 @@ export function useLeaveTeamMutation(
     mutationFn: async (teamId: string) => {
       await membersApi.leave(teamId);
     },
-    onSuccess: () => {
+    onSuccess: (_: void, teamId: string) => {
       queryClient.invalidateQueries({ queryKey: teamKeys.lists() });
+      // 脱退したチームの詳細・メンバー・お知らせ・練習・大会は見えなくなるので remove する
+      queryClient.removeQueries({ queryKey: teamKeys.detail(teamId) });
     },
   });
 }

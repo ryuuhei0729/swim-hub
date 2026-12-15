@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useAuth } from "@/contexts";
 import BirthdayInput from "@/components/ui/BirthdayInput";
-import { validatePassword, type PasswordChecks } from "@/utils/passwordValidator";
+import { DISPLAY_NAME_MAX_LENGTH, validateDisplayName, validatePasswordStrength } from "@apps/shared/utils/validators";
+import { PasswordRequirementsList } from "@/components/auth/PasswordRequirementsList";
 
 interface AuthFormProps {
   /** メールアドレスはログイン側と共有するので、親が持つ */
@@ -31,11 +31,12 @@ export const AuthForm: React.FC<AuthFormProps> = ({ email, onEmailChange, onBack
   const t = useTranslations("auth");
   const tFields = useTranslations("auth.fields");
   const tValidation = useTranslations("auth.validation");
+  const tNameValidation = useTranslations("onboarding.step2.validation");
   const tErrors = useTranslations("auth.errors");
   const tCommon = useTranslations("common");
   const tLegal = useTranslations("auth.legal");
 
-  const passwordValidation = useMemo(() => validatePassword(password), [password]);
+  const passwordValidation = useMemo(() => validatePasswordStrength(password), [password]);
 
   const { signUp } = useAuth();
 
@@ -103,8 +104,17 @@ export const AuthForm: React.FC<AuthFormProps> = ({ email, onEmailChange, onBack
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!name.trim()) {
+    const nameResult = validateDisplayName(name);
+    if (nameResult.reason === "empty") {
       setError(tValidation("nameRequired"));
+      return;
+    }
+    if (nameResult.reason === "email") {
+      setError(tNameValidation("nameEmailFormat"));
+      return;
+    }
+    if (nameResult.reason === "tooLong") {
+      setError(tNameValidation("nameTooLong", { max: DISPLAY_NAME_MAX_LENGTH }));
       return;
     }
     // 生年月日は任意だが、エラーが出たまま登録すると生年月日が保存されないので止める (#132)
@@ -139,7 +149,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ email, onEmailChange, onBack
     setMessage(null);
 
     try {
-      const { error } = await signUp(email, password, name, gender, birthday || undefined);
+      const { error } = await signUp(email, password, nameResult.value, gender, birthday || undefined);
       if (error) {
         setError(formatAuthError(error));
       } else {
@@ -380,42 +390,3 @@ export const AuthForm: React.FC<AuthFormProps> = ({ email, onEmailChange, onBack
     </div>
   );
 };
-
-function PasswordRequirementsList({ checks }: { checks: PasswordChecks }) {
-  const t = useTranslations("auth.passwordRequirements");
-  const items: { key: keyof PasswordChecks; label: string }[] = [
-    { key: "minLength", label: t("minLength") },
-    { key: "lowercase", label: t("lowercase") },
-    { key: "uppercase", label: t("uppercase") },
-    { key: "digit", label: t("digit") },
-    { key: "symbol", label: t("symbol") },
-  ];
-  return (
-    <div className="space-y-1 rounded-lg border border-gray-200 bg-gray-50 p-3">
-      <p className="text-xs font-medium text-gray-600">{t("title")}</p>
-      <ul className="space-y-1">
-        {items.map(({ key, label }) => {
-          const met = checks[key];
-          return (
-            <li
-              key={key}
-              className={`flex items-center gap-2 text-xs ${
-                met ? "text-emerald-600" : "text-gray-500"
-              }`}
-            >
-              {met ? (
-                <CheckCircleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 rounded-full border border-gray-300"
-                />
-              )}
-              <span>{label}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}

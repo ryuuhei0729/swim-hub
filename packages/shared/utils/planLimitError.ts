@@ -15,7 +15,7 @@
 //      PGRST204 "Could not find the 'limit' column of 'practice_times'") は除く
 // hint や code があるのに 1〜3 に当たらないエラー (RLS・PGRST204 など) は、上限エラーとみなさない。
 
-export type PlanLimitKind = "practice_times" | "split_times";
+export type PlanLimitKind = "practice_times" | "split_times" | "practice_log_templates";
 
 /** 識別子 (hint・code・メッセージ中の語) → 対象 */
 const KNOWN_IDENTIFIERS: Record<string, PlanLimitKind> = {
@@ -27,6 +27,8 @@ const KNOWN_IDENTIFIERS: Record<string, PlanLimitKind> = {
   split_times_limit: "split_times",
   split_time_limit_exceeded: "split_times",
   split_times_limit_exceeded: "split_times",
+  // 練習ログテンプレートは Premium を含む全員 10 件まで (トリガの HINT)
+  template_limit: "practice_log_templates",
 };
 
 const IDENTIFIER_IN_TEXT = new RegExp(

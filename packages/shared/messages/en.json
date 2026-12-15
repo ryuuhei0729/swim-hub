@@ -1878,6 +1878,12 @@
         "title": "Delete all records for this event?",
         "message": "Saving with nothing entered deletes every record already saved for this event in this competition (including splits). This can't be undone.",
         "confirmButton": "Delete all and save"
+      },
+      "deleteClearedConfirm": {
+        "title": "Delete records with an empty time?",
+        "message": "Saving with the time left empty deletes the saved records (including splits) of {count} swimmer(s): {names}. This can't be undone.",
+        "andOthers": "and {count} more",
+        "confirmButton": "Delete and save"
       }
     },
     "entries": {
@@ -2141,9 +2147,17 @@
         "confirmLabel": "Delete",
         "cancelLabel": "Cancel"
       },
+      "paidSubscriptionNote": "If you have a paid plan, it will be canceled at the same time as your account is deleted.",
+      "appStoreActive": {
+        "title": "Cancel in the App Store first",
+        "message": "Your account can't be deleted while auto-renewal is on in the App Store. Cancel your subscription in the App Store subscription settings, then try again.",
+        "openSubscriptionSettings": "Open subscription settings"
+      },
       "errors": {
         "deleteFailed": "Failed to delete account",
-        "genericFailed": "An error occurred"
+        "genericFailed": "An error occurred",
+        "cancelFailed": "We couldn't cancel your paid plan, so your account has not been deleted. Please try again later.",
+        "deleteFailedAfterCancel": "Your paid plan has been canceled, but we couldn't delete your account. Please try deleting your account again later."
       }
     },
     "error": {
@@ -2262,7 +2276,8 @@
       "manageButton": "Manage templates",
       "closeAriaLabel": "Close",
       "templateAriaLabel": "Template: {name}"
-    }
+    },
+    "limitReached": "You can have up to {limit} templates. Delete one you no longer need first."
   },
   "bulkBestTime": {
     "header": {
@@ -2422,7 +2437,8 @@
       "cancelButton": "Cancel",
       "goalSetDefaultTitle": "Goal Set",
       "closeAriaLabel": "Close",
-      "createFailed": "Failed to create milestone"
+      "createFailed": "Failed to create milestone",
+      "templateSaveFailedButCreated": "The milestone was created, but adding it to templates failed."
     },
     "milestoneEdit": {
       "title": "Edit Milestone",
@@ -3861,7 +3877,7 @@
       "dangerZoneTitle": "Danger zone",
       "leaveTeam": "Leave team",
       "leaveConfirmTitle": "Leave this team?",
-      "leaveConfirmMessage": "You will leave “{name}”. Its practices, competitions and attendance will no longer appear.",
+      "leaveConfirmMessage": "You will leave “{name}”. Its practices, competitions and attendance will no longer appear. To rejoin, an admin must approve your request.",
       "leaveFailed": "Failed to leave the team",
       "leaving": "Leaving...",
       "lastAdminCannotLeave": "You are the last admin, so you cannot leave. Make another member an admin first.",
@@ -3875,7 +3891,7 @@
         "teamNotFound": "Team not found. It may have already been deleted.",
         "authRequired": "Your session has expired. Please log in again."
       },
-      "leaveDescription": "After leaving, this team's practices, competitions and attendance will no longer appear. You will need an invite code to rejoin. Your own practice and race records are kept.",
+      "leaveDescription": "After leaving, this team's practices, competitions and attendance will no longer appear. To rejoin, you will need an invite code and an admin's approval. Your own practice and race records are kept.",
       "leaveButton": "Leave this team",
       "deleteDescription": "Deleting the team permanently removes its competitions, entries, announcements and member list. This cannot be undone. Members' practice and race records are kept as personal records.",
       "deleteButton": "Delete this team"
@@ -4556,7 +4572,8 @@
       "days_unit": "days",
       "end_date_preview": "Ends: {date}",
       "days_decrease": "Decrease",
-      "days_increase": "Increase"
+      "days_increase": "Increase",
+      "poolChangeClearStylesConfirm": "{count} item(s) use events that are not swum in a long course pool (25 m events and the 100 m IM). If you change the pool, those events will be cleared (times are kept). Change the pool?"
     },
     "practiceLog": {
       "templateFrom": "Template",
@@ -4570,7 +4587,8 @@
       "save": "Save",
       "saving": "Saving...",
       "videoLabel": "Video",
-      "menuHeader": "Menu {n}"
+      "menuHeader": "Menu {n}",
+      "templateSaveFailedButSaved": "The template couldn't be saved, but your practice was saved."
     },
     "practiceMenu": {
       "header": "Menu {n}",
@@ -5156,6 +5174,26 @@
       "newCompetition": "Enter as a new competition",
       "untitled": "Untitled competition",
       "loadFailed": "Could not check the measurement result. Please check your connection and try again"
+    }
+  },
+  "errors": {
+    "userFacing": {
+      "authRequired": "Please sign in to continue.",
+      "invalidInviteCode": "The invite code is not valid.",
+      "alreadyMember": "You are already a member of this team.",
+      "alreadyPending": "Your join request is already pending. Please wait for approval.",
+      "joinFailed": "Failed to send the join request.",
+      "internalError": "An error occurred while processing your request.",
+      "teamAccessDenied": "You don't have access to this team.",
+      "adminRequired": "Admin permission is required.",
+      "membershipNotFound": "Membership not found.",
+      "onlyPendingCanBeApproved": "Only pending memberships can be approved.",
+      "onlyPendingCanBeRejected": "Only pending memberships can be rejected.",
+      "announcementEndBeforeNow": "The display end time must be later than the current time.",
+      "announcementEndBeforeStart": "The display end time must be later than the start time.",
+      "announcementNotFound": "Announcement not found.",
+      "bulkRegisterPracticeFailed": "Failed to register the practices.",
+      "bulkRegisterCompetitionFailed": "Failed to register the competitions."
     }
   }
 }

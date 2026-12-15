@@ -57,3 +57,35 @@ export function computeRecordSaveDiff<T>(
 
   return { toInsert, toUpdate, toDeleteIds };
 }
+
+/**
+ * 行は残っているのにタイムを空にした既存記録 (保存すると削除される) の選手名を、行の順に返す。
+ * 新規の行 (既存記録でない) は数えない。同じ選手 (`memberKey` が同じ) が複数行でも 1 回だけ。
+ * 同姓同名の別の選手は別に数える (名前では重複を除かない)。`memberKey` が空の行は行ごとに数える。
+ */
+export function findClearedExistingRecordNames(
+  rows: readonly { id: string; memberKey: string; memberName: string; time: number }[],
+  existingRecordIds: ReadonlySet<string>,
+): string[] {
+  const names: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const row of rows) {
+    if (!existingRecordIds.has(row.id)) continue;
+    const isEmpty = !Number.isFinite(row.time) || row.time <= 0;
+    if (!isEmpty) continue;
+    if (row.memberKey) {
+      if (seenKeys.has(row.memberKey)) continue;
+      seenKeys.add(row.memberKey);
+    }
+    names.push(row.memberName);
+  }
+  return names;
+}
+
+/** 確認ダイアログに出す名前 (先頭 max 名) と「ほか N 名」の N */
+export function summarizeNamesForConfirm(
+  names: readonly string[],
+  max = 5,
+): { shown: string[]; restCount: number } {
+  return { shown: names.slice(0, max), restCount: Math.max(0, names.length - max) };
+}

@@ -9,7 +9,10 @@
 //   @apps/shared/hooks/queries/teams   useTeamsQuery は teamId ごとのチームを返す。
 //                                      harness.nonAdminTeamIds に入れたチームでは一般メンバー、
 //                                      harness.membersLoading が true の間は members が未取得、
-//                                      harness.pendingApprovalTeamIds に入れたチームは承認待ち
+//                                      harness.pendingApprovalTeamIds に入れたチームは承認待ち。
+//                                      harness.pendingWithStaleAdminTeamIds に入れたチームは承認待ちだが、
+//                                      脱退前のチーム・メンバー (自分が管理者) がキャッシュに残っている
+//                                      (React Query は再取得が失敗しても前回の data を残すため。再参加の承認制)
 //   ../TeamMemberList ほかタブの中身    どのタブが出ているか分かるマーカー (MEMBERS_MARKER 等) を描く。
 //                                      予定・その他タブは管理者ビューかどうかもマーカーに出す
 //                                      (SCHEDULE_MARKER:admin / SCHEDULE_MARKER:user など)
@@ -36,6 +39,9 @@ const harness = vi.hoisted(() => ({
   membersLoading: false,
   // このセットに含まれる teamId は承認待ち (useTeamsQuery が PENDING_APPROVAL エラーを返す)
   pendingApprovalTeamIds: new Set<string>(),
+  // このセットに含まれる teamId は承認待ちの PENDING_APPROVAL エラーを返しつつ、
+  // 脱退前の currentTeam と members (自分が admin) を残して返す
+  pendingWithStaleAdminTeamIds: new Set<string>(),
   navigate: vi.fn(),
   toastSuccess: vi.fn(),
 }));
@@ -56,6 +62,17 @@ vi.mock("@apps/shared/hooks/queries/teams", () => ({
   useTeamsQuery: (_supabase: unknown, options?: { teamId?: string }) => {
     const teamId = options?.teamId ?? "team-1";
     const isAdmin = !harness.nonAdminTeamIds.has(teamId);
+    if (harness.pendingWithStaleAdminTeamIds.has(teamId)) {
+      return {
+        currentTeam: { id: teamId, name: "脱退前のチーム", description: null, invite_code: null },
+        members: [{ user_id: "user-1", role: "admin" }],
+        announcements: [],
+        isLoading: false,
+        isError: true,
+        error: new Error("PENDING_APPROVAL"),
+        refetch: harness.refetch,
+      };
+    }
     if (harness.pendingApprovalTeamIds.has(teamId)) {
       return {
         currentTeam: undefined,

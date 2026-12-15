@@ -1,5 +1,6 @@
 "use client";
 
+import { isStyleOptionValidForPool } from "@/utils/swimStyle";
 import React, { useCallback, useMemo, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
@@ -699,7 +700,14 @@ export default function EntriesClient({
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                               >
                                 <option value="">{t("record.eventPlaceholder")}</option>
-                                {styles.map((style) => (
+                                {/* 長水路では行わない種目 (25m・100m 個人メドレー) を出さない。選択中の種目 (既存データ) は残す */}
+                                {styles
+                                  .filter(
+                                    (style) =>
+                                      style.id === row.styleId ||
+                                      isStyleOptionValidForPool(style, competition.pool_type),
+                                  )
+                                  .map((style) => (
                                   <option key={style.id} value={style.id}>
                                     {styleLabel(style)}
                                   </option>

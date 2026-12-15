@@ -6,8 +6,9 @@ import Button from "@/components/ui/Button";
 import BirthdayInput from "@/components/ui/BirthdayInput";
 import AvatarUpload from "@/components/profile/AvatarUpload";
 import type { UserProfile } from "@apps/shared/types";
+import { DISPLAY_NAME_MAX_LENGTH, validateDisplayName } from "@apps/shared/utils/validators";
 
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** 表示名の規則は共有 (validateDisplayName)。新規登録・プロフィール編集と同じ */
 
 export interface Step2FormData {
   name: string;
@@ -47,14 +48,14 @@ export default function Step2Profile({
 
   const validate = (): FormErrors => {
     const newErrors: FormErrors = {};
-    const trimmedName = formData.name.trim();
+    const nameResult = validateDisplayName(formData.name);
 
-    if (!trimmedName) {
+    if (nameResult.reason === "empty") {
       newErrors.name = t("validation.nameRequired");
-    } else if (EMAIL_REGEX.test(trimmedName)) {
+    } else if (nameResult.reason === "email") {
       newErrors.name = t("validation.nameEmailFormat");
-    } else if (trimmedName.length > 50) {
-      newErrors.name = t("validation.nameTooLong", { max: 50 });
+    } else if (nameResult.reason === "tooLong") {
+      newErrors.name = t("validation.nameTooLong", { max: DISPLAY_NAME_MAX_LENGTH });
     }
 
     if (formData.bio.length > BIO_MAX_LENGTH) {
@@ -99,7 +100,7 @@ export default function Step2Profile({
     }
   };
 
-  const isNameEmailFormat = EMAIL_REGEX.test(formData.name.trim());
+  const isNameEmailFormat = validateDisplayName(formData.name).reason === "email";
   const bioTooLong = formData.bio.length > BIO_MAX_LENGTH;
 
   return (

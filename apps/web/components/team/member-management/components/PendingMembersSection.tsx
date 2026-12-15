@@ -51,6 +51,13 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
+  // 申請日 (joined_at。無ければ created_at) の新しい順。再申請した人は created_at が古いままなので、
+  // 取得時の並びに関わらずここで揃える。日付が同じ人は渡された順を保つ (sort は安定)
+  const appliedAt = (member: TeamMember) => member.joined_at || member.created_at || "";
+  const sortedPendingMembers = [...pendingMembers].sort((a, b) =>
+    appliedAt(b).localeCompare(appliedAt(a)),
+  );
+
   const memberName = (member: TeamMember) =>
     member.users?.name || t("mobile.unnamedMember");
 
@@ -136,7 +143,7 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
           {t("pendingMembers.sectionTitle", { count: pendingMembers.length })}
         </h3>
         <div className="space-y-3">
-          {pendingMembers.map((pendingMember) => {
+          {sortedPendingMembers.map((pendingMember) => {
             const name = memberName(pendingMember);
             return (
               <div
@@ -154,7 +161,7 @@ export const PendingMembersSection: React.FC<PendingMembersSectionProps> = ({
                     <p className="text-xs text-gray-500">
                       {t("pending.appliedAtLabel")}{" "}
                       {formatDate(
-                        pendingMember.created_at || pendingMember.joined_at,
+                        pendingMember.joined_at || pendingMember.created_at,
                         "numeric",
                         locale,
                       )}

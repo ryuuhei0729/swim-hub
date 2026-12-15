@@ -47,6 +47,7 @@ const emptyCompetitionRow = (date: string): CompetitionRow => ({
 export default function ManualEntryForm({ teamId, onSuccess }: ManualEntryFormProps) {
   const t = useTranslations("teamsAdmin.bulkRegister");
   const tCommon = useTranslations("common");
+  const tUserFacing = useTranslations("errors.userFacing");
   const { supabase } = useAuth();
   const api = useMemo(() => new TeamBulkRegisterAPI(supabase), [supabase]);
   const today = format(new Date(), "yyyy-MM-dd");
@@ -426,7 +427,7 @@ export default function ManualEntryForm({ teamId, onSuccess }: ManualEntryFormPr
               <li>{t("result.competitionsCreated", { count: result.competitionsCreated })}</li>
             )}
             {result.errors.length > 0 && (
-              <li className="text-red-700">{t("result.errors", { errors: result.errors.join(", ") })}</li>
+              <li className="text-red-700">{t("result.errors", { errors: result.errors.map((e) => tUserFacing(e.code)).join(", ") })}</li>
             )}
           </ul>
         </div>

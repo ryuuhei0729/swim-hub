@@ -176,13 +176,20 @@ describe("checkMilestoneAchievement の境界", () => {
       { time: a, set_number: 1, rep_number: 1 },
       { time: b, set_number: 1, rep_number: 2 },
     ];
-    const atTarget = fakeSupabase(() => ({ data: [{ id: "pl1", practice_times: times(29.5, 30.5) }] }));
+    const atTarget = fakeSupabase(() => ({
+      data: [{ id: "pl1", rep_count: 2, set_count: 1, practice_times: times(29.5, 30.5) }],
+    }));
     await expect(new GoalAPI(atTarget.client).checkMilestoneAchievement(repsMilestone())).resolves.toMatchObject({
       achieved: true,
-      achievementData: { practiceLogId: "pl1", achievedValue: { average_time: 30, set_number: 1, times: [29.5, 30.5] } },
+      achievementData: {
+        practiceLogId: "pl1",
+        achievedValue: { average_time: 30, set_averages: [{ set_number: 1, average_time: 30 }], times: [29.5, 30.5] },
+      },
     });
 
-    const over = fakeSupabase(() => ({ data: [{ id: "pl1", practice_times: times(29.5, 30.52) }] }));
+    const over = fakeSupabase(() => ({
+      data: [{ id: "pl1", rep_count: 2, set_count: 1, practice_times: times(29.5, 30.52) }],
+    }));
     await expect(new GoalAPI(over.client).checkMilestoneAchievement(repsMilestone())).resolves.toMatchObject({
       achieved: false,
     });

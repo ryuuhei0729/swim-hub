@@ -11,7 +11,8 @@ import { ONBOARDING_STEPS } from "@apps/shared/constants/onboarding";
 import { parseTime } from "@apps/shared/utils/time";
 import type { UserProfile } from "@apps/shared/types";
 import Step1Welcome from "./steps/Step1Welcome";
-import Step2Profile, { EMAIL_REGEX, type Step2FormData } from "./steps/Step2Profile";
+import { validateDisplayName } from "@apps/shared/utils/validators";
+import Step2Profile, { type Step2FormData } from "./steps/Step2Profile";
 import Step3BestTime, { type BestTimeEntry } from "./steps/Step3BestTime";
 import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
 
@@ -34,7 +35,7 @@ interface Step2Snapshot extends Step2FormData {
 function buildInitialStep2(initialProfile: UserProfile | null): Step2Snapshot {
   const rawName = initialProfile?.name ?? "";
   return {
-    name: EMAIL_REGEX.test(rawName.trim()) ? "" : rawName,
+    name: validateDisplayName(rawName).reason === "email" ? "" : rawName,
     // initialProfile が null なのは getServerUserProfile() が PGRST116 (行が存在しない) の
     // ときだけ (他のDBエラーは throw される)。つまり null = users行がまだ無い新規ユーザーで、
     // 上書きされる既存の実データは無い。0 は users.gender の DB デフォルトと同じ値なので

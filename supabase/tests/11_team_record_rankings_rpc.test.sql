@@ -50,7 +50,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(66);
+select plan(68);
 
 -- -----------------------------------------------------------------------------
 -- ヘルパー: JWT クレーム + ロール切替 (01/04/10 の各テストと同型)
@@ -851,6 +851,32 @@ select ok(
      ) t
    ) u),
   'V-DB-51b: 返り値はタイム昇順 (クライアント側の順位付与がこの並びを前提にしている)');
+
+select public.qa_logout();
+
+-- =============================================================================
+-- V-DB-52 (Sprint Contract v2 D6, 2026-12-14): 非泳者 (is_swimmer = false) もランキングに入る
+--   RPC は is_swimmer を見ない。ユーザーの決定で「非泳者もランキングに入れる」を仕様として固定する
+-- =============================================================================
+update public.team_memberships set is_swimmer = false
+where team_id = '22220000-0000-4000-a000-00000000000a' and user_id = '11110000-0000-4000-a000-000000000002';
+
+select public.qa_login_as('11110000-0000-4000-a000-000000000001');
+
+select is(
+  (select count(*)::int from public.get_team_record_rankings(
+     '22220000-0000-4000-a000-00000000000a'::uuid, 'teamCompetitions', 2, 0::smallint)
+   where "time" = 31.00),
+  1,
+  'V-DB-52a: 非泳者のメンバーの記録も、チームのランキング (既定の集計) に入る');
+
+select is(
+  (select count(*)::int from public.get_team_record_rankings(
+     '22220000-0000-4000-a000-00000000000a'::uuid, 'teamCompetitions', 2, 0::smallint,
+     null, 'allRaces')
+   where "time" = 31.00),
+  1,
+  'V-DB-52b: 非泳者のメンバーの記録も、全レースの集計に入る');
 
 select public.qa_logout();
 

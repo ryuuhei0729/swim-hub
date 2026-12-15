@@ -55,9 +55,7 @@ export const GENDERS = {
 // 泳法。styles.style の CHECK 制約 (styles_style_check) の値集合と DB シード順
 // (supabase/migrations/20251201014342_initial_schema.sql) に一致させる、唯一の定義元。
 // 型 (SwimStyle) は定数から導出するため、定数と型が構造的に一致し二重管理が発生しない。
-// 表示順は既存の STYLE_ORDER 系配列 (web: CompetitionClient.tsx, mobile:
-// practiceLogFilter.ts / recordFilter.ts) と揃えてあり、この配列の並びを変えると
-// それらの表示順も連動して変わる。
+// 種目の表示順にもこの並びを使う箇所があるので、並びを変えると表示順も変わる。
 export const SWIM_STYLES = ["Fr", "Br", "Ba", "Fly", "IM"] as const;
 export type SwimStyle = (typeof SWIM_STYLES)[number];
 

@@ -7,6 +7,7 @@ import {
   isEnterableCell,
   isEnteredButInvalid,
 } from "../../utils/bestTimeInputGrid";
+import { isStyleValidForPool } from "../../utils/bestTimeInputGrid";
 
 describe("isEnterableCell", () => {
   it("種目マスターに無い組み合わせ (50m個人メドレー) は入力できない", () => {
@@ -73,5 +74,45 @@ describe("buildCurrentBestMap", () => {
       { time: 31.79, pool_type: 1, is_relaying: false, style: { name_jp: "50m背泳ぎ", distance: 50 } },
     ]);
     expect(map.get(getCellKey(13, 1, false))).toBe(31.79);
+  });
+});
+
+// =============================================================================
+// Sprint Contract v2 D3 (2026-12-14): isStyleValidForPool(styleId, poolType)
+//   長水路 (poolType = 1) では 25m の 4 種目と 100m 個人メドレーを選べない。短水路 (0) は全種目
+//   styles マスター (id → 距離・種目) は supabase の styles と同じ:
+//     1 25Fr / 8 25Br / 12 25Ba / 16 25Fly / 20 100IM
+// =============================================================================
+describe("isStyleValidForPool (v2 D3)", () => {
+  const ALL_STYLE_IDS = Array.from({ length: 22 }, (_, i) => i + 1);
+  const INVALID_IN_LONG_COURSE = [1, 8, 12, 16, 20];
+
+  it("短水路ではすべての種目 (1〜22) を選べる", () => {
+    for (const id of ALL_STYLE_IDS) expect(isStyleValidForPool(id, 0), String(id)).toBe(true);
+  });
+
+  it("長水路では 25m (1・8・12・16) と 100m 個人メドレー (20) を選べない", () => {
+    for (const id of INVALID_IN_LONG_COURSE) expect(isStyleValidForPool(id, 1), String(id)).toBe(false);
+  });
+
+  it("長水路でも 50m 以上の種目と 200m・400m 個人メドレーは選べる", () => {
+    for (const id of ALL_STYLE_IDS.filter((id) => !INVALID_IN_LONG_COURSE.includes(id))) {
+      expect(isStyleValidForPool(id, 1), String(id)).toBe(true);
+    }
+  });
+
+  it("isValidForLongCourse (ベストタイムの入力表) と同じ判定になる", () => {
+    for (const id of ALL_STYLE_IDS) {
+      const style = [
+        ["Fr", 25], ["Fr", 50], ["Fr", 100], ["Fr", 200], ["Fr", 400], ["Fr", 800], ["Fr", 1500],
+        ["Br", 25], ["Br", 50], ["Br", 100], ["Br", 200],
+        ["Ba", 25], ["Ba", 50], ["Ba", 100], ["Ba", 200],
+        ["Fly", 25], ["Fly", 50], ["Fly", 100], ["Fly", 200],
+        ["IM", 100], ["IM", 200], ["IM", 400],
+      ][id - 1] as [string, number];
+      expect(isStyleValidForPool(id, 1), String(id)).toBe(
+        isEnterableCell(findInputGridStyle(style[0] as never, style[1]), 1, false),
+      );
+    }
   });
 });

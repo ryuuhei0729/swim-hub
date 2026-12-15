@@ -25,7 +25,7 @@ interface AttendanceStatusModalProps {
   onChangeMemberStatus?: (
     event: TeamEvent,
     target: MemberAnswerTarget,
-    status: AttendanceStatus,
+    status: AttendanceStatus | null,
   ) => Promise<void>;
   /** 自分には「変更」を出さない */
   currentUserId?: string;

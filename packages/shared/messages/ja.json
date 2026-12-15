@@ -1881,6 +1881,12 @@
         "title": "この種目の記録をすべて削除しますか？",
         "message": "入力が0件のまま保存すると、この大会のこの種目に登録済みの記録 (スプリットを含む) がすべて削除されます。元に戻せません。",
         "confirmButton": "すべて削除して保存"
+      },
+      "deleteClearedConfirm": {
+        "title": "タイムを空にした記録を削除しますか？",
+        "message": "タイムが空のまま保存すると、{count}名の登録済みの記録 (スプリットを含む) が削除されます: {names}。元に戻せません。",
+        "andOthers": "ほか{count}名",
+        "confirmButton": "削除して保存"
       }
     },
     "entries": {
@@ -2144,9 +2150,17 @@
         "confirmLabel": "削除する",
         "cancelLabel": "キャンセル"
       },
+      "paidSubscriptionNote": "有料プランの契約がある場合は、アカウントを削除すると同時に解約されます。",
+      "appStoreActive": {
+        "title": "先に App Store で解約してください",
+        "message": "App Store の自動更新が有効なため、アカウントを削除できません。App Store のサブスクリプション管理で解約したあと、もう一度お試しください。",
+        "openSubscriptionSettings": "サブスクリプションの管理を開く"
+      },
       "errors": {
         "deleteFailed": "アカウントの削除に失敗しました",
-        "genericFailed": "エラーが発生しました"
+        "genericFailed": "エラーが発生しました",
+        "cancelFailed": "有料プランの解約に失敗したため、アカウントを削除していません。時間をおいて再度お試しください。",
+        "deleteFailedAfterCancel": "有料プランの解約は完了していますが、アカウントの削除に失敗しました。時間をおいて、もう一度削除してください。"
       }
     },
     "error": {
@@ -2265,7 +2279,8 @@
       "manageButton": "テンプレートを管理",
       "closeAriaLabel": "閉じる",
       "templateAriaLabel": "テンプレート: {name}"
-    }
+    },
+    "limitReached": "テンプレートは{limit}件まで作成できます。不要なテンプレートを削除してください"
   },
   "bulkBestTime": {
     "header": {
@@ -2425,7 +2440,8 @@
       "cancelButton": "キャンセル",
       "goalSetDefaultTitle": "ゴールセット",
       "closeAriaLabel": "閉じる",
-      "createFailed": "マイルストーンの作成に失敗しました"
+      "createFailed": "マイルストーンの作成に失敗しました",
+      "templateSaveFailedButCreated": "マイルストーンは作成しましたが、テンプレートへの追加に失敗しました"
     },
     "milestoneEdit": {
       "title": "マイルストーン編集",
@@ -3864,7 +3880,7 @@
       "dangerZoneTitle": "危険な操作",
       "leaveTeam": "チームを脱退",
       "leaveConfirmTitle": "チームを脱退しますか？",
-      "leaveConfirmMessage": "「{name}」を脱退します。チームの練習・大会・出欠は表示されなくなります。",
+      "leaveConfirmMessage": "「{name}」を脱退します。チームの練習・大会・出欠は表示されなくなります。再び参加するには管理者の承認が必要です。",
       "leaveFailed": "チームの脱退に失敗しました",
       "leaving": "脱退中...",
       "lastAdminCannotLeave": "あなたが最後の管理者のため脱退できません。先に他のメンバーを管理者に変更してください。",
@@ -3878,7 +3894,7 @@
         "teamNotFound": "チームが見つかりませんでした。すでに削除された可能性があります。",
         "authRequired": "ログインの有効期限が切れました。再度ログインしてください。"
       },
-      "leaveDescription": "チームを脱退すると、このチームの練習・大会・出欠が表示されなくなります。再び参加するには招待コードが必要です。あなたの練習記録とレース記録は残ります。",
+      "leaveDescription": "チームを脱退すると、このチームの練習・大会・出欠が表示されなくなります。再び参加するには招待コードで申請し、管理者の承認が必要です。あなたの練習記録とレース記録は残ります。",
       "leaveButton": "チームを脱退する",
       "deleteDescription": "チームを削除すると、大会・エントリー・お知らせ・メンバー情報が完全に削除され、復元できません。メンバーの練習記録とレース記録は個人の記録として残ります。",
       "deleteButton": "チームを削除する"
@@ -4559,7 +4575,8 @@
       "days_unit": "日間",
       "end_date_preview": "終了日: {date}",
       "days_decrease": "減らす",
-      "days_increase": "増やす"
+      "days_increase": "増やす",
+      "poolChangeClearStylesConfirm": "長水路では行わない種目 (25m・100m個人メドレー) が{count}件あります。水路を変えると、その種目は未選択に戻ります (タイムは残ります)。変更しますか?"
     },
     "practiceLog": {
       "templateFrom": "テンプレート",
@@ -4573,7 +4590,8 @@
       "save": "保存",
       "saving": "保存中...",
       "videoLabel": "動画",
-      "menuHeader": "メニュー {n}"
+      "menuHeader": "メニュー {n}",
+      "templateSaveFailedButSaved": "テンプレートは保存できませんでしたが、練習は保存しました"
     },
     "practiceMenu": {
       "header": "メニュー {n}",
@@ -5159,6 +5177,26 @@
       "newCompetition": "新しい大会として入力",
       "untitled": "名称未設定の大会",
       "loadFailed": "計測結果を確認できませんでした。通信状況を確認してもう一度お試しください"
+    }
+  },
+  "errors": {
+    "userFacing": {
+      "authRequired": "認証が必要です",
+      "invalidInviteCode": "招待コードが正しくありません",
+      "alreadyMember": "既にこのチームに参加しています",
+      "alreadyPending": "既に参加申請中です。承認をお待ちください",
+      "joinFailed": "参加申請に失敗しました",
+      "internalError": "処理中にエラーが発生しました",
+      "teamAccessDenied": "チームへのアクセス権限がありません",
+      "adminRequired": "管理者権限が必要です",
+      "membershipNotFound": "メンバーシップが見つかりません",
+      "onlyPendingCanBeApproved": "承認待ちのメンバーシップのみ承認できます",
+      "onlyPendingCanBeRejected": "承認待ちのメンバーシップのみ拒否できます",
+      "announcementEndBeforeNow": "表示終了日時は現在時刻より後の日時を指定してください",
+      "announcementEndBeforeStart": "表示終了日時は表示開始日時より後の日時を指定してください",
+      "announcementNotFound": "お知らせが見つかりません",
+      "bulkRegisterPracticeFailed": "練習の登録に失敗しました",
+      "bulkRegisterCompetitionFailed": "大会の登録に失敗しました"
     }
   }
 }

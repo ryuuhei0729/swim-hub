@@ -137,7 +137,7 @@ export type MainStackParamList = {
     }>;
   };
   RecordForm: {
-    recordId?: string;
+    recordId: string;
     date?: string;
     competitionId?: string;
   };

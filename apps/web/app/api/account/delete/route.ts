@@ -1,43 +1,15 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase-server";
 import { rejectIfGuardian } from "@/lib/guardian-guard";
+import { authenticateBearerUser } from "@/lib/account-delete-auth";
+import {
+  cancelAccountSubscriptions,
+  inspectAccountSubscriptions,
+} from "@/lib/account-subscriptions";
 
 const DELETE_STORAGE_MAX_ATTEMPTS = 3;
 const DELETE_STORAGE_RETRY_BASE_DELAY_MS = 500;
-
-/**
- * Bearer tokenからユーザーを認証
- */
-async function authenticateUser(request: NextRequest) {
-  const authHeader = request.headers.get("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return null;
-  }
-
-  const accessToken = authHeader.substring(7);
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error("Supabase環境変数が設定されていません");
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    global: {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    },
-  });
-
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(accessToken);
-  if (error || !user) return null;
-  return user;
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,6 +76,8 @@ async function invokeDeleteUserStorageWithRetry(
  * アカウント削除API
  *
  * 削除フロー:
+ * 0. 有料契約を解約する (Sprint Contract v2 D8)。App Store で自動更新が有効なら削除を拒否 (409)、
+ *    Stripe・Google Play の解約や契約状況の確認に失敗したら中断 (502)。課金だけ残るのを防ぐ
  * 1. 個人の大会（team_id IS NULL）を手動削除
  * 2. delete-user-storage Edge Function でストレージ（画像・動画）を削除。
  *    リトライしても失敗したら中断し、auth user は削除しない（孤児ストレージ防止）
@@ -113,9 +87,23 @@ async function invokeDeleteUserStorageWithRetry(
  *    (ここで練習を消すとメンバーのログが CASCADE で消える)。
  */
 export async function DELETE(request: NextRequest) {
+  // 有料契約を解約したあとに削除が失敗したら、解約は済んでいることを伝える (もう一度の削除で進む)
+  let subscriptionsCancelled = false;
+  const deleteFailed = (fallbackError: string) =>
+    subscriptionsCancelled
+      ? NextResponse.json(
+          {
+            error:
+              "有料契約の解約は完了していますが、アカウントの削除に失敗しました。時間をおいて、もう一度削除してください",
+            code: "DELETE_FAILED_AFTER_SUBSCRIPTION_CANCEL",
+          },
+          { status: 500 },
+        )
+      : NextResponse.json({ error: fallbackError }, { status: 500 });
+
   try {
     // 認証
-    const user = await authenticateUser(request);
+    const user = await authenticateBearerUser(request);
     if (!user) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
@@ -124,6 +112,33 @@ export async function DELETE(request: NextRequest) {
 
     const userId = user.id;
     const adminClient = createAdminClient();
+
+    // 有料契約の解約。解約できる契約を解約できなかったら削除しない
+    try {
+      const plan = await inspectAccountSubscriptions(adminClient, userId);
+      if (plan.appStoreAutoRenewing) {
+        return NextResponse.json(
+          {
+            error: "App Store の自動更新が有効です。先に App Store で解約してください",
+            code: "APP_STORE_SUBSCRIPTION_ACTIVE",
+          },
+          { status: 409 },
+        );
+      }
+      await cancelAccountSubscriptions(userId, plan);
+      subscriptionsCancelled =
+        plan.stripeSubscriptionIds.length > 0 || plan.googlePlayTransactionIds.length > 0;
+    } catch (subscriptionError) {
+      console.error("有料契約の解約エラー:", subscriptionError);
+      return NextResponse.json(
+        {
+          error:
+            "有料契約の解約に失敗したため、アカウントを削除していません。時間をおいて再度お試しください",
+          code: "SUBSCRIPTION_CANCEL_FAILED",
+        },
+        { status: 502 },
+      );
+    }
 
     // 個人の大会を手動削除（team_id IS NULLのもの）
     // チームの練習・大会はSET NULLで保持される（マイグレーション済み）
@@ -141,10 +156,7 @@ export async function DELETE(request: NextRequest) {
     const storageResult = await invokeDeleteUserStorageWithRetry(adminClient, userId);
     if (!storageResult.success) {
       console.error("ストレージ削除エラー(リトライ後も失敗):", storageResult.errors);
-      return NextResponse.json(
-        { error: "ストレージの削除に失敗しました。時間をおいて再度お試しください" },
-        { status: 500 },
-      );
+      return deleteFailed("ストレージの削除に失敗しました。時間をおいて再度お試しください");
     }
 
     // auth user削除（CASCADE + SET NULLで残りを処理）
@@ -152,12 +164,12 @@ export async function DELETE(request: NextRequest) {
 
     if (deleteError && !isUserAlreadyDeletedError(deleteError)) {
       console.error("Auth user削除エラー:", deleteError);
-      return NextResponse.json({ error: "アカウントの削除に失敗しました" }, { status: 500 });
+      return deleteFailed("アカウントの削除に失敗しました");
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("アカウント削除エラー:", error);
-    return NextResponse.json({ error: "予期しないエラーが発生しました" }, { status: 500 });
+    return deleteFailed("予期しないエラーが発生しました");
   }
 }

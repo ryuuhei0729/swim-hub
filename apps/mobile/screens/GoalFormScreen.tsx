@@ -477,6 +477,7 @@ export const GoalFormScreen: React.FC = () => {
           {stylesQuery.data.length > 0 ? (
             <StyleChipSelector
               styles={stylesQuery.data}
+              poolType={selectedPoolType === undefined ? undefined : selectedPoolType === 1 ? 1 : 0}
               value={form.styleId}
               onChange={(styleId) => {
                 // 同じ種目に解決されたチップ操作では入力中の目標タイムを消さない

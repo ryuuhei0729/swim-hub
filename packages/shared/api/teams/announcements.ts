@@ -4,6 +4,7 @@
 
 import { SupabaseClient } from "@supabase/supabase-js";
 import { TeamAnnouncement, TeamAnnouncementInsert, TeamAnnouncementUpdate } from "../../types";
+import { UserFacingError } from "../../utils/userFacingError";
 import { requireAuth, requireTeamMembership, requireTeamAdmin } from "../auth-utils";
 
 export class TeamAnnouncementsAPI {
@@ -22,7 +23,7 @@ export class TeamAnnouncementsAPI {
     if (endAt) {
       const endDate = new Date(endAt);
       if (endDate < now) {
-        throw new Error("表示終了日時は現在時刻より後の日時を指定してください");
+        throw new UserFacingError("表示終了日時は現在時刻より後の日時を指定してください", "announcementEndBeforeNow");
       }
     }
 
@@ -31,7 +32,7 @@ export class TeamAnnouncementsAPI {
       const startDate = new Date(startAt);
       const endDate = new Date(endAt);
       if (endDate < startDate) {
-        throw new Error("表示終了日時は表示開始日時より後の日時を指定してください");
+        throw new UserFacingError("表示終了日時は表示開始日時より後の日時を指定してください", "announcementEndBeforeStart");
       }
     }
   }
@@ -47,7 +48,7 @@ export class TeamAnnouncementsAPI {
       .single();
 
     if (error) throw error;
-    if (!data) throw new Error("お知らせが見つかりません");
+    if (!data) throw new UserFacingError("お知らせが見つかりません", "announcementNotFound");
 
     return data as TeamAnnouncement;
   }
@@ -112,7 +113,7 @@ export class TeamAnnouncementsAPI {
       .eq("id", id)
       .single();
 
-    if (!target) throw new Error("お知らせが見つかりません");
+    if (!target) throw new UserFacingError("お知らせが見つかりません", "announcementNotFound");
 
     await requireTeamAdmin(this.supabase, target.team_id);
 
@@ -149,7 +150,7 @@ export class TeamAnnouncementsAPI {
       .eq("id", id)
       .single();
 
-    if (!target) throw new Error("お知らせが見つかりません");
+    if (!target) throw new UserFacingError("お知らせが見つかりません", "announcementNotFound");
 
     await requireTeamAdmin(this.supabase, target.team_id);
 

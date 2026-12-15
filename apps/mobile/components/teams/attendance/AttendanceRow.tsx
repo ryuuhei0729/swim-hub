@@ -44,7 +44,7 @@ interface AttendanceRowProps {
   selecting?: boolean;
   selected?: boolean;
   onPress: (item: AttendanceListItem) => void;
-  onAnswer?: (item: AttendanceListItem, status: AttendanceStatus) => void;
+  onAnswer?: (item: AttendanceListItem, status: AttendanceStatus | null) => void;
   /** 「＋備考」から備考を保存する。保存できたら true (入力欄を閉じる) */
   onNoteSave?: (item: AttendanceListItem, note: string) => Promise<boolean>;
   /** 管理者: プルダウンで今と違う受付状態を選んだとき */

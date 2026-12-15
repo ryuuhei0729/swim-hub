@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useAuth } from "@/contexts";
+import { validatePasswordStrength } from "@apps/shared/utils/validators";
+import { PasswordRequirementsList } from "@/components/auth/PasswordRequirementsList";
 
 interface UpdatePasswordFormProps {
   onSuccess?: () => void;
@@ -35,8 +37,19 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({ onSucces
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError(tValidation("passwordMinLength"));
+    // 新規登録と同じ条件 (6 文字以上・小文字・大文字・数字・記号)
+    const { checks } = validatePasswordStrength(newPassword);
+    const failedKey = (
+      [
+        ["minLength", "passwordMinLength"],
+        ["lowercase", "passwordLowercase"],
+        ["uppercase", "passwordUppercase"],
+        ["digit", "passwordDigit"],
+        ["symbol", "passwordSymbol"],
+      ] as const
+    ).find(([check]) => !checks[check])?.[1];
+    if (failedKey) {
+      setError(tValidation(failedKey));
       setLoading(false);
       return;
     }
@@ -100,6 +113,9 @@ export const UpdatePasswordForm: React.FC<UpdatePasswordFormProps> = ({ onSucces
               placeholder={tFields("newPassword")}
               minLength={6}
             />
+          </div>
+          <div className="mt-2">
+            <PasswordRequirementsList checks={validatePasswordStrength(newPassword).checks} />
           </div>
         </div>
 

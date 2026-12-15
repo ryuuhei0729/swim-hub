@@ -33,8 +33,10 @@ import { configureMilestoneJudgment } from "@apps/shared/api/goals";
 import {
   configureNetworkErrorMessage,
   configurePlanLimitErrorMessage,
+  configureUserFacingErrorMessage,
+  userFacingErrorMessageKey,
 } from "@apps/shared/utils/userFacingError";
-import { FREE_PLAN_LIMITS } from "@apps/shared/constants/premium";
+import { FREE_PLAN_LIMITS, PRACTICE_LOG_TEMPLATE_LIMIT } from "@apps/shared/constants/premium";
 import i18n from "@/i18n";
 import { getNetworkErrorMessage } from "./lib/networkErrorMessage";
 
@@ -59,11 +61,28 @@ configureMilestoneJudgment({ autoAchieve: false });
 configureNetworkErrorMessage((error) => getNetworkErrorMessage(error));
 
 // DB のトリガが Free の件数上限で保存を拒否したときは、画面の上限と同じ文言を出す
-configurePlanLimitErrorMessage((kind) =>
-  kind === "practice_times"
-    ? i18n.t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
-    : i18n.t("forms.premium.splitTimeLimit", { limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD }),
-);
+configurePlanLimitErrorMessage((kind) => {
+  switch (kind) {
+    case "practice_times":
+      return i18n.t("forms.premium.practiceTimeLimit", {
+        limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG,
+      });
+    case "split_times":
+      return i18n.t("forms.premium.splitTimeLimit", {
+        limit: FREE_PLAN_LIMITS.SPLIT_TIMES_PER_RECORD,
+      });
+    case "practice_log_templates":
+      return i18n.t("practiceLogTemplates.limitReached", { limit: PRACTICE_LOG_TEMPLATE_LIMIT });
+    default:
+      return null;
+  }
+});
+
+// UserFacingError のコードを、いま選んでいる言語の文言に引き当てる (引き当てられなければ日本語の既定文言)
+configureUserFacingErrorMessage((code) => {
+  const key = userFacingErrorMessageKey(code);
+  return i18n.exists(key) ? i18n.t(key) : null;
+});
 
 /**
  * Supabase未初期化時のエラー画面

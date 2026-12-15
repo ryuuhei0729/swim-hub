@@ -143,7 +143,7 @@ vi.mock("expo-crypto", () => ({
   },
 }));
 
-// expo-video: VideoPlayer 経由で PracticeLogItem 等が間接 import
+// expo-video: VideoPlayer 経由で PracticeLogDetail・RecordDetail (DayDetailModal) 等が間接 import
 vi.mock("expo-video", () => ({
   useVideoPlayer: () => ({
     play: vi.fn(),

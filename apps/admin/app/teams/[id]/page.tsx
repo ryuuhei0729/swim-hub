@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Empty, Table, TabNav } from "@/components/ui";
-import { formatDay, formatDayTime, formatPool } from "@/lib/format";
+import { formatDay, formatDayTime, formatPool, formatMembershipPresence } from "@/lib/format";
 import {
   getTeamHeader,
   listTeamCompetitions,
@@ -55,7 +55,7 @@ function MembersTab({ header }: { header: TeamHeader }) {
           </td>
           <td>{membership.role === "admin" ? "管理者" : "メンバー"}</td>
           <td>{MEMBERSHIP_STATUS_LABEL[membership.status] ?? membership.status}</td>
-          <td>{membership.is_active ? "在籍中" : "退会"}</td>
+          <td>{formatMembershipPresence(membership)}</td>
           <td>{formatDay(membership.joined_at)}</td>
           <td>{formatDay(membership.left_at)}</td>
         </tr>

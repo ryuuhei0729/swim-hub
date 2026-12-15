@@ -16,14 +16,8 @@ import {
   type RelayEventId,
 } from "./relayEvents";
 import type { RelayKind } from "@apps/shared/types/relayRecord";
-import { styleIdToCodeKey } from "@/utils/swimStyle";
+import { isStyleOptionValidForPool, styleIdToCodeKey } from "@/utils/swimStyle";
 import type { StyleEntry, StyleLookup } from "./buildStyleEntries";
-
-/**
- * 長水路大会で既定非表示にする個人種目 (25m種目4つ)。
- * 100m個人メドレー (id 20) はここに含めない (mobile と同じ)。
- */
-export const DEFAULT_HIDDEN_LONG_COURSE_STYLE_IDS: readonly number[] = [1, 8, 12, 16];
 
 /** 長水路大会で既定非表示にするリレー種目 (4x25m の2種目) */
 export const DEFAULT_HIDDEN_LONG_COURSE_RELAY_EVENT_IDS: readonly RelayEventId[] = [
@@ -110,7 +104,7 @@ export function buildIndividualStyleCards<S extends StyleLookup>(
         filledCount,
         entryCount: entryUserCountByStyleId.get(style.id) ?? 0,
         visible: isCardVisible({
-          hidden: DEFAULT_HIDDEN_LONG_COURSE_STYLE_IDS.includes(style.id),
+          hidden: !isStyleOptionValidForPool(style, 1), // 長水路で行わない種目 (25m・100m 個人メドレー) は既定で隠す
           poolType,
           hasExistingData,
         }),

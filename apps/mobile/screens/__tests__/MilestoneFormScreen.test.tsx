@@ -67,6 +67,18 @@ vi.mock("@/components/ui/DatePickerField", () => ({
 
 import { Alert } from "react-native";
 import { MilestoneFormScreen } from "../MilestoneFormScreen";
+import ja from "@apps/shared/messages/ja.json";
+import { configurePlanLimitErrorMessage } from "@apps/shared/utils/userFacingError";
+
+/** v2 D2 の新しい文言 (キーが無ければここで落とす) */
+function jaText(path: string, params: Record<string, string> = {}): string {
+  let cur: unknown = ja;
+  for (const part of path.split(".")) cur = (cur as Record<string, unknown> | undefined)?.[part];
+  expect(typeof cur, `${path} が ja.json に無い`).toBe("string");
+  return Object.entries(params).reduce((s, [k, v]) => s.replace(`{${k}}`, v), cur as string);
+}
+const templateSaveFailedButCreated = () => jaText("goals.milestoneCreate.templateSaveFailedButCreated");
+const templateLimitReached = () => jaText("practiceLogTemplates.limitReached", { limit: "10" });
 
 const style100 = { id: 1, name_jp: "100m 自由形", name: "100m Fr", style: "Fr", distance: 100 };
 const style50 = { id: 2, name_jp: "50m 自由形", name: "50m Fr", style: "Fr", distance: 50 };
@@ -415,7 +427,12 @@ describe("テンプレート / 期限 / テンプレートにも追加", () => {
     toggleTemplateSwitch();
     await submit();
     expect(h.createMilestone).toHaveBeenCalledTimes(1);
-    expect(errorText()).toContain("マイルストーンの作成に失敗しました");
+    // v2 D2 (2026-12-14) で変更: マイルストーンは作成済みなので「作成に失敗」とは出さず、
+    // テンプレートだけ作れなかったことを伝える (goals.milestoneCreate.templateSaveFailedButCreated)
+    expect(errorText().join(" ")).not.toContain("マイルストーンの作成に失敗しました");
+    expect(errorText().join(" ") + JSON.stringify(vi.mocked(Alert.alert).mock.calls)).toContain(
+      templateSaveFailedButCreated(),
+    );
     fireEvent.change(byLabel("タイトル（任意、空欄の場合は自動生成）")[0]!, { target: { value: "編集後タイトル" } });
     setNumber("本数", "5");
     await submit();
@@ -427,6 +444,36 @@ describe("テンプレート / 期限 / テンプレートにも追加", () => {
     expect(values.params.reps).toBe(5);
     expect(h.createTemplate).toHaveBeenCalledTimes(2);
     expect(h.createTemplate.mock.calls[1]![0]).toMatchObject({ name: "編集後タイトル", rep_count: 5 });
+  });
+});
+
+describe("テンプレートの 10 件上限 (v2 D2)", () => {
+  // アプリ (App.tsx) と同じく、DB の上限のエラーを上限の文言に引き当てる登録をしておく
+  // (画面が直接出しても toUserFacingMessage 経由でも通るように)
+  beforeEach(() => {
+    configurePlanLimitErrorMessage((kind) =>
+      String(kind) === "practice_log_templates" && typeof (ja as unknown as { practiceLogTemplates: Record<string, unknown> }).practiceLogTemplates.limitReached === "string"
+        ? templateLimitReached()
+        : null,
+    );
+  });
+  afterEach(() => {
+    configurePlanLimitErrorMessage(null);
+  });
+
+  it("テンプレートが上限 (HINT template_limit) で作れなくても、マイルストーンは作成済みと伝え、上限の文言を出す", async () => {
+    h.createTemplate.mockRejectedValueOnce({ code: "23514", message: "TEMPLATE_LIMIT", hint: "template_limit" });
+    renderScreen();
+    await flush();
+    fireEvent.click(screen.getByText("サークルイン目標"));
+    toggleTemplateSwitch();
+    await submit();
+
+    expect(h.createMilestone).toHaveBeenCalledTimes(1);
+    const shown = errorText().join(" ") + JSON.stringify(vi.mocked(Alert.alert).mock.calls);
+    expect(shown).not.toContain("マイルストーンの作成に失敗しました");
+    expect(shown).toContain(templateSaveFailedButCreated());
+    expect(shown).toContain(templateLimitReached());
   });
 });
 

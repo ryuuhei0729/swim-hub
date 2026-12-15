@@ -13,6 +13,7 @@ import { useUserQuery, userKeys } from "@apps/shared/hooks";
 import { useTeamsQuery } from "@apps/shared/hooks/queries/teams";
 import { teamKeys } from "@apps/shared/hooks/queries/keys";
 import { usePracticeLogTemplateCountQuery } from "@apps/shared/hooks/queries/practiceLogTemplates";
+import { teamViewHref } from "@/utils/teamView";
 import { checkIsPremium } from "@apps/shared/utils/premium";
 import ProfileEditModal from "@/components/profile/ProfileEditModal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -102,6 +103,7 @@ function useCheckoutSessionVerification(): string | null {
  * - SP: プロフィールカードと設定一覧。行を押すと ?tab= の詳細画面へ進む
  */
 export default function AccountClient({ initialProfile }: AccountClientProps) {
+  const router = useRouter();
   const t = useTranslations("account.web");
   const tCommon = useTranslations("common");
   // ログアウト後はページを読み直す (このユーザーの画面のキャッシュを残さない)
@@ -200,13 +202,14 @@ export default function AccountClient({ initialProfile }: AccountClientProps) {
     window.location.reload();
   }, []);
 
-  // チーム参加成功時: チーム一覧だけを取り直す
+  // チーム参加成功時: チーム一覧を取り直し、承認待ちのチーム画面 (利用者ビュー) へ移る
   const handleJoinTeamSuccess = useCallback(
-    (_teamId: string) => {
+    (teamId: string) => {
       setIsJoinTeamModalOpen(false);
       queryClient.invalidateQueries({ queryKey: teamKeys.list() });
+      router.push(teamViewHref(teamId, false));
     },
-    [queryClient],
+    [queryClient, router],
   );
 
   const handleLogout = useCallback(async () => {

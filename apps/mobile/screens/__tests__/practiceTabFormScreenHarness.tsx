@@ -11,13 +11,15 @@
 //   react-native                      Dimensions / Keyboard / KeyboardAvoidingView → View。
 //                                     TextInput は onChangeText を DOM の onChange に結線し、editable=false を disabled にする
 //   @react-navigation/native          useRoute (harness.routeParams) / useNavigation (navigate / goBack / replace /
-//                                     setOptions / addListener) / usePreventRemove (引数を preventRemoveArgs に記録)
+//                                     setOptions / addListener) / usePreventRemove (引数を preventRemoveArgs に記録)。
+//                                     addListener は harness.navigationListeners に登録し、emitNavigationEvent("focus") で呼べる
+//                                     (タイム入力画面から戻ったときの usePracticeTimeStore の反映を試すため)
 //   @/contexts/AuthProvider           supabase (harness.supabase) / user / subscription / getAccessToken
 //   @/providers/ToastProvider         useToast → harness.toast
 //   @apps/shared/hooks/queries/teams  useTeamMembersQuery → harness.teamMembers
 //   @apps/shared/hooks/queries/practices      練習・ログの作成/更新 (harness.createPractice など) とタグ
 //   @apps/shared/hooks/queries/user           プロフィール (harness.profile)
-//   @apps/shared/hooks/queries/practiceLogTemplates  空
+//   @apps/shared/hooks/queries/practiceLogTemplates  一覧・件数は harness.templates、作成は harness.createTemplate
 //   @apps/shared/api/practices        PracticeAPI (getTeamScopedPracticeById / replacePracticeTimes など harness の関数)
 //   @apps/shared/utils/milestoneJudgment      runMilestoneJudgment は何もしない
 //   @/hooks/useIOSCalendarSync        何もしない
@@ -41,6 +43,7 @@ const harness = vi.hoisted(() => ({
   replace: vi.fn(),
   setOptions: vi.fn(),
   preventRemoveArgs: [] as boolean[],
+  navigationListeners: new Map<string, Set<() => void>>(),
   supabase: null as unknown,
   userId: "user-1",
   subscription: null as unknown,
@@ -59,6 +62,8 @@ const harness = vi.hoisted(() => ({
   resolveGalleryImages: vi.fn(),
   uploadImagesViaApi: vi.fn(),
   deleteImagesViaApi: vi.fn(),
+  templates: [] as unknown[],
+  createTemplate: vi.fn(),
 }));
 
 vi.mock("react-native", async (importOriginal) => {
@@ -94,7 +99,14 @@ vi.mock("@react-navigation/native", () => ({
     goBack: harness.goBack,
     replace: harness.replace,
     setOptions: harness.setOptions,
-    addListener: () => () => {},
+    addListener: (event: string, callback: () => void) => {
+      const set = harness.navigationListeners.get(event) ?? new Set<() => void>();
+      set.add(callback);
+      harness.navigationListeners.set(event, set);
+      return () => {
+        set.delete(callback);
+      };
+    },
   }),
   usePreventRemove: (prevent: boolean) => {
     harness.preventRemoveArgs.push(prevent);
@@ -144,9 +156,10 @@ vi.mock("@apps/shared/hooks/queries/user", () => ({
 }));
 
 vi.mock("@apps/shared/hooks/queries/practiceLogTemplates", () => ({
-  usePracticeLogTemplatesQuery: () => ({ data: [], isLoading: false }),
+  usePracticeLogTemplatesQuery: () => ({ data: harness.templates, isLoading: false }),
+  usePracticeLogTemplateCountQuery: () => ({ data: harness.templates.length, isLoading: false }),
   useUsePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false }),
-  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: harness.createTemplate, isPending: false }),
 }));
 
 vi.mock("@apps/shared/api/practices", () => ({
@@ -205,10 +218,16 @@ export async function renderPracticeTabFormScreen() {
   return { ...result, screen };
 }
 
+/** addListener で登録された navigation のイベント (例: "focus") を呼ぶ */
+export function emitNavigationEvent(event: string) {
+  for (const callback of harness.navigationListeners.get(event) ?? []) callback();
+}
+
 /** harness を既定値に戻す (各ファイルの beforeEach で呼ぶ) */
 export function resetPracticeTabFormHarness() {
   harness.routeParams = {};
   harness.preventRemoveArgs.length = 0;
+  harness.navigationListeners.clear();
   harness.userId = "user-1";
   harness.subscription = null;
   harness.teamMembers = [];
@@ -225,4 +244,6 @@ export function resetPracticeTabFormHarness() {
   harness.resolveGalleryImages.mockResolvedValue([]);
   harness.uploadImagesViaApi.mockResolvedValue([]);
   harness.deleteImagesViaApi.mockResolvedValue(undefined);
+  harness.templates = [];
+  harness.createTemplate.mockReset().mockResolvedValue({ id: "template-new" });
 }

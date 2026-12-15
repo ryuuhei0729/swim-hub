@@ -193,7 +193,10 @@ describe("TeamBulkRegisterAPI", () => {
       expect(result.errors).toHaveLength(0);
     });
 
-    it("練習の登録エラーを記録する", async () => {
+    // v2 D9 (2026-12-14) で書き換え: 以前は生の DB メッセージ (「データベースエラー」) を errors に入れて
+    // 画面に出していた。今は対象とコードだけを返し、生のメッセージは結果に入れない
+    it("練習の登録エラーは対象とコード (bulkRegisterPracticeFailed) で返し、生の DB メッセージは入れない", async () => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       const adminMembership = { role: "admin" };
 
       supabaseMock.queueTable("team_memberships", [
@@ -225,10 +228,18 @@ describe("TeamBulkRegisterAPI", () => {
 
       expect(result.success).toBe(false);
       expect(result.practicesCreated).toBe(0);
-      expect(result.errors).toContain("練習の登録に失敗しました: データベースエラー");
+      expect(result.errors).toEqual([{ target: "practices", code: "bulkRegisterPracticeFailed" }]);
+      expect(JSON.stringify(result)).not.toContain("データベースエラー");
+      // 生のエラーは画面に出さないが、原因はログに残す
+      expect(consoleError).toHaveBeenCalledWith(
+        "[bulkRegister] practices insert failed",
+        expect.objectContaining({ message: "データベースエラー" }),
+      );
+      consoleError.mockRestore();
     });
 
-    it("大会の登録エラーを記録する", async () => {
+    it("大会の登録エラーは対象とコード (bulkRegisterCompetitionFailed) で返し、生の DB メッセージは入れない", async () => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       const adminMembership = { role: "admin" };
 
       supabaseMock.queueTable("team_memberships", [
@@ -260,7 +271,14 @@ describe("TeamBulkRegisterAPI", () => {
 
       expect(result.success).toBe(false);
       expect(result.competitionsCreated).toBe(0);
-      expect(result.errors).toContain("大会の登録に失敗しました: 制約違反");
+      expect(result.errors).toEqual([{ target: "competitions", code: "bulkRegisterCompetitionFailed" }]);
+      expect(JSON.stringify(result)).not.toContain("制約違反");
+      // 生のエラーは画面に出さないが、原因はログに残す
+      expect(consoleError).toHaveBeenCalledWith(
+        "[bulkRegister] competitions insert failed",
+        expect.objectContaining({ message: "制約違反" }),
+      );
+      consoleError.mockRestore();
     });
 
     it("未認証の場合はエラーとなる", async () => {

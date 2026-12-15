@@ -8,7 +8,7 @@ import Input from "@/components/ui/Input";
 import { TrashIcon } from "@heroicons/react/24/outline";
 import { formatTimeBest } from "@/utils/formatters";
 import { isInvalidTimeInput, parseTimeFlexible } from "@apps/shared/utils/time";
-import { styleIdToCodeKey, canStyleRelay, type StyleCodeKey } from "@/utils/swimStyle";
+import { styleIdToCodeKey, canStyleRelay, isStyleOptionValidForPool, type StyleCodeKey } from "@/utils/swimStyle";
 import { LapTimeDisplay } from "../../LapTimeDisplay";
 import type { EntryInfo } from "@apps/shared/types/ui";
 import type { RecordLogFormState, StyleOption } from "../types";
@@ -80,7 +80,7 @@ export default function RecordLogEntry({
   formData,
   index,
   entryInfo,
-  styles,
+  styles: allStyles,
   poolType,
   bestTimes,
   goalTargetTime = null,
@@ -113,6 +113,15 @@ export default function RecordLogEntry({
   const tStyles = useTranslations("practice.styles");
   const tTimeError = useTranslations("bulkBestTime.error");
   const sectionIndex = index + 1;
+
+  // 長水路では行わない種目 (25m・100m 個人メドレー) を出さない。選択中の種目 (既存データ) は残す
+  const styles = useMemo(
+    () =>
+      allStyles.filter(
+        (s) => s.id.toString() === formData.styleId || isStyleOptionValidForPool(s, poolType),
+      ),
+    [allStyles, formData.styleId, poolType],
+  );
 
   // 不正形式（"1.23.45" 等）は time=0 のまま確定されないため、入力欄でエラー表示する
   const timeFormatInvalid = isInvalidTimeInput(formData.timeDisplayValue);

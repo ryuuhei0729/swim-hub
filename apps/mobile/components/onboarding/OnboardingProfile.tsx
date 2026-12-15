@@ -13,6 +13,8 @@ import { BirthdayInput } from "@/components/ui/BirthdayInput";
 import { GenderToggle } from "@/components/ui/GenderToggle";
 import type { UserProfile } from "@swim-hub/shared/types";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
+import { validateDisplayName } from "@swim-hub/shared/utils/validators";
+import { displayNameErrorMessage } from "@/utils/displayNameError";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 
 interface OnboardingProfileProps {
@@ -20,17 +22,6 @@ interface OnboardingProfileProps {
   onNext: (updates: Partial<UserProfile>) => Promise<void>;
   onBack: () => void;
 }
-
-/**
- * メールアドレス形式かどうかを判定
- * name フィールドが email 由来の場合はスキップ不可
- */
-function isEmailFormat(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
-
-/** 名前の最大文字数 (web の Step2Profile と同じ) */
-const NAME_MAX_LENGTH = 50;
 
 /**
  * オンボーディング Step 2: プロフィール補完フォーム
@@ -51,7 +42,8 @@ export const OnboardingProfile: React.FC<OnboardingProfileProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const nameIsEmail = isEmailFormat(formData.name.trim());
+  // name が email 由来のときはスキップ不可
+  const nameIsEmail = validateDisplayName(formData.name).reason === "email";
   const canSkip = !nameIsEmail;
 
   // initialProfile からフォーム初期値をセット
@@ -71,18 +63,12 @@ export const OnboardingProfile: React.FC<OnboardingProfileProps> = ({
   }, [initialProfile]);
 
   const handleSubmit = async () => {
-    // web の Step2Profile と同じ検証 (空欄・メールアドレス形式・50文字超を弾く)
-    const trimmedName = formData.name.trim();
-    if (!trimmedName) {
-      setError(t("onboarding.step2.validation.nameRequired"));
-      return;
-    }
-    if (isEmailFormat(trimmedName)) {
-      setError(t("onboarding.step2.validation.nameEmailFormat"));
-      return;
-    }
-    if (trimmedName.length > NAME_MAX_LENGTH) {
-      setError(t("onboarding.step2.validation.nameTooLong", { max: NAME_MAX_LENGTH }));
+    // 新規登録・プロフィール編集と同じ検証 (空欄・メールアドレス形式・50文字超を弾く)
+    const nameResult = validateDisplayName(formData.name);
+    if (!nameResult.valid) {
+      setError(
+        displayNameErrorMessage(t, nameResult.reason ?? "empty", "onboarding.step2.validation.nameRequired"),
+      );
       return;
     }
     setIsSaving(true);
@@ -91,7 +77,7 @@ export const OnboardingProfile: React.FC<OnboardingProfileProps> = ({
       // DB の birthday は date 型なので YYYY-MM-DD を直接送る
       const birthday = formData.birthday || null;
       await onNext({
-        name: formData.name.trim(),
+        name: nameResult.value,
         birthday,
         bio: formData.bio.trim() || null,
         gender: formData.gender,

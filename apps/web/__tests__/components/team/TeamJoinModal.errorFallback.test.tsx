@@ -15,12 +15,21 @@
  *   `throw new UserFacingError(t("joinModal.teamIdFailed"))`
  * のいずれも catch で `setError(toUserFacingMessage(err, t("joinModal.joinFailed")))` に集約される。
  * 生の Error は汎用フォールバックに潰され、UserFacingError はそのまま表示されることを対で検証する。
+ *
+ * 【v2 D9 (2026-12-14) の PM 裁定で [V-ERR-01] を書き換え】
+ * サーバーアクション joinTeam は、UserFacingError のコードを表示言語の文言に訳すか、汎用の fallback
+ * (teams.actions.joinFailed) に畳んでから result.error で返す。生の DB メッセージは返さない
+ * (teamsJoinTeamAction.test.ts で固定)。そこでモーダルは result.error をそのまま出す
+ * (以前は new Error(result.error) に包んで toUserFacingMessage に通していたため、訳した文言も
+ * 「参加に失敗しました」に潰れていた)。result が返らない経路 (joinTeam 自体の例外) は今までどおり汎用の文言。
  */
 
 import React from "react";
 import { renderWithI18n as render, screen, waitFor } from "../../utils/render";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
+import enMessages from "@apps/shared/messages/en.json";
+import jaMessages from "@apps/shared/messages/ja.json";
 
 const { mockJoinTeam } = vi.hoisted(() => ({ mockJoinTeam: vi.fn() }));
 
@@ -40,25 +49,53 @@ describe("TeamJoinModal — 参加失敗時のエラー表示 — 情報露出�
     await user.click(screen.getByTestId("team-join-submit-button"));
   };
 
-  it(
-    "[V-ERR-01] joinTeam が生の Error 相当 (result.error に生の詳細) で失敗した場合、" +
-      "汎用フォールバック文言 (joinFailed) が表示され、生のエラー文字列は表示されない",
-    async () => {
+  const userFacing = (messages: unknown, code: string) =>
+    (messages as { errors: { userFacing: Record<string, string> } }).errors.userFacing[code]!;
+
+  it.each([
+    ["en", "invalidInviteCode"],
+    ["en", "alreadyMember"],
+    ["en", "alreadyPending"],
+    ["ja", "invalidInviteCode"],
+    ["ja", "alreadyMember"],
+    ["ja", "alreadyPending"],
+  ] as const)(
+    "[V-ERR-01] (%s) joinTeam が返した表示言語の文言 (%s) をそのまま出す",
+    async (locale, code) => {
       const user = userEvent.setup();
-      mockJoinTeam.mockResolvedValueOnce({
-        success: false,
-        error: 'relation "team_memberships" violates row-level security policy',
-      });
-      render(<TeamJoinModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />);
+      const message = userFacing(locale === "en" ? enMessages : jaMessages, code);
+      mockJoinTeam.mockResolvedValueOnce({ success: false, error: message });
+      render(<TeamJoinModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />, { locale });
 
       await fillAndSubmit(user);
 
       const errorEl = await screen.findByTestId("team-join-error");
-      expect(errorEl).toHaveTextContent("チームへの参加に失敗しました");
-      expect(errorEl).not.toHaveTextContent("row-level security policy");
-      expect(screen.queryByText(/row-level security policy/)).not.toBeInTheDocument();
+      expect(errorEl).toHaveTextContent(message);
     },
   );
+
+  it("[V-ERR-01b] result.error が空なら、汎用の文言 (joinModal.joinFailed) を出す", async () => {
+    const user = userEvent.setup();
+    mockJoinTeam.mockResolvedValueOnce({ success: false });
+    render(<TeamJoinModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    await fillAndSubmit(user);
+
+    expect(await screen.findByTestId("team-join-error")).toHaveTextContent("チームへの参加に失敗しました");
+  });
+
+  it("[V-ERR-01c] joinTeam 自体が例外 (通信の失敗など) なら、例外の中身は出さず汎用の文言を出す", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockJoinTeam.mockRejectedValueOnce(new Error('relation "team_memberships" violates row-level security policy'));
+    render(<TeamJoinModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    await fillAndSubmit(user);
+
+    const errorEl = await screen.findByTestId("team-join-error");
+    expect(errorEl).toHaveTextContent("チームへの参加に失敗しました");
+    expect(errorEl).not.toHaveTextContent("row-level security policy");
+  });
 
   it(
     "[V-ERR-02] joinTeam が成功したが team_id を取得できない (UserFacingError = " +

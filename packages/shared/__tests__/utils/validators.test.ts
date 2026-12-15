@@ -17,6 +17,7 @@ import {
   validateAll,
   ValidationResult,
 } from "../../utils/validators";
+import { validatePasswordStrength, validateDisplayName } from "../../utils/validators";
 
 describe("validators", () => {
   // =============================================================================
@@ -700,5 +701,82 @@ describe("validators", () => {
       expect(result.valid).toBe(false);
       expect(result.error).toContain("距離は");
     });
+  });
+});
+
+// =============================================================================
+// Sprint Contract v2 D7 (2026-12-14): パスワードと名前の条件を共有にそろえる
+//   validatePasswordStrength: 6 文字以上・小文字・大文字・数字・記号 (新規登録と同じ。ログインには使わない)
+//   validateDisplayName: 前後の空白を除いてから、空・メール形式・50 文字超を拒否する
+// =============================================================================
+describe("validatePasswordStrength (v2 D7)", () => {
+  it("6 文字以上・小文字・大文字・数字・記号がそろえば valid", () => {
+    const result = validatePasswordStrength("Aa1!aa");
+    expect(result.valid).toBe(true);
+    expect(result.checks).toEqual({
+      minLength: true,
+      lowercase: true,
+      uppercase: true,
+      digit: true,
+      symbol: true,
+    });
+  });
+
+  it("5 文字は minLength が false (境界)", () => {
+    const result = validatePasswordStrength("Aa1!a");
+    expect(result.valid).toBe(false);
+    expect(result.checks.minLength).toBe(false);
+  });
+
+  it.each([
+    ["小文字が無い", "AA1!AA", "lowercase"],
+    ["大文字が無い", "aa1!aa", "uppercase"],
+    ["数字が無い", "Aaa!aa", "digit"],
+    ["記号が無い", "Aa1aaa", "symbol"],
+  ] as const)("%s → valid でなく、その項目だけ false", (_label, password, failing) => {
+    const result = validatePasswordStrength(password);
+    expect(result.valid).toBe(false);
+    for (const [key, ok] of Object.entries(result.checks)) {
+      expect(ok, key).toBe(key !== failing);
+    }
+  });
+
+  it("空文字は valid でない", () => {
+    expect(validatePasswordStrength("").valid).toBe(false);
+  });
+
+  it("全角の記号・空白も記号として数える (英数字以外)", () => {
+    expect(validatePasswordStrength("Aa1　aa").checks.symbol).toBe(true);
+  });
+});
+
+describe("validateDisplayName (v2 D7)", () => {
+  it("ふつうの名前は valid。前後の空白は除いた値を返す", () => {
+    expect(validateDisplayName("  山田 太郎  ")).toEqual(
+      expect.objectContaining({ valid: true, value: "山田 太郎" }),
+    );
+  });
+
+  it.each(["", "   ", "\t\n"])("空・空白だけ (%j) は reason = empty", (name) => {
+    expect(validateDisplayName(name)).toEqual(expect.objectContaining({ valid: false, reason: "empty" }));
+  });
+
+  it.each(["taro@example.com", "  taro.yamada+swim@example.co.jp  "])(
+    "メール形式 (%s) は reason = email",
+    (name) => {
+      expect(validateDisplayName(name)).toEqual(expect.objectContaining({ valid: false, reason: "email" }));
+    },
+  );
+
+  it("50 文字ちょうどは valid、51 文字は reason = tooLong (前後の空白は数えない)", () => {
+    expect(validateDisplayName("あ".repeat(50)).valid).toBe(true);
+    expect(validateDisplayName(`  ${"あ".repeat(50)}  `).valid).toBe(true);
+    expect(validateDisplayName("あ".repeat(51))).toEqual(
+      expect.objectContaining({ valid: false, reason: "tooLong" }),
+    );
+  });
+
+  it("@ を含んでもメール形式でなければ valid (例: @swim_taro)", () => {
+    expect(validateDisplayName("@swim_taro").valid).toBe(true);
   });
 });

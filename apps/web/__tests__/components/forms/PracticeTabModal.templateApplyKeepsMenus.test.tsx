@@ -19,7 +19,6 @@ import { renderWithI18n as render, screen, fireEvent, waitFor } from "../../util
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  supabase: null as unknown,
   logRows: [] as unknown[],
 }));
 
@@ -62,36 +61,10 @@ const TEMPLATE = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-vi.mock("@/contexts", () => ({
-  useAuth: () => ({ subscription: null, supabase: state.supabase }),
-}));
-vi.mock("@swim-hub/shared/hooks", () => ({
-  useCreatePracticeLogTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-vi.mock("@/components/practice-log-templates/PracticeLogTemplateSelectModal", () => ({
-  PracticeLogTemplateSelectModal: ({
-    isOpen,
-    onSelect,
-    onClose,
-  }: {
-    isOpen: boolean;
-    onSelect: (t: typeof TEMPLATE) => void;
-    onClose: () => void;
-  }) =>
-    isOpen ? (
-      <button
-        type="button"
-        onClick={() => {
-          onSelect(TEMPLATE);
-          onClose();
-        }}
-      >
-        テンプレートを選ぶ
-      </button>
-    ) : null,
-}));
-
+import { harness } from "./practiceTabModalHarness";
 import PracticeTabModal from "@/components/forms/PracticeTabModal";
+
+harness.selectableTemplate = TEMPLATE;
 
 const PRACTICE_ID = "11111111-1111-4111-8111-111111111111";
 const LOG_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -176,7 +149,7 @@ async function save(onSave: ReturnType<typeof vi.fn>): Promise<Payload> {
 }
 
 beforeEach(() => {
-  state.supabase = createSupabaseMock();
+  harness.supabase = createSupabaseMock();
   state.logRows = [
     logRow(LOG_A, "ALPHA-NOTE", 100, [
       { time: 75.1, rep: 1 },

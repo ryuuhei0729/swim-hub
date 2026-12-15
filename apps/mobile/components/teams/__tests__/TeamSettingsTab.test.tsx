@@ -582,3 +582,35 @@ describe("[V-D5/V-D6] チーム削除フックが配線されていないこと"
     expect(mocks.useDeleteTeamMutationSpy).not.toHaveBeenCalled();
   });
 });
+
+// =============================================================================
+// 再参加の承認制 (Sprint Contract 2026-12-14 Deliverable 6)
+//   脱退の説明と確認 Alert に「再び参加するには管理者の承認が必要」の趣旨が出る。
+//   文言は messages が正なので ja.json のキーから取り、趣旨 (「承認」を含む) は ja の値で確かめる。
+//   5 言語の趣旨は packages/shared/__tests__/i18n/teamSettingsTabMessages.test.ts が見る。
+// =============================================================================
+describe("[再参加の承認制] 脱退の説明と確認に、再参加には承認が要ることを出す", () => {
+  beforeEach(() => {
+    Alert.alert = vi.fn();
+  });
+
+  it("脱退カードの説明 (leaveDescription) を出し、その文は再参加に承認が要ることを含む", () => {
+    renderTab({ isAdminView: false });
+
+    const description = label("teams.settingsTab.leaveDescription");
+    expect(description).toMatch(/承認/);
+    expect(screen.getByText(description)).toBeTruthy();
+  });
+
+  it("脱退の確認 Alert の本文 (leaveConfirmMessage) にチーム名と、再参加に承認が要ることを出す", () => {
+    renderTab({ isAdminView: false, teamName: "テストチーム" });
+
+    fireEvent.click(screen.getByText(label("teams.settingsTab.leaveButton")));
+
+    const alertMock = Alert.alert as unknown as ReturnType<typeof vi.fn>;
+    expect(alertMock).toHaveBeenCalled();
+    const [, body] = alertMock.mock.calls[0]!; // toHaveBeenCalled() を直前で確認済み
+    expect(body).toBe(label("teams.settingsTab.leaveConfirmMessage").replace("{name}", "テストチーム"));
+    expect(label("teams.settingsTab.leaveConfirmMessage").replace("{name}", "")).toMatch(/承認/);
+  });
+});

@@ -34,6 +34,7 @@ async function fetchPendingTeamMembers(
     )
     .eq("team_id", teamId)
     .eq("status", "pending")
+    .order("joined_at", { ascending: false })
     .order("created_at", { ascending: false });
 
   if (fetchError) throw fetchError;

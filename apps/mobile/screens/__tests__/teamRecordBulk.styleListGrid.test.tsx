@@ -6,7 +6,9 @@
 // 確定仕様: 個人22種目 + リレー7種目 = 29カードのグリッド。
 // 大会の pool_type で出し分ける。
 // 長水路で既定非表示: styles id 1/8/12/16 (25m個人4種目) +
-// relay_4x25_free + relay_4x25_medley。100m個人メドレー(id 20)は隠さない。
+// relay_4x25_free + relay_4x25_medley。
+// v2 D3 (2026-12-14) から 100m個人メドレー (id 20) も長水路で隠す (以前の「隠さない」例外をやめた)。
+// 既存記録・エントリーがある種目は今までどおり表示する。
 //
 // `TeamRecordStyleListScreen` を実物 import して render する。29カードの
 // canonical な定義元は styles マスター (テスト側は id・name_jp のみのダミー22件を
@@ -76,7 +78,7 @@ describe("[V-06a] 種目一覧グリッドの基本表示", () => {
     });
   });
 
-  it("長水路大会かつ既存記録・エントリーが無い場合、styles id 1/8/12/16 と relay_4x25_free/medley の6カードが非表示になる (23カード)", async () => {
+  it("長水路大会かつ既存記録・エントリーが無い場合、styles id 1/8/12/16/20 と relay_4x25_free/medley の7カードが非表示になる (22カード。v2 D3 で 100m個人メドレーも隠す)", async () => {
     mocks.responses["select:competitions"] = {
       data: { id: "comp-1", title: "テスト大会", pool_type: 1 },
       error: null,
@@ -85,11 +87,12 @@ describe("[V-06a] 種目一覧グリッドの基本表示", () => {
     const { container } = renderScreen(queryClient);
 
     await waitFor(() => {
-      expect(container.querySelectorAll("button")).toHaveLength(23);
+      expect(container.querySelectorAll("button")).toHaveLength(22);
     });
   });
 
-  it("長水路大会でも id 20 (100m個人メドレー) は非表示にならない (25m種目の既定非表示リストに含めない)", async () => {
+  // v2 D3 (2026-12-14) で反転: 以前は「長水路大会でも id 20 (100m個人メドレー) は非表示にならない」
+  it("長水路大会では id 20 (100m個人メドレー) も既定で非表示になる (25m種目と同じ扱い)", async () => {
     mocks.responses["select:competitions"] = {
       data: { id: "comp-1", title: "テスト大会", pool_type: 1 },
       error: null,
@@ -98,9 +101,9 @@ describe("[V-06a] 種目一覧グリッドの基本表示", () => {
     renderScreen(queryClient);
 
     await waitFor(() => {
-      expect(screen.getByText("ダミー種目20")).toBeTruthy();
+      expect(screen.getByText("ダミー種目21")).toBeTruthy();
     });
-    // id 1 (25m相当・既定非表示対象) は非表示のまま
+    expect(screen.queryByText("ダミー種目20")).toBeNull();
     expect(screen.queryByText("ダミー種目1")).toBeNull();
   });
 
@@ -222,12 +225,15 @@ describe("[V-06b] 水路フィルタの例外 (既存記録・エントリーが
 
     renderScreen(queryClient);
 
+    // 表示の待ち合わせは、長水路でも出る種目 (21 = 200m個人メドレー相当) で行う。
+    // v2 D3 (2026-12-14) から 100m個人メドレー (20) も長水路で既定非表示になった
     await waitFor(() => {
-      expect(screen.getByText("ダミー種目20")).toBeTruthy();
+      expect(screen.getByText("ダミー種目21")).toBeTruthy();
     });
     expect(screen.queryByText("ダミー種目1")).toBeNull();
     expect(screen.queryByText("ダミー種目8")).toBeNull();
     expect(screen.queryByText("ダミー種目12")).toBeNull();
     expect(screen.queryByText("ダミー種目16")).toBeNull();
+    expect(screen.queryByText("ダミー種目20")).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { toUserFacingMessage } from "@swim-hub/shared/utils/userFacingError";
 import { useTranslations } from "next-intl";
 import { createBrowserClient } from "@supabase/ssr";
 import { XMarkIcon } from "@heroicons/react/24/outline";
@@ -35,6 +36,8 @@ export function PracticeLogTemplateCreateModal({
   const t = useTranslations("practiceLogTemplates.createModal");
   const tPM = useTranslations("forms.practiceMenu");
   const tPractice = useTranslations("practice");
+  const tCommon = useTranslations("common");
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -78,6 +81,7 @@ export function PracticeLogTemplateCreateModal({
 
   // モーダル開閉 / editData 変更時にフォームを初期化
   useEffect(() => {
+    setSubmitError(null);
     if (isOpen && editData) {
       const circleTime = editData.circle || 0;
       const min = Math.floor(circleTime / 60);
@@ -125,6 +129,7 @@ export function PracticeLogTemplateCreateModal({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
+      setSubmitError(null);
 
       // Critical 1: カスタム距離が空なら保存をブロック（required HTML バリデーションが通れば
       // ここには来ないが、念のため JS 側でもガード）
@@ -162,6 +167,8 @@ export function PracticeLogTemplateCreateModal({
         onClose();
       } catch (error) {
         console.error("テンプレート保存エラー:", error);
+        // 上限 (10 件) などを黙らずに知らせる
+        setSubmitError(toUserFacingMessage(error, tCommon("error")));
       }
     },
     [
@@ -180,6 +187,7 @@ export function PracticeLogTemplateCreateModal({
       createMutation,
       updateMutation,
       onClose,
+      tCommon,
     ],
   );
 
@@ -467,6 +475,12 @@ export function PracticeLogTemplateCreateModal({
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
               />
             </div>
+
+            {submitError && (
+              <p role="alert" className="mt-4 text-sm text-red-600">
+                {submitError}
+              </p>
+            )}
 
             {/* ボタン */}
             <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 mt-6">

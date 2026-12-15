@@ -18,7 +18,9 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Alert } from "react-native";
+import ja from "@apps/shared/messages/ja.json";
 import {
   createWrapper,
   harness,
@@ -231,6 +233,21 @@ describe("TeamRecordStyleDetailScreen — 空タイム行は保存されない (
         expect(screen.getByText("記録を保存")).toBeDefined();
       });
       fireEvent.click(screen.getByText("記録を保存"));
+
+      // v2 D4 (2026-12-14): 既存記録 (record-2) のタイムが空のまま保存すると削除されるので、
+      // 書き込む前に確認が出る。了承してから保存を進める (了承するまでは何も書き込まない)
+      const title = (ja as unknown as { competition: { records: { deleteClearedConfirm: { title: string } } } })
+        .competition.records.deleteClearedConfirm.title;
+      await waitFor(() =>
+        expect(Alert.alert).toHaveBeenCalledWith(title, expect.any(String), expect.any(Array)),
+      );
+      expect(mocks.updateCalls.filter((c) => c.table === "records")).toHaveLength(0);
+      expect(mocks.inCalls.filter((c) => c.table === "records")).toHaveLength(0);
+      const buttons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] as Array<{
+        style?: string;
+        onPress?: () => void;
+      }>;
+      buttons.find((b) => b.style === "destructive")?.onPress?.();
 
       await waitFor(() => {
         expect(harness.goBack).toHaveBeenCalled();

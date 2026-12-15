@@ -20,7 +20,9 @@ import {
   useUpdateAnnouncementMutation,
   useDeleteAnnouncementMutation,
 } from "../../../hooks/queries/teams";
+import { teamKeys } from "../../../hooks/queries/keys";
 import { renderQueryHook } from "../../utils/test-utils";
+import { QueryClient } from "@tanstack/react-query";
 import type { TeamAnnouncement } from "../../../types";
 
 // Team APIをモック化
@@ -459,6 +461,136 @@ describe("Team Query Hooks", () => {
       });
 
       expect(mockAnnouncementsApi.remove).toHaveBeenCalledWith("ann-1");
+    });
+  });
+
+  // 再参加の承認制 (Sprint Contract 2026-12-14 Deliverable 3)。
+  // 脱退・参加申請の後に、そのチームの詳細・メンバー・お知らせ・練習などのキャッシュが残ると、
+  // mobile では承認待ちに戻った人に脱退前のチームの中身が staleTime の間見えてしまう。
+  // invalidate (データは残る) ではなく remove (キャッシュから消える) であることを、
+  // getQueryCache().find() が undefined になることで確かめる。
+  describe("脱退・参加申請の後、そのチームのキャッシュを消す", () => {
+    const seedTeamCaches = (queryClient: QueryClient) => {
+      queryClient.setQueryData(teamKeys.detail("team-1"), { id: "team-1" });
+      queryClient.setQueryData(teamKeys.members("team-1"), [{ user_id: "other" }]);
+      queryClient.setQueryData(teamKeys.announcements("team-1"), [{ id: "ann-1" }]);
+      queryClient.setQueryData(teamKeys.practices("team-1"), [{ id: "p-1" }]);
+      queryClient.setQueryData(teamKeys.competitions("team-1"), [{ id: "c-1" }]);
+      queryClient.setQueryData(teamKeys.detail("team-2"), { id: "team-2" });
+      queryClient.setQueryData(teamKeys.members("team-2"), [{ user_id: "other" }]);
+    };
+    // createTestQueryClient は gcTime: 0 のため、observer の無いキャッシュが即座に GC され
+    // 「消えた」が実装に関係なく成り立ってしまう。ここでは GC させないクライアントを使う
+    const createRetainingQueryClient = () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, gcTime: Infinity, staleTime: Infinity },
+          mutations: { retry: false },
+        },
+      });
+    const findCache = (queryClient: QueryClient, key: readonly unknown[]) =>
+      queryClient.getQueryCache().find({ queryKey: key, exact: true });
+
+    it("useLeaveTeamMutation: 成功するとそのチームの detail 配下 (メンバー・お知らせ・練習・大会) を消し、他のチームは残す", async () => {
+      mockMembersApi.leave.mockResolvedValue(undefined);
+      const queryClient = createRetainingQueryClient();
+      seedTeamCaches(queryClient);
+
+      const { result } = renderQueryHook(
+        () => useLeaveTeamMutation(mockSupabase, mockMembersApi as unknown as TeamMembersAPI),
+        { queryClient },
+      );
+      await act(async () => {
+        await result.current.mutateAsync("team-1");
+      });
+
+      expect(findCache(queryClient, teamKeys.detail("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.members("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.announcements("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.practices("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.competitions("team-1"))).toBeUndefined();
+      expect(queryClient.getQueryData(teamKeys.detail("team-2"))).toEqual({ id: "team-2" });
+      expect(queryClient.getQueryData(teamKeys.members("team-2"))).toEqual([{ user_id: "other" }]);
+    });
+
+    it("useLeaveTeamMutation: 失敗したときはキャッシュを消さない", async () => {
+      mockMembersApi.leave.mockRejectedValue(new Error("leave failed"));
+      const queryClient = createRetainingQueryClient();
+      seedTeamCaches(queryClient);
+
+      const { result } = renderQueryHook(
+        () => useLeaveTeamMutation(mockSupabase, mockMembersApi as unknown as TeamMembersAPI),
+        { queryClient },
+      );
+      await act(async () => {
+        await expect(result.current.mutateAsync("team-1")).rejects.toThrow("leave failed");
+      });
+
+      expect(queryClient.getQueryData(teamKeys.detail("team-1"))).toEqual({ id: "team-1" });
+      expect(queryClient.getQueryData(teamKeys.members("team-1"))).toEqual([{ user_id: "other" }]);
+    });
+
+    it("useJoinTeamMutation: 成功すると、戻り値の membership の team_id のチームの detail 配下を消し、他のチームは残す", async () => {
+      mockMembersApi.join.mockResolvedValue({
+        id: "membership-1",
+        team_id: "team-1",
+        user_id: "user-1",
+        role: "user",
+        status: "pending",
+        is_active: false,
+        left_at: null,
+      });
+      const queryClient = createRetainingQueryClient();
+      seedTeamCaches(queryClient);
+
+      const { result } = renderQueryHook(
+        () => useJoinTeamMutation(mockSupabase, mockMembersApi as unknown as TeamMembersAPI),
+        { queryClient },
+      );
+      await act(async () => {
+        await result.current.mutateAsync("INVITE-1");
+      });
+
+      expect(findCache(queryClient, teamKeys.detail("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.members("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.announcements("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.practices("team-1"))).toBeUndefined();
+      expect(findCache(queryClient, teamKeys.competitions("team-1"))).toBeUndefined();
+      expect(queryClient.getQueryData(teamKeys.detail("team-2"))).toEqual({ id: "team-2" });
+    });
+
+    it("useJoinTeamMutation: 失敗 (招待コードが違う等) したときはキャッシュを消さない", async () => {
+      mockMembersApi.join.mockRejectedValue(new Error("招待コードが正しくありません"));
+      const queryClient = createRetainingQueryClient();
+      seedTeamCaches(queryClient);
+
+      const { result } = renderQueryHook(
+        () => useJoinTeamMutation(mockSupabase, mockMembersApi as unknown as TeamMembersAPI),
+        { queryClient },
+      );
+      await act(async () => {
+        await expect(result.current.mutateAsync("WRONG")).rejects.toThrow("招待コードが正しくありません");
+      });
+
+      expect(queryClient.getQueryData(teamKeys.detail("team-1"))).toEqual({ id: "team-1" });
+      expect(queryClient.getQueryData(teamKeys.detail("team-2"))).toEqual({ id: "team-2" });
+    });
+
+    it("脱退・参加申請の後もチーム一覧 (lists) は再取得の対象 (invalidate) のまま", async () => {
+      mockMembersApi.leave.mockResolvedValue(undefined);
+      const queryClient = createRetainingQueryClient();
+      queryClient.setQueryData(teamKeys.lists(), [{ team_id: "team-1" }]);
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+      const { result } = renderQueryHook(
+        () => useLeaveTeamMutation(mockSupabase, mockMembersApi as unknown as TeamMembersAPI),
+        { queryClient },
+      );
+      await act(async () => {
+        await result.current.mutateAsync("team-1");
+      });
+
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: teamKeys.lists() });
     });
   });
 });

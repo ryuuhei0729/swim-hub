@@ -1021,12 +1021,24 @@ export class GoalAPI {
       return { achieved: false };
     }
 
+    // 目標のセット数。1 以上の整数でない params (JSONB で検証が無い) は、比べられないので達成にしない
+    // (checkSetAchievement のサークルと同じ扱い)
+    if (!(Number.isInteger(params.sets) && params.sets >= 1)) {
+      return { achieved: false };
+    }
+    const requiredSets = params.sets;
+    // タイムは numeric(10,2)。浮動小数の和で「ちょうど目標」が目標超えにならないよう、1/100 秒の整数で比べる
+    const toHundredths = (seconds: number) => Math.round(seconds * 100);
+    const targetHundredths = toHundredths(params.target_average_time);
+
     // 条件に一致するpractice_logsを取得
     const { data: logs, error: logError } = await this.supabase
       .from("practice_logs")
       .select(
         `
         id,
+        rep_count,
+        set_count,
         practice_times(time, set_number, rep_number),
         practices!inner(date)
       `,
@@ -1036,6 +1048,7 @@ export class GoalAPI {
       .ilike("style", styleCode)
       .eq("swim_category", params.swim_category)
       .gte("rep_count", params.reps)
+      .gte("set_count", requiredSets)
       .gte("practices.date", range.earliestDate)
       .gte("created_at", range.createdAfter)
       .order("created_at", { ascending: false });
@@ -1044,50 +1057,70 @@ export class GoalAPI {
       return { achieved: false };
     }
 
-    // 各ログのタイムを検証（set単位で平均計算）
+    // 達成の条件 (2026-12-14 にユーザーが決めた仕様):
+    //  - 目標の本数以上のタイムが入ったセット (=泳ぎ切ったセット) が、目標のセット数以上ある
+    //  - 泳ぎ切ったセットの平均 (本番号の小さい順に目標の本数分) が、すべて目標以下
+    // タイムが本数に足りないセットは、泳ぎ切っていないものとして数えない。
     for (const log of logs) {
-      // 0秒の行 (未入力の本) は平均に入れない (入れると平均が下がって達成になる)
+      // 0秒の行 (未入力の本) は平均に入れない (入れると平均が下がって達成になる)。
+      // 本数・セット数を減らしたあとに残った範囲外のタイムも数えない
       const times = (
         Array.isArray(log.practice_times)
           ? log.practice_times
           : log.practice_times
             ? [log.practice_times]
             : []
-      ).filter((t) => t.time > 0);
+      ).filter(
+        (t) =>
+          t.time > 0 &&
+          t.set_number >= 1 &&
+          t.set_number <= log.set_count &&
+          t.rep_number >= 1 &&
+          t.rep_number <= log.rep_count,
+      );
 
       // set_numberごとにグループ化
       const setGroups = new Map<number, typeof times>();
       for (const time of times) {
-        const setNum = time.set_number;
-        if (!setGroups.has(setNum)) {
-          setGroups.set(setNum, []);
-        }
-        setGroups.get(setNum)!.push(time);
-      }
-
-      for (const [setNum, setTimes] of setGroups.entries()) {
-        if (setTimes.length >= params.reps) {
-          // rep_number順にソートしてから最初のN本の平均を計算
-          const sortedTimes = [...setTimes].sort((a, b) => a.rep_number - b.rep_number);
-          const firstNTimes = sortedTimes.slice(0, params.reps);
-          const avgTime = firstNTimes.reduce((sum, t) => sum + t.time, 0) / params.reps;
-
-          if (avgTime <= params.target_average_time) {
-            return {
-              achieved: true,
-              achievementData: {
-                practiceLogId: log.id,
-                achievedValue: {
-                  average_time: avgTime,
-                  target_average_time: params.target_average_time,
-                  set_number: setNum,
-                  times: firstNTimes.map((t) => t.time),
-                },
-              },
-            };
-          }
+        const group = setGroups.get(time.set_number);
+        if (group) {
+          group.push(time);
+        } else {
+          setGroups.set(time.set_number, [time]);
         }
       }
+
+      const completedSets = [...setGroups.entries()]
+        .filter(([, setTimes]) => setTimes.length >= params.reps)
+        .sort(([a], [b]) => a - b)
+        .map(([setNum, setTimes]) => {
+          const firstNTimes = [...setTimes]
+            .sort((a, b) => a.rep_number - b.rep_number)
+            .slice(0, params.reps)
+            .map((t) => t.time);
+          const sumHundredths = firstNTimes.reduce((sum, t) => sum + toHundredths(t), 0);
+          return { setNum, times: firstNTimes, sumHundredths, average: sumHundredths / 100 / params.reps };
+        });
+
+      if (completedSets.length < requiredSets) continue;
+      // 平均 <= 目標 を、合計 <= 目標 × 本数 (どちらも 1/100 秒の整数) で比べる
+      if (!completedSets.every((s) => s.sumHundredths <= targetHundredths * params.reps)) continue;
+
+      const allTimes = completedSets.flatMap((s) => s.times);
+      const allSumHundredths = completedSets.reduce((sum, s) => sum + s.sumHundredths, 0);
+      return {
+        achieved: true,
+        achievementData: {
+          practiceLogId: log.id,
+          achievedValue: {
+            // 確認ダイアログの「平均: x」に出す値。泳ぎ切ったセット全体の平均
+            average_time: allSumHundredths / 100 / allTimes.length,
+            target_average_time: params.target_average_time,
+            set_averages: completedSets.map((s) => ({ set_number: s.setNum, average_time: s.average })),
+            times: allTimes,
+          },
+        },
+      };
     }
 
     return { achieved: false };
@@ -1118,16 +1151,26 @@ export class GoalAPI {
       return { achieved: false };
     }
 
+    // サークル (秒) が目標と同じか短いログだけを数える (2026-12-14 にユーザーが決めた仕様)。
+    // サークル未入力 (NULL) のログは「回れた」と言えないので数えない (lte は NULL に一致しない)。
+    // practice_logs.circle には CHECK 制約が無いので、0 以下の行も未入力として除く。
+    // 目標側のサークルが正でない params (JSONB で検証が無い) は、比べられないので達成にしない
+    if (!(typeof params.circle === "number" && params.circle > 0)) {
+      return { achieved: false };
+    }
+
     // 条件に一致するpractice_logsを取得
     const { data: logs, error: logError } = await this.supabase
       .from("practice_logs")
-      .select("id, practices!inner(date)")
+      .select("id, circle, practices!inner(date)")
       .eq("user_id", userId)
       .eq("distance", params.distance)
       .ilike("style", styleCode)
       .eq("swim_category", params.swim_category)
       .eq("rep_count", params.reps)
       .gte("set_count", params.sets)
+      .gt("circle", 0)
+      .lte("circle", params.circle)
       .gte("practices.date", range.earliestDate)
       .gte("created_at", range.createdAfter)
       .order("created_at", { ascending: false })
@@ -1148,6 +1191,7 @@ export class GoalAPI {
           reps: params.reps,
           sets: params.sets,
           circle: params.circle,
+          log_circle: firstLog.circle,
         },
       },
     };

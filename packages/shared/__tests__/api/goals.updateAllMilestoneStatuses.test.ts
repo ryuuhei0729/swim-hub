@@ -99,7 +99,7 @@ function createFakeSupabase(options: {
   function makePracticeLogsBuilder() {
     let currentDistance: number | undefined;
     const builder: Record<string, unknown> = {};
-    for (const name of ["select", "ilike", "order", "gte", "lte", "limit"]) {
+    for (const name of ["select", "ilike", "order", "gt", "gte", "lte", "limit"]) {
       builder[name] = vi.fn(() => builder);
     }
     builder.eq = vi.fn((col: string, value: unknown) => {

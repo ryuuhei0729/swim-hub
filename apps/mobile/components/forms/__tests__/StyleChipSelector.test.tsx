@@ -161,3 +161,54 @@ describe("StyleChipSelector (mobile) — セグメントスイッチ", () => {
     }
   });
 });
+
+// =============================================================================
+// Sprint Contract v2 D3 (2026-12-14): 水路 (poolType) を渡すと、長水路では行わない種目を出さない
+//   長水路 (1): 25m の距離そのもの (25m しか無い距離) と 100m 個人メドレーを出さない
+//   短水路 (0) と未指定: 今までどおり全部出す
+// =============================================================================
+describe("StyleChipSelector (mobile) — 水路で選べる種目を絞る (v2 D3)", () => {
+  const FULL: Style[] = [
+    [1, "Fr", 25], [2, "Fr", 50], [3, "Fr", 100], [4, "Fr", 200], [5, "Fr", 400],
+    [8, "Br", 25], [9, "Br", 50], [10, "Br", 100],
+    [12, "Ba", 25], [13, "Ba", 50], [14, "Ba", 100],
+    [16, "Fly", 25], [17, "Fly", 50], [18, "Fly", 100],
+    [20, "IM", 100], [21, "IM", 200], [22, "IM", 400],
+  ].map(([id, style, distance]) => ({
+    id: id as number,
+    name: `n-${id}`,
+    name_jp: `nj-${id}`,
+    style: style as Style["style"],
+    distance: distance as number,
+  }));
+  const distanceLabels = () =>
+    itemsIn(trackOf(getByTid(`${TID}-distance-50`))).map((b) => b.textContent);
+  const strokeLabels = () => itemsIn(trackOf(getByTid(`${TID}-stroke-Fr`))).map((b) => b.textContent);
+
+  it("長水路では 25m の距離を出さない", () => {
+    renderSelector({ styles: FULL, value: "2", poolType: 1 });
+    expect(distanceLabels()).toEqual(["50m", "100m", "200m", "400m"]);
+  });
+
+  it("長水路の 100m では個人メドレーを出さない (自由形・平泳ぎ・背泳ぎ・バタフライだけ)", () => {
+    renderSelector({ styles: FULL, value: "3", poolType: 1 });
+    expect(strokeLabels()).toEqual(["自由形", "平泳ぎ", "背泳ぎ", "バタフライ"]);
+  });
+
+  it("長水路の 200m では個人メドレーを出す", () => {
+    renderSelector({ styles: FULL, value: "4", poolType: 1 });
+    expect(strokeLabels()).toContain("個人メドレー");
+  });
+
+  it("短水路では 25m と 100m 個人メドレーを出す", () => {
+    renderSelector({ styles: FULL, value: "3", poolType: 0 });
+    expect(distanceLabels()).toEqual(["25m", "50m", "100m", "200m", "400m"]);
+    expect(strokeLabels()).toContain("個人メドレー");
+  });
+
+  it("水路を渡さなければ今までどおり全部出す", () => {
+    renderSelector({ styles: FULL, value: "3" });
+    expect(distanceLabels()).toContain("25m");
+    expect(strokeLabels()).toContain("個人メドレー");
+  });
+});

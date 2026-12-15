@@ -13,7 +13,7 @@ import {
   useTeamCompetitionsQuery,
 } from "@apps/shared/hooks/queries/teams";
 import { useAuth } from "@/contexts/AuthProvider";
-import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
+import { toUserFacingMessage, userFacingErrorMessageKey } from "@apps/shared/utils/userFacingError";
 import { formatDate } from "@apps/shared/utils/date";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 import { BulkRegisterCalendar } from "./bulkRegister/BulkRegisterCalendar";
@@ -196,7 +196,7 @@ export const TeamBulkRegisterForm: React.FC<TeamBulkRegisterFormProps> = ({ team
       if (result.errors.length > 0) {
         Alert.alert(
           t("common.error"),
-          t("teams.mobile.bulkRegister.resultErrorPrefix", { detail: result.errors.join("\n") }),
+          t("teams.mobile.bulkRegister.resultErrorPrefix", { detail: result.errors.map((e) => t(userFacingErrorMessageKey(e.code))).join("\n") }),
         );
       } else {
         setIsConfirmOpen(false);

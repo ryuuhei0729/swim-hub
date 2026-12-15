@@ -34,9 +34,8 @@
 //   [V-47-3] 編集モードで大会の pool_type 取得が失敗した場合 (退会済みチームの大会など)、
 //     無言で 0 を書かず、かつ保存も中止しない。読み込んだ記録自身の pool_type
 //     (fixture は長水路=1。0 に潰されていないこと) を維持して更新 mutation が実行される。
-//   [V-47-4] 対照 (境界確認): 新規作成モードで大会の pool_type 取得が失敗した場合は、
-//     維持すべき記録自身の値が存在しないため、従来どおり throw して作成 mutation は
-//     実行されない。「編集モードだけ維持に倒した」ことの境界を固定する。
+//   [V-47-4] (削除) 新規作成モードの対照。v2 D10 (2026-12-14) で RecordFormScreen の
+//     新規作成モードを消したので、テストも削除した。
 //
 // トートロジー防止メモ: handleSave 内の式をコピーして検証するのではなく、実際に
 // RecordFormScreen を render → Save ボタン押下 → updateMutation.mutateAsync に
@@ -45,8 +44,8 @@
 // 「一覧にその大会を含めない」という現実的なモックデータで再現する
 // (ロジックの自作ハーネスは行わない)。
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { useRecordStore } from "@/stores/recordStore";
 import { createWrapper, harness, resetRecordFormHarness } from "./recordFormScreenHarness";
 import { Alert } from "react-native";
@@ -240,60 +239,6 @@ describe("RecordFormScreen — issue #47/#48: 大会の pool_type 取得に失�
 
       // 保存は中止されていない (エラーダイアログは出ない)
       expect(Alert.alert).not.toHaveBeenCalled();
-    },
-  );
-
-  it(
-    "[V-47-4] 対照 (境界確認): 新規作成モードで pool_type 取得が失敗した場合、維持すべき" +
-      "記録自身の値が存在しないため、従来どおり throw して作成 mutation は実行されない " +
-      "(編集モードだけ「維持」に倒したことの境界を固定する)",
-    async () => {
-      harness.routeParams.recordId = undefined;
-      harness.routeParams.competitionId = "comp-1";
-      harness.competitionByIdResponses["pool_type:comp-1"] = {
-        data: null,
-        error: new Error("competitions row not found"),
-      };
-
-      render(<RecordFormScreen />, { wrapper: createWrapper() });
-
-      await waitFor(() => {
-        expect(screen.getByText("保存")).toBeDefined();
-      });
-
-      // バリデーションを通すため、保存に必要な種目・タイムをストアへ直接設定する
-      // (新規作成フォームは空欄始まりのため、レコード読み込みによる自動初期化が無い)。
-      // マウント時の「編集モード切り替え・レコードID変更時に初期化フラグをリセット」
-      // useEffect (isEditMode=false → initialize() で空フォームに戻す) の後に設定する
-      // 必要があるため、render 前ではなく画面表示後に行う。act() で包み、React の
-      // 再レンダー確定後に画面反映を待ってからクリックする (act 外の store 更新は
-      // クリックの fireEvent と競合し、styleId/time が古いままの closure で
-      // validate() が呼ばれてしまう)
-      act(() => {
-        useRecordStore.getState().setStyleId(2);
-        useRecordStore.getState().setTime(30.5);
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText("50m自由形")).toBeDefined();
-      });
-
-      fireEvent.click(screen.getByText("保存"));
-
-      // 新規作成モードは isEditMode=false かつ fetchedRecord が無いため、修正後の
-      // 「編集モードなら維持」分岐に入らず、従来どおり throw → 外側 catch → Alert.alert
-      await waitFor(() => {
-        expect(vi.mocked(Alert.alert).mock.calls.length).toBeGreaterThan(0);
-      });
-
-      expect(harness.createMutateAsync).not.toHaveBeenCalled();
-      expect(harness.updateMutateAsync).not.toHaveBeenCalled();
-
-      expect(harness.competitionFetchCalls).toContainEqual({
-        table: "competitions",
-        columns: "pool_type",
-        id: "comp-1",
-      });
     },
   );
 });

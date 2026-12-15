@@ -27,7 +27,13 @@ export interface BulkRegisterResult {
   success: boolean;
   practicesCreated: number;
   competitionsCreated: number;
-  errors: string[];
+  /** 生の DB メッセージは含めない。画面は code から各言語の文言を引く */
+  errors: BulkRegisterError[];
+}
+
+export interface BulkRegisterError {
+  target: "practices" | "competitions";
+  code: "bulkRegisterPracticeFailed" | "bulkRegisterCompetitionFailed";
 }
 
 export class TeamBulkRegisterAPI {
@@ -40,7 +46,7 @@ export class TeamBulkRegisterAPI {
     const userId = await requireAuth(this.supabase);
     await requireTeamAdmin(this.supabase, teamId);
 
-    const errors: string[] = [];
+    const errors: BulkRegisterError[] = [];
     let practicesCreated = 0;
     let competitionsCreated = 0;
 
@@ -62,14 +68,16 @@ export class TeamBulkRegisterAPI {
           .select("id");
 
         if (practiceError) {
-          errors.push(`練習の登録に失敗しました: ${practiceError.message}`);
+          // 生のエラーは画面に出さない (コードだけ返す)。原因はログに残す
+          console.error("[bulkRegister] practices insert failed", practiceError);
+          errors.push({ target: "practices", code: "bulkRegisterPracticeFailed" });
         } else {
           practicesCreated = practiceData?.length || 0;
         }
       } catch (error) {
-        errors.push(
-          `練習の登録中にエラーが発生しました: ${error instanceof Error ? error.message : "不明なエラー"}`,
-        );
+        // 生のエラーは画面に出さない (コードだけ返す)。原因はログに残す
+        console.error("[bulkRegister] practices insert threw", error);
+        errors.push({ target: "practices", code: "bulkRegisterPracticeFailed" });
       }
     }
 
@@ -94,14 +102,14 @@ export class TeamBulkRegisterAPI {
           .select("id");
 
         if (competitionError) {
-          errors.push(`大会の登録に失敗しました: ${competitionError.message}`);
+          console.error("[bulkRegister] competitions insert failed", competitionError);
+          errors.push({ target: "competitions", code: "bulkRegisterCompetitionFailed" });
         } else {
           competitionsCreated = competitionData?.length || 0;
         }
       } catch (error) {
-        errors.push(
-          `大会の登録中にエラーが発生しました: ${error instanceof Error ? error.message : "不明なエラー"}`,
-        );
+        console.error("[bulkRegister] competitions insert threw", error);
+        errors.push({ target: "competitions", code: "bulkRegisterCompetitionFailed" });
       }
     }
 

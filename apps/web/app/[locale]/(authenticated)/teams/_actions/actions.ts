@@ -2,7 +2,7 @@
 
 import { createAuthenticatedServerClient } from "@/lib/supabase-server-auth";
 import { TeamMembersAPI } from "@apps/shared/api/teams/members";
-import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
+import { toLocalizedUserFacingMessage } from "@/lib/userFacingErrorServer";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -41,7 +41,7 @@ export async function joinTeam(inviteCode: string) {
     return { success: true, membership };
   } catch (error) {
     const t = await getActionsT();
-    const message = toUserFacingMessage(error, t("joinFailed"));
+    const message = await toLocalizedUserFacingMessage(error, t("joinFailed"));
     return { success: false, error: message };
   }
 }
@@ -64,7 +64,7 @@ export async function approveMembership(membershipId: string, teamId: string) {
     return { success: true, membership };
   } catch (error) {
     const t = await getActionsT();
-    const message = toUserFacingMessage(error, t("approveFailed"));
+    const message = await toLocalizedUserFacingMessage(error, t("approveFailed"));
     return { success: false, error: message };
   }
 }
@@ -87,7 +87,7 @@ export async function rejectMembership(membershipId: string, teamId: string) {
     return { success: true, membership };
   } catch (error) {
     const t = await getActionsT();
-    const message = toUserFacingMessage(error, t("rejectFailed"));
+    const message = await toLocalizedUserFacingMessage(error, t("rejectFailed"));
     return { success: false, error: message };
   }
 }

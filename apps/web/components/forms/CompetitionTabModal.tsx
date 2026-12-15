@@ -22,6 +22,7 @@ import RecordLogEntry from "@/components/forms/record-log/components/RecordLogEn
 import { useRecordLogForm } from "@/components/forms/record-log/hooks";
 import ItemTabs from "@/components/forms/ItemTabs";
 import StyleChipSelector from "@/components/forms/StyleChipSelector";
+import { isStyleOptionValidForPool } from "@/utils/swimStyle";
 import { useAuth } from "@/contexts";
 import { checkIsPremium, canUploadImage } from "@swim-hub/shared/utils/premium";
 import { CompetitionAPI } from "@apps/shared/api";
@@ -1184,9 +1185,28 @@ export default function CompetitionTabModal({
     [updateEntry],
   );
 
-  const handlePoolTypeChange = useCallback((poolType: number) => {
-    setBasicData((prev) => ({ ...prev, poolType }));
-  }, []);
+  const handlePoolTypeChange = useCallback(
+    (poolType: number) => {
+      if (poolType === 1) {
+        // 長水路で行わない種目 (25m・100m 個人メドレー) が選ばれている行があれば確認し、
+        // 了承したらその行の種目を未選択に戻す (タイムは残す)。やめたら水路は変えない
+        const isInvalid = (styleId: string) => {
+          const style = styles.find((s) => s.id.toString() === styleId);
+          return !!style && !isStyleOptionValidForPool(style, 1);
+        };
+        const invalidEntryCount = entries.filter((e) => isInvalid(e.styleId)).length;
+        const invalidRecordIndexes = recordFormDataList.flatMap((f, i) => (isInvalid(f.styleId) ? [i] : []));
+        const count = Math.max(invalidEntryCount, invalidRecordIndexes.length);
+        if (count > 0) {
+          if (!window.confirm(t("poolChangeClearStylesConfirm", { count }))) return;
+          setEntries((prev) => prev.map((e) => (isInvalid(e.styleId) ? { ...e, styleId: "" } : e)));
+          invalidRecordIndexes.forEach((i) => handleRecordStyleChange(i, ""));
+        }
+      }
+      setBasicData((prev) => ({ ...prev, poolType }));
+    },
+    [entries, recordFormDataList, handleRecordStyleChange, styles, t],
+  );
 
   // ---------------------------------------------------------------------------
   // Existing images for image uploader
@@ -1510,6 +1530,7 @@ export default function CompetitionTabModal({
                                 handleEntryStyleChange(entry.id, clampedIndex, styleId)
                               }
                               disabled={isLoading}
+                              poolType={basicData.poolType === 1 ? 1 : 0}
                               testIdPrefix={`entry-style-${clampedIndex + 1}`}
                               isRelaying={entry.isRelaying}
                               onToggleRelaying={(next) =>

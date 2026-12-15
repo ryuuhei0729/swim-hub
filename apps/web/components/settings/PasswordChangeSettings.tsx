@@ -5,8 +5,8 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/contexts";
 import { KeyIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Input from "@/components/ui/Input";
-
-const MIN_PASSWORD_LENGTH = 6;
+import { validatePasswordStrength } from "@apps/shared/utils/validators";
+import { PasswordRequirementsList } from "@/components/auth/PasswordRequirementsList";
 
 export default function PasswordChangeSettings() {
   const t = useTranslations("mypage.passwordChange");
@@ -70,10 +70,10 @@ export default function PasswordChangeSettings() {
     };
   }, [isModalOpen]);
 
-  const isTooShort = newPassword.length > 0 && newPassword.length < MIN_PASSWORD_LENGTH;
+  // 新規登録と同じ条件 (6 文字以上・小文字・大文字・数字・記号)
+  const passwordStrength = validatePasswordStrength(newPassword);
   const isMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
-  const canSubmit =
-    newPassword.length >= MIN_PASSWORD_LENGTH && newPassword === confirmPassword && !loading;
+  const canSubmit = passwordStrength.valid && newPassword === confirmPassword && !loading;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,9 +188,9 @@ export default function PasswordChangeSettings() {
                       setNewPassword(e.target.value);
                       setError(null);
                     }}
-                    error={isTooShort ? t("passwordMinLength") : undefined}
                     required
                   />
+                  <PasswordRequirementsList checks={passwordStrength.checks} />
                   <Input
                     type="password"
                     label={t("confirmPasswordLabel")}

@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import Input from "@/components/ui/Input";
 import CompetitionDateDaysFields from "@/components/forms/CompetitionDateDaysFields";
 import StyleChipSelector from "@/components/forms/StyleChipSelector";
+import { isStyleOptionValidForPool } from "@/utils/swimStyle";
 import TimeSecondsInput from "../shared/TimeSecondsInput";
 import { startOfDay } from "date-fns";
 import type { Style, Competition } from "@apps/shared/types";
@@ -107,6 +108,7 @@ export default function GoalForm({
   );
 
   // 対象大会の水路 (0: 短水路, 1: 長水路)。新規大会は入力値、既存大会は選択した大会の値 (未選択なら未確定)
+  const selectedStyleOption = styleOptions.find((s) => s.id.toString() === styleId);
   const poolType =
     competitionMode === "new"
       ? newCompetition.poolType
@@ -240,7 +242,15 @@ export default function GoalForm({
                       <button
                         key={type.value}
                         type="button"
-                        onClick={() => onNewCompetitionChange({ ...newCompetition, poolType: type.value })}
+                        onClick={() => {
+                          // 長水路に変えるとき、行わない種目 (25m・100m 個人メドレー) を選んでいたら確認し、了承で未選択に戻す
+                          if (type.value === 1 && selectedStyleOption && !isStyleOptionValidForPool(selectedStyleOption, 1)) {
+                            if (!window.confirm(tCompetition("poolChangeClearStylesConfirm", { count: 1 }))) return;
+                            onStyleIdChange("");
+                            onTargetTimeChange(null);
+                          }
+                          onNewCompetitionChange({ ...newCompetition, poolType: type.value });
+                        }}
                         aria-pressed={isActive}
                         className={`h-8 sm:h-10 px-3 border text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                           isFirst ? "rounded-l-md" : ""
@@ -282,6 +292,7 @@ export default function GoalForm({
               // 種目を変えたら入力中の目標タイムは消す (mobile の GoalFormScreen と同じ)
               onTargetTimeChange(null);
             }}
+            {...(poolType === null ? {} : { poolType: poolType === 1 ? 1 : 0 })}
             testIdPrefix="goal-style"
           />
         ) : (
