@@ -16,7 +16,7 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const ADMIN = resolve(__dirname, "../../../../apps/admin");
 const TEAM_PAGE = resolve(ADMIN, "app/teams/[id]/page.tsx");
@@ -37,18 +37,22 @@ async function loadPresence(): Promise<Presence> {
 const IS_ACTIVE_ONLY_RE = /is_active\s*\?\s*["']在籍中["']\s*:\s*["']退会["']/;
 
 describe("管理アプリ: 在籍の表示 (formatMembershipPresence)", () => {
-  it("承認待ち (pending / 非アクティブ) は「承認待ち」。「退会」ではない", async () => {
-    const presence = await loadPresence();
+  let presence: Presence;
+  // apps/admin のモジュールの初回の読み込み (変換) は、全件を並列で流すとテストの既定の 5 秒を超えることがある。
+  // 読み込みは 1 回だけにし、上限を長めにとる
+  beforeAll(async () => {
+    presence = await loadPresence();
+  }, 60_000);
+
+  it("承認待ち (pending / 非アクティブ) は「承認待ち」。「退会」ではない", () => {
     expect(presence({ status: "pending", is_active: false })).toBe("承認待ち");
   });
 
-  it("承認済みで現役は「在籍中」", async () => {
-    const presence = await loadPresence();
+  it("承認済みで現役は「在籍中」", () => {
     expect(presence({ status: "approved", is_active: true })).toBe("在籍中");
   });
 
-  it("承認済みで非アクティブ (自分で脱退・除名) は「退会」", async () => {
-    const presence = await loadPresence();
+  it("承認済みで非アクティブ (自分で脱退・除名) は「退会」", () => {
     expect(presence({ status: "approved", is_active: false })).toBe("退会");
   });
 });

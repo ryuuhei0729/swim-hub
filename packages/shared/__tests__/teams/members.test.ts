@@ -753,7 +753,7 @@ describe("TeamMembersAPI", () => {
   });
 
   describe("join - 自分で脱退した人の再参加 (2026-12-14 から承認制)", () => {
-    // 判定は request_join_team RPC (pgTAP 02 の H-4・H-5、45 番) が担う。API 層は RPC が返した
+    // 判定は request_join_team RPC (pgTAP 02 の H-4・H-5、48 番) が担う。API 層は RPC が返した
     // 承認待ちの membership をそのまま返し、現役に戻ったかのように加工しないことを確かめる
     it("自己脱退者の再参加は承認待ち (pending / 非アクティブ / user) の membership を返す", async () => {
       const pendingAgain = {
