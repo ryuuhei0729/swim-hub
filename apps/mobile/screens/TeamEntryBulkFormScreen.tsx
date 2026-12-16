@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { FormFooter } from "@/components/forms/FormFooter";
 import {
   useRoute,
   useNavigation,
@@ -105,7 +106,7 @@ export const TeamEntryBulkFormScreen: React.FC = () => {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  // 画面フッターと確認シートのフッターは SafeAreaView edges={["bottom"]} が
+  // 画面フッター (FormFooter) と確認シートのフッター (SafeAreaView edges={["bottom"]}) が
   // 消費するが、RN Modal は Android edge-to-edge 下でも自動回避しないため、
   // フッターを持たない種目選択シートはシート自身で bottom inset を消費する。
   const insets = useSafeInsets();
@@ -981,7 +982,7 @@ export const TeamEntryBulkFormScreen: React.FC = () => {
       </ScrollView>
 
       {/* フッター */}
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+      <FormFooter style={styles.footer}>
         <Pressable
           style={styles.cancelFooterBtn}
           onPress={() => navigation.goBack()}
@@ -1002,7 +1003,7 @@ export const TeamEntryBulkFormScreen: React.FC = () => {
             </Text>
           )}
         </Pressable>
-      </SafeAreaView>
+      </FormFooter>
 
       {/* メンバー選択モーダル */}
       <MemberSelectModal

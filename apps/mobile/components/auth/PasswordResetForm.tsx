@@ -1,7 +1,16 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  ActivityIndicator,
+} from "react-native";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
+import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 
 interface PasswordResetFormProps {
   onSuccess?: () => void;
@@ -57,62 +66,75 @@ export const PasswordResetForm: React.FC<PasswordResetFormProps> = ({ onSuccess 
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.formContainer}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{t("auth.resetPassword.title")}</Text>
-          <Text style={styles.subtitle}>{t("auth.resetPassword.subtitle")}</Text>
+    // LoginForm と同じく、キーボード回避と ScrollView で包む。Android の edge-to-edge では
+    // ウィンドウが縮まないため、包まないと送信ボタンがキーボードに隠れていた (AI テスター、3 ボタン)
+    <FormKeyboardAvoidingView style={{ flex: 1 }} hasNativeHeader={false}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.formContainer}>
+          <View style={styles.header}>
+            <Text style={styles.title}>{t("auth.resetPassword.title")}</Text>
+            <Text style={styles.subtitle}>{t("auth.resetPassword.subtitle")}</Text>
+          </View>
+
+          {error && (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
+
+          {message && (
+            <View style={styles.messageContainer}>
+              <Text style={styles.messageText}>{message}</Text>
+            </View>
+          )}
+
+          <View style={styles.form}>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>{t("auth.fields.email")}</Text>
+              <TextInput
+                style={styles.input}
+                placeholder={t("auth.fields.emailPlaceholder")}
+                placeholderTextColor="#9CA3AF"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                editable={!loading}
+              />
+            </View>
+
+            <Pressable
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSubmit}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.buttonText}>{t("auth.resetPassword.submitButton")}</Text>
+              )}
+            </Pressable>
+          </View>
         </View>
-
-        {error && (
-          <View style={styles.errorContainer}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        )}
-
-        {message && (
-          <View style={styles.messageContainer}>
-            <Text style={styles.messageText}>{message}</Text>
-          </View>
-        )}
-
-        <View style={styles.form}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>{t("auth.fields.email")}</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={t("auth.fields.emailPlaceholder")}
-              placeholderTextColor="#9CA3AF"
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              editable={!loading}
-            />
-          </View>
-
-          <Pressable
-            style={[styles.button, loading && styles.buttonDisabled]}
-            onPress={handleSubmit}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.buttonText}>{t("auth.resetPassword.submitButton")}</Text>
-            )}
-          </Pressable>
-        </View>
-      </View>
-    </View>
+      </ScrollView>
+    </FormKeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  scroll: {
     flex: 1,
+    backgroundColor: "#EFF6FF",
+  },
+  container: {
+    flexGrow: 1,
     justifyContent: "center",
     alignItems: "center",
     padding: 20,

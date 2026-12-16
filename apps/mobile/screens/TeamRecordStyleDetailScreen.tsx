@@ -16,7 +16,7 @@ import {
   Switch,
   ActivityIndicator,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FormFooter } from "@/components/forms/FormFooter";
 import {
   useRoute,
   useNavigation,
@@ -185,7 +185,7 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
   const queryClient = useQueryClient();
   const isPremium = checkIsPremium(subscription);
   const { parseInput } = useQuickTimeInput();
-  // フッターは SafeAreaView edges={["bottom"]} が消費するが、RN Modal は
+  // フッターは FormFooter が bottom inset を消費するが、RN Modal は
   // Android edge-to-edge 下でも自動回避しないため、泳者選択シートは
   // シート自身の paddingBottom で bottom inset を消費する必要がある。
   const insets = useSafeInsets();
@@ -1958,7 +1958,7 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
         </ItemTabs>
       </ScrollView>
 
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+      <FormFooter style={styles.footer}>
         <Pressable
           style={styles.cancelFooterBtn}
           onPress={() => navigation.goBack()}
@@ -1981,7 +1981,7 @@ export const TeamRecordStyleDetailScreen: React.FC = () => {
             </Text>
           )}
         </Pressable>
-      </SafeAreaView>
+      </FormFooter>
 
       <MemberSelectModal
         visible={memberModalOpen}

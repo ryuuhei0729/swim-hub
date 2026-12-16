@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FormFooter } from "@/components/forms/FormFooter";
 import {
   useNavigation,
   useRoute,
@@ -608,7 +608,7 @@ export const MilestoneFormScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+      <FormFooter style={styles.footer}>
         {saveError && (
           <Text style={styles.errorText} accessibilityRole="alert">
             {saveError}
@@ -628,7 +628,7 @@ export const MilestoneFormScreen: React.FC = () => {
             </Text>
           )}
         </Pressable>
-      </SafeAreaView>
+      </FormFooter>
 
       <GoalSetCalculatorModal
         visible={isGoalSetOpen}

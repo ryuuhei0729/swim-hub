@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FormFooter } from "@/components/forms/FormFooter";
 import { Feather } from "@expo/vector-icons";
 import {
   useNavigation,
@@ -515,7 +515,7 @@ export const GoalFormScreen: React.FC = () => {
         </View>
       </ScrollView>
 
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+      <FormFooter style={styles.footer}>
         {saveError && (
           <Text style={styles.errorText} accessibilityRole="alert">
             {saveError}
@@ -535,7 +535,7 @@ export const GoalFormScreen: React.FC = () => {
             </Text>
           )}
         </Pressable>
-      </SafeAreaView>
+      </FormFooter>
 
       <CompetitionPickerSheet
         visible={isPickerOpen}

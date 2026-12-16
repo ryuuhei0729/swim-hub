@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
   Modal,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FormFooter } from "@/components/forms/FormFooter";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 import { useRoute, useNavigation, usePreventRemove, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -2027,7 +2027,7 @@ export const PracticeTabFormScreen: React.FC = () => {
       </Modal>
 
       {/* 保存ボタン (画面下部固定) */}
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+      <FormFooter style={styles.footer}>
         {/* テンプレートとして保存 (新規作成時のみ。web と同じ) */}
         {!isEditMode && activeTab === "log" && (
           <Pressable
@@ -2103,7 +2103,7 @@ export const PracticeTabFormScreen: React.FC = () => {
             </Pressable>
           )}
         </View>
-      </SafeAreaView>
+      </FormFooter>
     </FormKeyboardAvoidingView>
   );
 };

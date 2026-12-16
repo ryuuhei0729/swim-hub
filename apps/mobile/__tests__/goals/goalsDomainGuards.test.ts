@@ -145,13 +145,16 @@ describe("S11 Edge-to-Edge", () => {
     expect(src).toMatch(/useWindowDimensions\(\)/);
   });
 
-  it("フォーム画面 (GoalForm / MilestoneForm): FormKeyboardAvoidingView + 最下段の保存ボタンを SafeAreaView edges=['bottom'] で包む", () => {
+  it("フォーム画面 (GoalForm / MilestoneForm): FormKeyboardAvoidingView + 最下段の保存ボタンを FormFooter (SafeAreaView edges=['bottom']) で包む", () => {
     for (const f of ["screens/GoalFormScreen.tsx", "screens/MilestoneFormScreen.tsx"]) {
       const src = read(f);
       expect(src, f).toMatch(/<FormKeyboardAvoidingView/);
-      expect(src, f).toMatch(/<SafeAreaView edges=\{\["bottom"\]\}/);
-      expect(src, f).toMatch(/from "react-native-safe-area-context"/);
+      expect(src, f).toMatch(/<FormFooter /);
     }
+    const footer = read("components/forms/FormFooter.tsx");
+    expect(footer).toMatch(/<SafeAreaView edges=\{/);
+    expect(footer).toMatch(/\["bottom"\]/);
+    expect(footer).toMatch(/from "react-native-safe-area-context"/);
   });
 
   it("GoalDetailScreen: ScrollView 最下段余白を getSafeFooterPadding(…, insets.bottom) で確保 (固定値のみでない)", () => {

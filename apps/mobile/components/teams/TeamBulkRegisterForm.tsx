@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { formatDate } from "@apps/shared/utils/date";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
+import { useFooterKeyboardOpen } from "@/components/forms/FormFooter";
 import { BulkRegisterCalendar } from "./bulkRegister/BulkRegisterCalendar";
 import { CompetitionDraftSheet } from "./bulkRegister/CompetitionDraftSheet";
 import { PracticePerDaySheet } from "./bulkRegister/PracticePerDaySheet";
@@ -60,6 +61,7 @@ export const TeamBulkRegisterForm: React.FC<TeamBulkRegisterFormProps> = ({ team
   const { t } = useTranslation();
   const toast = useToast();
   const insets = useSafeInsets();
+  const keyboardOpen = useFooterKeyboardOpen();
   const locale = useDateLocale();
   const api = useMemo(() => new TeamBulkRegisterAPI(supabase), [supabase]);
 
@@ -447,7 +449,12 @@ export const TeamBulkRegisterForm: React.FC<TeamBulkRegisterFormProps> = ({ team
       </ScrollView>
 
       {/* 登録ボタンは画面下に固定し、件数を常に表示する */}
-      <View style={[styles.footer, { paddingBottom: getSafeFooterPadding(12, insets.bottom) }]}>
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: keyboardOpen ? 12 : getSafeFooterPadding(12, insets.bottom) },
+        ]}
+      >
         <Pressable
           style={[styles.submitButton, total === 0 && styles.submitButtonDisabled]}
           onPress={() => setIsConfirmOpen(true)}

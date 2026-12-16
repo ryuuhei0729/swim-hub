@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
   Switch,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FormFooter } from "@/components/forms/FormFooter";
 import { useRoute, useNavigation, usePreventRemove, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { format, parseISO, isValid, isBefore } from "date-fns";
@@ -2851,7 +2851,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
       </ScrollView>
 
       {/* 保存ボタン (画面下部固定) */}
-      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+      <FormFooter style={styles.footer}>
         <View style={styles.footerButtonRow}>
           {prevTab && (
             <Pressable
@@ -2910,7 +2910,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
             </Pressable>
           )}
         </View>
-      </SafeAreaView>
+      </FormFooter>
     </FormKeyboardAvoidingView>
   );
 };
