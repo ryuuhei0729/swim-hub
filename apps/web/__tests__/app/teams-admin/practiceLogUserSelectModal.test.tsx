@@ -244,11 +244,10 @@ describe("PracticeLogClient — 対象ユーザー選択モーダル (チップ�
   );
 
   it(
-    "[WV-16] 非泳者が既に targetUserIds に含まれている状態で、別の泳者を追加して決定しても" +
-      "非泳者の user_id が出力から落ちない（人間の意図: Issue #49 PM裁定R4『候補提示の" +
-      "直前だけ非泳者を除外し、過去に対象だった人を遡って外さない』設計を pin する。" +
-      "非泳者花子は初期状態から targetUserIds に含まれる (出席者デフォルト選択) が、" +
-      "候補チップとしては表示されない。それでも決定後の対象一覧に残り続けることを確認する）",
+    "[WV-16] 出席している非泳者は既定の対象に入らない。別の泳者を追加して決定しても、" +
+      "非泳者は対象に現れない（人間の意図: fix5 TEAM-10 (2026-12-17 PM 判断・ユーザー決定5)。" +
+      "以前は出席者デフォルトに非泳者花子が入り、候補に出ないので外す手段も無かった。" +
+      "既定の対象は active な泳者だけにする）",
     () => {
       renderPracticeLogClient();
       openUserSelectModal();
@@ -257,13 +256,12 @@ describe("PracticeLogClient — 対象ユーザー選択モーダル (チップ�
       fireEvent.click(screen.getByRole("button", { name: "次郎" }));
       fireEvent.click(screen.getByRole("button", { name: "record.confirmSelection" }));
 
-      // モーダル外の「選択されたユーザーの表示」バッジ一覧 (非泳者も含め生の members から
-      // 名前解決するため、非泳者花子が候補チップに出ないことと矛盾なく表示されうる)
-      expect(screen.getByText("非泳者花子")).toBeInTheDocument();
+      // モーダル外の「選択されたユーザーの表示」: 太郎 (出席の泳者) と次郎だけ。非泳者花子は入らない
+      expect(screen.queryByText("非泳者花子")).not.toBeInTheDocument();
       expect(screen.getByText("太郎")).toBeInTheDocument();
       expect(screen.getByText("次郎")).toBeInTheDocument();
       expect(
-        screen.getByText(/practiceLog\.selectedCount:\{"count":3\}/),
+        screen.getByText(/practiceLog\.selectedCount:\{"count":2\}/),
       ).toBeInTheDocument();
     },
   );
@@ -304,11 +302,10 @@ describe("PracticeLogClient — 対象ユーザー選択モーダル (チップ�
       fireEvent.click(screen.getByRole("button", { name: "次郎" }));
       fireEvent.click(screen.getByRole("button", { name: "record.confirmSelection" }));
 
-      // 太郎を外し次郎を追加した結果、targetUserIds = [花子(非表示), 次郎] の2名になる
-      // (花子は候補チップに出ないため個別に外す手段が無く、Issue #49 PM裁定R4により
-      // 意図的に残り続ける。WV-16 で別途検証済みのため、ここでは件数のみを確認する)
+      // 太郎を外し次郎を追加した結果、targetUserIds = [次郎] の1名になる
+      // (fix5 TEAM-10: 出席している非泳者花子は既定の対象に入らないので、残らない)
       expect(
-        screen.getByText(/practiceLog\.selectedCount:\{"count":2\}/),
+        screen.getByText(/practiceLog\.selectedCount:\{"count":1\}/),
       ).toBeInTheDocument();
     },
   );

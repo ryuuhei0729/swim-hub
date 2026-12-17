@@ -55,6 +55,14 @@ function runSave(
   });
 }
 
+/**
+ * 書き込み (insert / update / delete) の操作だけ。確認待ちで「何も書かない」ことを見るのに使う。
+ * 読み取り (fix5 OPS-44 の team_memberships の確認など) は数えない
+ */
+function writeOperations(fake: RecordSaveSupabaseMock) {
+  return fake.operations.filter((op) => op.op !== "select");
+}
+
 async function captureValidationCode(promise: Promise<unknown>): Promise<string | null> {
   try {
     await promise;
@@ -70,7 +78,7 @@ describe("種目の記録を0件で保存する", () => {
     const fake = buildRecordSaveSupabaseMock();
 
     expect(await captureValidationCode(runSave(fake))).toBe("atLeastOneRecord");
-    expect(fake.operations).toHaveLength(0);
+    expect(writeOperations(fake)).toHaveLength(0);
   });
 
   it("既存の記録がある種目なら、何も書かずに確認を求める (confirmDeleteAll)", async () => {
@@ -81,7 +89,7 @@ describe("種目の記録を0件で保存する", () => {
     );
 
     expect(code).toBe("confirmDeleteAll");
-    expect(fake.operations).toHaveLength(0);
+    expect(writeOperations(fake)).toHaveLength(0);
   });
 
   it("確認済みなら、その種目の既存の記録とスプリットを全部消す", async () => {
@@ -185,7 +193,7 @@ describe("タイムを空にした既存記録の確認 (v2 D4)", () => {
 
     expect(err?.code).toBe("confirmDeleteCleared");
     expect((err as unknown as { memberNames: string[] }).memberNames).toEqual(["佐藤"]);
-    expect(fake.operations).toHaveLength(0);
+    expect(writeOperations(fake)).toHaveLength(0);
   });
 
   it("確認済みなら保存し、タイムを空にした記録だけを消して、他は更新する", async () => {
@@ -222,7 +230,7 @@ describe("タイムを空にした既存記録の確認 (v2 D4)", () => {
 
     expect(err?.code).toBe("confirmDeleteAll");
     expect((err as unknown as { memberNames: string[] }).memberNames).toEqual(["佐藤", "田中"]);
-    expect(fake.operations).toHaveLength(0);
+    expect(writeOperations(fake)).toHaveLength(0);
   });
 
   it("新規の行 (既存記録でない) のタイムが空なのは確認しない (今までどおり無視して保存)", async () => {

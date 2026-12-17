@@ -10,6 +10,7 @@
 //   - 同一 DB エントリー id を二度 update しない（updates の id は一意）。
 //   - update の id と delete の id は互いに素（同じ id を update かつ delete しない）。
 //   - フォームに残った style の編集値が、後続反復で旧値に上書きされない（style 単位で最終意図を一元化）。
+//   - 削除は「フォームを開いた時点で読み込んだエントリー」のうち画面で外したものだけ (開いた後に足されたものは消さない)。
 //   - 既存 DB エントリー (existingEntries) がある style は update、無い style は create という
 //     「既存優先」のセマンティクスで解決する。
 
@@ -70,11 +71,14 @@ export interface ResolvedEntryMutations {
  * @param formEntries フォーム上の入力行（正規化済み）。styleId が 0 / NaN の無効行は無視される。
  * @param existingEntries 既存 DB エントリー（このユーザー・この大会）。
  * @param isEditMode 編集モードか。false（新規作成）の場合、フォームに無い既存 style の delete は行わない（web 同様、新規作成は削除を伴わない）。
+ * @param loadedEntryIds フォームを開いた時点で読み込んだエントリーの id。削除はこの中の id だけにする (省略時は既存全部)。
+ *   開いた後に他の人 (管理者の代理入力) が足したエントリーは、画面で外していないので消さない (OPS-27)。
  */
 export function resolveEntryMutations(
   formEntries: ResolveFormEntry[],
   existingEntries: ResolveExistingEntry[],
   isEditMode: boolean,
+  loadedEntryIds?: readonly string[],
 ): ResolvedEntryMutations {
   // 既存 DB エントリーを style_id で索引化。
   // UNIQUE(competition_id, user_id, style_id) 前提のため style ごとに 1 件だが、
@@ -120,10 +124,12 @@ export function resolveEntryMutations(
 
   // (3)(4) 編集モードのみ: フォームに残らなかった既存エントリーを削除。
   //        update 済み id は processedExistingIds で除外され、二重処理されない。
+  // 省略時は既存エントリー全部を「読み込んだもの」とみなす (従来の挙動)
+  const loaded = new Set(loadedEntryIds ?? existingEntries.map((e) => e.id));
   const deletes: string[] = [];
   if (isEditMode) {
     for (const existing of existingEntries) {
-      if (!processedExistingIds.has(existing.id)) {
+      if (loaded.has(existing.id) && !processedExistingIds.has(existing.id)) {
         deletes.push(existing.id);
       }
     }

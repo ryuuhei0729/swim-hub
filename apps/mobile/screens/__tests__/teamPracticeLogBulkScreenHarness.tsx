@@ -19,8 +19,11 @@
 //   @apps/shared/hooks/queries/teams  useTeamsQuery → harness.members
 //   @apps/shared/hooks/queries/practices        タグの取得・作成・更新・削除
 //   @apps/shared/hooks/queries/practiceLogTemplates  テンプレート (空)
+//   expo-crypto                       randomUUID は連番の UUID (harness.uuidSeq。新しいログの id が全部同じにならないように)
 //   @/components/shared/VideoUploader / ImageUploader  描画しない
-//   @/components/teams/MemberSelectModal  描画しない
+//   @/components/teams/MemberSelectModal  描画は visible のときだけの stub。props を harness.memberSelectProps に記録する。
+//                                     stub のボタン「stub-member-confirm」で harness.memberIdsToConfirm を onConfirm に渡し、
+//                                     「stub-member-cancel」で onCancel を呼ぶ。候補 (members) は data-candidates に user_id を並べる
 //   @/components/teams/TimesheetScanModal 描画は visible のときだけの stub。props を harness.scanModalProps に記録する。
 //                                     stub のボタン「stub-scan-apply」で harness.scanDraftsToApply を onApply に渡し、
 //                                     「stub-scan-close」で onClose を呼ぶ
@@ -54,7 +57,7 @@ const harness = vi.hoisted(() => ({
   subscription: null as unknown,
   userId: "admin-1",
   getAccessToken: vi.fn(async () => null as string | null),
-  members: [] as Array<{ user_id: string; role: string; users: { name: string } }>,
+  members: [] as Array<{ user_id: string; role: string; is_swimmer?: boolean; users: { name: string } }>,
   toast: { show: vi.fn(), success: vi.fn(), error: vi.fn() },
   /** TimesheetScanModal の stub に渡った props (描画ごと) */
   scanModalProps: [] as Array<{
@@ -65,6 +68,25 @@ const harness = vi.hoisted(() => ({
   }>,
   /** stub の「stub-scan-apply」で onApply に渡す drafts */
   scanDraftsToApply: [] as unknown[],
+  /** MemberSelectModal の stub に渡った props (描画ごと) */
+  memberSelectProps: [] as Array<{
+    visible: boolean;
+    members: Array<{ user_id: string }>;
+    selectedUserIds: string[];
+    onConfirm: (userIds: string[]) => void;
+    onCancel: () => void;
+  }>,
+  /** stub の「stub-member-confirm」で onConfirm に渡す user_id */
+  memberIdsToConfirm: [] as string[],
+  /** expo-crypto の randomUUID が返した回数 */
+  uuidSeq: 0,
+}));
+
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => `00000000-0000-4000-8000-${(++harness.uuidSeq).toString(16).padStart(12, "0")}`,
+  digestStringAsync: vi.fn(async () => "mock-digest"),
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  getRandomValues: <T,>(array: T): T => array,
 }));
 
 vi.mock("react-native", async (importOriginal) => {
@@ -145,7 +167,22 @@ vi.mock("@apps/shared/hooks/queries/practiceLogTemplates", () => ({
 
 vi.mock("@/components/shared/VideoUploader", () => ({ VideoUploader: () => null }));
 vi.mock("@/components/shared/ImageUploader", () => ({ ImageUploader: () => null }));
-vi.mock("@/components/teams/MemberSelectModal", () => ({ MemberSelectModal: () => null }));
+vi.mock("@/components/teams/MemberSelectModal", () => ({
+  MemberSelectModal: (props: (typeof harness.memberSelectProps)[number]) => {
+    harness.memberSelectProps.push(props);
+    if (!props.visible) return null;
+    return React.createElement(
+      "div",
+      { "data-testid": "member-select-stub", "data-candidates": props.members.map((m) => m.user_id).join(",") },
+      React.createElement(
+        "button",
+        { type: "button", onClick: () => props.onConfirm([...harness.memberIdsToConfirm]) },
+        "stub-member-confirm",
+      ),
+      React.createElement("button", { type: "button", onClick: () => props.onCancel() }, "stub-member-cancel"),
+    );
+  },
+}));
 
 vi.mock("@/components/teams/TimesheetScanModal", () => ({
   TimesheetScanModal: (props: ScanModalProps) => {
@@ -197,4 +234,12 @@ export function resetTeamPracticeLogBulkHarness() {
   ];
   harness.scanModalProps.length = 0;
   harness.scanDraftsToApply = [];
+  harness.memberSelectProps.length = 0;
+  harness.memberIdsToConfirm = [];
+  harness.uuidSeq = 0;
+}
+
+/** 最後に描画された MemberSelectModal の props */
+export function latestMemberSelectProps() {
+  return harness.memberSelectProps[harness.memberSelectProps.length - 1];
 }

@@ -231,6 +231,18 @@ export const PracticeShareCard: React.FC<PracticeShareCardProps> = ({ data, t })
         ))}
       </View>
 
+      {/* 合計 (総距離・総セット数) */}
+      <View style={styles.totalsRow}>
+        <View style={styles.totalItem}>
+          <Text style={styles.totalLabel}>{t("practice.modal.totalDistance")}</Text>
+          <Text style={styles.totalValue}>{`${data.totalDistance}m`}</Text>
+        </View>
+        <View style={styles.totalItem}>
+          <Text style={styles.totalLabel}>{t("practice.modal.totalSets")}</Text>
+          <Text style={styles.totalValue}>{data.totalSets}</Text>
+        </View>
+      </View>
+
       {/* フッター: ブランディング */}
       <View style={styles.footer}>
         {/* "@/" エイリアスだと vitest 側でアセットを解決できないため相対パスで参照する */}
@@ -242,6 +254,17 @@ export const PracticeShareCard: React.FC<PracticeShareCardProps> = ({ data, t })
 };
 
 const styles = StyleSheet.create({
+  totalsRow: {
+    flexDirection: "row",
+    gap: 24,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+  },
+  totalItem: { gap: 2 },
+  totalLabel: { fontSize: 11, color: "#64748B" },
+  totalValue: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
   card: {
     width: SHARE_CARD_WIDTH,
     backgroundColor: "#FFFFFF",

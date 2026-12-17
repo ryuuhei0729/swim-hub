@@ -5,6 +5,9 @@
  * (enforce_free_practice_times_limit。行の数で数える) に入力していないマスまで数えられ、
  * Free の管理者は 19マス以上のメニューを、1マスしか入れていなくても保存できなくなる。
  * 以前の web は空のマスも time=0 の行として保存していたので、その行を読み込んで保存し直す場合も同じ。
+ *
+ * fix5 D3 (2026-12-17): 保存は差分保存の save_team_practice_logs ({ p_practice_id, p_logs, p_delete_log_ids })。
+ * 変えていないログは送らないので、ここではタイムを1つ直してから送られた内容を見る。
  */
 import React from "react";
 import { renderWithQueryClient as render, waitFor, fireEvent } from "@/__tests__/helpers/teamQueryTestUtils";
@@ -61,7 +64,7 @@ describe("PracticeLogClient — 保存時に RPC へ送るタイム", () => {
     mocks.rpc.mockResolvedValue({ data: { success: true }, error: null });
   });
 
-  it("空のマス (time=0) は送らず、入力のあるマスだけを送る (以前の web が保存した 0 の行も含めて)", async () => {
+  it("空のマス (time=0) は送らず、入力のあるマスだけを送る (以前の web が保存した 0 の行を読み込んだログを直したときも)", async () => {
     render(
       <PracticeLogClient
         teamId="team-1"
@@ -92,18 +95,26 @@ describe("PracticeLogClient — 保存時に RPC へ送るタイム", () => {
       />,
     );
 
+    // 2 本目のタイムを 31.50 → 32.00 に直す
+    fireEvent.click(document.querySelector('[data-testid="team-practice-log-time-button-1"]')!);
+    const cell = document.querySelector('[data-testid="team-time-input-1-2"]') as HTMLInputElement;
+    fireEvent.change(cell, { target: { value: "32.00" } });
+    fireEvent.blur(cell, { target: { value: "32.00" } });
+    fireEvent.click(document.querySelector('[data-testid="team-time-input-save-button"]')!);
     fireEvent.click(document.querySelector('[data-testid="team-practice-log-submit-button"]')!);
 
     await waitFor(() => {
       expect(mocks.rpc).toHaveBeenCalledTimes(1);
     });
-    const [, args] = mocks.rpc.mock.calls[0]!;
-    const logs = (args as { p_logs_data: Array<{ practice_times: unknown[] }> }).p_logs_data;
+    const [name, args] = mocks.rpc.mock.calls[0]!;
+    expect(name).toBe("save_team_practice_logs");
+    const logs = (args as { p_logs: Array<{ id: string; practice_times: unknown[] }> }).p_logs;
     expect(logs).toHaveLength(1);
-    expect(logs[0]!.practice_times).toEqual([{ set_number: 1, rep_number: 2, time: 31.5 }]);
+    expect(logs[0]!.id).toBe("log-1");
+    expect(logs[0]!.practice_times).toEqual([{ set_number: 1, rep_number: 2, time: 32 }]);
   });
 
-  it("同じメンバーに同じメニューのログが2件あると別のメニューとして読み込み、保存し直してもタイムは全部残る", async () => {
+  it("同じメンバーに同じメニューのログが2件あると別のメニューとして読み込み、何も変えずに保存しても送らない (タイムは全部残る)", async () => {
     const times = (logId: string, base: number) =>
       [1, 2, 3, 4].map((rep) => ({
         id: `${logId}-t${rep}`,
@@ -137,17 +148,14 @@ describe("PracticeLogClient — 保存時に RPC へ送るタイム", () => {
       />,
     );
 
+    expect(document.querySelector('[data-testid="team-practice-log-menu-2"]')).not.toBeNull();
     fireEvent.click(document.querySelector('[data-testid="team-practice-log-submit-button"]')!);
 
     await waitFor(() => {
-      expect(mocks.rpc).toHaveBeenCalledTimes(1);
+      expect(
+        (document.querySelector('[data-testid="team-practice-log-submit-button"]') as HTMLButtonElement).disabled,
+      ).toBe(false);
     });
-    const [, args] = mocks.rpc.mock.calls[0]!;
-    const logs = (args as { p_logs_data: Array<{ practice_times: Array<{ time: number }> }> }).p_logs_data;
-    expect(logs).toHaveLength(2);
-    expect(logs.map((l) => l.practice_times.map((t) => t.time))).toEqual([
-      [61, 62, 63, 64],
-      [71, 72, 73, 74],
-    ]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

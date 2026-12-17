@@ -244,3 +244,53 @@ describe("PracticeMenuItem - SelectChips 切り出し + DISTANCE_PRESETS 移動�
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// PRA-32 (回帰テストの NG): 本数・セットを減らしたあと、範囲外 (セット数 × 本数の外) のタイムは
+// 「N件登録済み」・セット平均・全体平均・全体最速に入れず、表にも出さない
+// ---------------------------------------------------------------------------
+describe("PracticeMenuItem - 範囲外のタイムを件数・平均・最速に入れない (PRA-32)", () => {
+  /** 4 本 × 2 セットぶん: 1セット目 30〜33、2セット目 20〜23 (2セット目の方が速い) */
+  const fourByTwo = [
+    ...[1, 2, 3, 4].map((rep) => ({ setNumber: 1, repNumber: rep, time: 29 + rep })),
+    ...[1, 2, 3, 4].map((rep) => ({ setNumber: 2, repNumber: rep, time: 19 + rep })),
+  ];
+  const renderWith = (reps: number, sets: number) =>
+    render(<PracticeMenuItem {...DEFAULT_PROPS} menu={{ ...DEFAULT_MENU, reps, sets, times: fourByTwo }} />);
+  const text = () => document.body.textContent ?? "";
+
+  it("4本×2セットのまま: 8件登録済み、全体最速は 2 セット目の 20.00", () => {
+    renderWith(4, 2);
+    expect(screen.getByTestId("time-input-button").textContent).toContain("8件登録済み");
+    expect(text()).toContain("20.00");
+  });
+
+  it("2本×1セットに減らすと「2件登録済み」になり、範囲外 (2セット目の 20.00〜、3・4本目の 32.00・33.00) は出ない", () => {
+    renderWith(2, 1);
+    expect(screen.getByTestId("time-input-button").textContent).toContain("2件登録済み");
+    for (const hidden of ["20.00", "21.00", "32.00", "33.00"]) expect(text()).not.toContain(hidden);
+    expect(text()).toContain("30.00");
+    expect(text()).toContain("31.00");
+  });
+
+  it("2本×1セットに減らすと、セット平均・全体平均は (30 + 31) / 2 = 30.50、全体最速は 30.00", () => {
+    renderWith(2, 1);
+    // セット平均の行と全体平均の両方に 30.50 が出る
+    expect(screen.getAllByText("30.50").length).toBeGreaterThanOrEqual(2);
+    // 範囲外を含めた平均 ((30+31+32+33+20+21+22+23)/8 = 26.50) や、範囲外の最速 20.00 は出ない
+    expect(text()).not.toContain("26.50");
+    expect(text()).not.toContain("20.00");
+  });
+
+  it("範囲内のタイムが無くなったら「N件登録済み」ではなく「タイムを追加」の表示になり、表も出ない", () => {
+    render(
+      <PracticeMenuItem
+        {...DEFAULT_PROPS}
+        menu={{ ...DEFAULT_MENU, reps: 1, sets: 1, times: [{ setNumber: 2, repNumber: 3, time: 40 }] }}
+      />,
+    );
+    expect(screen.getByTestId("time-input-button").textContent).not.toContain("件登録済み");
+    expect(text()).not.toContain("40.00");
+    expect(text()).not.toContain("全体平均");
+  });
+});

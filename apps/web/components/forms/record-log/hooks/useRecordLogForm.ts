@@ -15,6 +15,7 @@ import { isInvalidTimeInput, parseTimeFlexible } from "@apps/shared/utils/time";
 import { formatSecondsToDisplay } from "../utils/formatters";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { hasRecordInputBesidesTime } from "@/utils/tabModalDiff";
+import { canStyleRelay, isStyleOptionValidForPool, styleIdToCodeKey } from "@/utils/swimStyle";
 import { getReactionTimeError, type ReactionTimeError } from "../utils/reactionTimeValidation";
 
 interface UseRecordLogFormOptions {
@@ -79,10 +80,15 @@ function createDefaultState(styleId: string): RecordLogFormState {
   };
 }
 
-/** 新規レコードのデフォルト種目: 50m自由形 (なければ先頭) */
-function findDefaultStyleId(styles: StyleOption[]): string {
-  const fifty = styles.find((s) => s.distance === 50 && /自由形|free|^fr/i.test(s.nameJp));
-  const target = fifty ?? styles[0];
+/**
+ * 新規行のデフォルト種目: 50m自由形 (短水路・長水路のどちらでも行う)。
+ * 無ければ長水路でも選べる先頭の種目 (25m 種目・100m 個人メドレーは既定にしない)、それも無ければ先頭
+ */
+export function findDefaultStyleId(styles: StyleOption[]): string {
+  // 種目は名前ではなく styles.id → 泳法コード (StyleChipSelector と同じ styleIdToCodeKey) で探す
+  const fifty = styles.find((s) => s.distance === 50 && styleIdToCodeKey(s.id) === "Fr");
+  const target =
+    fifty ?? styles.find((s) => isStyleOptionValidForPool(s, 1)) ?? styles[0];
   return target?.id != null ? String(target.id) : "";
 }
 
@@ -178,6 +184,9 @@ export const useRecordLogForm = ({
           videoPath: editData.videoPath ?? null,
           videoThumbnailPath: editData.videoThumbnailPath ?? null,
           reactionTime: editData.reactionTime?.toString() || "",
+          // editData (1件の保存済みの記録) で開いた行も、保存済みの行として id を持つ
+          // (initialRecords の経路と同じ。長水路の種目のガードが保存済みの行を見分けるのに使う)
+          existingRecordId: editData.id,
         },
       ]);
       setIsInitialized(true);
@@ -304,9 +313,17 @@ export const useRecordLogForm = ({
 
   const handleStyleChange = useCallback(
     (index: number, value: string) => {
-      updateFormData(index, (prev) => ({ ...prev, styleId: value }));
+      // 引き継ぎ (リレー) が無い種目 (100m 背泳ぎなど) に変えたときは、オンにしていた引き継ぎを戻す
+      // (スイッチは非表示になるので、戻さないと保存した記録に is_relaying=true が残る)
+      const style = styles.find((s) => s.id.toString() === value);
+      const relayAllowed = style != null && canStyleRelay(style.id, style.distance);
+      updateFormData(index, (prev) => ({
+        ...prev,
+        styleId: value,
+        isRelaying: relayAllowed ? prev.isRelaying : false,
+      }));
     },
-    [updateFormData],
+    [updateFormData, styles],
   );
 
   // 最終タイム（種目距離と同じ距離のsplit-time）を除いた、課金対象のsplit-time数を返す

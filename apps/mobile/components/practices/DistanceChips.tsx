@@ -30,6 +30,10 @@ export const DistanceChips: React.FC<DistanceChipsProps> = ({
     () => value === "" || !(DISTANCE_PRESETS as readonly number[]).includes(Number(value)),
   );
 
+  // 数字以外を打って無視したとき、その場でわかるように出す案内 (空・フォーカスが外れる・プリセット選択で消す)。
+  // iPad の数字キーパッドや外付けキーボードでは「.」を打てるので、無言で無視すると 12.5 が 125 に見える
+  const [showIntegerHint, setShowIntegerHint] = useState(false);
+
   const otherStyles = getSwitchItemStyles(showCustom, "primary");
 
   return (
@@ -43,6 +47,7 @@ export const DistanceChips: React.FC<DistanceChipsProps> = ({
               key={preset}
               style={itemStyles.item}
               onPress={() => {
+                setShowIntegerHint(false);
                 setShowCustom(false);
                 onChange(preset);
               }}
@@ -81,21 +86,35 @@ export const DistanceChips: React.FC<DistanceChipsProps> = ({
           value={value === "" ? "" : String(value)}
           onChangeText={(text) => {
             if (text === "") {
+              setShowIntegerHint(false);
               onChange("");
               return;
             }
-            const num = Number(text);
-            if (Number.isNaN(num)) return;
-            onChange(num);
+            // 距離は整数 (DB も整数列)。数字以外は受け付けない
+            // (小数を打てるように見せて 12.5 が 125 に化けるのを防ぐ)
+            // 数字以外を含む入力 (貼り付けの「12.5」「1e3」「-50」「1,000」など) は、部分的に拾わず丸ごと無視する
+            if (!/^\d+$/.test(text)) {
+              setShowIntegerHint(true);
+              return;
+            }
+            // 案内は数字を足しても残す (「12.5」を打つと「12.」が無視され、5 で 125 になる。
+            // 案内が 5 で消えると、125 に変わったことに気づけない)。空・フォーカスが外れる・プリセット選択で消す
+            onChange(Number(text));
           }}
           placeholder="100"
           placeholderTextColor="#9CA3AF"
-          keyboardType="numeric"
+          keyboardType="number-pad"
+          onBlur={() => setShowIntegerHint(false)}
           editable={!disabled}
           autoFocus
           accessibilityLabel={t("practice.form.distanceLabel")}
           testID={testID ? `${testID}-input` : undefined}
         />
+      )}
+      {showCustom && showIntegerHint && (
+        <Text style={styles.integerHint} accessibilityRole="alert" testID={testID ? `${testID}-integer-hint` : undefined}>
+          {t("forms.practiceMenu.distanceIntegerOnly")}
+        </Text>
       )}
     </View>
   );
@@ -105,6 +124,10 @@ const styles = StyleSheet.create({
   container: {
     gap: 8,
     alignItems: "flex-start",
+  },
+  integerHint: {
+    fontSize: 12,
+    color: "#DC2626",
   },
   customInput: {
     height: 38,

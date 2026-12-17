@@ -77,7 +77,21 @@ const baseParams = (overrides: Partial<CompetitionTabSaveParams> = {}): Competit
     ...overrides,
   }) as CompetitionTabSaveParams;
 
-function createFakeSupabase(opts: { teamId?: string | null; poolType?: 0 | 1 } = {}) {
+interface OwnRecordRow {
+  id: string;
+  style_id: number;
+  created_at: string | null;
+  competition_id?: string;
+  user_id?: string;
+}
+
+/**
+ * competitions の select().eq().single() と、本人の記録の取り直し (fix5 D5: records の select().eq().eq()) に答える。
+ * records は eq の条件 (competition_id / user_id) で ownRecords を実際に絞る (条件を捨てると別の大会・別の人の記録が混ざっても通るため)
+ */
+function createFakeSupabase(
+  opts: { teamId?: string | null; poolType?: 0 | 1; ownRecords?: OwnRecordRow[]; legRecordIds?: string[] } = {},
+) {
   const single = vi.fn().mockResolvedValue({
     data: { team_id: opts.teamId ?? null, pool_type: opts.poolType ?? 0, image_paths: [] },
   });
@@ -86,7 +100,39 @@ function createFakeSupabase(opts: { teamId?: string | null; poolType?: 0 | 1 } =
     update: () => ({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }),
     delete: () => ({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }),
   };
-  return { from: vi.fn(() => chain) };
+  const recordsChain = () => {
+    const filters: Array<[string, unknown]> = [];
+    const builder = {
+      select: () => builder,
+      eq: (column: string, value: unknown) => {
+        filters.push([column, value]);
+        return builder;
+      },
+      then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve({
+          data: (opts.ownRecords ?? []).filter((r) =>
+            filters.every(([c, v]) => (r as unknown as Record<string, unknown>)[c] === undefined || (r as unknown as Record<string, unknown>)[c] === v),
+          ),
+          error: null,
+        }).then(resolve, reject),
+    };
+    return builder;
+  };
+  // リレーの脚 (relay_record_legs.record_id)。取り直しの候補から脚の記録を外すために引かれる。既定は空
+  const legsChain = () => ({
+    select: () => ({
+      in: (_column: string, ids: string[]) =>
+        Promise.resolve({
+          data: (opts.legRecordIds ?? []).filter((id) => ids.includes(id)).map((id) => ({ record_id: id })),
+          error: null,
+        }),
+    }),
+  });
+  return {
+    from: vi.fn((table: string) =>
+      table === "records" ? recordsChain() : table === "relay_record_legs" ? legsChain() : chain,
+    ),
+  };
 }
 
 describe("useCompetitionTabSave", () => {
@@ -106,7 +152,7 @@ describe("useCompetitionTabSave", () => {
 
   const setup = (
     user: { id: string } | null = { id: "user-1" },
-    supabaseOpts: { teamId?: string | null; poolType?: 0 | 1 } = {},
+    supabaseOpts: { teamId?: string | null; poolType?: 0 | 1; ownRecords?: OwnRecordRow[] } = {},
     options: { allowParentUpdate?: boolean } = {},
   ) => {
     const supabase = createFakeSupabase(supabaseOpts);
@@ -404,5 +450,122 @@ describe("useCompetitionTabSave", () => {
         });
       },
     );
+  });
+});
+
+// =============================================================================
+// fix5 D5 / OPS-32 (Contract v2): 本人の大会フォームの記録の保存でも、開いた後に作られた同じ大会・同じ種目の
+// 自分の記録 (管理者の代理入力など) があれば、2件目を作らずにその記録を UPDATE する
+// =============================================================================
+describe("useCompetitionTabSave — 開いた後に作られた自分の記録を取り直して更新する (fix5 D5)", () => {
+  const newRow = (styleId: string, time: number) => ({
+    id: "temp-new",
+    styleId,
+    time,
+    note: "",
+    isRelaying: false,
+    videoPath: "",
+    reactionTime: "",
+    splitTimes: [],
+  });
+
+  function setupWith(ownRecords: OwnRecordRow[], legRecordIds: string[] = []) {
+    const supabase = createFakeSupabase({ ownRecords, legRecordIds });
+    const createRecord = vi.fn().mockResolvedValue({ id: "new-record-id" });
+    const updateRecord = vi.fn().mockResolvedValue({ id: "updated" });
+    const replaceSplitTimes = vi.fn().mockResolvedValue([]);
+    const { result } = renderHook(
+      () =>
+        useCompetitionTabSave({
+          supabase: supabase as unknown as SupabaseClient<Database>,
+          user: { id: "user-1" },
+          styles,
+          createCompetition: vi.fn().mockResolvedValue({ id: "new-comp-id" }),
+          updateCompetition: vi.fn().mockResolvedValue({ id: "comp-1" }),
+          createRecord,
+          updateRecord,
+          deleteRecord: vi.fn().mockResolvedValue(undefined),
+          deleteEntry: vi.fn().mockResolvedValue(undefined),
+          createSplitTimes: vi.fn().mockResolvedValue([]),
+          replaceSplitTimes,
+          setCompetitionLoading: vi.fn(),
+          setEditingCompetitionId: vi.fn(),
+          setCreatedEntries: vi.fn(),
+          closeCompetitionTabModal: vi.fn(),
+          onSaved: vi.fn(),
+        }),
+      { wrapper },
+    );
+    return { result, createRecord, updateRecord, replaceSplitTimes };
+  }
+
+  it("同じ大会・同じ種目の自分の記録 (管理者が代理で作った) があれば、新しく作らずその記録を更新する", async () => {
+    const { result, createRecord, updateRecord } = setupWith([
+      { id: "rec-by-admin", style_id: 2, created_at: "2026-12-17T09:00:00+09:00", competition_id: "comp-1", user_id: "user-1" },
+    ]);
+
+    await act(async () => {
+      await result.current(baseParams({ editingCompetitionId: "comp-1", records: [newRow("2", 30.0)] }));
+    });
+
+    expect(createRecord).not.toHaveBeenCalled();
+    expect(updateRecord).toHaveBeenCalledWith("rec-by-admin", expect.objectContaining({ style_id: 2, time: 30.0 }));
+  });
+
+  it("フォームを開いた時点で読み込んでいた記録・別の種目の記録・別の大会の記録は使わず、新しく作る", async () => {
+    const { result, createRecord, updateRecord } = setupWith([
+      { id: "33333333-3333-4333-8333-333333333333", style_id: 2, created_at: "2026-12-10T09:00:00+09:00", competition_id: "comp-1", user_id: "user-1" },
+      { id: "other-style", style_id: 3, created_at: "2026-12-17T09:00:00+09:00", competition_id: "comp-1", user_id: "user-1" },
+      { id: "other-comp", style_id: 2, created_at: "2026-12-17T09:00:00+09:00", competition_id: "comp-other", user_id: "user-1" },
+    ]);
+
+    await act(async () => {
+      await result.current(
+        baseParams({
+          editingCompetitionId: "comp-1",
+          originalRecordIds: ["33333333-3333-4333-8333-333333333333"],
+          records: [{ ...newRow("2", 31.0), id: "33333333-3333-4333-8333-333333333333" }, newRow("2", 30.0)],
+        }),
+      );
+    });
+
+    expect(updateRecord.mock.calls.map((c) => c[0])).toEqual(["33333333-3333-4333-8333-333333333333"]);
+    expect(createRecord).toHaveBeenCalledTimes(1);
+    expect(createRecord).toHaveBeenCalledWith(expect.objectContaining({ style_id: 2, time: 30.0, competition_id: "comp-1" }));
+  });
+
+  it("同じ大会・同じ種目でもリレーの脚の記録 (relay_record_legs にある) は割り当てず、新しく作る", async () => {
+    const { result, createRecord, updateRecord } = setupWith(
+      [{ id: "leg-rec", style_id: 2, created_at: "2026-12-17T09:00:00+09:00", competition_id: "comp-1", user_id: "user-1" }],
+      ["leg-rec"],
+    );
+
+    await act(async () => {
+      await result.current(baseParams({ editingCompetitionId: "comp-1", records: [newRow("2", 30.0)] }));
+    });
+
+    expect(updateRecord).not.toHaveBeenCalledWith("leg-rec", expect.anything());
+    expect(createRecord).toHaveBeenCalledWith(expect.objectContaining({ style_id: 2, time: 30.0, competition_id: "comp-1" }));
+  });
+
+  it("割り当てた記録は、フォームの行にスプリットが無ければスプリットを置き換えず (既存を残す)、あれば置き換える", async () => {
+    const own = { id: "rec-by-admin", style_id: 2, created_at: "2026-12-17T09:00:00+09:00", competition_id: "comp-1", user_id: "user-1" };
+    const noSplit = setupWith([own]);
+    await act(async () => {
+      await noSplit.result.current(baseParams({ editingCompetitionId: "comp-1", records: [newRow("2", 30.0)] }));
+    });
+    expect(noSplit.updateRecord).toHaveBeenCalledWith("rec-by-admin", expect.anything());
+    expect(noSplit.replaceSplitTimes).not.toHaveBeenCalledWith(expect.objectContaining({ recordId: "rec-by-admin" }));
+
+    const withSplit = setupWith([own]);
+    await act(async () => {
+      await withSplit.result.current(
+        baseParams({
+          editingCompetitionId: "comp-1",
+          records: [{ ...newRow("2", 30.0), splitTimes: [{ distance: 25, splitTime: 14.0 }] }] as never,
+        }),
+      );
+    });
+    expect(withSplit.replaceSplitTimes).toHaveBeenCalledWith(expect.objectContaining({ recordId: "rec-by-admin" }));
   });
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 
 /** 行ごとの時間差 (ms)。index が大きいほど遅れて出る */
@@ -67,8 +68,11 @@ interface ListItemEnterProps {
  */
 export const ListItemEnter: React.FC<ListItemEnterProps> = ({ index, enabled, children }) => {
   const reduceMotion = useReducedMotion();
-  // マウント時点の判定で固定する (後から enabled が変わっても包み直さない)
-  const [shouldAnimate] = useState(() => enabled && !reduceMotion);
+  // マウント時点の判定で固定する (後から enabled が変わっても包み直さない)。
+  // Android は登場アニメーションを付けない: FlashList のセルの中で Reanimated の entering (時間差・下からの移動)
+  // を動かすと、アニメーション中の位置で行の大きさが測られ、タブの切り替えや起動の直後にカードの間が空いたり、
+  // 下が切れたり、行の並びが入れ替わって見えた (記録タブの一覧)
+  const [shouldAnimate] = useState(() => enabled && !reduceMotion && Platform.OS !== "android");
 
   if (!shouldAnimate) {
     return <>{children}</>;

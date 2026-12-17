@@ -4,13 +4,14 @@
  *   - 保存済み大会 (大会 id あり) で、本人・その大会・その種目の目標があれば出る
  *   - 大会が未保存 (新規作成: 大会 id なし) では目標があっても出ない
  *   - cancelled / 別大会 / 別ユーザー / 大会削除済み (competition_id=null) / 別種目では出ない
- *   - 記録行は引き継ぎあり (is_relaying=true) で出ない。エントリー行は引き継ぎ区分を使わない
+ *   - 記録行は引き継ぎあり (is_relaying=true) で出ない。エントリー行も、リレー (引き継ぎ) をオンにすると出ない
+ *     (CMP-19、2026-12-17。以前はエントリー行は引き継ぎ区分を使わず、オンにしても出ていた)
  *   - 目標フックが失敗 (data 無し) でも画面は描画される (バッジが出ないだけ)
  * RNモックの testID は TextInput のみ。バッジは文言 (ja.json 由来) で引く。
  */
 
 import React from "react";
-import { render, waitFor, configure } from "@testing-library/react";
+import { act, fireEvent, render, waitFor, configure } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createQueryWrapper } from "../../__tests__/helpers/testUtils";
@@ -537,5 +538,46 @@ describe("CompetitionTabFormScreen — 目標バッジの位置 (badgeColumn)", 
     const utils = await renderEdit("record", false, { best: [], noEntries: true });
     await waitFor(() => expect(goalBadges(utils)).toEqual([goalText("28.50")]));
     expect(spanStarting(utils, `${BEST}: `)).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CMP-19 (回帰テストの NG): エントリー行でリレー (引き継ぎ) をオンにすると「目標: xx.xx」が消える。
+// 記録行と同じく findGoalTargetTime に isRelaying を渡す。オフに戻すとまた出る
+// ---------------------------------------------------------------------------
+describe("CompetitionTabFormScreen — エントリー行のリレーと目標バッジ (CMP-19)", () => {
+  beforeEach(() => {
+    h.goalQuery = { data: [goal()], isError: false, isPending: false };
+    h.goalOptionsSeen = [];
+  });
+
+  const relaySwitch = (utils: Utils) => utils.getByTestId("entry-style-1-relay");
+
+  it("リレーがオフなら出て、オンにすると消え、オフに戻すとまた出る", async () => {
+    const utils = await renderEdit("entry");
+    await waitFor(() => expect(goalBadges(utils)).toEqual([goalText("28.50")]));
+    expect(relaySwitch(utils).getAttribute("data-value")).toBe("false");
+
+    act(() => {
+      fireEvent.click(relaySwitch(utils));
+    });
+    await waitFor(() => expect(relaySwitch(utils).getAttribute("data-value")).toBe("true"));
+    expect(goalBadges(utils)).toEqual([]);
+
+    act(() => {
+      fireEvent.click(relaySwitch(utils));
+    });
+    await waitFor(() => expect(goalBadges(utils)).toEqual([goalText("28.50")]));
+  });
+
+  it("保存済みのエントリーがリレー (is_relaying=true) なら、開いた時点で出ない", async () => {
+    setupEditMode({ tab: "entry" });
+    h.mockEntryApiGetEntriesByCompetition.mockResolvedValue([
+      { id: "e1", user_id: "user-1", style_id: STYLE_FREE_50.id, entry_time: 30, note: null, is_relaying: true },
+    ]);
+    const utils = render(<CompetitionTabFormScreen />, { wrapper: createQueryWrapper() });
+    await waitFor(() => expect(utils.queryAllByDisplayValue("30.00").length).toBeGreaterThan(0));
+    await waitFor(() => expect(relaySwitch(utils).getAttribute("data-value")).toBe("true"));
+    expect(goalBadges(utils)).toEqual([]);
   });
 });

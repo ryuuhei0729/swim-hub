@@ -61,6 +61,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   // チーム一覧取得
   const {
     teams = [],
+    hasTeamsData,
     isLoading,
     isError,
     error,
@@ -205,7 +206,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [requestedLeftTeamId, handleLeftTeam, navigation]);
 
   // 再取得に失敗しても、前回取得したチーム一覧があれば全画面エラーにせず表示を続ける
-  const hasCachedTeams = teams.length > 0;
+  const hasCachedTeams = teams.length > 0 || hasTeamsData === true;
 
   // エラー状態 (表示できるデータが無いときだけ全画面エラーにする)
   if (isError && error && !hasCachedTeams) {
@@ -244,7 +245,11 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   if (!selectedMembership) {
     return (
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-        <StaleDataBanner visible={isError && hasCachedTeams} onRetry={() => refetch()} />
+        <StaleDataBanner
+          visible={isError && hasCachedTeams}
+          showWhenOffline={hasCachedTeams}
+          onRetry={() => refetch()}
+        />
         <View style={styles.emptyContainer}>
           <Feather name="users" size={56} color="#93C5FD" />
           <Text style={[styles.emptyText, styles.emptyTextLarge]}>

@@ -6,8 +6,10 @@
 // このファイルを import するだけで、下記モジュールが vi.mock される。
 // 画面ごとに差し替えたい値は `harness` のプロパティを書き換える。
 //
-//   react-native                        Dimensions / Keyboard / KeyboardAvoidingView を補完
-//   @react-navigation/native            useRoute (harness.routeParams) / useNavigation
+//   react-native                        Dimensions / Keyboard / KeyboardAvoidingView を補完。
+//                                       TextInput を DOM の input に結線 (onChangeText / onBlur / placeholder / testID)
+//   @react-navigation/native            useRoute (harness.routeParams) / useNavigation (harness.navigation。
+//                                       参照は固定) / usePreventRemove (harness.preventRemove に最新の値を残す)
 //   @/contexts/AuthProvider             supabase (harness.supabase) / user (harness.user) / getAccessToken
 //   @apps/shared/hooks/queries/goalTargets  useGoalTargetsQuery (harness.goalTargetsQuery)
 //   @apps/shared/api/styles             getStyles
@@ -80,6 +82,10 @@ const harness = vi.hoisted(() => {
     }),
   };
 
+  const navigate = vi.fn();
+  const goBack = vi.fn();
+  const dispatch = vi.fn();
+
   return {
     supabase,
     competitionByIdResponses,
@@ -99,8 +105,16 @@ const harness = vi.hoisted(() => {
     user: { id: "user-1" } as { id: string } | null,
     /** useGoalTargetsQuery の戻り値。data: undefined で読み込み中/失敗 (目標バッジが出ない) を表す */
     goalTargetsQuery: { data: [] as unknown[] | undefined },
-    navigate: vi.fn(),
-    goBack: vi.fn(),
+    navigate,
+    goBack,
+    dispatch,
+    /** useNavigation() の戻り値。毎回同じ参照を返す (navigation を依存配列に持つ useEffect が回り続けないように) */
+    navigation: { navigate, goBack, dispatch },
+    /** usePreventRemove に渡された最新の値 (「変更したまま戻る」を再現するのに使う) */
+    preventRemove: null as null | {
+      prevent: boolean;
+      callback: (e: { data: { action: unknown } }) => void;
+    },
     updateMutateAsync: vi.fn(),
     createMutateAsync: vi.fn(),
     replaceSplitTimesMutateAsync: vi.fn(),
@@ -120,12 +134,36 @@ vi.mock("react-native", async () => {
     Dimensions: { get: () => ({ width: 375, height: 812 }) },
     Keyboard: { dismiss: () => {} },
     KeyboardAvoidingView: actual.View,
+    // TextInput の onChangeText / onBlur を DOM の onChange / onBlur に結線する (タイムの入力・確定を再現する)
+    TextInput: ({
+      onChangeText,
+      onBlur,
+      value,
+      testID,
+      ...props
+    }: {
+      onChangeText?: (text: string) => void;
+      onBlur?: () => void;
+      value?: string;
+      testID?: string;
+    } & Record<string, unknown>) =>
+      React.createElement("input", {
+        type: "text",
+        placeholder: props.placeholder,
+        value: value ?? "",
+        ...(typeof testID === "string" ? { "data-testid": testID } : {}),
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChangeText?.(e.target.value),
+        onBlur: () => onBlur?.(),
+      }),
   };
 });
 
 vi.mock("@react-navigation/native", () => ({
   useRoute: () => ({ params: harness.routeParams }),
-  useNavigation: () => ({ navigate: harness.navigate, goBack: harness.goBack }),
+  useNavigation: () => harness.navigation,
+  usePreventRemove: (prevent: boolean, callback: (e: { data: { action: unknown } }) => void) => {
+    harness.preventRemove = { prevent, callback };
+  },
 }));
 
 vi.mock("@/contexts/AuthProvider", () => ({
@@ -244,6 +282,21 @@ export function resetRecordFormHarness() {
   harness.recordByIdFetching = false;
   harness.user = { id: "user-1" };
   harness.goalTargetsQuery = { data: [] };
+  harness.preventRemove = null;
+}
+
+/**
+ * 画面を外そうとする (戻るボタン・スワイプ・goBack)。usePreventRemove が止めていれば
+ * そのコールバックを呼んだうえで true を返す (実物の react-navigation と同じく画面は外れない)。
+ * 止めていなければ false を返す
+ */
+export function attemptLeave(): boolean {
+  const guard = harness.preventRemove;
+  if (guard?.prevent) {
+    guard.callback({ data: { action: { type: "GO_BACK" } } });
+    return true;
+  }
+  return false;
 }
 
 export const createWrapper = () => {

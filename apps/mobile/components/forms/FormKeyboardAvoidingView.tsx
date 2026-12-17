@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView as KeyboardControllerAvoidingView } from "react-native-keyboard-controller";
 import { useKeyboardAvoidingBehavior } from "@/hooks/useKeyboardAvoidingBehavior";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSafeInsets } from "@/hooks/useSafeInsets";
 
 export interface FormKeyboardAvoidingViewProps
@@ -51,6 +52,14 @@ export const FormKeyboardAvoidingView: React.FC<FormKeyboardAvoidingViewProps> =
 }) => {
   const { behavior, keyboardVerticalOffset } = useKeyboardAvoidingBehavior(hasNativeHeader);
   const statusBarHeight = useSafeInsets().top;
+  // Duo (閉じた状態) は右端に縦のステータスバー・戻るボタンが出て、右の safe area が 0 より大きい。
+  // ネイティブヘッダーのある画面 (フォーム) の入力欄・カードがその下まで伸びないよう、左右の safe area の内側に収める
+  // (左右が 0 の端末では今までと同じ)。モーダル (hasNativeHeader=false) は呼び出し側が余白を持つ
+  const sideInsets = useSafeAreaInsets();
+  const { style: rootStyle, ...restWithoutStyle } = rest;
+  const sideStyle = hasNativeHeader
+    ? [rootStyle, { paddingLeft: sideInsets.left, paddingRight: sideInsets.right }]
+    : rootStyle;
   const androidViewRef = useRef<ViewInstance>(null);
   const [androidOffset, setAndroidOffset] = useState(0);
   const remeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -96,6 +105,7 @@ export const FormKeyboardAvoidingView: React.FC<FormKeyboardAvoidingViewProps> =
         keyboardVerticalOffset={androidOffset + keyboardVerticalOffset}
         onLayout={handleAndroidLayout}
         {...androidRest}
+        style={sideStyle}
       >
         {children}
       </KeyboardControllerAvoidingView>
@@ -107,7 +117,8 @@ export const FormKeyboardAvoidingView: React.FC<FormKeyboardAvoidingViewProps> =
       behavior={behavior}
       keyboardVerticalOffset={keyboardVerticalOffset}
       onLayout={onLayout}
-      {...rest}
+      {...restWithoutStyle}
+      style={sideStyle}
     >
       {children}
     </KeyboardAvoidingView>

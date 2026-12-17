@@ -29,6 +29,7 @@ interface Step2ProfileProps {
 interface FormErrors {
   name?: string;
   bio?: string;
+  birthday?: string;
 }
 
 const BIO_MAX_LENGTH = 500;
@@ -42,6 +43,9 @@ export default function Step2Profile({
   onBack,
 }: Step2ProfileProps) {
   const t = useTranslations("onboarding.step2");
+  const tAuthValidation = useTranslations("auth.validation");
+  // 生年月日の入力に誤り (存在しない日付・範囲外) があるか。空欄は誤りではない (任意)
+  const [birthdayHasError, setBirthdayHasError] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -56,6 +60,11 @@ export default function Step2Profile({
       newErrors.name = t("validation.nameEmailFormat");
     } else if (nameResult.reason === "tooLong") {
       newErrors.name = t("validation.nameTooLong", { max: DISPLAY_NAME_MAX_LENGTH });
+    }
+
+    // 誤った日付のまま進むと、生年月日が保存されないのに次へ進んでしまう (新規登録と同じ #132)
+    if (birthdayHasError) {
+      newErrors.birthday = tAuthValidation("birthdayInvalid");
     }
 
     if (formData.bio.length > BIO_MAX_LENGTH) {
@@ -205,7 +214,12 @@ export default function Step2Profile({
         <BirthdayInput
           label={t("birthdayLabel")}
           value={formData.birthday}
-          onChange={(date) => setFormData((prev) => ({ ...prev, birthday: date }))}
+          onChange={(date) => {
+            setFormData((prev) => ({ ...prev, birthday: date }));
+            if (errors.birthday) setErrors((prev) => ({ ...prev, birthday: undefined }));
+          }}
+          onErrorChange={setBirthdayHasError}
+          error={errors.birthday}
           disabled={saving}
         />
       </div>

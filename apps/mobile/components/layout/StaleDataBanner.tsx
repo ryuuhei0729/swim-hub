@@ -19,6 +19,12 @@ interface StaleDataBannerProps {
   visible: boolean;
   /** 再試行ボタンを押したとき */
   onRetry?: () => void;
+  /**
+   * オフライン中は、再取得の失敗 (visible) を待たずに出すか (通常は「表示できるデータがある」)。
+   * オフラインでは引っ張って更新も走らず、キャッシュが新鮮なあいだは取り直しも起きないため、
+   * 失敗を待つと帯がいつまでも出ない
+   */
+  showWhenOffline?: boolean;
 }
 
 const subscribeOnline = (listener: () => void) =>
@@ -28,11 +34,12 @@ const getOnline = () => onlineManager.isOnline();
 export const StaleDataBanner: React.FC<StaleDataBannerProps> = ({
   visible,
   onRetry,
+  showWhenOffline = false,
 }) => {
   const { t } = useTranslation();
   const isOnline = useSyncExternalStore(subscribeOnline, getOnline, getOnline);
 
-  if (!visible) return null;
+  if (!visible && !(showWhenOffline && !isOnline)) return null;
 
   return (
     <View

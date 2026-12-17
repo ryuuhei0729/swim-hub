@@ -7,6 +7,7 @@ import {
   FlatList,
   Alert,
   ActivityIndicator,
+  Platform,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
@@ -724,6 +725,18 @@ export function useTeamCompetitionActions(teamId: string, isAdmin: boolean) {
             void runDelete(competition.id, async () => {
               try {
                 await deleteMutation.mutateAsync({ id: competition.id, teamId });
+                // iOS カレンダーの予定も消す (日付詳細からの削除と同じ)。行はもう無いので、
+                // 予定の ID の列を空にする DB 更新は要らず、カレンダー側の削除だけ行う。
+                // 予定の ID が無い (連携していない・他の端末で作った) ときは何もしない。
+                // 同期の失敗は削除の結果に影響させない。iOS 以外ではカレンダーの module を読み込まない
+                if (Platform.OS === "ios" && competition.ios_calendar_event_id) {
+                  try {
+                    const { deleteCalendarEvent } = await import("@/services/iosCalendarSync");
+                    await deleteCalendarEvent(competition.ios_calendar_event_id);
+                  } catch (syncError) {
+                    console.warn("カレンダー同期エラー:", syncError);
+                  }
+                }
                 options?.onDeleted?.();
               } catch (error) {
                 Alert.alert(

@@ -345,7 +345,11 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
           onSelect={handleSelectTag}
         />
       )}
-      <StaleDataBanner visible={isError && hasCachedPractices} onRetry={() => refetch()} />
+      <StaleDataBanner
+        visible={isError && hasCachedPractices}
+        showWhenOffline={hasCachedPractices}
+        onRetry={() => refetch()}
+      />
 
       <FlashList
         data={listItems}

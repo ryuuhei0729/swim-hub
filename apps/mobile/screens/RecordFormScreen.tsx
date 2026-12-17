@@ -14,7 +14,7 @@ import {
   Switch,
   type ViewInstance,
 } from "react-native";
-import { useRoute, useNavigation, RouteProp } from "@react-navigation/native";
+import { useRoute, useNavigation, usePreventRemove, RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateCalendarAfterSave } from "@/hooks/dayDetailQueries";
@@ -56,7 +56,8 @@ import { LapTimeDisplay } from "@/components/records";
 import { GoalTargetBadge } from "@/components/records/GoalTargetBadge";
 import { findGoalTargetTime } from "@apps/shared/utils/goalTarget";
 import { useGoalTargetsQuery } from "@apps/shared/hooks/queries/goalTargets";
-import { parseTimeStrict } from "@apps/shared/utils/time";
+import { parseTimeFlexible } from "@apps/shared/utils/time";
+import { isStyleValidForPool } from "@swim-hub/shared/utils/bestTimeInputGrid";
 import { isReactionTimeInRange, parseReactionTimeInput } from "@apps/shared/utils/reactionTime";
 import type { MainStackParamList } from "@/navigation/types";
 import type { Style, PoolType, Competition } from "@apps/shared/types";
@@ -592,10 +593,10 @@ export const RecordFormScreen: React.FC = () => {
       // カレンダーのクエリを無効化してリフレッシュ
       void invalidateCalendarAfterSave(queryClient);
 
-      // 成功: 前の画面に戻る
+      // 成功: 前の画面に戻る。isDone を state 経由にして、preventRemove=false が確定してから goBack する
       reset();
       toast.success(t("common.savedToast"));
-      navigation.goBack();
+      setIsDone(true);
     } catch (error) {
       console.error("保存エラー:", error);
       // レコード保存失敗時はアップロードした画像をロールバック（Web API 経由）
@@ -615,9 +616,52 @@ export const RecordFormScreen: React.FC = () => {
     }
   };
 
-  // キャンセル処理
+  // ---- 未保存の変更の破棄確認 (大会フォームと同じ) ----
+  const [isDone, setIsDone] = useState(false);
+  useEffect(() => {
+    if (isDone) navigation.goBack();
+  }, [isDone, navigation]);
+  const formSnapshotKey = JSON.stringify([
+    styleId,
+    time,
+    timeDisplayValue,
+    reactionTime,
+    isRelaying,
+    note,
+    splitTimes,
+    storeCompetitionId,
+    newImageFiles.length,
+    deletedImageIds,
+  ]);
+  // 読み込み完了直後の入力内容。ここから変わったら未保存の変更あり
+  const baselineKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (loadingRecord) {
+      baselineKeyRef.current = null;
+    } else if (baselineKeyRef.current === null) {
+      baselineKeyRef.current = formSnapshotKey;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingRecord]);
+  const hasUnsavedChanges = baselineKeyRef.current !== null && baselineKeyRef.current !== formSnapshotKey;
+
+  usePreventRemove(!isDone && hasUnsavedChanges, ({ data }) => {
+    Alert.alert(t("common.discardTitle"), t("common.discardMessage"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.discard"),
+        style: "destructive",
+        onPress: () => {
+          reset();
+          navigation.dispatch(data.action);
+        },
+      },
+    ]);
+  });
+
+  // キャンセル処理 (変更があれば usePreventRemove が破棄の確認を出す)
   const handleCancel = () => {
-    reset();
+    if (!hasUnsavedChanges) reset();
     navigation.goBack();
   };
 
@@ -740,9 +784,9 @@ export const RecordFormScreen: React.FC = () => {
       return;
     }
 
-    // shared parseTimeStrict:「:」=分 + 構造ガード。"1.23.45" のような不正形式が
-    // 1.23 秒として静かに確定されるのを防ぐ（クイック入力 "31-2" は通す）
-    const parsed = parseTimeStrict(text);
+    // shared parseTimeFlexible (大会フォームと同じ): 構造ガード付きで、"1.23.45" は 1:23.45 とクイック解釈し、
+    // 解釈できない形式だけを弾く（"31-2" も通す）
+    const parsed = parseTimeFlexible(text);
     if (parsed === null) {
       setError("time", t("recordMobile.form.timeFormatInvalid"));
       setTime(null);
@@ -1092,7 +1136,7 @@ export const RecordFormScreen: React.FC = () => {
                       return;
                     }
                     // 構造ガード付きパース: 不正形式は確定しない（生文字列を残す）
-                    const parsed = parseTimeStrict(text);
+                    const parsed = parseTimeFlexible(text);
                     if (parsed !== null) {
                       updateSplitTime(originalIndex, { splitTime: parsed });
                       setSplitTimeDisplayValues((prev) => ({
@@ -1332,7 +1376,13 @@ export const RecordFormScreen: React.FC = () => {
               keyboardShouldPersistTaps="handled"
               nestedScrollEnabled
             >
-              {styleList.map((style) => {
+              {/* 長水路の記録では、長水路で行わない種目 (25m・100m 個人メドレー) を選べない (今選んでいる種目は残す) */}
+              {styleList
+                .filter(
+                  (style) =>
+                    loadedRecordPoolType !== 1 || style.id === styleId || isStyleValidForPool(style.id, 1),
+                )
+                .map((style) => {
                 const isSelected = styleId === style.id;
                 return (
                   <Pressable

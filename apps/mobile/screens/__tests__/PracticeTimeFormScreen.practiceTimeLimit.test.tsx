@@ -8,35 +8,11 @@
  * 入力できないマスは placeholder が「Premium 限定」の文言になる (editable=false と同時に切り替わる)。
  */
 
-import React from "react";
 import { render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-const h = vi.hoisted(() => ({
-  params: {} as Record<string, unknown>,
-  subscription: null as unknown,
-}));
-
-vi.mock("@react-navigation/native", () => ({
-  useRoute: () => ({ params: h.params }),
-  useNavigation: () => ({ goBack: vi.fn(), dispatch: vi.fn(), setOptions: vi.fn() }),
-  usePreventRemove: vi.fn(),
-}));
-
-vi.mock("@/contexts/AuthProvider", () => ({
-  useAuth: () => ({ subscription: h.subscription }),
-}));
-
-vi.mock("@/stores/practiceTimeStore", () => ({
-  usePracticeTimeStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ setTimes: vi.fn(), currentMenuId: "menu-1" }),
-}));
-
-vi.mock("@/hooks/useSafeInsets", () => ({
-  useSafeInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-}));
-
-import { PracticeTimeFormScreen } from "@/screens/PracticeTimeFormScreen";
+import { harness as h, resetPracticeTimeFormHarness } from "./practiceTimeFormScreenHarness";
+import { PracticeTimeFormScreen } from "../PracticeTimeFormScreen";
 
 // practice.form.premiumLimited (テストの i18n は ja.json の値を返す)
 const LIMITED = "Premium限定";
@@ -63,7 +39,7 @@ function limitedIndices(container: HTMLElement): number[] {
 
 describe("PracticeTimeFormScreen の Free の件数上限", () => {
   beforeEach(() => {
-    h.subscription = null; // Free
+    resetPracticeTimeFormHarness(); // Free (subscription = null)
   });
 
   it("入力済みが17件なら、19・20マス目を含めて空のマスにはまだ入力できる (位置では判定しない)", () => {

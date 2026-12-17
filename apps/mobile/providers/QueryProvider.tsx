@@ -153,6 +153,14 @@ export default function QueryProvider({ children }: QueryProviderProps) {
         persister,
         maxAge: QUERY_CACHE_MAX_AGE,
         buster: queryCacheBuster,
+        // 既定は status === "success" のクエリだけ保存する。オフラインでデータを持ったまま
+        // 取り直しに失敗したクエリ (status は error、data は残る) が保存から落ち、前回の保存も
+        // 上書きされて、再起動するとキャッシュが消えて全画面エラーになる。データを持つものは
+        // success でも error でも保存する (まだデータの無い pending・error は保存しない)。
+        // 前のユーザーのデータを見せない仕組みは bindQueryCacheOwner / clearQueryCache が担い、ここでは変わらない
+        dehydrateOptions: {
+          shouldDehydrateQuery: (query) => query.state.data !== undefined,
+        },
       }}
       onSuccess={queryPersistence.markRestored}
       onError={queryPersistence.markRestored}

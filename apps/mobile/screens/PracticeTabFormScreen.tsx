@@ -166,6 +166,20 @@ interface PracticeTabState {
  * - 保存の原子性: 親INSERT成功後に子INSERT失敗 → 編集モードへ遷移しエラー表示（画面は閉じない）
  * - beforeRemove: 未保存変更があれば破棄確認アラート
  */
+/**
+ * 本数・セットを減らしたときに範囲外になるタイムを除いた、表示中 (セット数 × 本数の範囲内) のタイム。
+ * 保存・件数・平均はこれで数える。範囲外のタイムは保存時に DB からも消える (replacePracticeTimes が置き換えるため)
+ */
+function timesInGrid<T extends { setNumber: number; repNumber: number }>(menu: {
+  sets: number | "";
+  reps: number | "";
+  times: T[];
+}): T[] {
+  const sets = Number(menu.sets) || 1;
+  const reps = Number(menu.reps) || 1;
+  return (menu.times ?? []).filter((ti) => ti.setNumber <= sets && ti.repNumber <= reps);
+}
+
 export const PracticeTabFormScreen: React.FC = () => {
   const route = useRoute<PracticeTabFormRouteProp>();
   const navigation = useNavigation<PracticeTabFormNavigationProp>();
@@ -683,6 +697,8 @@ export const PracticeTabFormScreen: React.FC = () => {
             prev.map((m) => (m.id === currentMenuId ? { ...m, times: timesWithId } : m)),
           );
         }
+        // 反映したら空にする (次に別のフォームを開いたとき、古い値が戻らないように)
+        usePracticeTimeStore.getState().clearTimes(currentMenuId);
         setCurrentMenuId(null);
       }
     });
@@ -724,7 +740,10 @@ export const PracticeTabFormScreen: React.FC = () => {
       { practice: snapshotRef.current.practice, menus: snapshotRef.current.menus },
     );
   }, [practiceTab, menus]);
-  const shouldPreventRemove = !isSaved && (changedFromSnapshot || pendingVideoCount > 0);
+  // 画像の追加・削除 (保存前) も未保存の変更として扱う。戻る・キャンセルで確認なしに画像が消えないように
+  const hasImageChanges = newImageFiles.length > 0 || deletedImageIds.length > 0;
+  const shouldPreventRemove =
+    !isSaved && (changedFromSnapshot || pendingVideoCount > 0 || hasImageChanges);
 
   usePreventRemove(shouldPreventRemove, ({ data }) => {
     Alert.alert(
@@ -1104,7 +1123,7 @@ export const PracticeTabFormScreen: React.FC = () => {
           await api.replacePracticeTimes(
             menu.existingLogId,
             // 空欄 (time <= 0) のマスは保存しない。入力したタイムだけを保存する
-            menu.times
+            timesInGrid(menu)
               .filter((ti) => ti.time > 0)
               .map((ti) => ({
                 set_number: ti.setNumber,
@@ -1172,7 +1191,7 @@ export const PracticeTabFormScreen: React.FC = () => {
           hasLogChanges = true;
           await api.replacePracticeTimes(
             createdLog.id,
-            menu.times
+            timesInGrid(menu)
               .filter((ti) => ti.time > 0)
               .map((ti) => ({
                 set_number: ti.setNumber,
@@ -1304,7 +1323,7 @@ export const PracticeTabFormScreen: React.FC = () => {
     // Free の練習タイム上限 (1 メニュー 18 件) は、空欄を除いた入力済みのタイムで数える。
     // 超えたメニューがあれば、何も書き込まずに知らせる (web の PracticeTabModal と同じ判定)
     const overLimitMenuIndices = findLogsOverPracticeTimeLimit(
-      menus.map((menu) => countEnteredPracticeTimes(menu.times)),
+      menus.map((menu) => countEnteredPracticeTimes(timesInGrid(menu))),
       isPremium,
       menus.map((menu) => savedTimeCountsRef.current[menu.id] ?? 0),
     );
@@ -1533,12 +1552,15 @@ export const PracticeTabFormScreen: React.FC = () => {
     (menuId: string) => {
       const menu = menus.find((m) => m.id === menuId);
       if (!menu) return;
+      // 前に開いたタイム入力で保存して、フォームごと破棄した値がストアに残っていることがある。
+      // キャンセルで戻ったときにそれがフォームに復活しないよう、開く前に空にする
+      usePracticeTimeStore.getState().clearTimes(menuId);
       setCurrentMenuId(menuId);
       navigation.navigate("PracticeTimeForm", {
         practiceLogId: menu.existingLogId,
         setCount: Number(menu.sets) || 1,
         repCount: Number(menu.reps) || 1,
-        initialTimes: menu.times.map((ti) => ({
+        initialTimes: timesInGrid(menu).map((ti) => ({
           id: ti.id || `${ti.setNumber}-${ti.repNumber}`,
           setNumber: ti.setNumber,
           repNumber: ti.repNumber,
@@ -1954,21 +1976,21 @@ export const PracticeTabFormScreen: React.FC = () => {
                     >
                       <Feather name="clock" size={16} color="#374151" />
                       <Text style={styles.timeButtonText}>
-                        {menu.times && menu.times.length > 0
-                          ? t("practice.form.editTimes", { count: countEnteredPracticeTimes(menu.times) })
+                        {timesInGrid(menu) && timesInGrid(menu).length > 0
+                          ? t("practice.form.editTimes", { count: countEnteredPracticeTimes(timesInGrid(menu)) })
                           : t("practice.form.inputTimes")}
                       </Text>
                     </Pressable>
                   </View>
 
                   {/* 既存タイム表示 */}
-                  {menu.times && menu.times.length > 0 && (
+                  {timesInGrid(menu) && timesInGrid(menu).length > 0 && (
                     <View style={styles.timesContainer}>
                       <Text style={styles.timesLabel}>{t("practice.form.registeredTimes")}</Text>
                       <View style={styles.timesTable}>
                         {Array.from({ length: Number(menu.sets) || 1 }, (_, setIndex) => {
                           const setNumber = setIndex + 1;
-                          const setTimes = menu.times.filter(
+                          const setTimes = timesInGrid(menu).filter(
                             (ti) => ti.setNumber === setNumber && ti.time > 0,
                           );
                           const setFastest =
@@ -1987,7 +2009,7 @@ export const PracticeTabFormScreen: React.FC = () => {
                                   { length: Number(menu.reps) || 1 },
                                   (__, repIndex) => {
                                     const repNumber = repIndex + 1;
-                                    const time = menu.times.find(
+                                    const time = timesInGrid(menu).find(
                                       (ti) =>
                                         ti.setNumber === setNumber && ti.repNumber === repNumber,
                                     );
@@ -2025,7 +2047,7 @@ export const PracticeTabFormScreen: React.FC = () => {
                         })}
                         {/* 全体平均・全体最速 (web と同じサマリー行) */}
                         {(() => {
-                          const allValidTimes = menu.times.filter((ti) => ti.time > 0);
+                          const allValidTimes = timesInGrid(menu).filter((ti) => ti.time > 0);
                           const overallAverage =
                             allValidTimes.length > 0
                               ? allValidTimes.reduce((sum, ti) => sum + ti.time, 0) /

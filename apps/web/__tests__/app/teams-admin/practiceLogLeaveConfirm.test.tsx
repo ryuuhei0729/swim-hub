@@ -191,13 +191,36 @@ describe("PracticeLogClient メニュー削除の確認 (web)", () => {
     expect(screen.getByTestId("team-practice-log-menu-1")).toBeInTheDocument();
   });
 
-  it("[W-RM-4] 既存ログのメニューは、中身が空でも削除前に確認する (保存時に DB のログも消えるため)", () => {
+  it("[W-RM-4] 既存ログのメニューを × で消すときはその場で確認せず、保存時の削除確認に名前が載る (fix5 Contract v2)", async () => {
     renderPracticeLogClient([existingLog("log-a", "Fr"), existingLog("log-b", "Ba")]);
 
     fireEvent.click(screen.getByTestId("team-practice-log-remove-menu-2"));
 
-    expect(dialog()).not.toBeNull();
-    expect(screen.getByTestId("team-practice-log-menu-2")).toBeInTheDocument();
+    // その場の確認は出さず、メニューは消える
+    expect(dialog()).toBeNull();
+    expect(screen.queryByTestId("team-practice-log-menu-2")).toBeNull();
+
+    // 保存時に、消えるログの持ち主 (太郎) を挙げた削除確認が出る。了承するまで何も送らない
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("team-practice-log-submit-button"));
+    });
+    const confirmDialog = await screen.findByRole("dialog");
+    expect(confirmDialog.textContent).toContain("太郎");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    const confirm = within(confirmDialog)
+      .getAllByRole("button")
+      .find((b) => b.textContent !== "cancel");
+    expect(confirm).toBeDefined();
+    await act(async () => {
+      fireEvent.click(confirm!);
+    });
+    await waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        "save_team_practice_logs",
+        expect.objectContaining({ p_practice_id: "practice-1", p_delete_log_ids: ["log-b"] }),
+      ),
+    );
   });
 
   it("[W-RM-3] 何も入力していないメニューは確認なしで消える", () => {

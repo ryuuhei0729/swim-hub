@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TextInput,
   StyleSheet,
   ScrollView,
+  type ScrollViewInstance,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/providers/ToastProvider";
@@ -47,6 +48,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
     bio: "",
     gender: 0,
   });
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedImageData, setSelectedImageData] = useState<{
@@ -71,9 +73,18 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
     setError(null);
   }, [profile, visible]);
 
+  // 開き直したときに、前に選んで保存しなかった画像を持ち越さない
+  // (アバターのプレビューは元に戻るのに、名前だけ変えて保存すると古い画像がアップロードされていた)。
+  // プロフィールの再取得では捨てない (編集中に選んだ画像が消えないよう、visible の変化だけで見る)
+  useEffect(() => {
+    setSelectedImageData(null);
+  }, [visible]);
+
   const handleClose = () => {
     if (isUpdating) return;
     setError(null);
+    // キャンセルしたら、選んだ画像の状態も捨てる
+    setSelectedImageData(null);
     onClose();
   };
 
@@ -156,6 +167,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={styles.body}
         contentContainerStyle={styles.bodyContent}
         showsVerticalScrollIndicator={true}
@@ -237,6 +249,10 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({
             maxLength={500}
             textAlignVertical="top"
             editable={!isUpdating}
+            onFocus={() => {
+              // キーボードが出てモーダルが縮んでも、一番下の欄が隠れないよう、キーボードの動きが落ち着いてから末尾へスクロールする
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300);
+            }}
           />
           <Text style={styles.charCount}>
             {t("mypage.profileEdit.bioCount", { count: formData.bio.length })}

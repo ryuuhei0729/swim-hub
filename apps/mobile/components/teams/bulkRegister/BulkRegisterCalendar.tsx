@@ -48,6 +48,13 @@ export function BulkRegisterCalendar({
   const weekdays = weekdayLabels(locale);
   const selected = new Set(selectedDates);
   const cells = buildMonthCells(month);
+  // 7 日ずつの週に分ける (最後の週は空セルで 7 つに揃える)
+  const weeks: Array<Array<Date | null>> = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    const week: Array<Date | null> = cells.slice(i, i + 7);
+    while (week.length < 7) week.push(null);
+    weeks.push(week);
+  }
   const isPractice = mode === "practice";
 
   return (
@@ -106,60 +113,66 @@ export function BulkRegisterCalendar({
         })}
       </View>
 
+      {/* 週ごとの行 (7 つの子が flex: 1)。セル幅を ${100/7}% にして flexWrap で折り返すと、端数で 7 つ目が次の行に落ち、
+          土曜の列が空になって曜日と日付がずれる */}
       <View style={styles.grid}>
-        {cells.map((day, index) => {
-          if (!day) return <View key={`empty-${index}`} style={styles.cell} />;
-          const key = toDateKey(day);
-          const ex = existing[key];
-          const isSelected = isPractice && selected.has(key);
-          const draft = !isPractice ? findDraftCovering(drafts, key) : undefined;
-          const isDraftStart = !!draft && draft.date === key;
-          const isDraftEnd = !!draft && competitionEndDate(draft.date, draft.days) === key;
-          const weekday = getDay(day);
+        {weeks.map((week, weekIndex) => (
+          <View key={`week-${weekIndex}`} style={styles.row}>
+            {week.map((day, index) => {
+              if (!day) return <View key={`empty-${weekIndex}-${index}`} style={styles.cell} />;
+              const key = toDateKey(day);
+              const ex = existing[key];
+              const isSelected = isPractice && selected.has(key);
+              const draft = !isPractice ? findDraftCovering(drafts, key) : undefined;
+              const isDraftStart = !!draft && draft.date === key;
+              const isDraftEnd = !!draft && competitionEndDate(draft.date, draft.days) === key;
+              const weekday = getDay(day);
 
-          return (
-            <Pressable
-              key={key}
-              style={styles.cell}
-              onPress={() => onPressDate(key)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected || !!draft }}
-              accessibilityLabel={formatDate(day, "long", locale)}
-            >
-              <View
-                style={[
-                  styles.dayInner,
-                  isSelected && styles.daySelected,
-                  draft && styles.dayDraft,
-                  draft && !isDraftStart && styles.dayDraftJoinLeft,
-                  draft && !isDraftEnd && styles.dayDraftJoinRight,
-                ]}
-              >
-                <View style={[styles.dayNumberWrap, isToday(day) && !isSelected && styles.todayRing]}>
-                  <Text
+              return (
+                <Pressable
+                  key={key}
+                  style={styles.cell}
+                  onPress={() => onPressDate(key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected || !!draft }}
+                  accessibilityLabel={formatDate(day, "long", locale)}
+                >
+                  <View
                     style={[
-                      styles.dayText,
-                      weekday === 0 && styles.sunday,
-                      weekday === 6 && styles.saturday,
-                      isSelected && styles.dayTextSelected,
-                      draft && styles.dayTextDraft,
+                      styles.dayInner,
+                      isSelected && styles.daySelected,
+                      draft && styles.dayDraft,
+                      draft && !isDraftStart && styles.dayDraftJoinLeft,
+                      draft && !isDraftEnd && styles.dayDraftJoinRight,
                     ]}
                   >
-                    {format(day, "d")}
-                  </Text>
-                </View>
-                <View style={styles.dots}>
-                  {ex?.practice && (
-                    <View style={[styles.dot, { backgroundColor: BULK_COLORS.practice.dot }, isSelected && styles.dotOnFill]} />
-                  )}
-                  {ex?.competition && (
-                    <View style={[styles.dot, { backgroundColor: BULK_COLORS.competition.dot }, isSelected && styles.dotOnFill]} />
-                  )}
-                </View>
-              </View>
-            </Pressable>
-          );
-        })}
+                    <View style={[styles.dayNumberWrap, isToday(day) && !isSelected && styles.todayRing]}>
+                      <Text
+                        style={[
+                          styles.dayText,
+                          weekday === 0 && styles.sunday,
+                          weekday === 6 && styles.saturday,
+                          isSelected && styles.dayTextSelected,
+                          draft && styles.dayTextDraft,
+                        ]}
+                      >
+                        {format(day, "d")}
+                      </Text>
+                    </View>
+                    <View style={styles.dots}>
+                      {ex?.practice && (
+                        <View style={[styles.dot, { backgroundColor: BULK_COLORS.practice.dot }, isSelected && styles.dotOnFill]} />
+                      )}
+                      {ex?.competition && (
+                        <View style={[styles.dot, { backgroundColor: BULK_COLORS.competition.dot }, isSelected && styles.dotOnFill]} />
+                      )}
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </View>
 
       <View style={styles.legend}>
@@ -208,7 +221,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
   },
   weekdayCell: {
-    width: `${100 / 7}%`,
+    flex: 1,
     alignItems: "center",
     paddingVertical: 4,
   },
@@ -227,12 +240,9 @@ const styles = StyleSheet.create({
   saturday: {
     color: "#3B82F6",
   },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
+  grid: {},
   cell: {
-    width: `${100 / 7}%`,
+    flex: 1,
     height: 44,
     paddingVertical: 2,
   },

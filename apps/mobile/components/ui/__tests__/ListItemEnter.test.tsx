@@ -13,12 +13,15 @@
 //   [V-LE-02] 一度閉じた窓は ready を切り替え直しても開かない
 //   [V-LE-03] enabled=false は子をそのまま描画する (ラッパー無し)
 //   [V-LE-04] enabled=true はアニメーション用のラッパーで包む
+//   [V-LE-05] (2026-12-17) Android では entering (Reanimated の入場アニメーション) を付けず、子をそのまま描画する。
+//             iOS は今までどおり付ける。FlashList のセルの中で entering を動かすと、アニメーション中の位置で
+//             行の大きさが測られ、記録タブの一覧でカードの間が空く・下が切れる・並びが入れ替わって見えた
 // =============================================================================
 
 import React from "react";
 import { render, renderHook, screen, act } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { View, Text } from "react-native";
+import { View, Text, Platform } from "react-native";
 import { ListItemEnter, useListEnterOnce, ENTER_WINDOW_MS } from "../ListItemEnter";
 
 afterEach(() => {
@@ -95,5 +98,51 @@ describe("ListItemEnter", () => {
     const wrapper = screen.getByText("row").parentElement;
     expect(wrapper).not.toBe(container.firstChild);
     expect(wrapper?.parentElement).toBe(container.firstChild);
+  });
+});
+
+describe("ListItemEnter — OS ごとの入場アニメーション ([V-LE-05])", () => {
+  const mutablePlatform = Platform as unknown as { OS: string };
+  const originalOS = mutablePlatform.OS;
+  afterEach(() => {
+    mutablePlatform.OS = originalOS;
+  });
+
+  function renderRow() {
+    return render(
+      <View>
+        <ListItemEnter index={3} enabled>
+          <Text>row</Text>
+        </ListItemEnter>
+      </View>,
+    );
+  }
+
+  it("Android では enabled でも entering のラッパーで包まず、子をそのまま描画する", () => {
+    mutablePlatform.OS = "android";
+    const { container } = renderRow();
+    expect(screen.getByText("row").parentElement).toBe(container.firstChild);
+  });
+
+  it("iOS では今までどおり entering のラッパーで包む", () => {
+    mutablePlatform.OS = "ios";
+    const { container } = renderRow();
+    const wrapper = screen.getByText("row").parentElement;
+    expect(wrapper).not.toBe(container.firstChild);
+    expect(wrapper?.parentElement).toBe(container.firstChild);
+  });
+
+  it("マウントした時点の OS で決める (Android でマウントした行は後から包み直さない)", () => {
+    mutablePlatform.OS = "android";
+    const { container, rerender } = renderRow();
+    mutablePlatform.OS = "ios";
+    rerender(
+      <View>
+        <ListItemEnter index={3} enabled>
+          <Text>row</Text>
+        </ListItemEnter>
+      </View>,
+    );
+    expect(screen.getByText("row").parentElement).toBe(container.firstChild);
   });
 });

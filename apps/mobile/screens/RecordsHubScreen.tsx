@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View, StyleSheet, Platform, useWindowDimensions } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -10,6 +10,15 @@ import type { RecordsSegment, TabParamList } from "@/navigation/types";
 import { colors } from "@/constants/theme";
 
 type Props = BottomTabScreenProps<TabParamList, "Records">;
+
+/**
+ * iPadOS 26 の幅の広い画面では、ネイティブのタブバーが画面の上部に浮かぶ (下端のバーではない)。
+ * ホーム・目標・アカウントは ScrollView の contentInsetAdjustmentBehavior で OS が余白を足すが、
+ * この画面の切り替えはスクロールしないので、バーの下端 (画面の上端から約 77pt) に余白を足す
+ * (iPad Pro 13 の縦で実測。iPhone と iPad の狭い画面ではバーは下にあるので足さない)
+ */
+const TOP_TAB_BAR_BOTTOM_EDGE = 84;
+const TOP_TAB_BAR_MIN_WIDTH = 700;
 
 /**
  * 記録タブ
@@ -24,6 +33,10 @@ type Props = BottomTabScreenProps<TabParamList, "Records">;
  */
 export const RecordsHubScreen: React.FC<Props> = ({ route, navigation }) => {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const hasTopTabBar = Platform.OS === "ios" && Platform.isPad && width >= TOP_TAB_BAR_MIN_WIDTH;
+  const segmentPaddingTop = hasTopTabBar ? Math.max(8, TOP_TAB_BAR_BOTTOM_EDGE - insets.top) : 8;
   const [segment, setSegment] = useState<RecordsSegment>(route.params?.segment ?? "competitions");
 
   const requestedSegment = route.params?.segment;
@@ -40,7 +53,7 @@ export const RecordsHubScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <View style={styles.segmentWrap}>
+      <View style={[styles.segmentWrap, { paddingTop: segmentPaddingTop }]}>
         <SegmentedControl
           testID="records-segment"
           value={segment}

@@ -24,12 +24,15 @@
 
 import { act, fireEvent, render } from "@testing-library/react";
 import React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import jaMessages from "@apps/shared/messages/ja.json";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TeamMembershipWithUser } from "@swim-hub/shared/types";
 
 const mocks = vi.hoisted(() => ({
   teams: [] as unknown[],
+  /** useTeamsQuery の取得状態 (X-02: 再取得の失敗・一覧を取得済みか) */
+  teamsQueryState: { isError: false, error: null as unknown, hasTeamsData: true },
   refetch: vi.fn(),
   focusRefresh: null as null | (() => void),
   // 切替シートの「閉じ終わった」通知。テストが好きなタイミングで呼ぶ
@@ -51,8 +54,7 @@ vi.mock("@apps/shared/hooks/queries/teams", () => ({
   useTeamsQuery: () => ({
     teams: mocks.teams,
     isLoading: false,
-    isError: false,
-    error: null,
+    ...mocks.teamsQueryState,
     refetch: mocks.refetch,
   }),
 }));
@@ -194,6 +196,7 @@ function renderScreen(params?: ScreenProps["route"]["params"]) {
 describe("TeamsScreen — 最後に開いたチームを表示するチームタブ", () => {
   beforeEach(async () => {
     mocks.teams = [];
+    mocks.teamsQueryState = { isError: false, error: null, hasTeamsData: true };
     mocks.focusRefresh = null;
     mocks.switcherOnClosed = null;
     mocks.refetch.mockResolvedValue(undefined);
@@ -396,5 +399,51 @@ describe("TeamsScreen — 最後に開いたチームを表示するチームタ
 
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: teamKeys.detail("team-beta") });
+  });
+});
+
+// =============================================================================
+// X-02 (Android のオフライン): チーム未所属の人がオフラインで開いたとき、全画面エラーにしない。
+// 空の一覧を取得済み (hasTeamsData) なら、所属なしの画面 (作成・参加) と「前回読み込んだ内容」の帯を出す。
+// 一度も取れていないときだけ全画面エラーにする
+// =============================================================================
+describe("TeamsScreen — チーム未所属でオフラインのとき (X-02)", () => {
+  const FETCH_FAILED = jaMessages.teams.mobile.fetchListFailed;
+  const STALE_OFFLINE = jaMessages.common.staleData.offline;
+
+  beforeEach(async () => {
+    mocks.teams = [];
+    mocks.refetch.mockResolvedValue(undefined);
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await useTeamViewStore.persist.rehydrate();
+    useTeamViewStore.setState({ lastTeamId: null, byTeam: {} });
+    onlineManager.setOnline(false);
+  });
+
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it("空の一覧を取得済みなら、再取得に失敗しても全画面エラーにせず、作成・参加と帯を出す", () => {
+    mocks.teamsQueryState = { isError: true, error: new TypeError("fetch failed: java.net.UnknownHostException"), hasTeamsData: true };
+    const { container } = renderScreen();
+    expect(container.textContent).not.toContain(FETCH_FAILED);
+    expect(container.querySelector('[testid="teams-empty-cta-create"]')).not.toBeNull();
+    expect(container.textContent).toContain(STALE_OFFLINE);
+  });
+
+  it("オフラインで再取得がまだ失敗していなくても、空の一覧を取得済みなら帯を出す", () => {
+    mocks.teamsQueryState = { isError: false, error: null, hasTeamsData: true };
+    const { container } = renderScreen();
+    expect(container.querySelector('[testid="teams-empty-cta-create"]')).not.toBeNull();
+    expect(container.textContent).toContain(STALE_OFFLINE);
+  });
+
+  it("一度も取得できていない (hasTeamsData=false) なら、今までどおり全画面エラー", () => {
+    mocks.teamsQueryState = { isError: true, error: new TypeError("Network request failed"), hasTeamsData: false };
+    const { container } = renderScreen();
+    expect(container.textContent).toContain(FETCH_FAILED);
+    expect(container.querySelector('[testid="teams-empty-cta-create"]')).toBeNull();
+    expect(container.textContent).not.toContain(STALE_OFFLINE);
   });
 });

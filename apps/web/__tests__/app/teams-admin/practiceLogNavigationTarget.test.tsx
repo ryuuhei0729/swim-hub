@@ -20,7 +20,7 @@
  * これにより jsdom OOM の実績がある TimeInputModal (TimeInputModal.tsx, 前スプリント)
  * のパターンには該当しないと判断した。
  *
- * 保存フローは supabase.rpc("replace_practice_logs") を叩く。DB書き込みの正当性
+ * 保存フローは supabase.rpc("save_team_practice_logs") を叩く。DB書き込みの正当性
  * (RPC payload の中身) はこのスプリントのスコープ外 (Sprint Contract に含まれない)
  * のため、rpc は resolve するだけの最小フェイクにとどめ、遷移先のみを検証する。
  */
@@ -131,7 +131,7 @@ describe("PracticeLogClient — 遷移先 (V-05: 保存成功後 / V-06: 戻る�
 
       await waitFor(() => {
         expect(mocks.rpc).toHaveBeenCalledWith(
-          "replace_practice_logs",
+          "save_team_practice_logs",
           expect.objectContaining({ p_practice_id: "practice-1" }),
         );
       });

@@ -41,6 +41,8 @@ export const OnboardingProfile: React.FC<OnboardingProfileProps> = ({
   });
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  /** 生年月日に「存在しない日付」・範囲外などのエラーが出ているか (新規登録画面と同じ。空欄はエラーではない) */
+  const [birthdayHasError, setBirthdayHasError] = useState(false);
 
   // name が email 由来のときはスキップ不可
   const nameIsEmail = validateDisplayName(formData.name).reason === "email";
@@ -69,6 +71,10 @@ export const OnboardingProfile: React.FC<OnboardingProfileProps> = ({
       setError(
         displayNameErrorMessage(t, nameResult.reason ?? "empty", "onboarding.step2.validation.nameRequired"),
       );
+      return;
+    }
+    if (birthdayHasError) {
+      setError(t("auth.validation.birthdayInvalid"));
       return;
     }
     setIsSaving(true);
@@ -156,6 +162,7 @@ export const OnboardingProfile: React.FC<OnboardingProfileProps> = ({
         label={t("onboarding.step2.birthdayLabelOptional")}
         value={formData.birthday}
         onChange={(date) => setFormData((prev) => ({ ...prev, birthday: date }))}
+        onErrorChange={setBirthdayHasError}
         disabled={isSaving}
       />
 

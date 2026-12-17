@@ -117,3 +117,60 @@ describe("isNetworkError", () => {
     expect(isNetworkError(new Error("boom"))).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// HOME-41 / CMP-31 / X-02 (Android): Android の expo/fetch (OkHttp) は Java の例外名が入った文言で失敗する。
+// これを通信エラーと判定しないと、オフライン起動でオンボーディングが出たり、保存の途中で通信が切れたときに
+// 「セッションが見つかりません」と出たりする。iOS の既存の文言の判定は変えない
+// ---------------------------------------------------------------------------
+describe("getNetworkErrorKind — Android の通信エラー", () => {
+  it.each([
+    "fetch failed: java.net.ConnectException: Failed to connect to localhost/127.0.0.1:54321",
+    "java.net.UnknownHostException: Unable to resolve host \"example.supabase.co\": No address associated with hostname",
+    "Unable to resolve host \"example.supabase.co\": No address associated with hostname",
+    "java.net.SocketException: Software caused connection abort",
+    "Software caused connection abort",
+    "java.net.ConnectException: Failed to connect to /10.0.2.2:54321",
+    // expo/fetch が Java の例外名を付けずに返すとき
+    "fetch failed: Failed to connect to localhost/127.0.0.1:54321",
+    "TypeError: fetch failed",
+  ])("「%s」は network", (message) => {
+    expect(getNetworkErrorKind(new TypeError(message))).toBe("network");
+    expect(getNetworkErrorKind(message)).toBe("network");
+  });
+
+  it.each([
+    "java.net.SocketTimeoutException: timeout",
+    "fetch failed: java.net.SocketTimeoutException: failed to connect to example.supabase.co/1.2.3.4 (port 443) after 10000ms",
+  ])("「%s」は timeout (network より先に見る)", (message) => {
+    expect(getNetworkErrorKind(new TypeError(message))).toBe("timeout");
+  });
+
+  it("auth-js の AuthRetryableFetchError (status 0) に包まれた Android の失敗も network", () => {
+    const err = Object.assign(
+      new Error("fetch failed: java.net.ConnectException: Failed to connect to localhost/127.0.0.1:54321"),
+      { name: "AuthRetryableFetchError", status: 0 },
+    );
+    expect(getNetworkErrorKind(err)).toBe("network");
+  });
+
+  it("postgrest-js が包んだプレーンオブジェクト (code が空) でも network", () => {
+    expect(
+      getNetworkErrorKind({ message: "TypeError: fetch failed: java.net.UnknownHostException", code: "" }),
+    ).toBe("network");
+  });
+
+  it("サーバーが返した PostgREST エラー (code あり) は、文言に java.net. を含んでも通信エラーにしない", () => {
+    expect(getNetworkErrorKind({ message: "java.net.ConnectException in function", code: "P0001" })).toBeNull();
+  });
+
+  it("iOS の既存の文言の判定は変わらない", () => {
+    expect(getNetworkErrorKind(new TypeError("Network request failed"))).toBe("network");
+    expect(getNetworkErrorKind(new TypeError("Network request timed out"))).toBe("timeout");
+    expect(getNetworkErrorKind(new Error("The Internet connection appears to be offline."))).toBe("network");
+    expect(getNetworkErrorKind(new Error("The network connection was lost."))).toBe("network");
+    expect(getNetworkErrorKind(new TypeError("The request timed out."))).toBe("timeout");
+    expect(getNetworkErrorKind(new Error("Invalid login credentials"))).toBeNull();
+    expect(getNetworkErrorKind(new Error("Auth session missing!"))).toBeNull();
+  });
+});

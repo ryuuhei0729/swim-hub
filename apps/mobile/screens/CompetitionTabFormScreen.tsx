@@ -40,6 +40,7 @@ import { RecordAPI } from "@apps/shared/api/records";
 import { StyleAPI } from "@apps/shared/api/styles";
 import { CompetitionAPI } from "@apps/shared/api/competitions";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
+import { isNetworkError } from "@apps/shared/utils/networkError";
 import { createOrUpdateById } from "@apps/shared/utils/idempotentWrite";
 import { useIOSCalendarSync } from "@/hooks/useIOSCalendarSync";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
@@ -54,6 +55,7 @@ import { ItemTabs } from "@/components/forms/ItemTabs";
 import { StyleChipSelector } from "@/components/forms/StyleChipSelector";
 import { getStyleOption, canRelay } from "@/components/besttime/styleOptions";
 import { isStyleValidForPool } from "@swim-hub/shared/utils/bestTimeInputGrid";
+import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { LapTimeDisplay, getBestTimeForEntry } from "@/components/records";
 import { withGoalSplit } from "@/utils/lapTimeCalculator";
 import { formatBestTimeBadgeText } from "@/components/records/bestTimeForEntry";
@@ -140,6 +142,29 @@ type RecordDraftRow = DraftRecordRow;
 /** 水路で選べる種目だけに絞る (長水路は 25m と 100m 個人メドレーを除く) */
 function stylesForPool(styles: Style[], poolType: number): Style[] {
   return poolType === 1 ? styles.filter((s) => isStyleValidForPool(s.id, 1)) : styles;
+}
+
+/** 自動で入った既定の種目のまま、何も入力していない新しい記録行か (長水路への切り替えで黙って差し替えてよい行) */
+function isUntouchedDefaultRecord(r: RecordDraftRow, defaultStyleId: string): boolean {
+  return (
+    r.styleId === defaultStyleId &&
+    !r.existingRecordId &&
+    r.time === 0 &&
+    r.timeDisplayValue.trim() === "" &&
+    r.note.trim() === "" &&
+    r.reactionTime.trim() === "" &&
+    r.splitTimes.length === 0 &&
+    !r.isRelaying
+  );
+}
+
+/**
+ * 新しい行の既定の種目: 50m 自由形 (短水路・長水路のどちらでも行う)。無ければ、その水路で選べる最初の種目
+ * (web の findDefaultStyleId と同じ)。25m 種目・100m 個人メドレーは長水路で既定にしない
+ */
+function findDefaultStyle(styles: Style[], poolType: number): Style | undefined {
+  const fifty = styles.find((s) => s.distance === 50 && toStyleCode(s.style) === "Fr");
+  return fifty ?? stylesForPool(styles, poolType)[0] ?? styles[0];
 }
 
 function createEmptyEntry(): EntryDraftRow {
@@ -395,6 +420,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
   // 起きず preventRemove が更新されない。state で持つことで変化が確実に再レンダーへ反映される。
   const [isSaved, setIsSaved] = useState(false);
 
+  // フォームを開いた時点で読み込んだ自分のエントリー id (保存で消してよい範囲)
+  const loadedEntryIdsRef = useRef<string[]>([]);
+
   // ---- 未保存変更スナップショット ----
   const snapshotRef = useRef<{
     date: string; endDate: string; title: string; place: string;
@@ -503,7 +531,8 @@ export const CompetitionTabFormScreen: React.FC = () => {
         if (stylesData.length > 0) {
           // 直前の length > 0 チェックにより、同一スコープ・同一配列の
           // 先頭要素アクセスであることが保証される (Doctrine 2.6)
-          const defaultStyleId = String(stylesData[0]!.id);
+          // 長水路の大会では、長水路で行わない種目 (25m・100m 個人メドレー) を既定にしない
+          const defaultStyleId = String((findDefaultStyle(stylesData, poolTypeRef.current) ?? stylesData[0]!).id);
           defaultEntryStyleIdRef.current = defaultStyleId;
           // 計測結果を入れる記録行の種目は自動選択しない (利用者が選ぶ)
           const recordDefaultStyleId = timerHandoffId ? "" : defaultStyleId;
@@ -553,7 +582,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
         setLoadingExisting(true);
         const {
           data: { user },
+          error: getUserError,
         } = await supabase.auth.getUser();
+        // 通信が切れて getUser が失敗したときは「セッションが無い」ではなく通信エラーとして扱う
+        if (getUserError && isNetworkError(getUserError)) throw getUserError;
         if (!user) throw new Error(t("auth.errorMap.sessionNotFound"));
 
         // 大会データ取得
@@ -612,6 +644,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
               }))
             : [createEmptyEntry()];
         setEntries(initialEntries);
+        loadedEntryIdsRef.current = userEntries.map((e) => e.id);
         // Sprint Contract D9: targetEntryId (entries.id) に対応する行の項目タブを開く。
         // 未指定・該当行なしのときは resolveInitialEntryTabIndex が先頭 (0) を返す
         // (既存呼び出し元の非退行、および他端末での直前削除等のフォールバック)。
@@ -667,7 +700,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
       } catch (error) {
         if (!isMounted) return;
         console.error("大会取得エラー:", error);
-        Alert.alert(t("common.error"), t("competition.mobile.fetchFailed"));
+        Alert.alert(
+          t("common.error"),
+          toUserFacingMessage(error, t("competition.mobile.fetchFailed")),
+        );
         navigation.goBack();
       } finally {
         if (isMounted) setLoadingExisting(false);
@@ -942,6 +978,37 @@ export const CompetitionTabFormScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timerHandoffId, timerDraftRequestId, subscriptionSettled]);
 
+  // ---- 長水路の大会: 自動で入った既定の種目が長水路で行わない種目なら、行える最初の種目に差し替える ----
+  // 種目一覧の取得より後に水路 (既存の大会の pool_type・利用者の切り替え) が決まると、一覧の先頭 (25m 自由形) が
+  // 既定のまま残るため。何も入力していない新しい行だけを差し替え、保存済みの行・入力済みの行は書き換えない。
+  // スナップショットも同じ行を差し替える (未保存の変更と誤判定しない)
+  useEffect(() => {
+    if (poolType !== 1 || swimStyles.length === 0) return;
+    const oldDefault = defaultEntryStyleIdRef.current;
+    if (!oldDefault || isStyleValidForPool(Number(oldDefault), 1)) return;
+    const first = findDefaultStyle(swimStyles, 1);
+    if (!first || !isStyleValidForPool(first.id, 1)) return;
+    const newId = String(first.id);
+    defaultEntryStyleIdRef.current = newId;
+    const swapEntries = (rows: EntryDraftRow[]) =>
+      rows.map((r) =>
+        !r.existingEntryId && r.styleId === oldDefault && isDefaultUntouchedEntry(r, oldDefault)
+          ? { ...r, styleId: newId }
+          : r,
+      );
+    const swapRecords = (rows: RecordDraftRow[]) =>
+      rows.map((r) => (isUntouchedDefaultRecord(r, oldDefault) ? { ...r, styleId: newId } : r));
+    setEntries(swapEntries);
+    setRecords(swapRecords);
+    if (snapshotRef.current) {
+      snapshotRef.current = {
+        ...snapshotRef.current,
+        entries: swapEntries(snapshotRef.current.entries),
+        records: swapRecords(snapshotRef.current.records),
+      };
+    }
+  }, [poolType, swimStyles]);
+
   // ---- 日付変更時: エントリータブ表示制御 ----
   useEffect(() => {
     if (activeTab === "entry" && !isEntryTabVisible(date)) {
@@ -1163,6 +1230,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
       if (isSkippableEntryRow(entry)) return;
       if (!entry.styleId) {
         newErrors[`style-${index}`] = t("competition.entry.selectStyleRequired");
+      } else if (poolType === 1 && !entry.existingEntryId && !isStyleValidForPool(Number(entry.styleId), 1)) {
+        // 長水路で行わない種目 (25m・100m 個人メドレー) は新しく保存させない
+        newErrors[`style-${index}`] = t("forms.competition.longCourseStyleInvalid");
       }
       // blur を経ずに保存された場合の解釈不能な形式を確定拒否する
       const rawTime = entry.entryTimeDisplayValue.trim();
@@ -1195,7 +1265,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
     }
     setEntryErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [entries, showEntryTab, t, opensExistingCompetitionForEntry, isSkippableEntryRow]);
+  }, [entries, showEntryTab, t, opensExistingCompetitionForEntry, isSkippableEntryRow, poolType]);
 
   // ---- レコードタブ バリデーション (空→valid) ----
   const validateRecordTab = useCallback((): boolean => {
@@ -1214,6 +1284,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
       const errorCountBefore = Object.keys(newErrors).length;
       if (!record.styleId) {
         newErrors[`style-${index}`] = t("recordMobile.form.styleRequired");
+      } else if (poolType === 1 && !record.existingRecordId && !isStyleValidForPool(Number(record.styleId), 1)) {
+        // 長水路で行わない種目 (25m・100m 個人メドレー) は新しく保存させない
+        newErrors[`style-${index}`] = t("forms.competition.longCourseStyleInvalid");
       }
       // blur を経ずに保存された場合の解釈不能な形式を確定拒否する
       const rawTime = record.timeDisplayValue.trim();
@@ -1244,7 +1317,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
     // (開かないと保存を押しても何も起きないように見える)
     if (firstErrorIndex !== undefined) setActiveRecordIndex(firstErrorIndex);
     return Object.keys(newErrors).length === 0;
-  }, [records, showRecordTab, swimStyles, t]);
+  }, [records, showRecordTab, swimStyles, t, poolType]);
 
   // ---- 全タブ横断バリデーション ----
   const validateAll = useCallback((): boolean => {
@@ -1492,7 +1565,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
       if (savedCompetitionId && showEntryTab) {
         const {
           data: { user },
+          error: getUserError,
         } = await supabase.auth.getUser();
+        // 保存の途中で通信が切れたときは「セッションが無い」ではなく通信エラーとして扱う
+        if (getUserError && isNetworkError(getUserError)) throw getUserError;
         if (!user) throw new UserFacingError(t("auth.errorMap.sessionNotFound"));
 
         // 既存エントリー取得 (衝突解決用)
@@ -1516,10 +1592,14 @@ export const CompetitionTabFormScreen: React.FC = () => {
           if (Number.isInteger(sid) && sid > 0) relayByStyleId.set(sid, e.isRelaying);
         }
 
+        // 削除してよいのは、フォームを開いた時点で読み込んだエントリーのうち画面で外したものだけ。
+        // 開いた後に管理者が代理で足したエントリーは、外していないので消さない (OPS-27)
+        const loadedEntryIds = loadedEntryIdsRef.current;
         const { creates, updates, deletes } = resolveEntryMutations(
           formEntries,
           existingEntryList,
           isEditMode,
+          loadedEntryIds,
         );
 
         for (const update of updates) {
@@ -1628,8 +1708,55 @@ export const CompetitionTabFormScreen: React.FC = () => {
           }
         }
 
-        // INSERT: recordDiff.creates に含まれるドラフト ID を持つレコードを新規作成
+        // INSERT の直前に、同じ人・同じ大会・同じ種目の記録を取り直す。フォームを開いた後に
+        // 別の経路 (チーム管理者の代理入力など) で作られた記録があれば、2件目を作らずその記録を更新する。
+        // フォームを開いた時点で読み込んだ記録・保存済みの記録は使わない
         const createRecordSet = new Set(recordDiff.creates);
+        // 取り直しで既存の記録に割り当てた行 (フォームにスプリットが無ければ、既存のスプリットは残す)
+        const refetchedDraftIds = new Set<string>();
+        const pendingCreates = validRecords.filter(
+          (r) => createRecordSet.has(r.draftId) && !createdRecordIdsRef.current.has(r.draftId),
+        );
+        if (pendingCreates.length > 0) {
+          const knownIds = new Set<string>([
+            ...snapshotExistingRecordIds,
+            ...Array.from(createdRecordIdsRef.current.values()),
+            // 前回の保存で応答だけ失われた作りかけの記録 (行ごとに採番した id) も、別の行に割り当てない
+            ...Array.from(draftRecordIdsRef.current.values()),
+          ]);
+          // 読み込み時と同じく getRecords() (自分の記録) を取り直して、この大会のものだけ使う
+          const freshRecords = (await new RecordAPI(supabase).getRecords()).filter(
+            (r) => r.competition_id === savedCompetitionId && !knownIds.has(r.id),
+          );
+          // リレーの脚の記録 (relay_record_legs が指す records) は個人の記録ではないので使わない
+          const legRecordIds = new Set<string>();
+          // 割り当て候補 (新規行と同じ種目の記録) だけを調べる
+          const pendingStyleIds = new Set(pendingCreates.map((r) => parseInt(r.styleId)));
+          const candidateIds = freshRecords.filter((r) => pendingStyleIds.has(r.style_id)).map((r) => r.id);
+          if (candidateIds.length > 0) {
+            const { data: legRows, error: legError } = await supabase
+              .from("relay_record_legs")
+              .select("record_id")
+              .in("record_id", candidateIds);
+            if (legError) throw legError;
+            for (const leg of (legRows ?? []) as Array<{ record_id: string | null }>) {
+              if (leg.record_id) legRecordIds.add(leg.record_id);
+            }
+          }
+          const claimed = new Set<string>();
+          for (const record of pendingCreates) {
+            const match = freshRecords.find(
+              (r) =>
+                r.style_id === parseInt(record.styleId) && !legRecordIds.has(r.id) && !claimed.has(r.id),
+            );
+            if (!match) continue;
+            claimed.add(match.id);
+            createdRecordIdsRef.current.set(record.draftId, match.id);
+            refetchedDraftIds.add(record.draftId);
+          }
+        }
+
+        // INSERT: recordDiff.creates に含まれるドラフト ID を持つレコードを新規作成
         for (let idx = 0; idx < validRecords.length; idx++) {
           const record = validRecords[idx];
           if (!record) continue; // idx < validRecords.length なので理論上ここに来ないが防御的に扱う
@@ -1665,7 +1792,10 @@ export const CompetitionTabFormScreen: React.FC = () => {
           registeredNew = true;
           const validSplitTimes = buildValidSplitTimes(record.splitTimes, record.styleId, swimStyles);
           // 作成済みの記録を再保存するときは、スプリットを全部消した場合も空配列で置き換える
-          if (savedRecord && (validSplitTimes.length > 0 || alreadyCreatedId)) {
+          if (
+            savedRecord &&
+            (validSplitTimes.length > 0 || (alreadyCreatedId && !refetchedDraftIds.has(record.draftId)))
+          ) {
             await replaceSplitTimesMutation.mutateAsync({
               recordId: savedRecord.id,
               splitTimes: validSplitTimes,
@@ -1877,7 +2007,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
 
   // ---- エントリー操作 ----
   const addEntry = useCallback(() => {
-    const firstStyle = swimStyles.length > 0 ? swimStyles[0] : null;
+    const firstStyle = findDefaultStyle(swimStyles, poolTypeRef.current) ?? null;
     setEntries((prev) => {
       const next = [
         ...prev,
@@ -1987,7 +2117,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
 
   // ---- レコード操作 ----
   const addRecord = useCallback(() => {
-    const firstStyle = swimStyles.length > 0 ? swimStyles[0] : null;
+    const firstStyle = findDefaultStyle(swimStyles, poolTypeRef.current) ?? null;
     setRecords((prev) => {
       const next = [
         ...prev,
@@ -2058,6 +2188,13 @@ export const CompetitionTabFormScreen: React.FC = () => {
   // updateEntry/updateRecord で state を更新する前に (＝この関数呼び出しの時点で
   // まだ styleId が書き換わっていない entries/records を使って) 相手の draftId を
   // 計算してから、その後で更新系の呼び出しを行う。
+  // 種目を変えた先がリレー (引き継ぎ) 不可の種目 (100m 背泳ぎなど) なら is_relaying を false に戻す。
+  // 戻さないと、トグルが見えないまま true が保存され「R」が付く (CMP-18。web の大会フォームも同じ規則)
+  const relayResetFor = (styleId: string): { isRelaying?: false } => {
+    const option = styleId ? getStyleOption(Number(styleId)) : undefined;
+    return option != null && canRelay(option) ? {} : { isRelaying: false };
+  };
+
   const handleEntryStyleChange = useCallback(
     (draftId: string, styleId: string) => {
       const current = entries.find((e) => e.draftId === draftId);
@@ -2067,9 +2204,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
       const linkedRecordDraftId = findLinkedRowDraftId(entries, draftId, records);
       // 種目を変えたら入力中のエントリータイムは捨てる (別種目のタイムが
       // そのまま残ると誤ったエントリーになるため。ユーザー裁定: 消してよい)
-      updateEntry(draftId, { styleId, entryTime: 0, entryTimeDisplayValue: "" });
+      updateEntry(draftId, { styleId, entryTime: 0, entryTimeDisplayValue: "", ...relayResetFor(styleId) });
       if (linkedRecordDraftId) {
-        updateRecord(linkedRecordDraftId, { styleId });
+        updateRecord(linkedRecordDraftId, { styleId, ...relayResetFor(styleId) });
       }
       // 種目を選んだら、その行の「種目を選択してください」を消す (次の保存まで残っていた)
       if (styleId) {
@@ -2132,8 +2269,12 @@ export const CompetitionTabFormScreen: React.FC = () => {
           text: t("common.ok"),
           onPress: () => {
             setPoolType(value);
-            setEntries((prev) => prev.map((e) => (isInvalid(e.styleId) ? { ...e, styleId: "" } : e)));
-            setRecords((prev) => prev.map((r) => (isInvalid(r.styleId) ? { ...r, styleId: "" } : r)));
+            setEntries((prev) =>
+              prev.map((e) => (isInvalid(e.styleId) ? { ...e, styleId: "", isRelaying: false } : e)),
+            );
+            setRecords((prev) =>
+              prev.map((r) => (isInvalid(r.styleId) ? { ...r, styleId: "", isRelaying: false } : r)),
+            );
           },
         },
       ]);
@@ -2155,9 +2296,9 @@ export const CompetitionTabFormScreen: React.FC = () => {
   const handleRecordStyleChange = useCallback(
     (draftId: string, styleId: string) => {
       const linkedEntryDraftId = findLinkedRowDraftId(records, draftId, entries);
-      updateRecord(draftId, { styleId });
+      updateRecord(draftId, { styleId, ...relayResetFor(styleId) });
       if (linkedEntryDraftId) {
-        updateEntry(linkedEntryDraftId, { styleId });
+        updateEntry(linkedEntryDraftId, { styleId, ...relayResetFor(styleId) });
       }
     },
     [updateRecord, updateEntry, records, entries],
@@ -2712,6 +2853,7 @@ export const CompetitionTabFormScreen: React.FC = () => {
                       userId: authUser.id,
                       competitionId: resolvedCompetitionId,
                       styleId: Number(entry.styleId),
+                      isRelaying: entry.isRelaying,
                     })
                   : null;
               return (

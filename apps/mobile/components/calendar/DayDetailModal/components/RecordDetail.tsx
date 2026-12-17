@@ -150,7 +150,10 @@ export const RecordCard: React.FC<{
     }
 
     setShareData({
-      competitionName: competitionName || t("dashboard.competition.defaultName"),
+      // 大会に紐づかない一括入力の記録 (大会名も日付も無い) は、「大会」ではなく「一括入力」と出す
+      competitionName:
+        competitionName ||
+        (competitionDateRaw ? t("dashboard.competition.defaultName") : t("competition.client.bulkInputLabel")),
       date: competitionDateRaw ? formatDate(competitionDateRaw, "long", locale) : "",
       place: place || "",
       poolType: poolTypeNum === 1 ? "long" : "short",

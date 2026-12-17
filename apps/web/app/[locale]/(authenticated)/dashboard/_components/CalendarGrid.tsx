@@ -240,20 +240,21 @@ export default function CalendarGrid({
                         >
                           <span className="mr-1"></span>
                           <span className="hidden sm:inline font-medium">
-                            {item.type === "record" && item.metadata?.record?.is_relaying ? (
+                            {item.type === "record" && item.metadata?.has_relaying_record ? (
                               <>
+                                {/* R は先頭に置く (末尾だと truncate で題名と一緒に切れる) */}
+                                <span className="font-bold text-red-600 mr-1">R</span>
                                 {displayTitle}
-                                <span className="font-bold text-red-600 ml-1">R</span>
                               </>
                             ) : (
                               displayTitle
                             )}
                           </span>
                           <span className="sm:hidden font-medium">
-                            {item.type === "record" && item.metadata?.record?.is_relaying ? (
+                            {item.type === "record" && item.metadata?.has_relaying_record ? (
                               <>
+                                <span className="font-bold text-red-600 mr-1">R</span>
                                 {displayTitle.split(":")[0] || displayTitle}
-                                <span className="font-bold text-red-600 ml-1">R</span>
                               </>
                             ) : (
                               displayTitle.split(":")[0] || displayTitle

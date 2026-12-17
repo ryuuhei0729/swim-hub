@@ -1509,6 +1509,10 @@ export type Database = {
         Args: { p_ip_hash: string; p_usage_date: string };
         Returns: { allowed: boolean; remaining: number }[];
       };
+      save_team_practice_logs: {
+        Args: { p_delete_log_ids?: string[]; p_logs: Json; p_practice_id: string };
+        Returns: Json;
+      };
       set_google_refresh_token: {
         Args: { p_token: string; p_user_id: string };
         Returns: undefined;

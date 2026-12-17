@@ -34,6 +34,12 @@ import { teamKeys, practiceKeys } from "@apps/shared/hooks/queries/keys";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
+import {
+  computeTeamPracticeLogDiff,
+  type TeamPracticeLogPayload,
+} from "@apps/shared/utils/teamPracticeLogDiff";
+import type { Json } from "@apps/shared/types/supabase-schema";
+import { randomUUID } from "expo-crypto";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { formatTime } from "@/utils/formatters";
@@ -80,7 +86,7 @@ function timeCellKey(userId: string, setNumber: number, repNumber: number): stri
 
 type NavProps = NativeStackNavigationProp<MainStackParamList>;
 
-/** RN には crypto.randomUUID がないため簡易 ID 生成（クライアント内のみで使用） */
+/** RN には crypto.randomUUID がないため簡易 ID 生成（メニューのキー用。クライアント内のみで使用） */
 let idCounter = 0;
 function genId(): string {
   idCounter += 1;
@@ -107,24 +113,15 @@ interface PracticeMenu {
   circleSec: number | "";
   note: string;
   tags: PracticeTag[];
+  /**
+   * 既存ログから復元したメニューだけが持つ、読み込み時のサークル欄 (分:秒)。
+   * 欄を触っていなければ、保存時のサークルは読み込んだ値 (0 / null) のまま送る (OPS-12)
+   */
+  loadedCircleKey?: string;
   /** 対象ユーザー（user_id）リスト */
   targetUserIds: string[];
   /** user_id → タイムエントリ配列 */
   times: Record<string, MemberTimeEntry[]>;
-}
-
-/** RPC へ渡す各ログ（user_id 代理指定） */
-interface ReplaceLogData {
-  user_id: string;
-  style: string;
-  swim_category: SwimCategory;
-  rep_count: number;
-  set_count: number;
-  distance: number;
-  circle: number | null;
-  note: string;
-  practice_times: Array<{ set_number: number; rep_number: number; time: number }>;
-  tag_ids: string[];
 }
 
 interface PracticeInfo {
@@ -153,13 +150,37 @@ interface ExistingPracticeLog {
   }[] | null;
 }
 
+/** 読み込んだ既存ログを、差分計算の比較元 (RPC に送る形) にする */
+function toLoadedPayload(log: ExistingPracticeLog): TeamPracticeLogPayload {
+  return {
+    id: log.id,
+    user_id: log.user_id,
+    style: toStyleCode(log.style) ?? log.style,
+    swim_category: log.swim_category || "Swim",
+    distance: log.distance,
+    rep_count: log.rep_count,
+    set_count: log.set_count,
+    circle: log.circle,
+    note: log.note,
+    tag_ids: (log.practice_log_tags ?? [])
+      .map((plt) => plt.practice_tags?.id)
+      .filter((id): id is string => !!id),
+    practice_times: (log.practice_times ?? []).map((pt) => ({
+      set_number: pt.set_number,
+      rep_number: pt.rep_number,
+      time: pt.time,
+    })),
+  };
+}
+
 /**
  * チーム練習記録の一括代理入力画面（管理者専用 / Web 完全パリティ）
  * - メニュー（セット）ごとに対象メンバーを複数選択し、メンバー×メニューでタイム入力
- * - replace_practice_logs RPC で全削除→再挿入（各ログに user_id を代理指定）
- * - 編集モード（既存ログをグループ化してロード → replace セマンティクス）
+ * - save_team_practice_logs RPC で差分保存（変えたログだけを id 指定で送り、外した人のログだけを削除する）
+ * - 編集モード（既存ログをメモ・タグ・サークルまで含めてグループ化してロード）
+ * - 除名者・非泳者・保護者のログは編集の範囲外 (触らず、件数だけ注記する)
  *
- * RPC 本体は DB 側で admin/所有権/メンバー認可ガードを持つ（20260618000000_secure_replace_practice_logs）。
+ * RPC 本体は DB 側で admin/メンバー認可ガードを持つ（20261217000000_save_team_practice_logs）。
  * 画面側の admin 再判定は UX（早期エラー表示）+ 多層防御として保持する。
  */
 export const TeamPracticeLogBulkFormScreen: React.FC = () => {
@@ -190,7 +211,12 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
 
   // メンバー選択候補（非泳者を除外）。isCurrentUserAdmin 判定・氏名解決には
   // 生の members を使い続け、候補提示の直前だけこの配列を使う (PM 裁定 R4)。
-  const memberSelectCandidates = useMemo(() => excludeNonSwimmers(members), [members]);
+  // 代理入力で編集できる範囲 = いまチームに居る泳者 (非泳者・保護者は除く)。
+  // 除名した人 (members に居ない人)・非泳者・保護者のログはメニューに入れず、保存でも触らない (OPS-43・OPS-47)
+  const memberSelectCandidates = useMemo(
+    () => excludeNonSwimmers(members).filter((m) => m.role !== "guardian"),
+    [members],
+  );
 
   const [practice, setPractice] = useState<PracticeInfo | null>(null);
   const [menus, setMenus] = useState<PracticeMenu[]>([]);
@@ -207,6 +233,19 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // 既存ログから復元したメニューの ID。編集中に × で消すと保存時に DB のログも消えるため、
   // 中身に関わらず削除確認を出す
   const loadedLogMenuIdsRef = useRef<Set<string>>(new Set());
+  // 開いた時点の、編集できる範囲のログ。差分計算の比較元
+  const loadedPayloadsRef = useRef<TeamPracticeLogPayload[]>([]);
+  // メニュー × 人 ("menuId:userId") → ログ id。既存ログはその id、新しいログは最初の保存で一度だけ採番する。
+  // 保存に失敗しても同じ id で送り直すので、再送で二重に作らない
+  const logIdByMenuUserRef = useRef<Map<string, string>>(new Map());
+  // 既存ログ id → 読み込んだサークル (0 / null を区別して保つ)
+  const originalCircleRef = useRef<Map<string, number | null>>(new Map());
+  // 読み込み時点の編集できる利用者。編集中に別の管理者が非泳者にしても (realtime で members が変わる)、
+  // 読み込んだログを current から落として削除に回さないよう、保存でもこれを使う
+  const editableUserIdsRef = useRef<Set<string>>(new Set());
+  // 編集の範囲外のため、保存で触らないログの件数
+  const [unchangedLogCount, setUnchangedLogCount] = useState(0);
+  const hiddenLogCountAtLoadRef = useRef(0);
 
   // ItemTabs サブタブ化 (個人側 PracticeTabFormScreen と同型)。表示中のメニュー1件のみを
   // レンダリングする。
@@ -275,7 +314,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           circleSec: 30,
           note: "",
           tags: [],
-          // デフォルトの対象は出席者のみ。出席者が 0 人なら空 (ユーザー選択から追加する)
+          // デフォルトの対象は出席した泳者のみ (非泳者・保護者は入れない)。0 人なら空 (ユーザー選択から追加する)
           targetUserIds: present,
           times: {},
         },
@@ -288,7 +327,21 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
       // 古い小文字の値 ("fr") も泳法コードに揃える (PracticeTabFormScreen と同じ。#120)。
       // 揃えないと泳法チップのどれにも一致せず、同じメニューが別のグループに分かれる
       const style = toStyleCode(log.style) ?? log.style;
-      const baseKey = `${style}-${category}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // メモ・タグ・サークルが違うログは別のメニューにする (TEAM-50)。サークルの 0 と null は同じ「空欄」
+      const tagIds = (log.practice_log_tags ?? [])
+        .map((plt) => plt.practice_tags?.id)
+        .filter((id): id is string => !!id)
+        .sort();
+      const baseKey = JSON.stringify([
+        style,
+        category,
+        log.distance,
+        log.rep_count,
+        log.set_count,
+        log.circle ? log.circle : null,
+        log.note ?? "",
+        tagIds,
+      ]);
       // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
       // 2件目を別のメニューにする (web の PracticeLogClient と同じ)。1つにまとめるとタイムが連結されて
       // 1件のログとして保存し直され、Free の件数上限 (1ログ18件) を超えて保存できなくなる
@@ -305,6 +358,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           log.practice_log_tags
             ?.map((plt) => plt.practice_tags)
             .filter((tag): tag is PracticeTag => tag != null) || [];
+        // サークルが 0 / null のログは分・秒の欄を空にする (1分30秒と偽らない)
+        const circleMin = log.circle ? Math.floor(log.circle / 60) : "";
+        const circleSec = log.circle ? log.circle % 60 : "";
         menuGroups.set(key, {
           id: genId(),
           style,
@@ -312,8 +368,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
           distance: log.distance,
           reps: log.rep_count,
           sets: log.set_count,
-          circleMin: log.circle ? Math.floor(log.circle / 60) : 1,
-          circleSec: log.circle ? log.circle % 60 : 30,
+          circleMin,
+          circleSec,
+          loadedCircleKey: `${circleMin}:${circleSec}`,
           note: log.note || "",
           tags,
           targetUserIds: [],
@@ -321,6 +378,8 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         });
       }
       const group = menuGroups.get(key)!;
+      logIdByMenuUserRef.current.set(`${group.id}:${log.user_id}`, log.id);
+      originalCircleRef.current.set(log.id, log.circle);
       if (!group.targetUserIds.includes(log.user_id)) {
         group.targetUserIds.push(log.user_id);
       }
@@ -340,6 +399,8 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // 練習情報・既存ログ・出席をロード
   useEffect(() => {
     if (initializedRef.current) return;
+    // 編集の範囲 (いまチームに居る泳者) が決まってから読む。先に読むと全員が範囲外になる
+    if (membersLoading) return;
     let isMounted = true;
 
     const load = async () => {
@@ -376,16 +437,23 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         }
 
         const practiceData = practiceRes.data as unknown as PracticeInfo;
-        const logs = (logsRes.data || []) as unknown as ExistingPracticeLog[];
+        const allLogs = (logsRes.data || []) as unknown as ExistingPracticeLog[];
         const attendance = (attendanceRes.data || []) as { user_id: string; status: string | null }[];
+        const editableUserIds = new Set(memberSelectCandidates.map((m) => m.user_id));
+        editableUserIdsRef.current = editableUserIds;
+        // 除名者・非泳者・保護者のログは編集の範囲外。メニューに入れず、保存でも触らない
+        const logs = allLogs.filter((log) => editableUserIds.has(log.user_id));
         const present = attendance
-          .filter((a) => a.status === "present")
+          .filter((a) => a.status === "present" && editableUserIds.has(a.user_id))
           .map((a) => a.user_id);
 
         setPractice(practiceData);
         setPresentUserIds(present);
-        setIsEditMode(logs.length > 0);
+        setIsEditMode(allLogs.length > 0);
+        setUnchangedLogCount(allLogs.length - logs.length);
+        hiddenLogCountAtLoadRef.current = allLogs.length - logs.length;
         const builtMenus = buildMenusFromLogs(logs, present);
+        loadedPayloadsRef.current = logs.map(toLoadedPayload);
         setMenus(builtMenus);
         setLoadedMenusJson(JSON.stringify(builtMenus));
         loadedLogMenuIdsRef.current = new Set(logs.length > 0 ? builtMenus.map((m) => m.id) : []);
@@ -403,9 +471,9 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     return () => {
       isMounted = false;
     };
-    // members の取得完了後に再実行させるため members.length も依存に含める (initializedRef で1回のみ)
+    // members の取得完了後に再実行させるため membersLoading・members.length も依存に含める (initializedRef で1回のみ)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, practiceId, teamId, members.length]);
+  }, [supabase, practiceId, teamId, members.length, membersLoading]);
 
   // ---- 未保存の変更の破棄確認 ----
   // キャンセル・スワイプ・ヘッダーの戻るで、全員分の代理入力タイムが確認なしに消えないようにする
@@ -467,14 +535,17 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     );
   }, [scannerHandoffId, scannerHandoff.isLoading, scannerHandoff.isError, scannerResult, t]);
 
-  /** × で消す前に確認するか: 既存ログのメニュー、またはタイム・メモ・タグがあるメニュー */
+  /**
+   * × で消す前に確認するか: 入力途中 (既存ログの無い) メニューで、タイム・メモ・タグがあるとき。
+   * 既存ログのあるメニューは、その場では確認せず、保存時の削除確認 (名前つき) にまとめる
+   */
   const shouldConfirmMenuRemove = (menu: PracticeMenu): boolean =>
-    loadedLogMenuIdsRef.current.has(menu.id) ||
-    Object.values(menu.times).some((entries) =>
+    !loadedLogMenuIdsRef.current.has(menu.id) &&
+    (Object.values(menu.times).some((entries) =>
       entries.some((e) => e.time > 0 || e.displayValue.trim() !== ""),
     ) ||
-    menu.note.trim() !== "" ||
-    menu.tags.length > 0;
+      menu.note.trim() !== "" ||
+      menu.tags.length > 0);
 
   // ---- メニュー操作（Web PracticeLogClient と同ロジック）----
 
@@ -793,96 +864,94 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     }
   };
 
-  // ---- 保存（Web handleSubmit と同フロー：replace_practice_logs RPC）----
-  const handleSubmit = async () => {
-    if (saving || isSaved) return;
+  // ---- 保存（差分保存: save_team_practice_logs RPC）----
+
+  /** メニュー × 人のログ id。既存ログはその id、新しいログは最初に一度だけ採番して以後同じ id を返す */
+  const logIdFor = (menuId: string, userId: string): string => {
+    const key = `${menuId}:${userId}`;
+    const known = logIdByMenuUserRef.current.get(key);
+    if (known) return known;
+    const created = randomUUID();
+    logIdByMenuUserRef.current.set(key, created);
+    return created;
+  };
+
+  /** 画面の内容を、RPC に送る形のログにする (編集できる範囲だけ。空欄/time<=0 のタイムは入れない) */
+  const buildCurrentPayloads = (menusToSave: PracticeMenu[]): TeamPracticeLogPayload[] => {
+    const payloads: TeamPracticeLogPayload[] = [];
+    for (const menu of menusToSave) {
+      // 編集できる範囲 = 読み込み時の利用者 + いま候補に出ている利用者 (メニューに足した人)
+      const isEditable = (userId: string) =>
+        editableUserIdsRef.current.has(userId) || memberSelectCandidates.some((m) => m.user_id === userId);
+      const targetMembers = members.filter(
+        (m) => menu.targetUserIds.includes(m.user_id) && isEditable(m.user_id),
+      );
+      // サークル欄を触っていない既存ログは、読み込んだ値 (0 / null) のまま送る
+      const circleUntouched = menu.loadedCircleKey === `${menu.circleMin}:${menu.circleSec}`;
+      // サークルは分・秒を総秒数に換算（本人入力と統一）。0 秒は未設定として null。
+      const typedCircleSeconds = (Number(menu.circleMin) || 0) * 60 + (Number(menu.circleSec) || 0);
+      for (const member of targetMembers) {
+        const id = logIdFor(menu.id, member.user_id);
+        const originalCircles = originalCircleRef.current;
+        const circle =
+          circleUntouched && originalCircles.has(id)
+            ? (originalCircles.get(id) ?? null)
+            : typedCircleSeconds > 0
+              ? typedCircleSeconds
+              : null;
+        const memberTimes = (menu.times[member.user_id] ?? []).filter((e) => e.time > 0);
+        payloads.push({
+          id,
+          user_id: member.user_id,
+          style: menu.style,
+          swim_category: menu.swimCategory,
+          rep_count: Number(menu.reps) || 1,
+          set_count: Number(menu.sets) || 1,
+          distance: Number(menu.distance) || 100,
+          circle,
+          note: menu.note || null,
+          practice_times: memberTimes.map((e) => ({
+            set_number: e.setNumber,
+            rep_number: e.repNumber,
+            time: e.time,
+          })),
+          tag_ids: menu.tags.map((tag) => tag.id),
+        });
+      }
+    }
+    return payloads;
+  };
+
+  /** 差分を RPC に送って保存する (変更が無ければ RPC は呼ばず、保存済みとして終える) */
+  const persistDiff = async (diff: ReturnType<typeof computeTeamPracticeLogDiff>) => {
     setSaving(true);
-
     try {
-      // フォーカス中のセルは blur (onEndEditing) より先に保存ボタンが押されることがあり、
-      // その場合は入力中の仮の time のままなので、ここで確定し直してから保存する
-      let menusToSave = menus;
-      const focused = focusedCellRef.current;
-      if (focused) {
-        const focusedEntry = menus
-          .find((m) => m.id === focused.menuId)
-          ?.times[focused.userId]?.find(
-            (e) => e.setNumber === focused.setNumber && e.repNumber === focused.repNumber,
-          );
-        if (focusedEntry && focusedEntry.displayValue.trim()) {
-          const { time, displayValue } = parseInput(focusedEntry.displayValue);
-          menusToSave = menus.map((m) =>
-            m.id === focused.menuId
-              ? withCellEntry(m, focused.userId, { ...focusedEntry, time, displayValue })
-              : m,
-          );
-        }
-      }
+      if (diff.upserts.length > 0 || diff.deletes.length > 0) {
+        const { data: result, error: rpcError } = await supabase.rpc("save_team_practice_logs", {
+          p_practice_id: practiceId,
+          p_logs: diff.upserts as unknown as Json,
+          p_delete_log_ids: diff.deletes.map((log) => log.id),
+        });
 
-      // RPC へ渡すログデータを準備（空欄/time<=0 はスキップ）
-      const logsData: ReplaceLogData[] = [];
-      for (const menu of menusToSave) {
-        const targetMembers = members.filter((m) => menu.targetUserIds.includes(m.user_id));
-        for (const member of targetMembers) {
-          const memberTimes = (menu.times[member.user_id] ?? []).filter((e) => e.time > 0);
-          logsData.push({
-            user_id: member.user_id,
-            style: menu.style,
-            swim_category: menu.swimCategory,
-            rep_count: Number(menu.reps) || 1,
-            set_count: Number(menu.sets) || 1,
-            distance: Number(menu.distance) || 100,
-            // サークルは分・秒を総秒数に換算（本人入力と統一）。0 秒は未設定として null。
-            circle:
-              (Number(menu.circleMin) || 0) * 60 + (Number(menu.circleSec) || 0) > 0
-                ? (Number(menu.circleMin) || 0) * 60 + (Number(menu.circleSec) || 0)
-                : null,
-            note: menu.note || "",
-            practice_times: memberTimes.map((e) => ({
-              set_number: e.setNumber,
-              rep_number: e.repNumber,
-              time: e.time,
-            })),
-            tag_ids: menu.tags.map((tag) => tag.id),
-          });
-        }
-      }
-
-      if (logsData.length === 0) {
-        Alert.alert(t("common.error"), t("teamsAdmin.practiceLog.errorAtLeastOne"));
-        setSaving(false);
-        return;
-      }
-
-      // replace_practice_logs: practice_id 配下の全ログを削除してから再挿入（各ログに user_id）
-      const { data: result, error: rpcError } = await supabase.rpc("replace_practice_logs", {
-        p_practice_id: practiceId,
-        p_logs_data: logsData,
-      });
-
-      if (rpcError) {
-        console.error("練習ログ保存エラー:", rpcError);
-        Alert.alert(t("common.error"), t("teamsAdmin.practiceLog.errorSave"));
-        setSaving(false);
-        return;
-      }
-
-      // RPC 結果の正規化。success フラグを確認する。
-      if (result && typeof result === "object") {
-        const r = result as { success?: boolean; error?: string };
-        if ("success" in r && !r.success) {
-          // r.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
-          // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
-          console.error("練習ログ保存エラー:", r.error);
-          // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
-          const isLimitError = typeof r.error === "string" && r.error.includes("PREMIUM_REQUIRED");
+        // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す。
+        // RPC は失敗を例外で返す (全体がロールバックされる)。success: false の戻り値にも備える
+        const failure =
+          rpcError?.message ??
+          (result && typeof result === "object" && !Array.isArray(result) && result.success === false
+            ? String(result.error ?? "")
+            : null);
+        if (failure !== null) {
+          // 生の Postgres エラーはユーザーには表示しない（情報露出対策）
+          console.error("練習ログ保存エラー:", failure);
           Alert.alert(
             t("common.error"),
-            isLimitError
+            failure.includes("PREMIUM_REQUIRED")
               ? t("forms.premium.practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
-              : t("teamsAdmin.practiceLog.errorSave"),
+              : failure.includes("not an active member")
+                ? // 開いている間にメンバーが変わった (保存時点で現役でない人が混ざっていた)
+                  t("teamsAdmin.practiceLog.errorMembersChanged")
+                : t("teamsAdmin.practiceLog.errorSave"),
           );
-          setSaving(false);
           return;
         }
       }
@@ -907,6 +976,68 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async () => {
+    if (saving || isSaved) return;
+
+    // フォーカス中のセルは blur (onEndEditing) より先に保存ボタンが押されることがあり、
+    // その場合は入力中の仮の time のままなので、ここで確定し直してから保存する
+    let menusToSave = menus;
+    const focused = focusedCellRef.current;
+    if (focused) {
+      const focusedEntry = menus
+        .find((m) => m.id === focused.menuId)
+        ?.times[focused.userId]?.find(
+          (e) => e.setNumber === focused.setNumber && e.repNumber === focused.repNumber,
+        );
+      if (focusedEntry && focusedEntry.displayValue.trim()) {
+        const { time, displayValue } = parseInput(focusedEntry.displayValue);
+        menusToSave = menus.map((m) =>
+          m.id === focused.menuId
+            ? withCellEntry(m, focused.userId, { ...focusedEntry, time, displayValue })
+            : m,
+        );
+      }
+    }
+
+    const current = buildCurrentPayloads(menusToSave);
+    // 開いている間に除名された (members から消えた) 人のログは、削除にも書き換えにも回さず、範囲外として触らない
+    // (送ると RPC が拒否して保存全体が失敗する)。「変更されないログ」の件数に数える
+    const currentMemberIds = new Set(members.map((m) => m.user_id));
+    const loadedInScope = loadedPayloadsRef.current.filter((log) => currentMemberIds.has(log.user_id));
+    const droppedCount = loadedPayloadsRef.current.length - loadedInScope.length;
+    setUnchangedLogCount(hiddenLogCountAtLoadRef.current + droppedCount);
+    if (current.length === 0 && loadedInScope.length === 0) {
+      Alert.alert(t("common.error"), t("teamsAdmin.practiceLog.errorAtLeastOne"));
+      return;
+    }
+
+    const diff = computeTeamPracticeLogDiff(loadedInScope, current);
+
+    // 対象から外した人のログは、名前を挙げて確認してから削除する (保存時の1回にまとめる)
+    if (diff.deletes.length > 0) {
+      const names = Array.from(new Set(diff.deletes.map((log) => getMemberName(log.user_id))));
+      Alert.alert(
+        t("teamsAdmin.practiceLog.deleteConfirm.title"),
+        t("teamsAdmin.practiceLog.deleteConfirm.message", {
+          names: names.map((name) => `・${name}`).join("\n"),
+        }),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("teamsAdmin.practiceLog.deleteConfirm.confirmLabel"),
+            style: "destructive",
+            onPress: () => {
+              void persistDiff(diff);
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    await persistDiff(diff);
   };
 
   // ---- 描画 ----
@@ -978,6 +1109,11 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
               <Feather name="map-pin" size={14} color="#6B7280" />
               <Text style={styles.placeText}>{practice.place}</Text>
             </View>
+          ) : null}
+          {unchangedLogCount > 0 ? (
+            <Text style={styles.unchangedLogsNote} testID="team-practice-log-unchanged-note">
+              {t("teamsAdmin.practiceLog.unchangedLogsNote", { count: unchangedLogCount })}
+            </Text>
           ) : null}
           <TimeInputHelp showCarryOver style={{ marginTop: 8 }} />
           {SHOW_TIMESHEET_SCAN_ENTRY && (
@@ -1123,7 +1259,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                       onChange={(v) => updateMenu(menu.id, "circleMin", v)}
                       min={0}
                       step={1}
-                      placeholder="1"
+                      placeholder="--"
                       disabled={saving}
                       accessibilityLabel={t("practice.form.circleMinLabel")}
                       testID="practice-circle-min"
@@ -1137,7 +1273,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                       min={0}
                       max={59}
                       step={10}
-                      placeholder="30"
+                      placeholder="--"
                       disabled={saving}
                       accessibilityLabel={t("practice.form.circleSecLabel")}
                       testID="practice-circle-sec"
@@ -1475,6 +1611,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "600", color: "#374151", marginBottom: 6 },
   required: { color: "#EF4444" },
   hintText: { fontSize: 13, color: "#9CA3AF" },
+  unchangedLogsNote: { fontSize: 12, color: "#6B7280", marginTop: 8, lineHeight: 18 },
   input: {
     borderWidth: 1,
     borderColor: "#D1D5DB",

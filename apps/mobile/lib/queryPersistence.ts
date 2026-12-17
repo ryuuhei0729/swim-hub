@@ -124,7 +124,15 @@ export function createQueryPersistence(store: CacheStore | null): QueryPersisten
         key: CACHE_STORAGE_KEY,
         storage: {
           getItem: (key) => store.getString(key) ?? null,
-          setItem: (key, value) => store.set(key, value),
+          // ログアウトで消した直後は、次のログインで持ち主が決まるまで保存しない。
+          // 保存は非同期 (直列化・スロットル) なので、消す前に始まった保存が遅れて書き込み、
+          // 前のユーザーのキャッシュが端末に残ることがあった (オフラインでログアウトしてすぐ終了すると
+          // 消し直す機会が無く、次に別のユーザーでログインしたとき一瞬見えた)。
+          // 書き込みの直前に確かめるので、遅れた保存は必ず捨てられる
+          setItem: (key, value) => {
+            if (key === CACHE_STORAGE_KEY && writesBlockedAfterClear) return;
+            store.set(key, value);
+          },
           removeItem: (key) => store.remove(key),
         },
         // キャッシュが変わるたびに全体を書き出すので、連続した更新はまとめて1回にする
@@ -134,9 +142,15 @@ export function createQueryPersistence(store: CacheStore | null): QueryPersisten
 
   // 復元が終わる前に「別ユーザーなので消す」を実行すると、消した直後に復元が走って
   // 前のユーザーのデータが戻ってしまう。復元の完了を待てるようにしておく。
+  // clearPersisted のあと、次の bindToUser までは保存を止める (setItem 参照)
+  let writesBlockedAfterClear = false;
   let resolveRestored: () => void = () => {};
+  let isRestored = false;
   const restored = new Promise<void>((resolve) => {
-    resolveRestored = resolve;
+    resolveRestored = () => {
+      isRestored = true;
+      resolve();
+    };
   });
   if (!store) resolveRestored();
 
@@ -145,6 +159,7 @@ export function createQueryPersistence(store: CacheStore | null): QueryPersisten
     markRestored: () => resolveRestored(),
     clearPersisted: () => {
       if (!store) return;
+      writesBlockedAfterClear = true;
       try {
         store.remove(CACHE_STORAGE_KEY);
         store.remove(CACHE_OWNER_KEY);
@@ -154,7 +169,9 @@ export function createQueryPersistence(store: CacheStore | null): QueryPersisten
     },
     bindToUser: async (userId, clearMemoryCache) => {
       if (!store) return;
-      await restored;
+      // 復元が終わっていれば待たずに同期で済ませる (await すると、ログイン直後の最初の描画で
+      // 前のユーザーのキャッシュが見えてしまう)。復元の途中なら、終わってから照合する
+      if (!isRestored) await restored;
       try {
         const owner = store.getString(CACHE_OWNER_KEY);
         if (owner === userId) return;
@@ -165,6 +182,8 @@ export function createQueryPersistence(store: CacheStore | null): QueryPersisten
         store.set(CACHE_OWNER_KEY, userId);
       } catch (error) {
         console.error("キャッシュの持ち主の確認に失敗しました:", error);
+      } finally {
+        writesBlockedAfterClear = false;
       }
     },
   };

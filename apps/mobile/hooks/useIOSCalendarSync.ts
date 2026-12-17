@@ -196,6 +196,23 @@ export const useIOSCalendarSync = (): UseIOSCalendarSyncReturn => {
     [user, supabase, t],
   );
 
+  // チームの予定のタイトルに付けるチーム名。呼び出し元が渡さなくても team_id から引く
+  // (チームの予定は個人の予定と同じ画面・同じ呼び出しで保存されるため、呼び出し元ごとに渡さない)。
+  // 取得に失敗してもカレンダー同期は止めず、チーム名なしで作る
+  const resolveTeamName = useCallback(
+    async (teamId: string | null | undefined, given?: string): Promise<string | undefined> => {
+      if (given) return given;
+      if (!teamId || !supabase) return undefined;
+      try {
+        const { data } = await supabase.from("teams").select("name").eq("id", teamId).maybeSingle();
+        return data?.name ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    [supabase],
+  );
+
   // 練習記録同期
   const syncPractice = useCallback(
     async (
@@ -232,7 +249,10 @@ export const useIOSCalendarSync = (): UseIOSCalendarSyncReturn => {
           return { success: result.success };
         }
 
-        const event = practiceToIOSEvent(practice, teamName);
+        const event = practiceToIOSEvent(
+          practice,
+          await resolveTeamName(practice.team_id, teamName),
+        );
         if (!event) {
           console.error("[IOSCalendarSync] Invalid practice date:", practice.date);
           return { success: false };
@@ -271,7 +291,7 @@ export const useIOSCalendarSync = (): UseIOSCalendarSyncReturn => {
         return { success: false };
       }
     },
-    [user, supabase],
+    [user, supabase, resolveTeamName],
   );
 
   // 大会記録同期
@@ -310,7 +330,10 @@ export const useIOSCalendarSync = (): UseIOSCalendarSyncReturn => {
           return { success: result.success };
         }
 
-        const event = competitionToIOSEvent(competition, teamName);
+        const event = competitionToIOSEvent(
+          competition,
+          await resolveTeamName(competition.team_id, teamName),
+        );
         if (!event) {
           console.error("[IOSCalendarSync] Invalid competition date:", competition.date);
           return { success: false };
@@ -349,7 +372,7 @@ export const useIOSCalendarSync = (): UseIOSCalendarSyncReturn => {
         return { success: false };
       }
     },
-    [user, supabase],
+    [user, supabase, resolveTeamName],
   );
 
   const clearError = useCallback(() => setError(null), []);
