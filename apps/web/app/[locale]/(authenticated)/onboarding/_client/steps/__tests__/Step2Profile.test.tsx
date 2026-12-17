@@ -12,9 +12,15 @@
  *   apps/web/app/(authenticated)/onboarding/_client/steps/Step2Profile.tsx (未実装)
  */
 
-import { render as _render, screen as _screen, waitFor as _waitFor } from "@testing-library/react";
-import _userEvent from "@testing-library/user-event";
-import { describe, expect as _expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import React, { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import jaMessages from "@apps/shared/messages/ja.json";
+import { renderWithI18n } from "@/__tests__/utils/render";
+
+vi.mock("@/components/profile/AvatarUpload", () => ({ default: () => null }));
+
+import Step2Profile, { type Step2FormData } from "../Step2Profile";
 
 // Step2Profile (Developer が実装予定)
 // import Step2Profile from "../Step2Profile";
@@ -100,5 +106,94 @@ describe("Step2Profile", () => {
     it.todo("onNext は { name, gender, birthday } のオブジェクトで呼ばれる");
 
     it.todo("name は trim された値で渡される");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ONB-11 (回帰テストの NG): 生年月日が不正 (存在しない日付・範囲外) のとき「次へ」で進めない
+// 新規登録画面 (#132) と同じく auth.validation.birthdayInvalid を出す。空欄は任意なので進める。
+// 本物の BirthdayInput を描画して年・月・日を打つ
+// ---------------------------------------------------------------------------
+describe("Step2Profile — 生年月日の検証 (ONB-11)", () => {
+  const BIRTHDAY_INVALID = jaMessages.auth.validation.birthdayInvalid;
+
+  function Harness({ onNext }: { onNext: (u: unknown) => Promise<void> }) {
+    const [formData, setFormData] = useState<Step2FormData>({
+      name: "山田太郎",
+      gender: 0,
+      birthday: "",
+      bio: "",
+    });
+    const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+    return (
+      <Step2Profile
+        formData={formData}
+        setFormData={setFormData}
+        avatarUrl={avatarUrl}
+        setAvatarUrl={setAvatarUrl}
+        onNext={onNext}
+        onBack={vi.fn()}
+      />
+    );
+  }
+
+  function renderStep() {
+    const onNext = vi.fn().mockResolvedValue(undefined);
+    renderWithI18n(<Harness onNext={onNext} />);
+    return onNext;
+  }
+
+  function typeBirthday(y: string, m: string, d: string) {
+    fireEvent.change(screen.getByLabelText(jaMessages.common.birthdayInput.yearLabel), { target: { value: y } });
+    fireEvent.change(screen.getByLabelText(jaMessages.common.birthdayInput.monthLabel), { target: { value: m } });
+    fireEvent.change(screen.getByLabelText(jaMessages.common.birthdayInput.dayLabel), { target: { value: d } });
+  }
+
+  const clickNext = () =>
+    fireEvent.click(screen.getByRole("button", { name: jaMessages.onboarding.step2.nextButton }));
+
+  it("存在しない日付 (2000/2/30) のとき「次へ」で進めず、生年月日のエラーが出る", async () => {
+    const onNext = renderStep();
+    typeBirthday("2000", "2", "30");
+    clickNext();
+    await waitFor(() => expect(screen.getByText(BIRTHDAY_INVALID)).toBeTruthy());
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it("範囲外の年 (1899年) のとき「次へ」で進めない", async () => {
+    const onNext = renderStep();
+    typeBirthday("1899", "1", "1");
+    clickNext();
+    await waitFor(() => expect(screen.getByText(BIRTHDAY_INVALID)).toBeTruthy());
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it("空欄のままなら進める (生年月日は null)", async () => {
+    const onNext = renderStep();
+    clickNext();
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+    expect(onNext).toHaveBeenCalledWith(expect.objectContaining({ name: "山田太郎", birthday: null }));
+    expect(screen.queryByText(BIRTHDAY_INVALID)).toBeNull();
+  });
+
+  it("正しい日付 (2000/2/29) なら進める", async () => {
+    const onNext = renderStep();
+    typeBirthday("2000", "2", "29");
+    clickNext();
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+    expect(onNext).toHaveBeenCalledWith(expect.objectContaining({ birthday: "2000-02-29" }));
+  });
+
+  it("不正な日付を正しく直せばエラーが消えて進める", async () => {
+    const onNext = renderStep();
+    typeBirthday("2000", "2", "30");
+    clickNext();
+    await waitFor(() => expect(screen.getByText(BIRTHDAY_INVALID)).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText(jaMessages.common.birthdayInput.dayLabel), { target: { value: "28" } });
+    await waitFor(() => expect(screen.queryByText(BIRTHDAY_INVALID)).toBeNull());
+    clickNext();
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+    expect(onNext).toHaveBeenCalledWith(expect.objectContaining({ birthday: "2000-02-28" }));
   });
 });

@@ -26,7 +26,7 @@
  *   タブの可視性を切り替える。
  *
  * 種目は Fr 25/50/100/200 (id=1..4, すべて canRelay=true) を使う。
- *   - entry1 (先頭行) は fetchStyles 完了時に自動で id=1 (styleA) がセットされる。
+ *   - entry1 (先頭行) は fetchStyles 完了時に自動で既定の種目 styleA (50m 自由形) がセットされる。
  *     これを styleB (id=2) に変更すると、その時点で唯一の記録行 (record0, 同じく
  *     自動で id=1 がセットされている) と styleId が一致し、双方向リンクにより
  *     record0 も styleB に追従する (これは仕様通りの正しい 1:1 追従であり、
@@ -253,8 +253,11 @@ vi.mock("@/utils/videoUpload", () => ({
 // ---------------------------------------------------------------------------
 // テストデータ (すべて Fr・距離200以下 → canRelay=true)
 // ---------------------------------------------------------------------------
-const STYLE_A = { id: 1, name_jp: "25m自由形", name: "25m Freestyle", style: "Fr", distance: 25 };
-const STYLE_B = { id: 2, name_jp: "50m自由形", name: "50m Freestyle", style: "Fr", distance: 50 };
+// 既定の種目 (findDefaultStyle) は水路によらず 50m 自由形 (web の findDefaultStyleId と同じ。2026-12-17 から)。
+// このファイルの前提「STYLE_A が自動で入る既定の種目、STYLE_B はそれと違う種目」を保つため、STYLE_A を 50m 自由形にする
+// (以前は種目一覧の先頭 = 25m 自由形が既定だった)。id は styles マスターと同じ (1 = 25m 自由形、2 = 50m 自由形)
+const STYLE_A = { id: 2, name_jp: "50m自由形", name: "50m Freestyle", style: "Fr", distance: 50 };
+const STYLE_B = { id: 1, name_jp: "25m自由形", name: "25m Freestyle", style: "Fr", distance: 25 };
 const STYLE_C = { id: 3, name_jp: "100m自由形", name: "100m Freestyle", style: "Fr", distance: 100 };
 const STYLE_D = { id: 4, name_jp: "200m自由形", name: "200m Freestyle", style: "Fr", distance: 200 };
 const ALL_STYLES = [STYLE_A, STYLE_B, STYLE_C, STYLE_D];

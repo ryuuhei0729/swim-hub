@@ -207,6 +207,29 @@ export const MyPageScreen: React.FC = () => {
     ]);
   }, [executeLogout, t]);
 
+  // プロフィールが出せない画面 (オフラインで未取得・見つからない) でもログアウトできるようにする。
+  // ログアウトはこの画面にしか無く、塞がると別のユーザーに替えられない
+  const fallbackLogout = (
+    <View style={styles.fallbackLogout}>
+      <ListGroup>
+        <ListRow
+          label={
+            isLoggingOut
+              ? t("settings.mobile.logoutLoading")
+              : t("settings.mobile.logoutButtonText")
+          }
+          tone="destructive"
+          centered
+          disabled={isLoggingOut}
+          onPress={handleLogout}
+          accessibilityLabel={t("settings.mobile.logoutAriaLabel")}
+          accessibilityHint={t("settings.mobile.logoutAriaHint")}
+          testID="account-logout"
+        />
+      </ListGroup>
+    </View>
+  );
+
   // エラー状態 (前回取得したプロフィールが無いときだけ全画面エラーにする)
   if (isError && error && !profile) {
     return (
@@ -219,6 +242,7 @@ export const MyPageScreen: React.FC = () => {
           }}
           fullScreen
         />
+        {fallbackLogout}
       </SafeAreaView>
     );
   }
@@ -248,6 +272,7 @@ export const MyPageScreen: React.FC = () => {
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{t("mypage.mobile.profileNotFound")}</Text>
         </View>
+        {fallbackLogout}
       </SafeAreaView>
     );
   }
@@ -431,6 +456,11 @@ const styles = StyleSheet.create({
   loadingTitle: {
     backgroundColor: colors.surface,
     paddingTop: 12,
+  },
+  fallbackLogout: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 96,
   },
   errorContainer: {
     padding: 20,

@@ -47,7 +47,10 @@ export const FocusPointCard: React.FC<FocusPointCardProps> = ({
   const locale = useDateLocale();
   // isPending: まだデータが無い間 (クエリが無効のあいだも含む)。isLoading だと無効のとき false になり、
   // 読み込み前に「まだありません」の案内が一瞬出てしまう
-  const { data, isPending, isError } = useFocusPointsQuery(supabase, user?.id);
+  const { data, isPending, isError: queryFailed } = useFocusPointsQuery(supabase, user?.id);
+  // 再取得に失敗しても、手元に前回の一覧 (空の一覧も含む) があればそれを見せる (オフライン時)。
+  // 一度も取れていないときだけエラー表示にする
+  const isError = queryFailed && data === undefined;
   const { active, mastered } = useMemo(() => splitFocusPoints(data ?? []), [data]);
   const [isMasteredOpen, setIsMasteredOpen] = useState(false);
   // 追加・編集のシート。閉じている間も対象は残す (閉じるアニメーションの間に中身が変わらないように)

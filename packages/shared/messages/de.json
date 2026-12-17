@@ -1205,6 +1205,8 @@
       "setAverage": "Satz-Durchschnitt",
       "overallAverage": "Gesamtdurchschnitt",
       "overallFastest": "Schnellste Zeit",
+      "totalDistance": "Gesamtdistanz",
+      "totalSets": "Sätze gesamt",
       "reaction": "Reaktion",
       "recordNotFound": "Eintragsdetails nicht gefunden",
       "addPracticeMenu": "Trainingsmenü hinzufügen",
@@ -4277,6 +4279,13 @@
         "cancelLabel": "Abbrechen",
         "tertiaryLabel": "Hinzufügen"
       },
+      "unchangedLogsNote": "{count} Log(s) werden nicht geändert (Trainingslogs entfernter Mitglieder und Nicht-Schwimmer werden hier nicht bearbeitet und bleiben erhalten)",
+      "deleteConfirm": {
+        "title": "Trainingslogs löschen?",
+        "message": "Die folgenden Mitglieder sind nicht mehr Teil dieser Erfassung. Bereits eingegebene Trainingslogs werden gelöscht. Möchten Sie fortfahren?\n\n{names}",
+        "confirmLabel": "Löschen und speichern"
+      },
+      "errorMembersChanged": "Die Teammitglieder haben sich geändert. Bitte laden Sie die Seite neu und speichern Sie erneut.",
       "errorAtLeastOne": "Bitte geben Sie mindestens einen Eintrag ein",
       "errorSave": "Beim Speichern ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
       "errorSaveWithMessage": "Beim Speichern ist ein Fehler aufgetreten: {message}",
@@ -4585,7 +4594,8 @@
       "end_date_preview": "Ende: {date}",
       "days_decrease": "Verringern",
       "days_increase": "Erhöhen",
-      "poolChangeClearStylesConfirm": "{count} Eintrag/Einträge verwenden Strecken, die im 50-m-Becken nicht geschwommen werden (25-m-Strecken und 100 m Lagen). Wenn du das Becken wechselst, werden diese Strecken zurückgesetzt (die Zeiten bleiben erhalten). Wechseln?"
+      "poolChangeClearStylesConfirm": "{count} Eintrag/Einträge verwenden Strecken, die im 50-m-Becken nicht geschwommen werden (25-m-Strecken und 100 m Lagen). Wenn du das Becken wechselst, werden diese Strecken zurückgesetzt (die Zeiten bleiben erhalten). Wechseln?",
+      "longCourseStyleInvalid": "Einige gewählte Strecken werden im 50-m-Becken nicht geschwommen (25-m-Strecken und 100 m Lagen). Bitte wähle die Strecken erneut."
     },
     "practiceLog": {
       "templateFrom": "Vorlage",
@@ -4626,6 +4636,7 @@
       "overallAvg": "Gesamtdurchschnitt",
       "overallFastest": "Schnellste gesamt",
       "distanceOther": "Andere",
+      "distanceIntegerOnly": "Bitte geben Sie die Distanz als ganze Zahl (m) ein",
       "decrease": "Verringern",
       "increase": "Erhöhen"
     },

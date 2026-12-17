@@ -194,6 +194,8 @@ export interface SaveStyleRecordsParams {
 
 interface ValidRecordRow {
   id: string;
+  /** リレーの脚の行か。個人種目の行だけが、書き込み直前の「同じ人・同じ種目の既存記録」の取り直しの対象 */
+  isRelayLeg: boolean;
   styleId: number;
   memberUserId: string;
   memberName: string;
@@ -327,6 +329,83 @@ async function insertRecordWithSplits(
   return { id: newRecord.id, splitError };
 }
 
+/** そのチームから外れた (is_active = false) 人の user_id。取得に失敗したら null */
+async function fetchInactiveMemberUserIds(
+  supabase: SupabaseClient,
+  teamId: string,
+): Promise<Set<string> | null> {
+  const { data, error } = await supabase
+    .from("team_memberships")
+    .select("user_id")
+    .eq("team_id", teamId)
+    .eq("is_active", false);
+  if (error) {
+    console.error("チームメンバー取得エラー:", error);
+    return null;
+  }
+  return new Set(((data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id));
+}
+
+/**
+ * 書き込みの直前に、その大会・その種目・その人の records を取り直す (OPS-32)。
+ * フォームを開いた後に本人が同じ種目の記録を作っていたとき、新規行をそのまま INSERT すると
+ * 同じ人・同じ種目の記録が2件になる。返すのは「行 id → 取り直しで見つけた records.id」。
+ * リレーの脚の記録 (relay_record_legs にある records) は個人の記録ではないので使わない。
+ * `excludeIds` (フォームの別の行が既に扱う記録) も使わない。
+ */
+async function findConcurrentRecordIds(
+  supabase: SupabaseClient,
+  ctx: { competitionId: string; teamId: string },
+  rows: ReadonlyArray<{ formRowId: string; userId: string; styleId: number }>,
+  excludeIds: ReadonlySet<string>,
+): Promise<Map<string, string> | null> {
+  if (rows.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from("records")
+    .select("id, user_id, style_id")
+    .eq("competition_id", ctx.competitionId)
+    .eq("team_id", ctx.teamId)
+    .in("user_id", Array.from(new Set(rows.map((r) => r.userId))))
+    .in("style_id", Array.from(new Set(rows.map((r) => r.styleId))));
+  if (error) {
+    console.error("既存記録の取り直しエラー:", error);
+    return null;
+  }
+  const fresh = ((data ?? []) as Array<{ id: string; user_id: string; style_id: number }>).filter(
+    (r) => !excludeIds.has(r.id),
+  );
+  const legIds = new Set<string>();
+  if (fresh.length > 0) {
+    const { data: legs, error: legError } = await supabase
+      .from("relay_record_legs")
+      .select("record_id")
+      .in("record_id", fresh.map((r) => r.id));
+    if (legError) {
+      console.error("リレーの脚の取得エラー:", legError);
+      return null;
+    }
+    for (const leg of (legs ?? []) as Array<{ record_id: string | null }>) {
+      if (leg.record_id) legIds.add(leg.record_id);
+    }
+  }
+  const claimed = new Set<string>();
+  const found = new Map<string, string>();
+  for (const row of rows) {
+    const match = fresh.find(
+      (r) =>
+        r.user_id === row.userId &&
+        r.style_id === row.styleId &&
+        !legIds.has(r.id) &&
+        !claimed.has(r.id),
+    );
+    if (match) {
+      claimed.add(match.id);
+      found.set(row.formRowId, match.id);
+    }
+  }
+  return found;
+}
+
 export async function saveStyleRecords(
   params: SaveStyleRecordsParams,
 ): Promise<SaveStyleRecordsResult> {
@@ -360,6 +439,24 @@ export async function saveStyleRecords(
 
   const validRecords: ValidRecordRow[] = [];
   const relayPlans: RelaySavePlan[] = [];
+
+  // 個人種目の行のうち、チームから外れた (非 active の) 人の記録は、保存の対象から外す。
+  // 書き込むと RLS に止められ (OPS-44)、ほかの人の保存まで失敗していた。
+  // 外れた人の記録は更新も作成も削除もしない。リレーの脚は今のまま (対象外)
+  let inactiveUserIds: Set<string> | null = null;
+  if (entries.some((e) => !e.relayEventId && e.memberRecords.some((mr) => mr.memberUserId))) {
+    inactiveUserIds = await fetchInactiveMemberUserIds(supabase, teamId);
+    if (!inactiveUserIds) return { hasError: true, videoErrors: [] };
+  }
+  const isInactiveIndividualRow = (entry: StyleEntry, mr: { memberUserId: string }): boolean =>
+    !entry.relayEventId && !!mr.memberUserId && !!inactiveUserIds && inactiveUserIds.has(mr.memberUserId);
+  // 保存の対象から外した行の id。既存記録として数えず、削除にも回さない
+  const skippedRowIds = new Set<string>();
+  for (const entry of entries) {
+    for (const mr of entry.memberRecords) {
+      if (isInactiveIndividualRow(entry, mr)) skippedRowIds.add(mr.id);
+    }
+  }
 
   // 「+」で追加したがまだ何も入力していない組 (泳者未選択かつ通算タイム未入力の
   // リレー組) は検証対象から除外する。除外しないと、既に入力済みの1本目を保存
@@ -444,6 +541,7 @@ export async function saveStyleRecords(
     for (let legIdx = 0; legIdx < entry.memberRecords.length; legIdx++) {
       const mr = entry.memberRecords[legIdx];
       if (!mr) continue; // legIdx < entry.memberRecords.length なので理論上ここに来ないが防御的に扱う
+      if (skippedRowIds.has(mr.id)) continue;
       const shouldSave = entry.relayEventId ? (mr.cumulativeTimeSeconds ?? 0) > 0 : mr.time > 0;
       if (!shouldSave) continue;
 
@@ -475,6 +573,7 @@ export async function saveStyleRecords(
 
       validRecords.push({
         id: mr.id,
+        isRelayLeg: !!entry.relayEventId,
         styleId,
         memberUserId: mr.memberUserId,
         memberName: mr.memberName,
@@ -506,11 +605,13 @@ export async function saveStyleRecords(
 
   // 行は残っているのにタイムを空にした既存記録 (保存すると削除される) の選手名。
   // リレーは総合 (通算) タイムが空の脚。前回の保存で作成済みの行も既存記録として数える
-  const knownRowIds = new Set<string>([...existingRecordIds, ...createdRecordIds.keys()]);
+  const knownRowIds = new Set<string>(
+    [...existingRecordIds, ...createdRecordIds.keys()].filter((id) => !skippedRowIds.has(id)),
+  );
   const clearedNames = findClearedExistingRecordNames(
     entries.flatMap((entry) => {
       if (entry.styleId === "" || isUntouchedRelayGroup(entry)) return [];
-      return entry.memberRecords.map((mr) => ({
+      return entry.memberRecords.filter((mr) => !skippedRowIds.has(mr.id)).map((mr) => ({
         id: mr.id,
         memberKey: mr.memberUserId,
         memberName: mr.memberName,
@@ -522,7 +623,9 @@ export async function saveStyleRecords(
 
   // 前回の保存で作成済みの行も既存行として扱う (下の差分計算と同じ集合)
   const hasExistingRecords =
-    existingRecordIds.size > 0 || createdRecordIds.size > 0 || existingRelayRecordIds.size > 0;
+    [...existingRecordIds].some((id) => !skippedRowIds.has(id)) ||
+    createdRecordIds.size > 0 ||
+    existingRelayRecordIds.size > 0;
   if (validRecords.length === 0) {
     // 新しく入れる記録も消す記録も無い
     if (!hasExistingRecords) {
@@ -546,12 +649,36 @@ export async function saveStyleRecords(
   // 作成済みの行がフォームから外されていれば toDeleteIds に入り削除される。
   const formRowIdByRecordId = new Map<string, string>();
   for (const [formRowId, recordId] of createdRecordIds) formRowIdByRecordId.set(recordId, formRowId);
-  const effectiveExistingIds = new Set<string>([...existingRecordIds, ...createdRecordIds.values()]);
+  const effectiveExistingIds = new Set<string>(
+    [...existingRecordIds, ...createdRecordIds.values()].filter((id) => !skippedRowIds.has(id)),
+  );
   const indexedRows = validRecords.map((row, idx) => {
     const createdId = createdRecordIds.get(row.id);
     return { row: createdId ? { ...row, id: createdId } : row, formRowId: row.id, idx };
   });
   const diff = computeRecordSaveDiff(effectiveExistingIds, indexedRows, (item) => item.row.id);
+
+  // 新規扱いの個人の行は、書き込みの直前に同じ人・同じ種目の記録を取り直し、あればその記録を UPDATE する
+  // (フォームを開いた後に本人が作った記録があっても、2件目を作らない。後勝ち)
+  const concurrentIds = await findConcurrentRecordIds(
+    supabase,
+    { competitionId, teamId },
+    diff.toInsert
+      .filter(({ row }) => !row.isRelayLeg && !!row.memberUserId)
+      .map(({ row, formRowId }) => ({ formRowId, userId: row.memberUserId, styleId: row.styleId })),
+    effectiveExistingIds,
+  );
+  if (!concurrentIds) return { hasError: true, videoErrors: [] };
+  // 取り直しで既存の記録に割り当てた行。フォームの行にスプリットが無ければ、既存のスプリットは残す (web と同じ)
+  const refetchedFormRowIds = new Set(concurrentIds.keys());
+  if (concurrentIds.size > 0) {
+    diff.toInsert = diff.toInsert.filter((item) => {
+      const foundId = concurrentIds.get(item.formRowId);
+      if (!foundId) return true;
+      diff.toUpdate.push({ ...item, row: { ...item.row, id: foundId } });
+      return false;
+    });
+  }
 
   const savedIdsByIndex: Array<string | null> = new Array(validRecords.length).fill(null);
   const savedRecords: Array<{ recordId: string; record: ValidRecordRow }> = [];
@@ -631,6 +758,13 @@ export async function saveStyleRecords(
 
     savedIdsByIndex[idx] = row.id;
     savedRecords.push({ recordId: row.id, record: row });
+
+    if (
+      refetchedFormRowIds.has(formRowId) &&
+      filterPersistableSplitTimes(row.splitTimes, findRaceDistance(row.styleId)).length === 0
+    ) {
+      continue;
+    }
 
     const { error: splitDeleteError } = await supabase
       .from("split_times")

@@ -8,6 +8,7 @@
 "use client";
 
 import { useCallback, useRef } from "react";
+import { timesInGrid } from "@/components/forms/practice-log/utils/timesInGrid";
 import { useTranslations } from "next-intl";
 import {
   assertParentImageCapacity,
@@ -239,7 +240,7 @@ export function usePracticeTabSave({
             if (error) throw new Error(t("insertPracticeTagFailed"));
           }
         }
-        const validTimes = (menu.times ?? []).filter((te) => te.time > 0);
+        const validTimes = timesInGrid(menu).filter((te) => te.time > 0);
         if (validTimes.length > 0 && createdLog) {
           // 一括作成 (複数形) を使う。マイルストーン判定はループ終了後に1回だけ行う。
           await practiceAPI.createPracticeTimes(
@@ -291,7 +292,7 @@ export function usePracticeTabSave({
           }
         }
         // 時間再同期 (削除+再作成をまとめて1回で行う。タイム無しの場合も既存タイムのクリアとして働く)
-        const validTimes = (menu.times ?? []).filter((te) => te.time > 0);
+        const validTimes = timesInGrid(menu).filter((te) => te.time > 0);
         await practiceAPI.replacePracticeTimes(
           id,
           validTimes.map((te) => ({

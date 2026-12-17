@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -55,6 +56,7 @@ interface PracticeRow {
  * 保存と consume は進んだ先のフォームが行う (docs/specs/scanner-handoff.md §1.6 / §2 A2)
  */
 export const ScannerHandoffScreen: React.FC = () => {
+  const sideInsets = useSafeAreaInsets();
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { handoffId } = route.params;
@@ -341,7 +343,14 @@ export const ScannerHandoffScreen: React.FC = () => {
   const showPractices = destination === "self" || (destination === "team" && !!selectedTeam);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        // Duo (閉じた状態) の右端の縦のステータスバー・戻るボタンの下まで伸びないよう、左右の safe area の内側に置く
+        { paddingLeft: 16 + sideInsets.left, paddingRight: 16 + sideInsets.right },
+      ]}
+    >
       {/* 要約 */}
       <Text style={styles.sectionTitle}>{t("scannerHandoff.summaryTitle")}</Text>
       <View style={styles.card}>

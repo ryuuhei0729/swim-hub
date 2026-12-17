@@ -551,12 +551,15 @@ export const styles = StyleSheet.create({
     borderColor: "#93C5FD",
     position: "relative",
   },
+  // 絶対配置のボタンは、あとから描く情報の行 (recordInfoGrid) の下に潰れてタップが届かなくなるので前面に出す
   recordCardActions: {
     position: "absolute",
     top: 8,
     right: 8,
     alignItems: "flex-end",
     gap: 4,
+    zIndex: 1,
+    elevation: 1,
   },
   recordCardActionsRow: {
     flexDirection: "row",

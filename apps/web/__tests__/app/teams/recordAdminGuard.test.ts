@@ -110,7 +110,7 @@ async function loadRecordDataLoader() {
 type ChainResponse = { data: unknown; error: unknown };
 
 /**
- * table 名ごとに single()/order() の終端レスポンスを個別に設定できる最小限の
+ * table 名ごとに single()/order() (と、終端メソッドを呼ばずに await されたとき = order と同じ) の終端レスポンスを個別に設定できる最小限の
  * supabase チェーンモック。RecordDataLoader は team_memberships を2回
  * (自分の権限確認用 .single() / メンバー一覧用 .order()) 別チェーンで呼ぶため、
  * table 名だけでは区別できない。
@@ -128,6 +128,9 @@ function buildSupabaseMock(
     builder.neq = vi.fn(chain);
     builder.order = vi.fn(() => Promise.resolve(tableResponses.order ?? defaultResponse));
     builder.single = vi.fn(() => Promise.resolve(tableResponses.single ?? defaultResponse));
+    // メンバー一覧は .neq() で終わって直接 await される。そのときは order と同じ応答を返す
+    builder.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+      Promise.resolve(tableResponses.order ?? defaultResponse).then(resolve, reject);
     return builder;
   });
   return { from };
@@ -275,7 +278,19 @@ describe("RecordDataLoader — 管理者権限ガード (既存挙動の回帰�
         buildSupabaseMock({
           team_memberships: {
             single: { data: { id: "m-1", role: "admin" }, error: null },
-            order: { data: [], error: null },
+            // fix5 D5 / OPS-44: 現役メンバーにいない人の記録はフォームに渡さない。record-1 の持ち主 user-1 を現役メンバーにしておく
+            order: {
+              data: [
+                {
+                  id: "m-1",
+                  user_id: "user-1",
+                  role: "admin",
+                  is_swimmer: true,
+                  users: { id: "user-1", name: "太郎", birthday: null, gender: 0 },
+                },
+              ],
+              error: null,
+            },
           },
           competitions: { single: { data: validCompetitionRow, error: null } },
           records: {

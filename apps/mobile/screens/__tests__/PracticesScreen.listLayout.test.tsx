@@ -9,10 +9,10 @@
  *     選んでいるタグをもう一度押すと元に戻る
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { PracticeLogWithTags, PracticeTag, PracticeWithLogs } from "@swim-hub/shared/types";
 
 vi.mock("@react-navigation/native", () => ({
@@ -345,5 +345,45 @@ describe("PracticesScreen — 一覧の形", () => {
     fireEvent.click(document.querySelector('[testid="practice-tag-chip-t-goal"]')!);
     fireEvent.click(document.querySelector('[testid="practice-tag-chip-t-goal"]')!);
     expect(menuButtons()).toHaveLength(6);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// X-02 (Android のオフライン): 手元に練習の一覧があるとき、オフラインになったら「前回読み込んだ内容」の帯を出す
+// (再取得の失敗を待たない)。一覧が無ければ出さない
+// ---------------------------------------------------------------------------
+describe("PracticesScreen — オフラインの帯 (X-02)", () => {
+  const STALE_OFFLINE = "オフラインのため、前回読み込んだ内容を表示しています。";
+
+  beforeEach(() => {
+    capturedModalProps.current = null;
+    apiMocks.getPracticeTags.mockResolvedValue([UNUSED, KICK, GOAL]);
+    apiMocks.getCalendarEntries.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it("一覧を読み込んだあとオフラインになると、帯を出す", async () => {
+    apiMocks.getPractices.mockResolvedValue(PRACTICES);
+    renderScreen();
+    await screen.findByText("2026年12月");
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.getByText(STALE_OFFLINE)).toBeTruthy();
+  });
+
+  it("練習が1件も無ければ、オフラインでも帯は出さない", async () => {
+    apiMocks.getPractices.mockResolvedValue([]);
+    renderScreen();
+    await waitFor(() => expect(apiMocks.getPractices).toHaveBeenCalled());
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
   });
 });

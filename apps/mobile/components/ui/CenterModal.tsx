@@ -8,6 +8,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FormKeyboardAvoidingView } from "@/components/forms/FormKeyboardAvoidingView";
 
 /** カード部分のフェード + スケールにかける時間(ms)。開くときも閉じるときも同じ長さを使う。 */
@@ -57,6 +58,9 @@ export const CenterModal: React.FC<CenterModalProps> = ({
   contentStyle,
   showCloseButton = true,
 }) => {
+  // Duo (閉じた状態) は右端に縦のステータスバー・戻るボタンが出て、右の safe area が 0 より大きい。
+  // カードをその内側に収める (左右が 0 の端末では今までと同じ余白 20)
+  const insets = useSafeAreaInsets();
   // Modal 自体は「表示中」+「閉じアニメーション再生中」の間だけマウントする。
   const [isMounted, setIsMounted] = useState(visible);
   const [opacity] = useState(() => new Animated.Value(visible ? 1 : 0));
@@ -109,7 +113,10 @@ export const CenterModal: React.FC<CenterModalProps> = ({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <FormKeyboardAvoidingView style={styles.overlay} hasNativeHeader={false}>
+      <FormKeyboardAvoidingView
+        style={[styles.overlay, { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right }]}
+        hasNativeHeader={false}
+      >
         {/* 背面タップで閉じるための透明レイヤー。暗幕自体はアニメーションさせず即時表示する */}
         <Pressable
           style={StyleSheet.absoluteFill}

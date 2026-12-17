@@ -247,3 +247,45 @@ describe("RecordCard share button", () => {
     expect(onDeleteRecord).toHaveBeenCalledWith("record-1");
   });
 });
+
+// =============================================================================
+// 2026-12-17 追加: 大会に紐づかない一括入力の記録 (記録タブの1件だけのモーダル) の共有カードの見出し
+//   日付も場所も無いので「(25m)」だけの行を出さず、大会名の代わりに「一括入力」と出す
+// =============================================================================
+describe("RecordCard share — 大会に紐づかない一括入力の記録", () => {
+  beforeEach(() => {
+    mockGetPreviousBestTime.mockReset();
+  });
+
+  it("共有カードに「(25m)」だけの行を出さず、大会名の代わりに「一括入力」を出す (「大会」とは出さない)", async () => {
+    mockGetPreviousBestTime.mockResolvedValue(null);
+    vi.mocked(useAuth).mockReturnValue(buildAuthContext({ user: null, supabase: {} }));
+    // StandaloneRecordDetailModal と同じ渡し方 (大会名・場所・日付なし)
+    render(
+      <RecordCard
+        record={makeRecord({ id: "bulk-1", styleName: "100m背泳ぎ", time: 68.4 })}
+        splits={[]}
+        records={[]}
+        competitionId=""
+      />,
+    );
+
+    await clickShareButton();
+
+    await waitFor(() => expect(screen.getAllByText("1:08.40").length).toBeGreaterThan(1));
+    expect(screen.getByText("一括入力")).toBeTruthy();
+    expect(screen.queryByText("大会")).toBeNull();
+    expect(screen.queryByText(/\(25m\)/)).toBeNull();
+  });
+
+  it("大会の記録 (日付・場所あり) は今までどおり「日付 ・ 場所 (25m)」の行と大会名を出す", async () => {
+    mockGetPreviousBestTime.mockResolvedValue(null);
+    renderRecordCard({ competitionName: "夏季大会", place: "市民プール", records: makeCalendarRecords("2026-07-01") });
+
+    await clickShareButton();
+
+    await waitFor(() => expect(screen.getByText("夏季大会")).toBeTruthy());
+    expect(screen.getByText(/市民プール \(25m\)/)).toBeTruthy();
+    expect(screen.queryByText("一括入力")).toBeNull();
+  });
+});

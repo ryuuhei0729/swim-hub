@@ -101,11 +101,14 @@ export const CompetitionShareCard: React.FC<CompetitionShareCardProps> = ({ data
   return (
     <View style={styles.card}>
       {/* メタ: 日付 ・ 場所 (プール種別) */}
-      <Text style={styles.meta}>
-        {data.date}
-        {data.place ? ` ・ ${data.place}` : ""}
-        {` (${data.poolType === "short" ? "25m" : "50m"})`}
-      </Text>
+      {/* 日付も場所も無い (大会に紐づかない一括入力の記録) ときは、プール種別だけが浮かないよう出さない */}
+      {data.date || data.place ? (
+        <Text style={styles.meta}>
+          {data.date}
+          {data.place ? ` ・ ${data.place}` : ""}
+          {` (${data.poolType === "short" ? "25m" : "50m"})`}
+        </Text>
+      ) : null}
 
       {/* 大会名 */}
       <Text style={styles.competitionName}>{data.competitionName}</Text>

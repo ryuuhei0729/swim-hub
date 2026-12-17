@@ -269,7 +269,7 @@ export default async function RecordDataLoader({
   const members = ((membersResult.data || []) as unknown as TeamMember[]).sort(
     compareMembersByBirthday,
   );
-  const records = (recordsResult.data || []) as unknown as RecordWithDetails[];
+  const allRecords = (recordsResult.data || []) as unknown as RecordWithDetails[];
   const styles = (stylesResult.data || []) as Style[];
   // entries は admin に全メンバー分の閲覧が RLS で許可済み（取得失敗時は
   // 初期反映を諦めて空配列にフォールバックし、記録入力自体はブロックしない）
@@ -279,6 +279,15 @@ export default async function RecordDataLoader({
     console.error("リレー記録の紐付けの取得に失敗しました:", relayRecordsResult.error);
   }
   const relayLegRecordIds = toRelayLegRecordIds(relayRecordsResult.data);
+
+  // 除名した人 (現役のメンバーに居ない人) の個人種目の記録は、入力フォームの行にも保存の対象にも入れない。
+  // 入れると、保存のときに RLS で更新できず、ほかの人の保存まで失敗する (OPS-44)。
+  // リレーの組のレグ (relay_record_legs が指す記録) は、組の形を崩さないよう今のまま残す
+  const activeMemberUserIds = new Set(members.map((m) => m.user_id));
+  const relayLegIdSet = new Set(relayLegRecordIds.flat());
+  const records = allRecords.filter(
+    (record) => activeMemberUserIds.has(record.user_id) || relayLegIdSet.has(record.id),
+  );
 
   // ベストタイム参照バッジ用に、メンバー全員分を1クエリで取得する
   // (メンバーごとに getBestTimes を呼ぶと N+1 になる)。

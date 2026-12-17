@@ -5,6 +5,7 @@
  *   - 保存済み大会 (id あり) では、本人・その大会・その種目の目標が出る
  *   - cancelled / 別大会 / 別ユーザー / 大会削除済み (null) / 別種目では出ない
  *   - 目標取得の失敗・ローディング中でも入力できる
+ *   - エントリー行でもリレー (引き継ぎ) をオンにすると出ない (CMP-19、2026-12-17)
  */
 
 import React from "react";
@@ -214,5 +215,102 @@ describe("CompetitionTabModal — 記録タブの目標の配線 (RecordLogEntry
     await screen.findByTestId("record-log-entry-stub");
     fireEvent.click(screen.getByTestId("stub-pick-style"));
     expect(stub().dataset.goal).toBe("none");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CMP-19 (回帰テストの NG): エントリー行でリレー (引き継ぎ) をオンにすると「目標: xx.xx」が消える。
+// 記録行と同じく findGoalTargetTime に isRelaying を渡す。オフに戻すとまた出る
+// ---------------------------------------------------------------------------
+describe("CompetitionTabModal — エントリー行のリレーと目標バッジ (CMP-19)", () => {
+  beforeEach(() => {
+    h.query = { data: [goal()], isError: false, isPending: false };
+    h.optionsSeen = [];
+  });
+  const relay = () => screen.getByTestId("entry-style-1-relay");
+
+  it("リレーがオフなら出て、オンにすると消え、オフに戻すとまた出る", async () => {
+    renderModal("comp-1");
+    await screen.findByTestId("entry-time-1");
+    expect(badge()?.textContent?.replace(/\s+/g, " ").trim()).toBe(`${label}: 28.50`);
+    expect(relay().getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(relay());
+    expect(relay().getAttribute("aria-checked")).toBe("true");
+    expect(badge()).toBeNull();
+
+    fireEvent.click(relay());
+    expect(badge()?.textContent?.replace(/\s+/g, " ").trim()).toBe(`${label}: 28.50`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CMP-18 (回帰テストの NG、web): エントリー行でリレーをオンにしてから引き継ぎの無い種目に変えたら isRelaying を戻す。
+// 水路を長水路に変えて種目が未選択に戻るときも戻す (mobile と同じ規則)
+// ---------------------------------------------------------------------------
+describe("CompetitionTabModal — エントリー行の種目を変えたらリレーを戻す (CMP-18)", () => {
+  // id は styles マスターと同じ (1-7 自由形, 8-11 平泳ぎ, 12-15 背泳ぎ)
+  const FREE_25: StyleOption = { id: 1, nameJp: "25m自由形", distance: 25 };
+  const FREE_50: StyleOption = { id: 2, nameJp: "50m自由形", distance: 50 };
+  const BREAST_50: StyleOption = { id: 9, nameJp: "50m平泳ぎ", distance: 50 };
+  const BACK_50: StyleOption = { id: 13, nameJp: "50m背泳ぎ", distance: 50 };
+
+  beforeEach(() => {
+    h.query = { data: [], isError: false, isPending: false };
+  });
+
+  function renderEntryTab() {
+    return render(
+      <CompetitionTabModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+        selectedDate={new Date("2099-01-01")}
+        editingData={null}
+        editingCompetitionId={"comp-1"}
+        styles={[FREE_25, FREE_50, BREAST_50, BACK_50]}
+        isLoading={false}
+        initialTab="entry"
+      />,
+    );
+  }
+  const relay = () => screen.queryByTestId("entry-style-1-relay");
+
+  async function relayOnAt(distance: number) {
+    renderEntryTab();
+    await screen.findByTestId("entry-time-1");
+    fireEvent.click(screen.getByTestId(`entry-style-1-distance-${distance}`));
+    fireEvent.click(screen.getByTestId("entry-style-1-stroke-Fr"));
+    fireEvent.click(relay()!);
+    expect(relay()!.getAttribute("aria-checked")).toBe("true");
+  }
+
+  it("50m 自由形でオン → 50m 背泳ぎに変えるとスイッチが消え、自由形に戻すとオフになっている", async () => {
+    await relayOnAt(50);
+    fireEvent.click(screen.getByTestId("entry-style-1-stroke-Ba"));
+    expect(relay()).toBeNull();
+    fireEvent.click(screen.getByTestId("entry-style-1-stroke-Fr"));
+    expect(relay()!.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("対照: 50m 平泳ぎ (引き継ぎあり) に変えたときはオンのまま", async () => {
+    await relayOnAt(50);
+    fireEvent.click(screen.getByTestId("entry-style-1-stroke-Br"));
+    expect(relay()!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("25m 自由形でオン → 長水路に変えて OK → 50m 自由形を選び直すと、スイッチはオフ", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await relayOnAt(25);
+    fireEvent.click(screen.getByRole("tab", { name: ja.forms.competition.tabs.competition }));
+    fireEvent.click(await screen.findByTestId("competition-tab-pool-type-1"));
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: ja.forms.competition.tabs.entry }));
+    await screen.findByTestId("entry-time-1");
+    fireEvent.click(screen.getByTestId("entry-style-1-distance-50"));
+    fireEvent.click(screen.getByTestId("entry-style-1-stroke-Fr"));
+    expect(relay()!.getAttribute("aria-checked")).toBe("false");
+    confirmSpy.mockRestore();
   });
 });

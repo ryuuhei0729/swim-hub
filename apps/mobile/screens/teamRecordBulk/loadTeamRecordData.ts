@@ -85,7 +85,7 @@ export async function loadTeamRecordCompetitionData(
     params;
 
   const styleApi = new StyleAPI(supabase);
-  const [stylesData, competitionRes, recordsRes, entriesRes] = await Promise.all([
+  const [stylesData, competitionRes, recordsRes, entriesRes, membershipsRes] = await Promise.all([
     styleApi.getStyles(),
     supabase
       .from("competitions")
@@ -115,6 +115,8 @@ export async function loadTeamRecordCompetitionData(
       .eq("competition_id", competitionId)
       .eq("team_id", teamId)
       .order("created_at", { ascending: true }),
+    // チームから外れた人。その人の個人記録はフォームの行に入れない (OPS-44)
+    supabase.from("team_memberships").select("user_id").eq("team_id", teamId).eq("is_active", false),
   ]);
 
   if (competitionRes.error || !competitionRes.data) {
@@ -162,7 +164,29 @@ export async function loadTeamRecordCompetitionData(
 
   // 既存記録由来の行にも参考表示 (entryTimeReference) を後付けする。
   const entryTimeByUserStyle = buildEntryTimeReferenceLookup(entryRows);
-  const styleEntries = stampExistingEntryTimeReferences(merged, entryTimeByUserStyle);
+  const stampedEntries = stampExistingEntryTimeReferences(merged, entryTimeByUserStyle);
+
+  // チームから外れた人 (非 active) の個人記録の行は外す。書き込むと RLS に止められ、
+  // ほかの人の保存まで失敗するため。リレーの脚は今のまま (組の検出に4件の並びを使うので触らない)。
+  // 外れた人を取れなかったときは外さない (従来どおり)
+  const inactiveUserIds = membershipsRes.error
+    ? null
+    : new Set(((membershipsRes.data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id));
+  if (membershipsRes.error) {
+    console.error("チームメンバー取得エラー（除名者の絞り込みは行わない）:", membershipsRes.error);
+  }
+  const styleEntries = inactiveUserIds
+    ? stampedEntries.map((entry) =>
+        entry.relayEventId
+          ? entry
+          : {
+              ...entry,
+              memberRecords: entry.memberRecords.filter(
+                (mr) => !mr.memberUserId || !inactiveUserIds.has(mr.memberUserId),
+              ),
+            },
+      )
+    : stampedEntries;
 
   return {
     styles: stylesData,

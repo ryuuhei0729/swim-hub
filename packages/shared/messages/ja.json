@@ -1205,6 +1205,8 @@
       "setAverage": "セット平均",
       "overallAverage": "全体平均",
       "overallFastest": "全体最速",
+      "totalDistance": "総距離",
+      "totalSets": "総セット数",
       "reaction": "リアクション",
       "recordNotFound": "記録詳細が見つかりません",
       "addPracticeMenu": "練習メニューを追加",
@@ -4277,6 +4279,13 @@
         "cancelLabel": "キャンセル",
         "tertiaryLabel": "追加"
       },
+      "unchangedLogsNote": "変更されないログ {count} 件 (除名したメンバーや泳者ではないメンバーの練習ログは、この画面では編集されず、そのまま残ります)",
+      "deleteConfirm": {
+        "title": "練習ログの削除の確認",
+        "message": "次のメンバーは記録の対象から外れています。すでに入力されている練習ログは削除されます。よろしいですか？\n\n{names}",
+        "confirmLabel": "削除して保存"
+      },
+      "errorMembersChanged": "メンバーの状態が変わりました。ページを再読み込みしてから、もう一度保存してください",
       "errorAtLeastOne": "少なくとも1つの記録を入力してください",
       "errorSave": "保存中にエラーが発生しました。もう一度お試しください。",
       "errorSaveWithMessage": "保存中にエラーが発生しました: {message}",
@@ -4585,7 +4594,8 @@
       "end_date_preview": "終了日: {date}",
       "days_decrease": "減らす",
       "days_increase": "増やす",
-      "poolChangeClearStylesConfirm": "長水路では行わない種目 (25m・100m個人メドレー) が{count}件あります。水路を変えると、その種目は未選択に戻ります (タイムは残ります)。変更しますか?"
+      "poolChangeClearStylesConfirm": "長水路では行わない種目 (25m・100m個人メドレー) が{count}件あります。水路を変えると、その種目は未選択に戻ります (タイムは残ります)。変更しますか?",
+      "longCourseStyleInvalid": "長水路では行わない種目 (25m・100m個人メドレー) が選ばれています。種目を選び直してください。"
     },
     "practiceLog": {
       "templateFrom": "テンプレート",
@@ -4626,6 +4636,7 @@
       "overallAvg": "全体平均",
       "overallFastest": "全体最速",
       "distanceOther": "その他",
+      "distanceIntegerOnly": "距離は整数 (m) で入力してください",
       "decrease": "減らす",
       "increase": "増やす"
     },

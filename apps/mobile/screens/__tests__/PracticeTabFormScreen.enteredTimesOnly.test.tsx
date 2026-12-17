@@ -19,11 +19,12 @@ import {
   resetPracticeTabFormHarness,
   saveButton,
 } from "./practiceTabFormScreenHarness";
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { Alert } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePracticeTimeStore } from "@/stores/practiceTimeStore";
 import ja from "@apps/shared/messages/ja.json";
+import { formatTime, formatTimeAverage } from "@/utils/formatters";
 
 const PRACTICE_ID = "practice-et";
 const LOG_ID = "log-et-1";
@@ -207,5 +208,197 @@ describe("「タイムを編集 (N件登録済み)」は入力したタイムの
 
     expect(bodyText()).toContain(editTimes(18));
     expect(bodyText()).not.toContain(editTimes(20));
+  });
+});
+
+// =============================================================================
+// PRA-32 (回帰テストの NG): 本数・セットを減らして保存したとき、範囲外 (表示されないマス) のタイムは保存しない
+// (replacePracticeTimes が置き換えるので DB からも消える)。「N件登録済み」・セット平均・全体平均・最速も
+// 表示中 (セット数 × 本数の範囲内) のタイムだけで数える
+// =============================================================================
+describe("本数・セットを減らしたら範囲外のタイムは保存も集計もしない (PRA-32)", () => {
+  const editTimesTemplate = (ja as unknown as { practice: { form: { editTimes: string } } }).practice.form.editTimes;
+  const editTimes = (n: number) => editTimesTemplate.replace("{count}", String(n));
+  const bodyText = () => document.body.textContent ?? "";
+
+  /** 5 本 × 4 セットの全 20 マスに 30.00, 31.00, … 49.00 */
+  const full = () => grid(20);
+
+  function stepperInput(testId: string): HTMLInputElement {
+    const el = document.querySelector(`input[testid="${testId}"]`);
+    if (!el) throw new Error(`${testId} の入力欄が見つからない`);
+    return el as HTMLInputElement;
+  }
+
+  async function shrinkTo(reps: number, sets: number) {
+    await act(async () => {
+      fireEvent.change(stepperInput("practice-rep-count"), { target: { value: String(reps) } });
+      fireEvent.change(stepperInput("practice-set-count"), { target: { value: String(sets) } });
+    });
+  }
+
+  beforeEach(() => {
+    harness.routeParams = { practiceId: PRACTICE_ID, initialTab: "log" };
+  });
+
+  it("5本×4セット (20件) を 2本×1セットに減らすと「2件登録済み」になる", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(full()));
+    await renderPracticeTabFormScreen();
+    await vi.waitFor(() => expect(bodyText()).toContain(editTimes(20)));
+
+    await shrinkTo(2, 1);
+    expect(bodyText()).toContain(editTimes(2));
+    expect(bodyText()).not.toContain(editTimes(20));
+  });
+
+  it("減らしたあとの全体平均・最速・セット平均は範囲内のタイム (30.00 と 31.00) だけで計算する", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(full()));
+    await renderPracticeTabFormScreen();
+    await vi.waitFor(() => expect(bodyText()).toContain(editTimes(20)));
+    // 減らす前の全体平均 (30〜49 の平均 = 39.5)
+    expect(bodyText()).toContain(formatTimeAverage(39.5));
+
+    await shrinkTo(2, 1);
+    // 全体平均・セット平均とも (30 + 31) / 2 = 30.5。範囲外の 32〜49 を含めた 39.5 は出ない
+    expect(screen.getAllByText(formatTimeAverage(30.5)).length).toBeGreaterThanOrEqual(2);
+    expect(bodyText()).not.toContain(formatTimeAverage(39.5));
+    // 範囲外のタイム (例: 2セット目 1本目の 35.00、最後の 49.00) は表に出ない
+    expect(bodyText()).not.toContain(formatTime(35));
+    expect(bodyText()).not.toContain(formatTime(49));
+  });
+
+  it("減らして保存すると、範囲内の 2 件だけを replacePracticeTimes に渡す (範囲外は DB からも消える)", async () => {
+    harness.subscription = PREMIUM; // 20 件の保存済みログを Free の上限と関係なく扱う
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(full()));
+    await renderPracticeTabFormScreen();
+    await vi.waitFor(() => expect(bodyText()).toContain(editTimes(20)));
+
+    await shrinkTo(2, 1);
+    await save();
+
+    const times = harness.replacePracticeTimes.mock.calls[0]![1] as Array<{
+      set_number: number;
+      rep_number: number;
+      time: number;
+    }>;
+    expect(harness.replacePracticeTimes.mock.calls[0]![0]).toBe(LOG_ID);
+    expect(times.map((t) => [t.set_number, t.rep_number, t.time])).toEqual([
+      [1, 1, 30],
+      [1, 2, 31],
+    ]);
+  });
+
+  it("減らしてから「タイムを編集」で開くタイム入力にも、範囲内のタイムだけを渡す", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(full()));
+    await renderPracticeTabFormScreen();
+    await vi.waitFor(() => expect(bodyText()).toContain(editTimes(20)));
+
+    await shrinkTo(2, 1);
+    fireEvent.click(screen.getByText(editTimes(2)));
+    const [route, params] = harness.navigate.mock.calls.at(-1)! as [
+      string,
+      { setCount: number; repCount: number; initialTimes: Array<{ setNumber: number; repNumber: number }> },
+    ];
+    expect(route).toBe("PracticeTimeForm");
+    expect(params.setCount).toBe(1);
+    expect(params.repCount).toBe(2);
+    expect(params.initialTimes.map((t) => [t.setNumber, t.repNumber])).toEqual([
+      [1, 1],
+      [1, 2],
+    ]);
+  });
+
+  it("増やした (2本×1セット → 5本×4セット) 場合は、元のタイムが範囲に戻ってそのまま数える", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(full()));
+    await renderPracticeTabFormScreen();
+    await vi.waitFor(() => expect(bodyText()).toContain(editTimes(20)));
+
+    await shrinkTo(2, 1);
+    await shrinkTo(5, 4);
+    expect(bodyText()).toContain(editTimes(20));
+  });
+});
+
+// =============================================================================
+// PRA-31 (回帰テストの NG): タイム画面で変えた値をフォームごと破棄したあと、同じ練習を開き直して
+// 「タイムを編集」→「キャンセル」しても、破棄した値がフォームに戻らない。
+// 実装の作り: タイム画面を開く前にその練習記録のストアの値を空にし、戻ってフォームに反映したあとも空にする
+// =============================================================================
+describe("破棄したタイムがキャンセルで戻らない (PRA-31)", () => {
+  const editTimesTemplate = (ja as unknown as { practice: { form: { editTimes: string } } }).practice.form.editTimes;
+  const editTimes = (n: number) => editTimesTemplate.replace("{count}", String(n));
+  const bodyText = () => document.body.textContent ?? "";
+  /** DB に保存済み: 3 本 (30.00 / 31.00 / 32.00) */
+  const saved = () => grid(3);
+  /** タイム画面で変えた値 (1本目を 1:39.00 に) */
+  const changed = () => grid(3).map((t, i) => (i === 0 ? { ...t, time: 99 } : t));
+
+  beforeEach(() => {
+    harness.routeParams = { practiceId: PRACTICE_ID, initialTab: "log" };
+  });
+
+  async function openTimeForm(count: number) {
+    await vi.waitFor(() => expect(bodyText()).toContain(editTimes(count)));
+    fireEvent.click(screen.getByText(editTimes(count)));
+    expect(harness.navigate).toHaveBeenLastCalledWith("PracticeTimeForm", expect.anything());
+  }
+
+  /** タイム画面で「保存」して戻る (ストアに値を入れて focus) */
+  function saveOnTimeFormAndReturn(times: Array<{ setNumber: number; repNumber: number; time: number }>) {
+    act(() => {
+      usePracticeTimeStore.getState().setTimes(LOG_ID, times);
+      emitNavigationEvent("focus");
+    });
+  }
+
+  /** タイム画面で「キャンセル」して戻る (ストアには何も書かずに focus) */
+  function cancelOnTimeFormAndReturn() {
+    act(() => {
+      emitNavigationEvent("focus");
+    });
+  }
+
+  it("タイム画面で変えた値をフォームに反映したら、ストアのその練習記録の値は空になる", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(saved()));
+    await renderPracticeTabFormScreen();
+    await openTimeForm(3);
+    saveOnTimeFormAndReturn(changed());
+
+    expect(bodyText()).toContain(formatTime(99));
+    expect(usePracticeTimeStore.getState().getTimes(LOG_ID)).toEqual([]);
+    expect(usePracticeTimeStore.getState().currentMenuId).toBeNull();
+  });
+
+  it("変えた値をフォームごと破棄 → 開き直して「タイムを編集」→「キャンセル」: 保存済みの値のまま (破棄した 1:39.00 は戻らない)", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(saved()));
+    const first = await renderPracticeTabFormScreen();
+    await openTimeForm(3);
+    saveOnTimeFormAndReturn(changed());
+    expect(bodyText()).toContain(formatTime(99));
+    // フォームごと破棄 (保存せずに閉じる)
+    first.unmount();
+    harness.navigationListeners.clear();
+
+    await renderPracticeTabFormScreen();
+    await openTimeForm(3);
+    cancelOnTimeFormAndReturn();
+
+    expect(bodyText()).toContain(formatTime(30));
+    expect(bodyText()).not.toContain(formatTime(99));
+  });
+
+  it("ストアに前の値が残っていても、「タイムを編集」→「キャンセル」でフォームに戻らない (開く前に空にする)", async () => {
+    harness.getTeamScopedPracticeById.mockResolvedValue(existingPractice(saved()));
+    await renderPracticeTabFormScreen();
+    // 前に開いたタイム画面で保存した値が、何らかの理由でストアに残っている
+    act(() => {
+      usePracticeTimeStore.getState().setTimes(LOG_ID, changed());
+    });
+
+    await openTimeForm(3);
+    cancelOnTimeFormAndReturn();
+
+    expect(bodyText()).toContain(formatTime(30));
+    expect(bodyText()).not.toContain(formatTime(99));
   });
 });

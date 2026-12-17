@@ -4,7 +4,7 @@
 //   competition===null を除外する / 達成率を全件取得に戻す / 判定を表示分だけにする / UTC 変換で日付がずれる
 // =============================================================================
 import * as React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { render, screen, fireEvent, act, cleanup } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
@@ -241,5 +241,34 @@ describe("v6: アプリを開いたまま日付が変わった場合", () => {
     expect(h.getGoals.mock.calls.length).toBeGreaterThanOrEqual(2); // 再取得の1周が実際に走った
     expect(screen.queryByText("今日大会")).toBeNull();
     expect(screen.getByText("明日大会")).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// X-02 (Android のオフライン): 目標タブにも「前回読み込んだ内容」の帯を出す (ホーム・チームと同じ)。
+// オフラインになったら、再取得の失敗を待たずに出す
+// ---------------------------------------------------------------------------
+describe("GoalsScreen — オフラインの帯 (X-02)", () => {
+  const STALE_OFFLINE = "オフラインのため、前回読み込んだ内容を表示しています。";
+
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it("目標を読み込んだあとオフラインになると、帯を出す", async () => {
+    setup([goal("gF", "cF")], comps3);
+    renderScreen();
+    await flush();
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.getByText(STALE_OFFLINE)).toBeTruthy();
+
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
   });
 });

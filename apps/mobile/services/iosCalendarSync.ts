@@ -1,11 +1,13 @@
 /**
  * iOSカレンダー同期サービス
- * expo-calendarを使用してネイティブカレンダーと同期
+ * expo-calendar/legacy を使用してネイティブカレンダーと同期
+ * (expo-calendar 58 ではルートの *Async は呼ぶと例外になる旧 API のスタブ。新 API への書き直しはしていない)
  */
-import * as Calendar from "expo-calendar";
+import * as Calendar from "expo-calendar/legacy";
 import { Platform } from "react-native";
 import { parseISO } from "date-fns/parseISO";
 import { isValid } from "date-fns/isValid";
+import { endOfDay } from "date-fns/endOfDay";
 import type { Practice, Competition } from "@swim-hub/shared/types";
 import i18n from "@/i18n";
 
@@ -167,6 +169,11 @@ export const competitionToIOSEvent = (
     if (isValid(parsedEndDate)) {
       endDate = parsedEndDate;
     }
+  }
+  // 複数日の終日の予定は、終了日の 0:00 を終わりにすると iOS は終了日を含めず、初日だけの予定になる。
+  // 終了日の終わり (23:59:59) にして全日程にかける。1日だけの予定は従来どおり
+  if (endDate.getTime() > startDate.getTime()) {
+    endDate = endOfDay(endDate);
   }
 
   return {

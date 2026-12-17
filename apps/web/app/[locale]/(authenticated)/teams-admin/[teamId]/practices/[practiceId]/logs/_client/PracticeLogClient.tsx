@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { useAuth } from "@/contexts/AuthProvider";
@@ -35,6 +35,10 @@ import type { PracticeLogTemplate } from "@apps/shared/types/practiceLogTemplate
 import { PracticeTag, Practice } from "@apps/shared/types";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { excludeNonSwimmers } from "@apps/shared/utils/swimmerFilter";
+import {
+  computeTeamPracticeLogDiff,
+  type TeamPracticeLogPayload,
+} from "@apps/shared/utils/teamPracticeLogDiff";
 import MemberSelectModal, {
   type MemberSelectOption,
 } from "@/components/team/MemberSelectModal";
@@ -82,6 +86,8 @@ interface PracticeMenu {
   tags: Tag[];
   times: TeamTimeEntry[];
   targetUserIds: string[]; // 対象ユーザーのuser_idリスト
+  /** 既存ログから復元したメニューの、user_id → practice_logs.id。無い人は保存で新しい id を採番する */
+  logIdByUserId?: Record<string, string>;
 }
 
 interface PracticeWithDetails extends Practice {
@@ -219,6 +225,21 @@ export default function PracticeLogClient({
     [presentUserIds, swimmerCandidates],
   );
 
+  // 既定の対象 (新しい練習の最初のメニュー・メニューを足したとき): 出席者のうち active な泳者だけ。
+  // 出席者に泳者が居なければ、active な泳者全員。非泳者は入れない (TEAM-10)
+  const defaultTargetUserIds = (): string[] =>
+    presentCandidateIds.length > 0
+      ? presentCandidateIds
+      : swimmerCandidates.map((m) => m.user_id);
+
+  // この画面で編集できるログは、今の active な泳者のログだけ。除名した人・非泳者・保護者のログは
+  // メニューに入れず、保存でも触らない (注記で件数だけ知らせる)
+  const editableLogs = useMemo(() => {
+    const swimmerUserIds = new Set(swimmerCandidates.map((m) => m.user_id));
+    return existingLogs.filter((log) => swimmerUserIds.has(log.user_id));
+  }, [existingLogs, swimmerCandidates]);
+  const unchangedLogCount = existingLogs.length - editableLogs.length;
+
   // 秒数を表示用フォーマットに変換
   const formatTime = (seconds: number) => {
     if (seconds === 0) return "";
@@ -231,8 +252,8 @@ export default function PracticeLogClient({
 
   // 既存データからメニューを構築
   const buildMenusFromLogs = (): PracticeMenu[] => {
-    if (existingLogs.length === 0) {
-      // 新規作成時は出席者をデフォルト選択
+    if (editableLogs.length === 0) {
+      // 新規作成時は出席者 (active な泳者) をデフォルト選択
       return [
         {
           id: "1",
@@ -246,10 +267,7 @@ export default function PracticeLogClient({
           note: "",
           tags: [],
           times: [],
-          targetUserIds:
-            presentUserIds.length > 0
-              ? presentUserIds
-              : members.map((m) => m.user_id),
+          targetUserIds: defaultTargetUserIds(),
         },
       ];
     }
@@ -268,15 +286,32 @@ export default function PracticeLogClient({
         tags: PracticeTag[];
         times: TeamTimeEntry[];
         targetUserIds: string[];
+        logIdByUserId: Record<string, string>;
       }
     >();
 
-    for (const log of existingLogs) {
+    for (const log of editableLogs) {
       // log.style は practice_logs.style (CHECK 制約の無い自由記述列) で legacy な
       // 小文字行が混在し得る。正規化せずグルーピングキーに使うと、本来同一メニューの
       // ログが "Fr"/"fr" で別グループに分裂し、対象メンバーが正しく1つにまとまらない。
       const normalizedStyle = toStyleCode(log.style) ?? log.style;
-      const baseKey = `${normalizedStyle}-${log.swim_category || "Swim"}-${log.distance}-${log.rep_count}-${log.set_count}`;
+      // サークル・メモ・タグも同じログだけを1つのメニューにまとめる (違うログを1つにすると、
+      // 保存で代表の1件の値が全員に書かれてしまう)。サークルの 0 と null はどちらも空欄なので同じ扱い
+      const tagIds = (log.practice_log_tags ?? [])
+        .map((plt) => plt.practice_tags?.id)
+        .filter((id): id is string => !!id)
+        .sort();
+      // JSON 配列で連結する (メモに "-" や "," を含んでも、別のログのキーと衝突しない)
+      const baseKey = JSON.stringify([
+        normalizedStyle,
+        log.swim_category || "Swim",
+        log.distance,
+        log.rep_count,
+        log.set_count,
+        log.circle ?? 0,
+        log.note ?? "",
+        tagIds,
+      ]);
       // 同じメンバーに同じメニューのログが2件ある (同じ練習で同じメニューを2回やった) ときは、
       // 2件目を別のメニューにする。1つにまとめると同じ (セット, 本) のタイムが重なり、
       // タイム入力の表 (セット数×本数) に入り切らず、保存し直したときに消える
@@ -306,6 +341,7 @@ export default function PracticeLogClient({
           tags,
           times: [],
           targetUserIds: [],
+          logIdByUserId: {},
         });
       }
 
@@ -314,6 +350,7 @@ export default function PracticeLogClient({
       if (!group.targetUserIds.includes(log.user_id)) {
         group.targetUserIds.push(log.user_id);
       }
+      group.logIdByUserId[log.user_id] = log.id;
 
       // メンバーのタイムを追加
       const member = members.find((m) => m.user_id === log.user_id);
@@ -347,12 +384,14 @@ export default function PracticeLogClient({
       distance: group.distance,
       reps: group.rep_count,
       sets: group.set_count,
-      circleMin: group.circle ? Math.floor(group.circle / 60) : 1,
-      circleSec: group.circle ? group.circle % 60 : 30,
+      // サークルが 0 / null のログは、分・秒の欄を空にする (1分30秒と偽って表示しない)
+      circleMin: group.circle ? Math.floor(group.circle / 60) : "",
+      circleSec: group.circle ? group.circle % 60 : "",
       note: group.note || "",
       tags: group.tags,
       times: group.times,
       targetUserIds: group.targetUserIds,
+      logIdByUserId: group.logIdByUserId,
     }));
   };
 
@@ -362,8 +401,38 @@ export default function PracticeLogClient({
   const [isSaved, setIsSaved] = useState(false);
   // 既存ログから復元したメニューの ID。消すと保存時に DB のログも消えるため、中身に関わらず確認する
   const [loadedLogMenuIds] = useState(
-    () => new Set(existingLogs.length > 0 ? menus.map((menu) => menu.id) : []),
+    () => new Set(editableLogs.length > 0 ? menus.map((menu) => menu.id) : []),
   );
+  // 開いた時点の、編集できる範囲のログ (差分計算の比較元)
+  const [loadedPayloads] = useState<TeamPracticeLogPayload[]>(() =>
+    editableLogs.map((log) => ({
+      id: log.id,
+      user_id: log.user_id,
+      style: log.style,
+      swim_category: log.swim_category || "Swim",
+      distance: log.distance,
+      rep_count: log.rep_count,
+      set_count: log.set_count,
+      circle: log.circle,
+      note: log.note,
+      tag_ids: (log.practice_log_tags ?? []).flatMap((plt) =>
+        plt.practice_tags?.id ? [plt.practice_tags.id] : [],
+      ),
+      practice_times: (log.practice_times ?? []).map((pt) => ({
+        set_number: pt.set_number,
+        rep_number: pt.rep_number,
+        time: pt.time,
+      })),
+    })),
+  );
+  // 新しいログの id。メニュー・人ごとに一度だけ採番し、保存に失敗しても同じ id で送り直す
+  // (サーバーに届いていても二重に作らない)
+  const newLogIdsRef = useRef(new Map<string, string>());
+  // 保存前の削除確認 (null なら閉じている)。了承されたら diff を送る
+  const [pendingDelete, setPendingDelete] = useState<{
+    upserts: TeamPracticeLogPayload[];
+    deletes: TeamPracticeLogPayload[];
+  } | null>(null);
   // 削除確認中のメニュー ID。null なら確認ダイアログは閉じている
   const [pendingRemoveMenuId, setPendingRemoveMenuId] = useState<string | null>(null);
   const [showTimeModal, setShowTimeModal] = useState(false);
@@ -384,10 +453,7 @@ export default function PracticeLogClient({
       note: "",
       tags: [],
       times: [],
-      targetUserIds:
-        presentUserIds.length > 0
-          ? presentUserIds
-          : members.map((m) => m.user_id),
+      targetUserIds: defaultTargetUserIds(),
     };
     setMenus((prev) => [...prev, newMenu]);
   };
@@ -400,10 +466,11 @@ export default function PracticeLogClient({
 
   /** 削除前に確認するか: 既存ログのメニュー、またはタイム・メモ・タグがあるメニュー */
   const shouldConfirmMenuRemove = (menu: PracticeMenu): boolean =>
-    loadedLogMenuIds.has(menu.id) ||
-    menu.times.some((entry) => entry.times.some((ti) => ti.time > 0 || ti.displayValue.trim() !== "")) ||
-    menu.note.trim() !== "" ||
-    menu.tags.length > 0;
+    // 既存ログのあるメニューは、その場では確認しない。消えるログの名前は保存時の確認に載せる (1回にまとめる)
+    !loadedLogMenuIds.has(menu.id) &&
+    (menu.times.some((entry) => entry.times.some((ti) => ti.time > 0 || ti.displayValue.trim() !== "")) ||
+      menu.note.trim() !== "" ||
+      menu.tags.length > 0);
 
   const requestRemoveMenu = (menu: PracticeMenu) => {
     if (shouldConfirmMenuRemove(menu)) {
@@ -463,131 +530,133 @@ export default function PracticeLogClient({
     updateMenu(menuId, "times", times);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /** 画面のメニューから、保存しようとしている内容 (編集できる範囲のログ) を組み立てる */
+  const buildCurrentPayloads = (): TeamPracticeLogPayload[] => {
+    const loadedById = new Map(loadedPayloads.map((log) => [log.id, log]));
+    const payloads: TeamPracticeLogPayload[] = [];
 
-    // 既に保存処理中の場合は重複実行を防ぐ
-    if (saving) {
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      // ログデータを準備
-      const logsData: Array<{
-        user_id: string;
-        style: string;
-        swim_category: "Swim" | "Pull" | "Kick";
-        rep_count: number;
-        set_count: number;
-        distance: number;
-        circle: number | null;
-        note: string;
-        practice_times: Array<{
-          set_number: number;
-          rep_number: number;
-          time: number;
-        }>;
-        tag_ids: string[];
-      }> = [];
-
-      for (const menu of menus) {
-        // 対象ユーザーのみにログを作成
-        const targetMembers = members.filter((m) =>
-          menu.targetUserIds.includes(m.user_id),
-        );
-
-        for (const member of targetMembers) {
-          const memberTimes =
-            menu.times.find((t) => t.memberId === member.id)?.times || [];
-
-          const circleSeconds =
-            (Number(menu.circleMin) || 0) * 60 + (Number(menu.circleSec) || 0);
-
-          logsData.push({
-            user_id: member.user_id,
-            style: menu.style,
-            swim_category: menu.swimCategory,
-            rep_count: Number(menu.reps) || 1,
-            set_count: Number(menu.sets) || 1,
-            distance: Number(menu.distance) || 100,
-            circle: circleSeconds > 0 ? circleSeconds : null,
-            note: menu.note || "",
-            // 入力のあるマスだけを送る (空のマスは time=0。送るとタイムの行として数えられ、
-            // Free の件数上限 (DB の enforce_free_practice_times_limit) に入力していないマスまで数えられる。mobile と同じ)
-            practice_times: memberTimes
-              .filter((timeEntry) => timeEntry.time > 0)
-              .map((timeEntry) => ({
-                set_number: timeEntry.setNumber,
-                rep_number: timeEntry.repNumber,
-                time: timeEntry.time,
-              })),
-            tag_ids: menu.tags.map((tag) => tag.id),
-          });
-        }
-      }
-
-      if (logsData.length === 0) {
-        setSubmitError(t("practiceLog.errorAtLeastOne"));
-        setSaving(false);
-        return;
-      }
-
-      // RPC関数を呼び出して原子性のある操作を実行
-      // replace_practice_logsは、practice_idに紐づくすべてのログを削除してから新しいログを挿入する
-      const { data: result, error: rpcError } = await supabase.rpc(
-        "replace_practice_logs",
-        {
-          p_practice_id: practiceId,
-          p_logs_data: logsData,
-        },
+    for (const menu of menus) {
+      // 対象ユーザーのみにログを作成 (対象にできるのは active な泳者だけ)
+      const targetMembers = swimmerCandidates.filter((m) =>
+        menu.targetUserIds.includes(m.user_id),
       );
 
-      if (rpcError) {
-        console.error("練習ログ保存エラー:", rpcError);
-        setSubmitError(t("practiceLog.errorSave"));
-        setSaving(false);
-        return;
-      }
+      for (const member of targetMembers) {
+        const memberTimes = menu.times.find((t) => t.memberId === member.id)?.times || [];
 
-      // RPC関数の戻り値を確認
-      if (result && typeof result === "object" && "success" in result) {
-        if (!result.success) {
-          // result.error は RPC (replace_practice_logs) の戻り値で、想定外の例外時は
-          // SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
-          console.error("練習ログ保存エラー:", result.error);
-          // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
-          const isLimitError =
-            typeof result.error === "string" && result.error.includes("PREMIUM_REQUIRED");
+        // 既存のログはその id、新しい人・新しいメニューは一度だけ採番した id
+        let logId = menu.logIdByUserId?.[member.user_id];
+        if (!logId) {
+          const key = `${menu.id}:${member.user_id}`;
+          logId = newLogIdsRef.current.get(key);
+          if (!logId) {
+            logId = crypto.randomUUID();
+            newLogIdsRef.current.set(key, logId);
+          }
+        }
+
+        const circleSeconds = (Number(menu.circleMin) || 0) * 60 + (Number(menu.circleSec) || 0);
+        // 空欄のまま保存するログは、読み込んだ値 (0 は 0、null は null) を変えない。
+        // 値のあったサークルを画面で空欄にしたログは null にする
+        const loadedCircle = loadedById.get(logId)?.circle;
+        const circle = circleSeconds > 0 ? circleSeconds : loadedCircle === 0 ? 0 : null;
+
+        payloads.push({
+          id: logId,
+          user_id: member.user_id,
+          style: menu.style,
+          swim_category: menu.swimCategory,
+          rep_count: Number(menu.reps) || 1,
+          set_count: Number(menu.sets) || 1,
+          distance: Number(menu.distance) || 100,
+          circle,
+          note: menu.note || null,
+          // 入力のあるマスだけを送る (空のマスは time=0。送るとタイムの行として数えられ、
+          // Free の件数上限 (DB の enforce_free_practice_times_limit) に入力していないマスまで数えられる。mobile と同じ)
+          practice_times: memberTimes
+            .filter((timeEntry) => timeEntry.time > 0)
+            .map((timeEntry) => ({
+              set_number: timeEntry.setNumber,
+              rep_number: timeEntry.repNumber,
+              time: timeEntry.time,
+            })),
+          tag_ids: menu.tags.map((tag) => tag.id),
+        });
+      }
+    }
+    return payloads;
+  };
+
+  /** 保存の成功後の後始末 (Scanner の使用済み化・遷移) */
+  const finishSave = async () => {
+    // SwimHub Scanner の解析結果を使用済みにする。保存の成功直後に端末へ印を残してから呼ぶので、
+    // consume が通信で失敗しても、同じリンクを開き直したときに consume だけ行える
+    if (scannerHandoff && scannerApplied && user) {
+      writeScannerHandoffSavedMarker(user.id, scannerHandoff.id, practiceId);
+      const consumed = await consumeScannerHandoffWithRetry(supabase, {
+        userId: user.id,
+        handoffId: scannerHandoff.id,
+        practiceId,
+      });
+      if (!consumed) {
+        // この直後に遷移するので、インラインのエラー表示ではなく alert で伝える
+        window.alert(tScannerHandoff("consumeFailed"));
+      }
+    }
+
+    // 成功時はリダイレクト (保存済みなので離脱確認は出さない)
+    setIsSaved(true);
+    navigateAfterSave(router, `/teams-admin/${teamId}?tab=practices`);
+  };
+
+  /** 差分 (変更したログ・削除するログ) だけを RPC で保存する。変更が無ければ RPC を呼ばない */
+  const saveDiff = async (diff: {
+    upserts: TeamPracticeLogPayload[];
+    deletes: TeamPracticeLogPayload[];
+  }) => {
+    setSaving(true);
+    try {
+      if (diff.upserts.length > 0 || diff.deletes.length > 0) {
+        // 触っていないログは送らない。削除は画面で外したログだけ (後から保存した方が勝つ)
+        const { data: result, error: rpcError } = await supabase.rpc("save_team_practice_logs", {
+          p_practice_id: practiceId,
+          p_logs: diff.upserts,
+          p_delete_log_ids: diff.deletes.map((log) => log.id),
+        });
+
+        if (rpcError) {
+          console.error("練習ログ保存エラー:", rpcError);
+          // 編集中に除名されたメンバーのログを送ると RPC が全体を拒否する。再読み込みを案内する
           setSubmitError(
-            isLimitError
+            rpcError.message?.includes("PREMIUM_REQUIRED")
               ? tPremium("practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
-              : t("practiceLog.errorSave"),
+              : rpcError.message?.includes("not an active member")
+                ? t("practiceLog.errorMembersChanged")
+                : t("practiceLog.errorSave"),
           );
-          setSaving(false);
           return;
         }
-      }
 
-      // SwimHub Scanner の解析結果を使用済みにする。保存の成功直後に端末へ印を残してから呼ぶので、
-      // consume が通信で失敗しても、同じリンクを開き直したときに consume だけ行える
-      if (scannerHandoff && scannerApplied && user) {
-        writeScannerHandoffSavedMarker(user.id, scannerHandoff.id, practiceId);
-        const consumed = await consumeScannerHandoffWithRetry(supabase, {
-          userId: user.id,
-          handoffId: scannerHandoff.id,
-          practiceId,
-        });
-        if (!consumed) {
-          // この直後に遷移するので、インラインのエラー表示ではなく alert で伝える
-          window.alert(tScannerHandoff("consumeFailed"));
+        // RPC関数の戻り値を確認
+        if (result && typeof result === "object" && "success" in result) {
+          if (!result.success) {
+            // result.error は SQLERRM (生の Postgres エラー) がそのまま入りうるためユーザーには表示しない（情報露出対策）
+            const resultError = (result as { error?: unknown }).error;
+            console.error("練習ログ保存エラー:", resultError);
+            // DB の Free の件数上限 (enforce_free_practice_times_limit) に止められた場合は、上限の案内を出す
+            const isLimitError =
+              typeof resultError === "string" && resultError.includes("PREMIUM_REQUIRED");
+            setSubmitError(
+              isLimitError
+                ? tPremium("practiceTimeLimit", { limit: FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG })
+                : t("practiceLog.errorSave"),
+            );
+            return;
+          }
         }
       }
 
-      // 成功時はリダイレクト (保存済みなので離脱確認は出さない)
-      setIsSaved(true);
-      navigateAfterSave(router, `/teams-admin/${teamId}?tab=practices`);
+      await finishSave();
     } catch (err) {
       console.error("チーム練習ログ作成エラー:", err);
       setSubmitError(t("practiceLog.errorSave"));
@@ -603,6 +672,43 @@ export default function PracticeLogClient({
       setSaving(false);
     }
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // 既に保存処理中の場合は重複実行を防ぐ
+    if (saving) {
+      return;
+    }
+
+    const current = buildCurrentPayloads();
+    const diff = computeTeamPracticeLogDiff(loadedPayloads, current);
+
+    // 保存するログが1件も無く、消すログも無い (全部空) ときは入力漏れ
+    if (current.length === 0 && loadedPayloads.length === 0) {
+      setSubmitError(t("practiceLog.errorAtLeastOne"));
+      return;
+    }
+
+    // 対象から外した人の入力済みログは、削除される。名前を挙げて確認してから保存する
+    if (diff.deletes.length > 0) {
+      setPendingDelete(diff);
+      return;
+    }
+
+    await saveDiff(diff);
+  };
+
+  // 削除確認に載せる名前 (外した人。同じ人が複数のログを持っていても1回)
+  const pendingDeleteNames = useMemo(() => {
+    if (!pendingDelete) return "";
+    const names: string[] = [];
+    for (const log of pendingDelete.deletes) {
+      const name = members.find((m) => m.user_id === log.user_id)?.users.name;
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return names.map((name) => `・${name}`).join("\n");
+  }, [pendingDelete, members]);
 
   // 戻るボタン・ブラウザバック・タブを閉じる操作で、全員分の代理入力タイムが確認なしに
   // 消えないようにする (mobile TeamPracticeLogBulkFormScreen の usePreventRemove と同じ目的)
@@ -764,6 +870,16 @@ export default function PracticeLogClient({
             {t("practiceLog.ocrButton")}
           </Button>
         </div>
+
+        {/* 除名したメンバー・泳者ではないメンバーのログは、この画面では変更しない */}
+        {unchangedLogCount > 0 && (
+          <div
+            className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700"
+            data-testid="team-practice-log-unchanged-note"
+          >
+            {t("practiceLog.unchangedLogsNote", { count: unchangedLogCount })}
+          </div>
+        )}
 
         {/* エラー表示 */}
         {submitError && (
@@ -1292,6 +1408,25 @@ export default function PracticeLogClient({
             setPendingRemoveMenuId(null);
           }}
           onCancel={() => setPendingRemoveMenuId(null)}
+        />
+      )}
+
+      {/* 対象から外した人の入力済みログを削除する確認 */}
+      {pendingDelete !== null && (
+        <ConfirmDialog
+          isOpen
+          variant="danger"
+          title={t("practiceLog.deleteConfirm.title")}
+          message={t("practiceLog.deleteConfirm.message", { names: pendingDeleteNames })}
+          confirmLabel={t("practiceLog.deleteConfirm.confirmLabel")}
+          initialFocus="cancel"
+          hideCloseButton
+          onConfirm={() => {
+            const diff = pendingDelete;
+            setPendingDelete(null);
+            void saveDiff(diff);
+          }}
+          onCancel={() => setPendingDelete(null)}
         />
       )}
 

@@ -386,8 +386,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 保護者アカウントは複数の保護者が同じアカウントでログインして使う。
       // 既定の global だと全端末のセッションが無効になり、1人のログアウトで全員が
       // 締め出されるため、この端末だけログアウトする。
+      // オフラインでは全端末のセッションを無効にする通信が通らず、失敗を待つあいだ (タイムアウトまで)
+      // ログアウトの画面が動かない。そのためオフラインでも、この端末だけ即座にログアウトする
       const { error } = await supabase.auth.signOut(
-        isGuardianRef.current ? { scope: "local" } : undefined,
+        isGuardianRef.current || !onlineManager.isOnline() ? { scope: "local" } : undefined,
       );
       if (error) {
         await supabase.auth.signOut({ scope: "local" });

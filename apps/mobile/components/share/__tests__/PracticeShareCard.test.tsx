@@ -9,13 +9,12 @@
  *   [V-11] 練習ログが1件のみの日でも、その1件が正しく表示される（退行なし）
  *
  * 事実確認メモ（重要）:
- *   web/mobile とも PracticeShareCard は `totalDistance`/`totalSets` を一切
- *   DOM に描画しない（web apps/web/components/share/PracticeShareCard.tsx にも
- *   同フィールドの表示箇所は存在しない）。これは mobile 固有のバグではなく
- *   web と一致した既存仕様。したがって [V-12]（totalDistance/totalSets の計算）は
- *   本ファイルではなく、データ組み立て元の
+ *   2026-12-17 (PRA-44) から web/mobile とも PracticeShareCard は `totalDistance`/`totalSets` を
+ *   「総距離」「総セット数」としてカードに描画する (以前は描画していなかった)。
+ *   値の計算 ([V-12]) はデータ組み立て元の
  *   apps/mobile/components/calendar/DayDetailModal/__tests__/PracticeLogDetail.share.test.tsx
  *   側で、ShareCardModal に渡される props を検証する形で確認する。
+ *   このファイルは渡された値がそのまま出ることを見る (下の PRA-44 の describe)。
  *
  * 注記: 本プロジェクトの mobile vitest には @testing-library/jest-dom が
  * セットアップされていないため、`toBeTruthy()`/`toBeNull()` を使う
@@ -167,5 +166,31 @@ describe("PracticeShareCard", () => {
   it("[共通] place/note が無い場合、メタ行が描画されずクラッシュしない", () => {
     const data = makeData({ place: undefined, note: undefined });
     expect(() => render(<PracticeShareCard data={data} t={t} />)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PRA-44 (回帰テストの NG): 練習の共有カードに「総距離」「総セット数」が出る
+// (practice.modal.totalDistance / totalSets の文言と、渡された totalDistance・totalSets の値)
+// ---------------------------------------------------------------------------
+describe("PracticeShareCard — 総距離・総セット数 (PRA-44)", () => {
+  it("「総距離」に totalDistance (m 付き)、「総セット数」に totalSets が出る", () => {
+    render(<PracticeShareCard data={makeData({ totalDistance: 2350, totalSets: 7 })} t={t} />);
+
+    expect(screen.getByText(jaMessages.practice.modal.totalDistance)).toBeTruthy();
+    expect(screen.getByText(jaMessages.practice.modal.totalSets)).toBeTruthy();
+    expect(screen.getByText("2350m")).toBeTruthy();
+    expect(screen.getByText("7")).toBeTruthy();
+  });
+
+  it("文言のキーが ja にあり、キーのまま出ない", () => {
+    render(<PracticeShareCard data={makeData()} t={t} />);
+    expect(screen.queryByText("practice.modal.totalDistance")).toBeNull();
+    expect(screen.queryByText("practice.modal.totalSets")).toBeNull();
+  });
+
+  it("総距離 0 でも 0m と出る (空欄にならない)", () => {
+    render(<PracticeShareCard data={makeData({ totalDistance: 0, totalSets: 0, menuItems: [] })} t={t} />);
+    expect(screen.getByText("0m")).toBeTruthy();
   });
 });

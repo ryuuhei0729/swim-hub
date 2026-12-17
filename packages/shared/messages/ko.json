@@ -1205,6 +1205,8 @@
       "setAverage": "세트 평균",
       "overallAverage": "전체 평균",
       "overallFastest": "전체 최고",
+      "totalDistance": "총 거리",
+      "totalSets": "총 세트 수",
       "reaction": "반응 시간",
       "recordNotFound": "기록 상세를 찾을 수 없습니다",
       "addPracticeMenu": "연습 메뉴 추가",
@@ -4277,6 +4279,13 @@
         "cancelLabel": "취소",
         "tertiaryLabel": "추가"
       },
+      "unchangedLogsNote": "변경되지 않는 로그 {count}건 (탈퇴한 멤버와 수영 선수가 아닌 멤버의 연습 로그는 이 화면에서 편집되지 않고 그대로 남습니다)",
+      "deleteConfirm": {
+        "title": "연습 로그 삭제 확인",
+        "message": "다음 멤버는 기록 대상에서 제외되었습니다. 이미 입력된 연습 로그가 삭제됩니다. 계속하시겠습니까?\n\n{names}",
+        "confirmLabel": "삭제하고 저장"
+      },
+      "errorMembersChanged": "멤버 상태가 변경되었습니다. 페이지를 새로고침한 후 다시 저장해 주세요.",
       "errorAtLeastOne": "최소 한 개 이상의 기록을 입력해 주세요",
       "errorSave": "저장 중 오류가 발생했습니다. 다시 시도해 주세요.",
       "errorSaveWithMessage": "저장 중 오류가 발생했습니다: {message}",
@@ -4585,7 +4594,8 @@
       "end_date_preview": "종료일: {date}",
       "days_decrease": "줄이기",
       "days_increase": "늘리기",
-      "poolChangeClearStylesConfirm": "장수로에서 하지 않는 종목(25m, 100m 개인혼영)이 {count}건 있습니다. 수로를 바꾸면 해당 종목이 선택 해제됩니다(기록은 유지됩니다). 변경할까요?"
+      "poolChangeClearStylesConfirm": "장수로에서 하지 않는 종목(25m, 100m 개인혼영)이 {count}건 있습니다. 수로를 바꾸면 해당 종목이 선택 해제됩니다(기록은 유지됩니다). 변경할까요?",
+      "longCourseStyleInvalid": "장수로에서 하지 않는 종목(25m, 100m 개인혼영)이 선택되어 있습니다. 종목을 다시 선택해 주세요."
     },
     "practiceLog": {
       "templateFrom": "템플릿",
@@ -4626,6 +4636,7 @@
       "overallAvg": "전체 평균",
       "overallFastest": "전체 최고",
       "distanceOther": "기타",
+      "distanceIntegerOnly": "거리는 정수(m)로 입력해 주세요",
       "decrease": "줄이기",
       "increase": "늘리기"
     },

@@ -26,6 +26,7 @@ import {
 import type { EntryWithStyle } from "@/stores/types";
 import { uploadVideoClient } from "@/lib/video-upload-client";
 import type { CompetitionTabSaveParams } from "@/components/forms/CompetitionTabModal";
+import { claimOwnRecord, fetchOwnRecordsForSave } from "@/utils/findOwnRecordsForSave";
 
 export interface UseCompetitionTabSaveProps {
   supabase: SupabaseClient<Database>;
@@ -331,7 +332,45 @@ export function useCompetitionTabSave({
       }
 
       // ADD new records
+      // 新規扱いの行でも、書き込み直前に取り直して同じ種目の自分の記録があれば、その記録を更新する
+      // (フォームを開いた後に別の経路で作られた記録の隣に、2件目を作らない)
+      const ownRecords =
+        recordDiff.toAdd.length > 0
+          ? await fetchOwnRecordsForSave(supabase as unknown as SupabaseClient, competitionId!, user.id)
+          : [];
+      const claimedRecordIds = new Set<string>([
+        ...originalRecordIds,
+        ...records.flatMap((r) => (r.id ? [r.id] : [])),
+      ]);
       for (const formData of recordDiff.toAdd) {
+        const existing = claimOwnRecord(ownRecords, claimedRecordIds, parseInt(formData.styleId));
+        if (existing) {
+          await updateRecord(existing.id, {
+            style_id: parseInt(formData.styleId),
+            time: formData.time,
+            // 動画は、フォームで選んだときだけ書き換える (既存の記録の動画を消さない)
+            ...(formData.videoPath ? { video_path: formData.videoPath } : {}),
+            note: formData.note || null,
+            is_relaying: formData.isRelaying || false,
+            pool_type: poolType,
+            reaction_time: formData.reactionTime?.trim() ? parseFloat(formData.reactionTime) : null,
+          });
+          if (formData.splitTimes?.length) {
+            await replaceSplitTimes({
+              recordId: existing.id,
+              splitTimes: formData.splitTimes.map((st) => ({
+                distance: typeof st.distance === "string" ? parseFloat(st.distance) : st.distance,
+                split_time: st.splitTime,
+              })) as Array<Omit<import("@swim-hub/shared/types").SplitTimeInsert, "record_id">>,
+            });
+          }
+          if (formData.pendingVideo) {
+            await uploadVideoClient({ type: "record", id: existing.id, file: formData.pendingVideo.file, thumbnail: formData.pendingVideo.thumbnail }).catch(() => {
+              alert(t("videoUploadPartialCompetition"));
+            });
+          }
+          continue;
+        }
         const newRecord = await createRecord({
           style_id: parseInt(formData.styleId),
           time: formData.time,

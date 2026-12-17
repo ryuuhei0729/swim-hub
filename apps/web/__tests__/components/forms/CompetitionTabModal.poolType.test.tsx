@@ -138,8 +138,18 @@ vi.mock("@apps/shared/api", () => ({
 
 // RecordLogEntry は記録タブの重量 UI (動画/スプリット編集等)。pool_type の保持契約とは
 // 無関係なため軽量スタブに差し替え、レンダーコストとテストの関心事のブレを抑える。
+// (長水路の保存の確認のテストのため、記録行の種目を 25m 自由形 (id 1) にするボタンだけ置く)
 vi.mock("@/components/forms/record-log/components/RecordLogEntry", () => ({
-  default: () => <div data-testid="record-log-entry-stub" />,
+  default: (props: {
+    onStyleChange?: (v: string) => void;
+    onTimeChange?: (v: string) => void;
+    formData?: { styleId: string };
+  }) => (
+    <div data-testid="record-log-entry-stub" data-style={props.formData?.styleId}>
+      <button type="button" data-testid="stub-pick-fr25" onClick={() => props.onStyleChange?.("1")} />
+      <button type="button" data-testid="stub-time-30" onClick={() => props.onTimeChange?.("30.00")} />
+    </div>
+  ),
 }));
 
 import CompetitionTabModal from "@/components/forms/CompetitionTabModal";
@@ -154,11 +164,20 @@ function renderModal(opts: {
   competitionFixture?: CompetitionFixtureResolver;
   entryLocked?: boolean;
   onSave?: Mock;
+  /** 種目の一覧 (省略時は 50m 自由形だけ) */
+  styles?: StyleOption[];
+  /** 保存済みのエントリー (entries テーブルの行) */
+  entries?: unknown[];
+  /** 保存済みの記録 (records テーブルの行) */
+  records?: unknown[];
+  /** モーダルを開く日 (省略時は未来日) */
+  selectedDate?: string;
+  initialTab?: "competition" | "entry" | "record";
 }) {
   currentAuth = {
     user: { id: "user-1" },
     subscription: null,
-    supabase: createFakeSupabase({ competition: opts.competitionFixture }),
+    supabase: createFakeSupabase({ competition: opts.competitionFixture, entries: opts.entries, records: opts.records }),
   };
   const onSave = opts.onSave ?? vi.fn().mockResolvedValue(undefined);
   const utils = render(
@@ -166,12 +185,13 @@ function renderModal(opts: {
       isOpen={true}
       onClose={vi.fn()}
       onSave={onSave}
-      selectedDate={new Date(FUTURE_DATE)}
+      selectedDate={new Date(opts.selectedDate ?? FUTURE_DATE)}
       editingData={opts.editingData}
       editingCompetitionId={opts.editingCompetitionId}
-      styles={styles}
+      styles={opts.styles ?? styles}
       isLoading={false}
       entryLocked={opts.entryLocked}
+      initialTab={opts.initialTab}
     />,
   );
   return { ...utils, onSave, supabaseCalls: currentAuth.supabase.calls };
@@ -955,5 +975,162 @@ describe("CompetitionTabModal — pool_type/end_date/note 保持契約", () => {
         expect(errorAlert).toHaveTextContent("テスト用の翻訳済みメッセージ");
       },
     );
+  });
+});
+
+// =============================================================================
+// 長水路の既定の種目と保存時の確認 (2026-12-17、ユーザーの指示)
+//   - 新しいエントリー行の既定は 50m 自由形 (一覧の先頭の 25m 自由形ではない)
+//   - 水路が長水路 (poolType === 1) で、エントリー行か記録行に 25m 種目・100m 個人メドレーが残っていたら保存を止め、
+//     該当のタブを開いて forms.competition.longCourseStyleInvalid を出す。短水路は止めない
+// 種目の id は styles マスターと同じ (1 = 25m 自由形、2 = 50m 自由形、20 = 100m 個人メドレー)
+// =============================================================================
+describe("CompetitionTabModal — 長水路の既定の種目と保存時の確認", () => {
+  const LONG_STYLES: StyleOption[] = [
+    { id: 1, nameJp: "25m自由形", distance: 25 },
+    { id: 2, nameJp: "50m自由形", distance: 50 },
+    { id: 20, nameJp: "100m個人メドレー", distance: 100 },
+  ];
+  const PAST_DATE = "2026-11-30";
+  const LONG_INVALID = "長水路では行わない種目 (25m・100m個人メドレー) が選ばれています。種目を選び直してください。";
+  const fixture = (poolType: number, date: string) => ({
+    id: "comp-1",
+    date,
+    end_date: null,
+    title: "県大会",
+    place: "県営プール",
+    pool_type: poolType,
+    note: null,
+  });
+
+  async function openExisting(poolType: number, date: string, tab: "entry" | "record") {
+    const utils = renderModal({
+      editingData: null,
+      editingCompetitionId: "comp-1",
+      competitionFixture: fixture(poolType, date),
+      styles: LONG_STYLES,
+      selectedDate: date,
+      initialTab: tab,
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId(`competition-tab-pool-type-${poolType}`)).toHaveAttribute("aria-pressed", "true"),
+    );
+    return utils;
+  }
+
+  async function save() {
+    await act(async () => {
+      screen.getByTestId("competition-tab-modal-save").click();
+    });
+  }
+
+  const selectedTab = () => screen.getAllByRole("tab").find((el) => el.getAttribute("aria-selected") === "true");
+
+  // 長水路では種目の候補から 25m・100m 個人メドレーが外れるので、新しい行でそれらを選ぶことはできない。
+  // 長水路の大会に残るのは、保存済みのエントリー (古いデータ・水路を後から変えた大会) の場合
+  const savedEntry = (styleId: number) => ({
+    id: "entry-saved",
+    style_id: styleId,
+    entry_time: 15.2,
+    note: null,
+    is_relaying: false,
+  });
+
+  it("短水路の大会: 新しいエントリー行の既定は、一覧の先頭の 25m 自由形ではなく 50m 自由形", async () => {
+    await openExisting(0, FUTURE_DATE, "entry");
+    expect(screen.getByTestId("entry-style-1-distance-50")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("entry-style-1-distance-25")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("長水路の大会: 新しいエントリー行の既定は 50m 自由形で、そのまま保存できる", async () => {
+    const { onSave } = await openExisting(1, FUTURE_DATE, "entry");
+    expect(screen.getByTestId("entry-style-1-distance-50")).toHaveAttribute("aria-pressed", "true");
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(LONG_INVALID)).toBeNull();
+  });
+
+  // 保存済みで種目を変えていない行は止めない (以前のデータで長水路の大会に 25m などが保存されているものも、
+  // web から保存できるように。2026-12-17 の PM の変更)。新しく足した行・選び直した行で止まることは、
+  // 種目の選択を差し替えた CompetitionTabModal.longCourseSaveGuard.test.tsx で見る
+  // (この画面の長水路の候補には 25m・100m 個人メドレーが出ないので、UI からは選べない)
+  it.each([
+    ["25m 自由形", 1],
+    ["100m 個人メドレー", 20],
+  ])("長水路で、保存済みの %s のエントリーを種目を変えずに保存すると、止めずに保存する", async (_name, styleId) => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal({
+      editingData: null,
+      editingCompetitionId: "comp-1",
+      competitionFixture: fixture(1, FUTURE_DATE),
+      styles: LONG_STYLES,
+      entries: [savedEntry(styleId)],
+      initialTab: "entry",
+    });
+    await waitFor(() => expect(screen.getByDisplayValue("15.20")).toBeInTheDocument());
+    await user.click(screen.getByRole("tab", { name: /大会/ }));
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(LONG_INVALID)).toBeNull();
+    const params = onSave.mock.calls[0]![0] as { entries: Array<{ id?: string; styleId: string }> };
+    expect(params.entries).toEqual([expect.objectContaining({ id: "entry-saved", styleId: String(styleId) })]);
+  });
+
+  it("対照: 短水路ならエントリー行の 25m 自由形は保存する", async () => {
+    const { onSave } = renderModal({
+      editingData: null,
+      editingCompetitionId: "comp-1",
+      competitionFixture: fixture(0, FUTURE_DATE),
+      styles: LONG_STYLES,
+      entries: [savedEntry(1)],
+      initialTab: "entry",
+    });
+    await waitFor(() => expect(screen.getByDisplayValue("15.20")).toBeInTheDocument());
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(LONG_INVALID)).toBeNull();
+  });
+
+  it("長水路で記録行に 25m 自由形が残っていたら保存を止め、記録タブで案内を出す", async () => {
+    const user = userEvent.setup();
+    const { onSave } = await openExisting(1, PAST_DATE, "record");
+    await user.click(await screen.findByTestId("stub-pick-fr25"));
+    await user.click(screen.getByTestId("stub-time-30"));
+    await waitFor(() => expect(screen.getByTestId("record-log-entry-stub")).toHaveAttribute("data-style", "1"));
+    await user.click(screen.getByRole("tab", { name: /大会/ }));
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(await screen.findByText(LONG_INVALID)).toBeInTheDocument();
+    expect(selectedTab()?.textContent).toContain("レースレコード");
+  });
+
+  it("長水路で、保存済みの 25m 自由形の記録を種目を変えずに保存すると、止めずに保存する", async () => {
+    const { onSave } = renderModal({
+      editingData: null,
+      editingCompetitionId: "comp-1",
+      competitionFixture: fixture(1, PAST_DATE),
+      styles: LONG_STYLES,
+      records: [
+        { id: "rec-saved", style_id: 1, time: 13.5, is_relaying: false, note: null, video_path: null, reaction_time: null },
+      ],
+      selectedDate: PAST_DATE,
+      initialTab: "record",
+    });
+    await waitFor(() => expect(screen.getByTestId("record-log-entry-stub")).toHaveAttribute("data-style", "1"));
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(LONG_INVALID)).toBeNull();
+    const params = onSave.mock.calls[0]![0] as { records: Array<{ id?: string; styleId: string }> };
+    expect(params.records).toEqual([expect.objectContaining({ id: "rec-saved", styleId: "1" })]);
+  });
+
+  it("対照: 短水路なら記録行の 25m 自由形は保存する", async () => {
+    const user = userEvent.setup();
+    const { onSave } = await openExisting(0, PAST_DATE, "record");
+    await user.click(await screen.findByTestId("stub-pick-fr25"));
+    await user.click(screen.getByTestId("stub-time-30"));
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(LONG_INVALID)).toBeNull();
   });
 });

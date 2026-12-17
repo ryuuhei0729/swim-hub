@@ -378,6 +378,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
           {
             paddingTop: insets.top + OVERLAY_VERTICAL_MARGIN,
             paddingBottom: insets.bottom + OVERLAY_VERTICAL_MARGIN,
+            // Duo (閉じた状態) の右端の縦のステータスバーに × が隠れないよう、左右の safe area の内側に置く
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >

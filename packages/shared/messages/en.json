@@ -1202,6 +1202,8 @@
       "setAverage": "Set Avg",
       "overallAverage": "Overall Avg",
       "overallFastest": "Overall Fastest",
+      "totalDistance": "Total distance",
+      "totalSets": "Total sets",
       "reaction": "Reaction",
       "recordNotFound": "Record details not found",
       "addPracticeMenu": "Add practice menu",
@@ -4274,6 +4276,13 @@
         "cancelLabel": "Cancel",
         "tertiaryLabel": "Append"
       },
+      "unchangedLogsNote": "{count} log(s) will not be changed (practice logs of removed members and non-swimmers are not edited here and stay as they are)",
+      "deleteConfirm": {
+        "title": "Delete practice logs?",
+        "message": "The following members are no longer included in this record. Their practice logs that were already entered will be deleted. Are you sure?\n\n{names}",
+        "confirmLabel": "Delete and save"
+      },
+      "errorMembersChanged": "Team members have changed. Please reload the page and save again.",
       "errorAtLeastOne": "Please enter at least one record",
       "errorSave": "An error occurred while saving. Please try again.",
       "errorSaveWithMessage": "An error occurred while saving: {message}",
@@ -4582,7 +4591,8 @@
       "end_date_preview": "Ends: {date}",
       "days_decrease": "Decrease",
       "days_increase": "Increase",
-      "poolChangeClearStylesConfirm": "{count} item(s) use events that are not swum in a long course pool (25 m events and the 100 m IM). If you change the pool, those events will be cleared (times are kept). Change the pool?"
+      "poolChangeClearStylesConfirm": "{count} item(s) use events that are not swum in a long course pool (25 m events and the 100 m IM). If you change the pool, those events will be cleared (times are kept). Change the pool?",
+      "longCourseStyleInvalid": "Some selected events are not swum in a long course pool (25 m events and the 100 m IM). Please choose the events again."
     },
     "practiceLog": {
       "templateFrom": "Template",
@@ -4623,6 +4633,7 @@
       "overallAvg": "Overall Avg",
       "overallFastest": "Overall Best",
       "distanceOther": "Other",
+      "distanceIntegerOnly": "Enter the distance as a whole number (m)",
       "decrease": "Decrease",
       "increase": "Increase"
     },

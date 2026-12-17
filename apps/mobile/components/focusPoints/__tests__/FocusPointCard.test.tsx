@@ -124,3 +124,32 @@ describe("FocusPointCard", () => {
     expect(getByText("フォーカスポイントを読み込めませんでした")).toBeTruthy();
   });
 });
+
+// ---------------------------------------------------------------------------
+// X-02 (Android のオフライン): 再取得に失敗しても、手元に前回の一覧があればエラーにせずそれを見せる。
+// 一度も取れていない (data が無い) ときだけエラー文を出す
+// ---------------------------------------------------------------------------
+describe("FocusPointCard — オフラインで再取得に失敗したとき (X-02)", () => {
+  const ERROR_TEXT = "フォーカスポイントを読み込めませんでした";
+
+  it("前回の一覧があれば、取得に失敗してもエラー文を出さずに一覧を見せる", () => {
+    mocks.query = { data: threeActive, isPending: false, isError: true };
+    const { getByText, queryByText } = render(<FocusPointCard />);
+    expect(queryByText(ERROR_TEXT)).toBeNull();
+    expect(getByText("右手の入水を遠くに")).toBeTruthy();
+    expect(getByText("腰を浮かせる")).toBeTruthy();
+  });
+
+  it("前回の一覧が空 (0件を取得済み) なら、エラー文ではなく 0件の案内を出す", () => {
+    mocks.query = { data: [], isPending: false, isError: true };
+    const { getByText, queryByText } = render(<FocusPointCard />);
+    expect(queryByText(ERROR_TEXT)).toBeNull();
+    expect(getByText("泳ぎで意識したいことを書いておこう")).toBeTruthy();
+  });
+
+  it("一度も取れていない (data なし) ときは、今までどおりエラー文を出す", () => {
+    mocks.query = { data: undefined, isPending: false, isError: true };
+    const { getByText } = render(<FocusPointCard />);
+    expect(getByText(ERROR_TEXT)).toBeTruthy();
+  });
+});

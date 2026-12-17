@@ -598,6 +598,7 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
       {/* エントリー済み(記録未登録)の大会が取れなかったときも、一覧から黙って消えないようここで知らせる */}
       <StaleDataBanner
         visible={(isError && hasCachedRecords) || isEntryOnlyError}
+        showWhenOffline={hasCachedRecords}
         onRetry={() => {
           void refetch();
           void refetchEntryOnly();

@@ -20,9 +20,10 @@ import CompetitionImageUploader from "@/components/forms/CompetitionImageUploade
 import PremiumBadge from "@/components/ui/PremiumBadge";
 import RecordLogEntry from "@/components/forms/record-log/components/RecordLogEntry";
 import { useRecordLogForm } from "@/components/forms/record-log/hooks";
+import { findDefaultStyleId } from "@/components/forms/record-log/hooks/useRecordLogForm";
 import ItemTabs from "@/components/forms/ItemTabs";
 import StyleChipSelector from "@/components/forms/StyleChipSelector";
-import { isStyleOptionValidForPool } from "@/utils/swimStyle";
+import { canStyleRelay, isStyleOptionValidForPool } from "@/utils/swimStyle";
 import { useAuth } from "@/contexts";
 import { checkIsPremium, canUploadImage } from "@swim-hub/shared/utils/premium";
 import { CompetitionAPI } from "@apps/shared/api";
@@ -265,7 +266,8 @@ export default function CompetitionTabModal({
   const [entries, setEntries] = useState<EntryDraft[]>([
     {
       id: "entry-1",
-      styleId: styles[0]?.id?.toString() || "",
+      // 既定は 50m 自由形 (長水路の大会でも選べる種目)。先頭の種目は 25m 自由形で、長水路では行わない
+      styleId: findDefaultStyleId(styles),
       entryTime: 0,
       entryTimeDisplayValue: "",
       note: "",
@@ -275,7 +277,7 @@ export default function CompetitionTabModal({
   // 1行目のエントリーに自動セットされたデフォルト種目ID (未編集判定用)。
   // 上の useState 初期値と同一の式・同一タイミングで固定し、以後 styles prop が
   // 変化しても handleSave 時の判定基準がズレないようにする。
-  const defaultEntryStyleIdRef = useRef(styles[0]?.id?.toString() || "");
+  const defaultEntryStyleIdRef = useRef(findDefaultStyleId(styles));
   const [entryValidationError, setEntryValidationError] = useState<string | null>(null);
   const [recordValidationError, setRecordValidationError] = useState<string | null>(null);
   const [originalEntryIds, setOriginalEntryIds] = useState<string[]>([]);
@@ -965,6 +967,30 @@ export default function CompetitionTabModal({
 
       const hasImageChanges = imageData.newFiles.length > 0 || imageData.deletedIds.length > 0;
 
+      // 長水路では 25m 種目と 100m 個人メドレーは行わない。この画面で新しく足した行・種目を選び直した行に
+      // そういう種目が残っていたら保存を止める (選んだ種目が残ったまま pool_type=1 で保存されるのを防ぐ)。
+      // 保存済みで種目を変えていない行は止めない (以前のデータに長水路の 25m が保存されている大会も、保存できるように)
+      const loadedEntryStyleById = new Map<string, string>();
+      if (initialEntriesSnapshotRef.current) {
+        for (const d of JSON.parse(initialEntriesSnapshotRef.current) as Array<{
+          id: string;
+          styleId: string;
+        }>) {
+          loadedEntryStyleById.set(d.id, d.styleId);
+        }
+      }
+      const loadedRecordStyleById = new Map(
+        (initialRecords ?? []).flatMap((rec) =>
+          rec.id ? [[rec.id, String(rec.styleId)] as const] : [],
+        ),
+      );
+      const isLongCourse = saveBasicData.poolType === 1;
+      const isInvalidForLongCourse = (styleId: string) => {
+        if (!styleId) return false;
+        const style = styles.find((s) => s.id.toString() === styleId);
+        return !!style && !isStyleOptionValidForPool(style, 1);
+      };
+
       // 未編集のデフォルト行(種目・タイム・メモ・リレーいずれも初期値のまま)は
       // ユーザーが一度も触れていない行として保存対象から除外する(行数に関係ない per-row 判定)。
       const entryFormData: EntryFormData[] = entries
@@ -976,6 +1002,21 @@ export default function CompetitionTabModal({
           note: e.note,
           isRelaying: e.isRelaying,
         }));
+
+      if (
+        isLongCourse &&
+        showEntryTab &&
+        entryFormData.some(
+          (e) => loadedEntryStyleById.get(e.id ?? "") !== e.styleId && isInvalidForLongCourse(e.styleId),
+        )
+      ) {
+        setTabErrors((prev) => ({ ...prev, entry: true }));
+        setActiveTab("entry");
+        setEntryValidationError(t("longCourseStyleInvalid"));
+        isSubmittingRef.current = false;
+        setIsSubmitted(false);
+        return;
+      }
 
       // レコードタブ: 未来日ガード中はレコードを一切変更しない。
       // records と originalRecordIds の両方を空にして diff を no-op にする（既存レコードの誤削除防止）。
@@ -1010,6 +1051,18 @@ export default function CompetitionTabModal({
                 : tRecord("reactionTimeFormatInvalid"),
             );
           }
+          isSubmittingRef.current = false;
+          setIsSubmitted(false);
+          return;
+        }
+        if (isLongCourse && recordList.some(
+            (r) =>
+              (!r.existingRecordId || loadedRecordStyleById.get(r.existingRecordId) !== r.styleId) &&
+              isInvalidForLongCourse(r.styleId),
+          )) {
+          setTabErrors((prev) => ({ ...prev, record: true }));
+          setActiveTab("record");
+          setRecordValidationError(t("longCourseStyleInvalid"));
           isSubmittingRef.current = false;
           setIsSubmitted(false);
           return;
@@ -1062,6 +1115,9 @@ export default function CompetitionTabModal({
     tCommon,
     tRecord,
     onSave,
+    styles,
+    t,
+    initialRecords,
   ]);
 
   // ---------------------------------------------------------------------------
@@ -1132,12 +1188,15 @@ export default function CompetitionTabModal({
   // Entry style changed → also update record[index] if it exists
   const handleEntryStyleChange = useCallback(
     (entryId: string, entryIndex: number, styleId: string) => {
-      updateEntry(entryId, { styleId });
+      // 引き継ぎ (リレー) が無い種目に変えたときは、オンにしていた引き継ぎを戻す
+      const nextStyle = styles.find((s) => s.id.toString() === styleId);
+      const relayAllowed = nextStyle != null && canStyleRelay(nextStyle.id, nextStyle.distance);
+      updateEntry(entryId, relayAllowed ? { styleId } : { styleId, isRelaying: false });
       if (showEntryTab && recordFormDataList[entryIndex] !== undefined) {
         handleRecordStyleChange(entryIndex, styleId);
       }
     },
-    [updateEntry, showEntryTab, recordFormDataList, handleRecordStyleChange],
+    [updateEntry, showEntryTab, recordFormDataList, handleRecordStyleChange, styles],
   );
 
   // Record style changed → also update entry[index] if it exists (and entry tab is relevant)
@@ -1145,10 +1204,15 @@ export default function CompetitionTabModal({
     (recordIndex: number, styleId: string) => {
       handleRecordStyleChange(recordIndex, styleId);
       if (showEntryTab && entries[recordIndex] !== undefined) {
-        updateEntry(entries[recordIndex].id, { styleId });
+        const nextStyle = styles.find((s) => s.id.toString() === styleId);
+        const relayAllowed = nextStyle != null && canStyleRelay(nextStyle.id, nextStyle.distance);
+        updateEntry(
+          entries[recordIndex].id,
+          relayAllowed ? { styleId } : { styleId, isRelaying: false },
+        );
       }
     },
-    [handleRecordStyleChange, showEntryTab, entries, updateEntry],
+    [handleRecordStyleChange, showEntryTab, entries, updateEntry, styles],
   );
 
   // Entry relay toggled → also sync the linked record[index] (style と同じくリンク)
@@ -1199,7 +1263,11 @@ export default function CompetitionTabModal({
         const count = Math.max(invalidEntryCount, invalidRecordIndexes.length);
         if (count > 0) {
           if (!window.confirm(t("poolChangeClearStylesConfirm", { count }))) return;
-          setEntries((prev) => prev.map((e) => (isInvalid(e.styleId) ? { ...e, styleId: "" } : e)));
+          // 種目を未選択に戻すときは、オンにしていた引き継ぎも戻す (記録行は handleStyleChange が戻す)。
+          // 戻さないと、次に選び直した種目でトグルがオンのまま残る
+          setEntries((prev) =>
+            prev.map((e) => (isInvalid(e.styleId) ? { ...e, styleId: "", isRelaying: false } : e)),
+          );
           invalidRecordIndexes.forEach((i) => handleRecordStyleChange(i, ""));
         }
       }
@@ -1475,8 +1543,8 @@ export default function CompetitionTabModal({
                         bestTimes,
                       )
                     : null;
-                  // エントリー行は引き継ぎ区分を目標の判定に使わない (isRelaying は渡さない)
-                  const entryGoalTarget = entry ? goalTargetFor(entry.styleId) : null;
+                  // 記録行と同じく、引き継ぎ (リレー) の行には目標を出さない
+                  const entryGoalTarget = entry ? goalTargetFor(entry.styleId, entry.isRelaying) : null;
                   return (
                     <ItemTabs
                       count={entries.length}

@@ -36,6 +36,7 @@ import {
   quickBufferToSeconds,
   quickTypedCapacity,
   seedFromSeconds,
+  backspaceQuickSeed,
 } from "@apps/shared/utils/quickTimeMask";
 
 type PracticeTimeFormScreenRouteProp = RouteProp<MainStackParamList, "PracticeTimeForm">;
@@ -298,7 +299,8 @@ export const PracticeTimeFormScreen: React.FC = () => {
               time: quickBufferToSeconds(seed, nextTyped),
             };
           }
-          const nextSeed = seed.slice(0, -1);
+          // 分の区切り「.」を消したら分も消す (残すと分の「1」が十の位として扱われ 13.3 になる)
+          const nextSeed = backspaceQuickSeed(seed);
           return {
             ...t,
             quickSeed: nextSeed,

@@ -9,8 +9,8 @@
  *     水路を絞ると自己ベストと 1 年前の時点の自己ベストからの差を上に出す
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { RecordWithDetails, Style } from "@swim-hub/shared/types";
@@ -425,5 +425,48 @@ describe("RecordsScreen — 種目のボタンと種目ごとの記録", () => {
     fireEvent.click(document.querySelector('[testid="record-event-sheet-5"]')!);
     fireEvent.click(document.querySelector('[testid="record-event-chip-1"]')!);
     expect(chipLabels()).not.toContain("100m Ba");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// X-02 (Android のオフライン): 手元に記録があるとき、オフラインになったら「前回読み込んだ内容」の帯を出す
+// (再取得の失敗を待たない)。記録が無ければ出さない
+// ---------------------------------------------------------------------------
+describe("RecordsScreen — オフラインの帯 (X-02)", () => {
+  const STALE_OFFLINE = "オフラインのため、前回読み込んだ内容を表示しています。";
+
+  beforeEach(() => {
+    capturedModalProps.current = null;
+    apiMocks.getCompetitions.mockResolvedValue([]);
+    apiMocks.getListBestCandidates.mockResolvedValue([]);
+    apiMocks.subscribeToRecords.mockReturnValue({});
+    apiMocks.subscribeToCompetitions.mockReturnValue({});
+    apiMocks.getCalendarEntries.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it("記録を読み込んだあとオフラインになると、帯を出す", async () => {
+    apiMocks.getRecords.mockResolvedValue(RECORDS);
+    renderScreen();
+    await waitFor(() => expect(chipLabels().length).toBeGreaterThan(0));
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.getByText(STALE_OFFLINE)).toBeTruthy();
+  });
+
+  it("記録が1件も無ければ、オフラインでも帯は出さない", async () => {
+    apiMocks.getRecords.mockResolvedValue([]);
+    renderScreen();
+    await waitFor(() => expect(apiMocks.getRecords).toHaveBeenCalled());
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
   });
 });

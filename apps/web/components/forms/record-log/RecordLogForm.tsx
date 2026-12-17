@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useTranslations, useLocale } from "next-intl";
+import { isStyleOptionValidForPool } from "@/utils/swimStyle";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FormStepper from "@/components/ui/FormStepper";
@@ -180,6 +181,28 @@ export default function RecordLogForm({
       setFormError(
         reactionTimeError.kind === "range" ? t("reactionTimeRange") : t("reactionTimeFormatInvalid"),
       );
+      setIsSubmitted(false);
+      return;
+    }
+
+    // 長水路では 25m 種目と 100m 個人メドレーは行わない。この画面で新しく足した行・種目を選び直した行に
+    // そういう種目があれば保存を止める。保存済みで種目を変えていない行は止めない
+    // (以前のデータに長水路の 25m が保存されている大会も、保存できるように)
+    const loadedStyleById = new Map<string, string>();
+    for (const rec of initialRecords ?? (editData ? [editData] : [])) {
+      if (rec.id) loadedStyleById.set(rec.id, String(rec.styleId ?? ""));
+    }
+    if (
+      poolType === 1 &&
+      submitList.some((item) => {
+        if (item.existingRecordId && loadedStyleById.get(item.existingRecordId) === item.styleId) {
+          return false;
+        }
+        const style = styles.find((s) => s.id.toString() === item.styleId);
+        return !!style && !isStyleOptionValidForPool(style, 1);
+      })
+    ) {
+      setFormError(tCompetition("longCourseStyleInvalid"));
       setIsSubmitted(false);
       return;
     }

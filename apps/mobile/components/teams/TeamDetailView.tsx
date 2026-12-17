@@ -359,7 +359,7 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
         guardianMode={isGuardian}
       />
       {/* 再取得に失敗しても、前回取得した内容をそのまま表示する */}
-      <StaleDataBanner visible={isError} onRetry={() => refetch()} />
+      <StaleDataBanner visible={isError} showWhenOffline onRetry={() => refetch()} />
 
       {/* タブコンテンツ（スクロール可能） */}
       <View style={styles.tabContent}>{renderTabContent()}</View>

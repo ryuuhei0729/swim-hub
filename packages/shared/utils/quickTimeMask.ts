@@ -60,6 +60,15 @@ export function quickTypedCapacity(seed: string): number {
   return 3 - quickSeedDigitCount(seed);
 }
 
+/**
+ * シードの末尾を1文字消した次のシード。分の区切り「.」を消したら分も消す。
+ * 残すと分の「1」が十の位として扱われ、続けて「33」と打つと 33.3 のつもりが 13.3 になる
+ */
+export function backspaceQuickSeed(seed: string): string {
+  const nextSeed = seed.slice(0, -1);
+  return seed.includes(".") && !nextSeed.includes(".") ? "" : nextSeed;
+}
+
 /** 確定済みタイム (秒) → 次のセルへ引き継ぐシード ("3" または、分がある場合は "1.2") */
 export function seedFromSeconds(seconds: number): string {
   const whole = Math.floor(seconds);
@@ -226,10 +235,8 @@ export function applyQuickMaskInput(
       if (typed.length > 0) {
         typed = typed.slice(0, -1);
       } else if (seed.length > 0) {
-        const nextSeed = seed.slice(0, -1);
-        // 分の区切り「.」を消したら分も消す。残すと "1" が十の位として扱われ、
-        // 続けて「124」と打つと 1:12.4 のつもりが 11.2 になる
-        seed = seed.includes(".") && !nextSeed.includes(".") ? "" : nextSeed;
+        // 分の区切り「.」を消したら分も消す (backspaceQuickSeed)
+        seed = backspaceQuickSeed(seed);
       } else {
         break;
       }

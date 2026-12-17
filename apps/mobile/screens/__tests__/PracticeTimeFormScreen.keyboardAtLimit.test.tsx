@@ -5,48 +5,16 @@
  * 何も起きず、キーボードが閉じられなくなっていた。入力できないマスは飛ばし、後ろに入力できるマスが
  * 無ければ「完了」でキーボードを閉じる。
  *
- * アクセサリバー (InputAccessoryView) は iOS でだけ描画されるので、このファイルは Platform を iOS にする。
- * 共通の react-native のモックは InputAccessoryView を持たないので、子をそのまま描画するものを足す。
+ * アクセサリバー (InputAccessoryView) は iOS でだけ描画される。ハーネス (practiceTimeFormScreenHarness) が
+ * Platform を iOS にし、InputAccessoryView を子をそのまま描画するものにしている。
  */
 
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Keyboard } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({
-  params: {} as Record<string, unknown>,
-}));
-
-vi.mock("react-native", async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    Platform: { OS: "ios", select: (obj: { ios?: unknown; default?: unknown }) => obj.ios ?? obj.default },
-    InputAccessoryView: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-  };
-});
-
-vi.mock("@react-navigation/native", () => ({
-  useRoute: () => ({ params: h.params }),
-  useNavigation: () => ({ goBack: vi.fn(), dispatch: vi.fn(), setOptions: vi.fn() }),
-  usePreventRemove: vi.fn(),
-}));
-
-vi.mock("@/contexts/AuthProvider", () => ({
-  useAuth: () => ({ subscription: null }), // Free
-}));
-
-vi.mock("@/stores/practiceTimeStore", () => ({
-  usePracticeTimeStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ setTimes: vi.fn(), currentMenuId: "menu-1" }),
-}));
-
-vi.mock("@/hooks/useSafeInsets", () => ({
-  useSafeInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-}));
-
-import { PracticeTimeFormScreen } from "@/screens/PracticeTimeFormScreen";
+import { harness as h, resetPracticeTimeFormHarness } from "./practiceTimeFormScreenHarness";
+import { PracticeTimeFormScreen } from "../PracticeTimeFormScreen";
 
 // practice.form.timeInputNext / timeInputDone (テストの i18n は ja.json の値を返す)
 const NEXT = "次へ";
@@ -68,6 +36,7 @@ function accessoryButtons(): HTMLElement[] {
 
 describe("PracticeTimeFormScreen の上限到達時のキーボード (iOS)", () => {
   beforeEach(() => {
+    resetPracticeTimeFormHarness();
     vi.mocked(Keyboard.dismiss).mockClear();
   });
 

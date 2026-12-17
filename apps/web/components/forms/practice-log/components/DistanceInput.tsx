@@ -19,6 +19,8 @@ interface DistanceInputProps {
   label: string;
   /** 「その他」チップのラベル */
   otherLabel: string;
+  /** 数字以外を打って無視したときに出す案内 (例: 「距離は整数 (m) で入力してください」)。省略すると案内は出さない */
+  integerHint?: string;
   /** data-testid の接頭辞 (例: "practice-distance" → practice-distance-preset-25 等) */
   testIdPrefix: string;
   /** 「その他」入力欄を表示した瞬間に autoFocus するか (PracticeMenuItem は true) */
@@ -36,9 +38,12 @@ export default function DistanceInput({
   onChange,
   label,
   otherLabel,
+  integerHint,
   testIdPrefix,
   autoFocusCustomInput = true,
 }: DistanceInputProps) {
+  // 数字以外を打って無視したとき、その場でわかるように出す案内 (空・フォーカスが外れる・プリセット選択で消す)
+  const [showIntegerHint, setShowIntegerHint] = useState(false);
   // 距離がプリセット外(空含む)なら「その他」入力モードで開始
   const [showCustomDistance, setShowCustomDistance] = useState(
     () => value === "" || !(DISTANCE_PRESETS as readonly number[]).includes(Number(value)),
@@ -62,6 +67,7 @@ export default function DistanceInput({
                     key={preset}
                     type="button"
                     onClick={() => {
+                      setShowIntegerHint(false);
                       setShowCustomDistance(false);
                       onChange(String(preset));
                     }}
@@ -98,7 +104,25 @@ export default function DistanceInput({
             type="number"
             inputMode="numeric"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            // 距離は整数 (DB も整数列)。小数・指数・符号は入力できないようにする
+            // (小数を受け付けると 12.5 がそのまま保存に渡り、整数列に入らない)
+            onKeyDown={(e) => {
+              if ([".", ",", "e", "E", "+", "-"].includes(e.key)) {
+                e.preventDefault();
+                setShowIntegerHint(true);
+              }
+            }}
+            onChange={(e) => {
+              if (e.target.value !== "" && !/^\d+$/.test(e.target.value)) {
+                setShowIntegerHint(true);
+                return;
+              }
+              // 案内は数字を足しても残す (「12.5」の「12.」を無視して 125 になっても気づけるように)。
+              // 空・フォーカスが外れる・プリセット選択で消す
+              if (e.target.value === "") setShowIntegerHint(false);
+              onChange(e.target.value);
+            }}
+            onBlur={() => setShowIntegerHint(false)}
             placeholder="100"
             min={1}
             required
@@ -109,6 +133,11 @@ export default function DistanceInput({
           />
         )}
       </div>
+      {showCustomDistance && showIntegerHint && integerHint && (
+        <p role="alert" className="mt-1 text-xs text-red-600" data-testid={`${testIdPrefix}-integer-hint`}>
+          {integerHint}
+        </p>
+      )}
     </div>
   );
 }

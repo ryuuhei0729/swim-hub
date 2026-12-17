@@ -1205,6 +1205,8 @@
       "setAverage": "本组平均",
       "overallAverage": "整体平均",
       "overallFastest": "整体最快",
+      "totalDistance": "总距离",
+      "totalSets": "总组数",
       "reaction": "反应时间",
       "recordNotFound": "未找到记录详情",
       "addPracticeMenu": "添加训练菜单",
@@ -4277,6 +4279,13 @@
         "cancelLabel": "取消",
         "tertiaryLabel": "追加"
       },
+      "unchangedLogsNote": "{count} 条日志不会被更改（已移除成员和非泳者的训练日志不会在此处编辑，将原样保留）",
+      "deleteConfirm": {
+        "title": "确认删除训练日志",
+        "message": "以下成员已不在记录对象中。已录入的训练日志将被删除。确定要继续吗？\n\n{names}",
+        "confirmLabel": "删除并保存"
+      },
+      "errorMembersChanged": "成员状态已发生变化。请重新加载页面后再次保存。",
       "errorAtLeastOne": "请至少录入一条记录",
       "errorSave": "保存时发生错误，请重试。",
       "errorSaveWithMessage": "保存时发生错误：{message}",
@@ -4585,7 +4594,8 @@
       "end_date_preview": "结束日期：{date}",
       "days_decrease": "减少",
       "days_increase": "增加",
-      "poolChangeClearStylesConfirm": "有 {count} 项使用了长池不进行的项目（25 米项目和 100 米个人混合泳）。更改泳池后，这些项目将被清除（成绩会保留）。要更改吗？"
+      "poolChangeClearStylesConfirm": "有 {count} 项使用了长池不进行的项目（25 米项目和 100 米个人混合泳）。更改泳池后，这些项目将被清除（成绩会保留）。要更改吗？",
+      "longCourseStyleInvalid": "已选择长池不进行的项目（25 米项目和 100 米个人混合泳）。请重新选择项目。"
     },
     "practiceLog": {
       "templateFrom": "模板",
@@ -4626,6 +4636,7 @@
       "overallAvg": "总平均",
       "overallFastest": "总最快",
       "distanceOther": "其他",
+      "distanceIntegerOnly": "请以整数（米）输入距离",
       "decrease": "减少",
       "increase": "增加"
     },

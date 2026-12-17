@@ -13,6 +13,7 @@ import { PressableScale } from "@/components/ui/PressableScale";
 import { ListItemEnter, useListEnterOnce } from "@/components/ui/ListItemEnter";
 import { GoalCard } from "@/components/goals/GoalCard";
 import { FocusPointCard } from "@/components/focusPoints/FocusPointCard";
+import { StaleDataBanner } from "@/components/layout/StaleDataBanner";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { localizedStyleName } from "@/utils/styleName";
 import { toISODateString } from "@apps/shared/utils/date";
@@ -203,6 +204,12 @@ const GoalsContent: React.FC<GoalsContentProps> = ({
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={refreshControl}
     >
+      {/* 再取得に失敗したが前回の目標は出せるとき (オフラインなど)。ホーム・チームと同じ帯で知らせる */}
+      <StaleDataBanner
+        visible={goalsQuery.isError}
+        showWhenOffline
+        onRetry={() => void onRetry()}
+      />
       {/* フォーカスポイント (数字で測らない泳ぎの意識ポイント)。ホームと同じカードで、
           こちらは身についたものの一覧も出す */}
       <FocusPointCard showMastered style={styles.focusPoints} />

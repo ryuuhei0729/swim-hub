@@ -248,8 +248,11 @@ vi.mock("@/utils/videoUpload", () => ({
 // ---------------------------------------------------------------------------
 // テストデータ
 // ---------------------------------------------------------------------------
-const STYLE_A = { id: 1, name_jp: "25m自由形", name: "25m Freestyle", style: "Fr", distance: 25 };
-const STYLE_B = { id: 2, name_jp: "50m自由形", name: "50m Freestyle", style: "Fr", distance: 50 };
+// 既定の種目 (findDefaultStyle) は水路によらず 50m 自由形 (web の findDefaultStyleId と同じ。2026-12-17 から)。
+// このファイルの前提「STYLE_A が自動で入る既定の種目、STYLE_B はそれと違う種目」を保つため、STYLE_A を 50m 自由形にする
+// (以前は種目一覧の先頭 = 25m 自由形が既定だった)。id は styles マスターと同じ (1 = 25m 自由形、2 = 50m 自由形)
+const STYLE_A = { id: 2, name_jp: "50m自由形", name: "50m Freestyle", style: "Fr", distance: 50 };
+const STYLE_B = { id: 1, name_jp: "25m自由形", name: "25m Freestyle", style: "Fr", distance: 25 };
 
 const today = new Date();
 const FUTURE_DATE = new Date(today.getFullYear() + 1, 0, 1).toISOString().slice(0, 10);
@@ -353,7 +356,7 @@ describe("CompetitionTabFormScreen — validateEntryTab 未編集行スキップ
   it("[B-1] 種目だけ選んでタイム未入力の行 → スキップされず保存される (デフォルトと異なる種目を選べば有効な入力として扱われる)", async () => {
     const utils = await renderEntryTab();
 
-    fireEvent.click(await utils.findByTestId("entry-style-1-option-2"));
+    fireEvent.click(await utils.findByTestId(`entry-style-1-option-${STYLE_B.id}`));
 
     fireEvent.click(await utils.findByTestId("competition-tab-form-save"));
 
@@ -511,7 +514,7 @@ describe("CompetitionTabFormScreen — 「エントリーする」から開い�
     fireEvent.click(await utils.findByTestId("competition-tab-form-save"));
     expect(await utils.findByText("種目を選択してください")).toBeDefined();
 
-    fireEvent.click(await utils.findByTestId("entry-style-1-option-2"));
+    fireEvent.click(await utils.findByTestId(`entry-style-1-option-${STYLE_B.id}`));
     await waitFor(() => expect(utils.queryByText("種目を選択してください")).toBeNull());
 
     fireEvent.click(await utils.findByTestId("competition-tab-form-save"));
@@ -521,9 +524,9 @@ describe("CompetitionTabFormScreen — 「エントリーする」から開い�
   it("[E-2] 「エントリーする」で開き、デフォルトと同じ種目を選んで保存 → 未編集扱いで捨てずにエントリーを作成する (選択済みに見えるのに種目必須エラーで抜けられない状態にしない)", async () => {
     const utils = await renderExistingCompetitionForEntry();
 
-    // STYLE_A はデフォルト種目 (種目一覧の先頭) と同じ ID。isDefaultUntouchedEntry 単体では
+    // STYLE_A はデフォルト種目 (50m 自由形) と同じ ID。isDefaultUntouchedEntry 単体では
     // 「未編集」と判定される値だが、エントリー目的で開いたときは保存対象にする
-    fireEvent.click(await utils.findByTestId("entry-style-1-option-1"));
+    fireEvent.click(await utils.findByTestId(`entry-style-1-option-${STYLE_A.id}`));
     fireEvent.click(await utils.findByTestId("competition-tab-form-save"));
 
     await waitFor(() => expect(h.mockEntryApiCreatePersonalEntry).toHaveBeenCalledTimes(1));
@@ -536,7 +539,7 @@ describe("CompetitionTabFormScreen — 「エントリーする」から開い�
   it("[E-3] 「エントリーする」で開き、別の種目を選んで保存 → エントリーを作成する (従来どおり)", async () => {
     const utils = await renderExistingCompetitionForEntry();
 
-    fireEvent.click(await utils.findByTestId("entry-style-1-option-2"));
+    fireEvent.click(await utils.findByTestId(`entry-style-1-option-${STYLE_B.id}`));
     fireEvent.click(await utils.findByTestId("competition-tab-form-save"));
 
     await waitFor(() => expect(h.mockEntryApiCreatePersonalEntry).toHaveBeenCalledTimes(1));
@@ -598,13 +601,13 @@ describe("CompetitionTabFormScreen — 種目重複チェック (2-C・指示外
     // 2行目: STYLE_B を選び、タイムを入れて編集済みにする
     fireEvent.click(await utils.findByTestId("item-tab-add"));
     await utils.findByTestId("item-tab-2");
-    fireEvent.click(await utils.findByTestId("entry-style-2-option-2"));
+    fireEvent.click(await utils.findByTestId(`entry-style-2-option-${STYLE_B.id}`));
     setEntryTime(utils, "30.50");
 
     // 3行目: 同じく STYLE_B を選び、タイムを入れて編集済みにする (2行目と実際に重複)
     fireEvent.click(await utils.findByTestId("item-tab-add"));
     await utils.findByTestId("item-tab-3");
-    fireEvent.click(await utils.findByTestId("entry-style-3-option-2"));
+    fireEvent.click(await utils.findByTestId(`entry-style-3-option-${STYLE_B.id}`));
     setEntryTime(utils, "31.00");
 
     fireEvent.click(await utils.findByTestId("competition-tab-form-save"));

@@ -178,6 +178,9 @@ export function useTeamsQuery(supabase: SupabaseClient, options: UseTeamsQueryOp
 
   return {
     teams: teamsQuery.data ?? [],
+    // チーム一覧を一度でも取得できているか (所属が0件の空の一覧も含む)。再取得に失敗したとき、
+    // 「所属なし」の画面を全画面エラーに置き換えないための判定に使う
+    hasTeamsData: teamsQuery.data !== undefined,
     currentTeam: teamDetailQuery.data ?? null,
     members: membersQuery.data ?? [],
     announcements: announcementsQuery.data ?? [],

@@ -384,7 +384,9 @@ export async function saveStyleRecords(
     allowDeleteAll = false,
   } = params;
 
-  const { validRecords, relayPlans } = buildSavePlan(entries, memberGenderByUserId);
+  const plan = buildSavePlan(entries, memberGenderByUserId);
+  const { relayPlans } = plan;
+  let { validRecords } = plan;
 
   // upsert: この種目の既存 records.id 集合と現在のフォーム行の差分を取り、
   // INSERT / UPDATE / DELETE に振り分ける (判定は shared 側の1箇所で持つ)。
@@ -394,18 +396,156 @@ export async function saveStyleRecords(
     ...createdRecordIds.values(),
   ]);
 
+  // 個人種目だけ、書き込みの直前に DB を読み直す (リレーの泳者は今のまま対象外)。
+  //  - 非 active の利用者 (除名した人) の記録は、フォームに残っていても UPDATE・INSERT・DELETE しない (OPS-44)。
+  //    残すと RLS で UPDATE が0件 → INSERT が 42501 になり、ほかの人の保存まで失敗扱いになる
+  //  - フォームの行が新規扱いでも、同じ大会・同じ種目・同じ人の記録が既にあれば、その記録を UPDATE する (OPS-32)。
+  //    画面を開いた後に本人が保存した記録の隣に2件目を作らない
+  const isIndividualEvent = !entries.some((entry) => !!entry.relayEventId);
+  const inactiveUserIds = new Set<string>();
+  // 取り直しで既存の記録に割り当てた行 (フォーム行 id)。フォームはその記録のスプリットを読み込んでいない
+  const reassignedFormRowIds = new Set<string>();
+  if (isIndividualEvent) {
+    const involvedUserIds = new Set(
+      validRecords.map((row) => row.memberUserId),
+    );
+    for (const entry of entries) {
+      for (const mr of entry.memberRecords) {
+        if (mr.memberUserId) involvedUserIds.add(mr.memberUserId);
+      }
+    }
+
+    // 既存の記録の持ち主 (フォームに行が無い既存記録の持ち主も、非 active なら触らない)
+    const existingOwnerByRecordId = new Map<string, string>();
+    if (effectiveExistingIds.size > 0) {
+      const { data: ownerRows, error: ownerError } = await supabase
+        .from("records")
+        .select("id, user_id")
+        .in("id", Array.from(effectiveExistingIds));
+      if (ownerError) {
+        console.error("既存の記録の持ち主の取得エラー:", ownerError);
+        throw new Error("records の読み込みに失敗しました");
+      }
+      for (const row of (ownerRows as Array<{
+        id: string;
+        user_id: string;
+      }> | null) ?? []) {
+        existingOwnerByRecordId.set(row.id, row.user_id);
+        involvedUserIds.add(row.user_id);
+      }
+    }
+
+    if (involvedUserIds.size > 0) {
+      // 除名は team_memberships.is_active = false で表す。行が無い人 (チームに入っていない人) は、
+      // そもそもこの画面の行にならないので、ここでは「非 active の行がある人」だけを外す
+      const { data: membershipRows, error: membershipError } = await supabase
+        .from("team_memberships")
+        .select("user_id")
+        .eq("team_id", teamId)
+        .eq("is_active", false)
+        .in("user_id", Array.from(involvedUserIds));
+      if (membershipError) {
+        console.error("チームメンバーの取得エラー:", membershipError);
+        throw new Error("team_memberships の読み込みに失敗しました");
+      }
+      for (const row of (membershipRows as Array<{ user_id: string }> | null) ??
+        []) {
+        inactiveUserIds.add(row.user_id);
+      }
+    }
+
+    if (inactiveUserIds.size > 0) {
+      validRecords = validRecords
+        .filter((row) => !inactiveUserIds.has(row.memberUserId))
+        .map((row, index) => ({ ...row, index }));
+      for (const [recordId, ownerId] of existingOwnerByRecordId) {
+        if (inactiveUserIds.has(ownerId)) effectiveExistingIds.delete(recordId);
+      }
+    }
+
+    // 新規扱いの行 (既存の id にも作成済みの id にも当たらない) に、同じ人・同じ種目の既存記録を割り当てる
+    const claimedRecordIds = new Set(effectiveExistingIds);
+    const newRows = validRecords.filter(
+      (row) =>
+        !effectiveExistingIds.has(row.id) && !createdRecordIds.has(row.id),
+    );
+    if (newRows.length > 0) {
+      const { data: sameRows, error: sameError } = await supabase
+        .from("records")
+        .select("id, user_id, style_id, created_at")
+        .eq("competition_id", competitionId)
+        .eq("team_id", teamId)
+        .in(
+          "user_id",
+          Array.from(new Set(newRows.map((row) => row.memberUserId))),
+        )
+        .in("style_id", Array.from(new Set(newRows.map((row) => row.styleId))));
+      if (sameError) {
+        console.error("同じ種目の既存の記録の取得エラー:", sameError);
+        throw new Error("records の読み込みに失敗しました");
+      }
+      const fresh = (
+        (sameRows as Array<{
+          id: string;
+          user_id: string;
+          style_id: number;
+          created_at?: string | null;
+        }> | null) ?? []
+      ).filter((row) => !claimedRecordIds.has(row.id));
+
+      // リレーの脚の記録 (relay_record_legs が指す records) は個人の記録ではないので、割り当てない
+      // (個人種目の styles.id を持つため、そのままだと脚のタイムが個人のタイムに書き換わる)
+      const legRecordIds = new Set<string>();
+      if (fresh.length > 0) {
+        const { data: legRows, error: legError } = await supabase
+          .from("relay_record_legs")
+          .select("record_id")
+          .in(
+            "record_id",
+            fresh.map((row) => row.id),
+          );
+        if (legError) {
+          console.error("リレーの脚の取得エラー:", legError);
+          throw new Error("relay_record_legs の読み込みに失敗しました");
+        }
+        for (const leg of (legRows as Array<{ record_id: string | null }> | null) ?? []) {
+          if (leg.record_id) legRecordIds.add(leg.record_id);
+        }
+      }
+
+      // 同じ人・同じ種目が複数あるときは、古い記録から割り当てる
+      const candidates = fresh
+        .filter((row) => !legRecordIds.has(row.id))
+        .sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
+      for (const row of newRows) {
+        const matchIndex = candidates.findIndex(
+          (c) => c.user_id === row.memberUserId && c.style_id === row.styleId,
+        );
+        const match = matchIndex >= 0 ? candidates[matchIndex] : undefined;
+        if (!match) continue;
+        candidates.splice(matchIndex, 1);
+        createdRecordIds.set(row.id, match.id);
+        reassignedFormRowIds.add(row.id);
+        effectiveExistingIds.add(match.id);
+        claimedRecordIds.add(match.id);
+      }
+    }
+  }
+
   // 行は残っているのにタイムを空にした既存の記録は、保存すると削除される。確認を取るために数える
   // (リレーは総合タイム = 通算タイムが空のレグ。新規の行・触っていないリレーの組は数えない)
   const clearedNames = findClearedExistingRecordNames(
     entries
       .filter((entry) => entry.styleId !== "" && !isUntouchedRelayGroup(entry))
       .flatMap((entry) =>
-        entry.memberRecords.map((mr) => ({
-          id: createdRecordIds.get(mr.id) ?? mr.id,
-          memberKey: mr.memberUserId,
-          memberName: mr.memberName,
-          time: entry.relayEventId ? (mr.cumulativeTimeSeconds ?? 0) : mr.time,
-        })),
+        entry.memberRecords
+          .filter((mr) => !inactiveUserIds.has(mr.memberUserId))
+          .map((mr) => ({
+            id: createdRecordIds.get(mr.id) ?? mr.id,
+            memberKey: mr.memberUserId,
+            memberName: mr.memberName,
+            time: entry.relayEventId ? (mr.cumulativeTimeSeconds ?? 0) : mr.time,
+          })),
       ),
     effectiveExistingIds,
   );
@@ -680,6 +820,11 @@ export async function saveStyleRecords(
     }
 
     markSaved(record.index, formRowId, record.id);
+    // 取り直しで割り当てた記録は、フォームにスプリットが無ければ既存のスプリットを残す
+    // (フォームは読み込んでいないので、空で置き換えると他の人が入れたスプリットを消してしまう)
+    if (reassignedFormRowIds.has(formRowId) && persistableSplitTimes(record).length === 0) {
+      continue;
+    }
     if (!(await replaceSplitTimes(record.id, record))) hasError = true;
   }
 
