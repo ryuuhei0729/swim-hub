@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TextInput,
   StyleSheet,
   ScrollView,
+  type ScrollViewInstance,
   Alert,
   Platform,
 } from "react-native";
@@ -41,6 +42,7 @@ export const TeamCreateModal: React.FC<TeamCreateModalProps> = ({
   const { t } = useTranslation();
   const toast = useToast();
   const [name, setName] = useState("");
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -142,7 +144,7 @@ export const TeamCreateModal: React.FC<TeamCreateModalProps> = ({
         </Pressable>
       </View>
 
-      <ScrollView style={styles.body}>
+      <ScrollView ref={scrollRef} style={styles.body}>
         {error && (
           <View style={styles.errorContainer}>
             <Text style={styles.errorText}>{error}</Text>
@@ -178,6 +180,10 @@ export const TeamCreateModal: React.FC<TeamCreateModalProps> = ({
             textAlignVertical="top"
             maxLength={DESCRIPTION_MAX_LENGTH}
             editable={!isLoading}
+            onFocus={() => {
+              // キーボードが出てモーダルが縮んでも、一番下の欄が隠れないよう、キーボードの動きが落ち着いてから末尾へスクロールする
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300);
+            }}
           />
           <Text style={styles.counterText}>
             {t("forms.teamCreate.descCounter", { current: description.length })}
@@ -197,10 +203,11 @@ export const TeamCreateModal: React.FC<TeamCreateModalProps> = ({
           style={[
             styles.button,
             styles.submitButton,
-            isLoading && styles.submitButtonDisabled,
+            (isLoading || !name.trim()) && styles.submitButtonDisabled,
           ]}
           onPress={handleSubmit}
-          disabled={isLoading || !name.trim()}
+          // 名前が空でも押せる (押すと「チーム名を入力してください」を出す。無効にするだけで理由を伝えない作りにしない)
+          disabled={isLoading}
         >
           <Text style={styles.submitButtonText}>
             {isLoading

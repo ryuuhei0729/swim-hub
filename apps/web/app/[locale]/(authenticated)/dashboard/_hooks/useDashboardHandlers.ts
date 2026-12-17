@@ -2,6 +2,8 @@
 // ダッシュボードハンドラー関数用カスタムフック
 // =============================================================================
 
+"use client";
+
 import type { CompetitionImageData } from "@/components/forms/CompetitionBasicForm";
 import { useCompetitionStore } from "@/stores/competition/competitionStore";
 import type {
@@ -13,13 +15,14 @@ import type {
 import { processCompetitionImage } from "@/utils/imageUtils";
 import { commitParentImagePaths, ParentImageLimitError } from "@/utils/parentImageSave";
 import { uploadVideoClient } from "@/lib/video-upload-client";
+import { claimOwnRecord, fetchOwnRecordsForSave } from "@/utils/findOwnRecordsForSave";
 import { EntryAPI, CompetitionAPI } from "@apps/shared/api";
 import { PracticeAPI } from "@apps/shared/api/practices";
 import type { Style } from "@apps/shared/types";
 import { UserFacingError, toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@swim-hub/shared/types";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
   getCompetitionId,
@@ -570,11 +573,17 @@ export function useDashboardHandlers({
           }
         }
 
-        // 編集モードの場合、フォームに存在しない既存エントリーを削除
-        if (competitionEditingData?.type === "entry" && existingEntriesMap.size > 0) {
-          for (const existingEntry of existingEntriesMap.values()) {
-            if (!processedEntryIds.has(existingEntry.id)) {
-              // フォームに存在しない既存エントリーを削除
+        // 編集モードの場合、「フォームを開いた時点で読み込んだエントリー」のうち、画面で外したものだけを削除する。
+        // 保存の直前に取り直した全件を基準にすると、開いた後に管理者が代理で足したエントリーまで消えてしまう (OPS-27)。
+        // 読み込み時点の id は、DayDetailModal の編集ボタンが渡す competitionEditingData.entries[].id。
+        if (competitionEditingData?.type === "entry" && existingEntriesByIdMap.size > 0) {
+          const loadedEntries = (competitionEditingData as { entries?: Array<{ id?: string }> })
+            .entries;
+          const loadedEntryIds = new Set(
+            Array.isArray(loadedEntries) ? loadedEntries.map((loaded) => loaded.id) : [],
+          );
+          for (const existingEntry of existingEntriesByIdMap.values()) {
+            if (loadedEntryIds.has(existingEntry.id) && !processedEntryIds.has(existingEntry.id)) {
               await entryAPI.deleteEntry(existingEntry.id);
             }
           }
@@ -630,6 +639,50 @@ export function useDashboardHandlers({
     closeEntryLogForm();
     openRecordLogForm(competitionId, []);
   }, [createdCompetitionId, competitionEditingData, closeEntryLogForm, openRecordLogForm]);
+
+  // 記録フォームを新規で開いた時点の、自分のその大会の記録 id を控える。
+  // 旧フォームは既存の記録を読み込まないので、保存のときに「開いた後に作られた記録」を見分けるために
+  // 開くときに取得して持つ (Contract v2: 未読み込み = 開いた後に作られた記録)
+  const isRecordFormOpen = useCompetitionStore((state) => state.isRecordFormOpen);
+  const openedOwnRecordIdsRef = useRef<{
+    competitionId: string;
+    // 取得に失敗したときは null (保存では何も割り当てず、今までどおり新しく作る)
+    ids: Promise<Set<string> | null>;
+  } | null>(null);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!isRecordFormOpen || !userId) {
+      openedOwnRecordIdsRef.current = null;
+      return;
+    }
+    const { createdCompetitionId: storeCompetitionId, editingData: storeEditingData } =
+      useCompetitionStore.getState();
+    // 編集 (既存の記録の更新) では新しい行を作らないので、控えは要らない
+    if (storeEditingData?.id || competitionEditingData?.id) {
+      openedOwnRecordIdsRef.current = null;
+      return;
+    }
+    const competitionId =
+      getRecordCompetitionId(storeCompetitionId, storeEditingData) ||
+      getRecordCompetitionId(createdCompetitionId, competitionEditingData);
+    if (!competitionId) {
+      openedOwnRecordIdsRef.current = null;
+      return;
+    }
+    const ids = fetchOwnRecordsForSave(
+      supabase as unknown as SupabaseClient,
+      competitionId,
+      userId,
+    ).then(
+      (rows) => new Set(rows.map((row) => row.id)),
+      (error: unknown) => {
+        // 控えが取れなくても保存は止めない。割り当てをしない側 (= 新しく作る) に倒す
+        console.error("記録フォームを開いた時点の自分の記録の取得に失敗しました:", error);
+        return null;
+      },
+    );
+    openedOwnRecordIdsRef.current = { competitionId, ids };
+  }, [isRecordFormOpen, userId, supabase, createdCompetitionId, competitionEditingData]);
 
   // 記録登録・更新
   const handleRecordLogSubmit = useCallback(
@@ -704,7 +757,63 @@ export function useDashboardHandlers({
 
           const competitionPoolType = (competition as { pool_type: 0 | 1 }).pool_type;
 
+          // 書き込み直前に取り直し、同じ種目の自分の記録があれば2件目を作らずその記録を更新する
+          // フォームを開いた時点にあった自分の記録 (予選など) は、新しい行の割り当てに使わない。
+          // 使うのは開いた後に別の経路で作られた記録だけ (開いた時点の控えが無いときは何も割り当てない)
+          const opened = openedOwnRecordIdsRef.current;
+          const openedIds =
+            opened && opened.competitionId === competitionId ? await opened.ids : null;
+          const ownRecords =
+            user?.id && openedIds
+              ? await fetchOwnRecordsForSave(
+                  supabase as unknown as SupabaseClient,
+                  competitionId,
+                  user.id,
+                )
+              : [];
+          const claimedRecordIds = new Set<string>(openedIds ?? []);
+
           for (const formData of dataArray) {
+            const existingOwn = claimOwnRecord(ownRecords, claimedRecordIds, parseInt(formData.styleId));
+            if (existingOwn) {
+              await updateRecord(existingOwn.id, {
+                style_id: parseInt(formData.styleId),
+                time: formData.time,
+                // 動画は、フォームで選んだときだけ書き換える (既存の記録の動画を消さない)
+                ...(formData.videoPath ? { video_path: formData.videoPath } : {}),
+                note: formData.note || null,
+                is_relaying: formData.isRelaying || false,
+                pool_type: competitionPoolType,
+                reaction_time:
+                  formData.reactionTime && formData.reactionTime.trim() !== ""
+                    ? parseFloat(formData.reactionTime)
+                    : null,
+              });
+              if (formData.splitTimes && formData.splitTimes.length > 0) {
+                await replaceSplitTimes({
+                  recordId: existingOwn.id,
+                  splitTimes: formData.splitTimes.map((st) => ({
+                    distance: st.distance,
+                    split_time: st.splitTime,
+                  })) as Omit<import("@swim-hub/shared/types").SplitTimeInsert, "record_id">[],
+                });
+              }
+              if (formData.pendingVideo) {
+                try {
+                  await uploadVideoClient({
+                    type: "record",
+                    id: existingOwn.id,
+                    file: formData.pendingVideo.file,
+                    thumbnail: formData.pendingVideo.thumbnail,
+                  });
+                } catch (uploadErr) {
+                  console.error("動画アップロードエラー:", uploadErr);
+                  alert(t("videoUploadPartialCompetition"));
+                }
+              }
+              continue;
+            }
+
             const recordForCreate: Omit<import("@swim-hub/shared/types").RecordInsert, "user_id"> =
               {
                 style_id: parseInt(formData.styleId),
@@ -767,6 +876,7 @@ export function useDashboardHandlers({
       createdCompetitionId,
       competitionEditingData,
       supabase,
+      user,
       updateRecord,
       createRecord,
       replaceSplitTimes,

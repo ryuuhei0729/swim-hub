@@ -10,7 +10,7 @@
  *   parseScannerHandoffPayload を通して TimesheetScanModal の initialResult に渡す。読み込み完了後に visible=true
  *   取り込みの間だけバナー「SwimHub Scanner から読み込みました」と「解析結果を開く」を出す
  *   handleScanApply の上限 Alert の見出しは取り込み時だけ common.notice (「お知らせ」)
- *   保存成功 (replace_practice_logs の成功直後) に AsyncStorage へ scannerHandoffSaved:{userId}:{handoffId} = practiceId を書き、
+ *   保存成功 (save_team_practice_logs の成功直後) に AsyncStorage へ scannerHandoffSaved:{userId}:{handoffId} = practiceId を書き、
  *   その後 consume_scanner_handoff({ p_id, p_practice_id }) を呼ぶ。失敗は 1 回だけ再試行。成功したらマーカーを消す。
  *   2 回とも失敗したらマーカーを残し、「練習ログは保存されています」を Alert か toast で出す
  *   保存後の戻りは goBack のまま
@@ -76,7 +76,7 @@ function setup(opts: { logs?: unknown[]; consume?: RpcResult | (() => RpcResult)
       scanner_handoffs: [scannerHandoffRow()],
     },
     rpc: {
-      replace_practice_logs: { data: { success: true, log_ids: ["log-1", "log-2"] }, error: null },
+      save_team_practice_logs: { data: { success: true, log_ids: ["log-1", "log-2"] }, error: null },
       consume_scanner_handoff: opts.consume ?? { data: "ok", error: null },
       get_scanner_handoff_status: { data: "ok", error: null },
     },
@@ -85,6 +85,11 @@ function setup(opts: { logs?: unknown[]; consume?: RpcResult | (() => RpcResult)
   if (opts.withHandoff !== false) harness.routeParams = { practiceId: "practice-1", teamId: "team-1", scannerHandoffId: H };
   harness.scanDraftsToApply = DRAFTS;
   return fake;
+}
+
+/** 表示中のメニューのメモを直す (差分保存で RPC を呼ばせるため) */
+function editMemo() {
+  fireEvent.change(screen.getByPlaceholderText(ja.teamsAdmin.practiceLog.memoPlaceholder), { target: { value: "直したメモ" } });
 }
 
 /** Alert と toast に出た文言をまとめる */
@@ -212,7 +217,7 @@ describe("保存と consume (§1.6 チーム、成功条件 20)", () => {
     await waitFor(() => expect(latestScanModalProps()?.visible).toBe(true));
     act(() => latestScanModalProps()!.onApply([{ ...DRAFTS[0], members: [{ userId: "member-1", times: times(3) }] }] as never));
     fireEvent.click(screen.getByText("チーム練習ログを保存"));
-    await waitFor(() => expect(fake.rpcCalls("replace_practice_logs")).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls("save_team_practice_logs")).toHaveLength(1));
   }
 
   it("保存に成功したら、マーカーを書いてから consume(handoffId, practiceId) を呼び、成功したらマーカーを消して戻る", async () => {
@@ -225,7 +230,7 @@ describe("保存と consume (§1.6 チーム、成功条件 20)", () => {
     expect(args.p_practice_id).toBe("practice-1");
     expect(args.p_practice_log_id ?? null).toBeNull();
 
-    // マーカーは replace_practice_logs の成功後・consume より前に書く
+    // マーカーは save_team_practice_logs の成功後・consume より前に書く
     const setCall = vi.mocked(AsyncStorage.setItem).mock.calls.findIndex((c) => c[0] === MARKER_KEY);
     expect(setCall, "マーカーが書かれていない").toBeGreaterThanOrEqual(0);
     expect(vi.mocked(AsyncStorage.setItem).mock.calls[setCall]![1]).toBe("practice-1");
@@ -234,7 +239,7 @@ describe("保存と consume (§1.6 チーム、成功条件 20)", () => {
       fake.supabase.rpc.mock.calls.findIndex((c) => c[0] === "consume_scanner_handoff")
     ]!;
     const replaceOrder = fake.supabase.rpc.mock.invocationCallOrder[
-      fake.supabase.rpc.mock.calls.findIndex((c) => c[0] === "replace_practice_logs")
+      fake.supabase.rpc.mock.calls.findIndex((c) => c[0] === "save_team_practice_logs")
     ]!;
     expect(replaceOrder).toBeLessThan(setOrder);
     expect(setOrder).toBeLessThan(consumeOrder);
@@ -275,9 +280,9 @@ describe("保存と consume (§1.6 チーム、成功条件 20)", () => {
     expect(fake.rpcCalls("consume_scanner_handoff")).toHaveLength(1);
   });
 
-  it("保存 (replace_practice_logs) が失敗したらマーカーを書かず consume も呼ばない", async () => {
+  it("保存 (save_team_practice_logs) が失敗したらマーカーを書かず consume も呼ばない", async () => {
     const fake = setup();
-    fake.state.rpcHandlers.replace_practice_logs = { data: null, error: { message: "boom" } };
+    fake.state.rpcHandlers.save_team_practice_logs = { data: null, error: { message: "boom" } };
     await applyAndSave(fake);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
@@ -290,8 +295,10 @@ describe("保存と consume (§1.6 チーム、成功条件 20)", () => {
   it("scannerHandoffId が無い通常の保存では consume もマーカーも使わない", async () => {
     const fake = setup({ withHandoff: false, logs: [EXISTING_LOG] });
     await renderTeamPracticeLogBulkScreen();
+    // fix5 D3: 変更 0 件の保存は RPC を呼ばないので、メモを直してから保存する
+    editMemo();
     fireEvent.click(screen.getByText("チーム練習ログを保存"));
-    await waitFor(() => expect(fake.rpcCalls("replace_practice_logs")).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls("save_team_practice_logs")).toHaveLength(1));
     await waitFor(() => expect(harness.goBack).toHaveBeenCalledTimes(1));
     expect(fake.rpcCalls("consume_scanner_handoff")).toEqual([]);
     expect(vi.mocked(AsyncStorage.setItem).mock.calls.some((c) => String(c[0]).startsWith("scannerHandoffSaved:"))).toBe(false);
@@ -312,8 +319,10 @@ describe("解析結果を反映しなかった保存 (§7.2 B1)", () => {
     fireEvent.click(screen.getByText("stub-scan-close"));
     await waitFor(() => expect(latestScanModalProps()?.visible).toBe(false));
 
+    // fix5 D3: 変更 0 件の保存は RPC を呼ばないので、メモを直してから保存する
+    editMemo();
     fireEvent.click(screen.getByText("チーム練習ログを保存"));
-    await waitFor(() => expect(fake.rpcCalls("replace_practice_logs")).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls("save_team_practice_logs")).toHaveLength(1));
     await waitFor(() => expect(harness.goBack).toHaveBeenCalledTimes(1));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
@@ -349,8 +358,10 @@ describe("解析結果を反映しなかった保存 (§7.2 B1)", () => {
     const buttons = confirm![2] as Array<{ style?: string; onPress?: () => void }>;
     act(() => buttons.find((b) => b.style === "cancel")?.onPress?.());
 
+    // fix5 D3: 変更 0 件の保存は RPC を呼ばないので、メモを直してから保存する
+    editMemo();
     fireEvent.click(screen.getByText("チーム練習ログを保存"));
-    await waitFor(() => expect(fake.rpcCalls("replace_practice_logs")).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls("save_team_practice_logs")).toHaveLength(1));
     await waitFor(() => expect(harness.goBack).toHaveBeenCalledTimes(1));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));

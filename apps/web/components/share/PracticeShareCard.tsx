@@ -225,6 +225,18 @@ export const PracticeShareCard = forwardRef<HTMLDivElement, PracticeShareCardPro
             })}
           </div>
 
+          {/* 合計 (総距離・総セット数) */}
+          <div className="mt-3 flex gap-6 border-t border-slate-200 pt-3">
+            <div>
+              <p className="text-[11px] text-slate-500">{t("modal.totalDistance")}</p>
+              <p className="text-base font-bold text-slate-900">{`${data.totalDistance}m`}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-slate-500">{t("modal.totalSets")}</p>
+              <p className="text-base font-bold text-slate-900">{data.totalSets}</p>
+            </div>
+          </div>
+
           {/* フッター：ブランディング */}
           <div className="mt-3">
             <div className="flex items-center justify-center gap-2">

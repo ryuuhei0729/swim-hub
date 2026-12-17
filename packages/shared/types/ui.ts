@@ -185,6 +185,8 @@ export interface CalendarItem {
     entry_time?: number | null;
     pool_type?: number;
     is_multi_day?: boolean; // 複数日開催フラグ
+    // calendar_view の record 項目 (大会単位) のみ。その大会に本人の引き継ぎ (リレー) 記録があるか
+    has_relaying_record?: boolean;
   };
   // 編集時に必要な追加フィールド
   editData?: unknown;

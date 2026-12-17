@@ -202,13 +202,14 @@ export const CalendarDay: React.FC<CalendarDayProps> = ({
           {displayEntries.map((item) => {
             const itemStyle = getItemStyle(item);
             const title = getEntryTitle(item);
-            const isRelay = item.type === "record" && item.metadata?.record?.is_relaying;
+            const isRelay = item.type === "record" && Boolean(item.metadata?.has_relaying_record);
 
             return (
               <View
                 key={`${item.id}-${displayDateKey}`}
                 style={[
                   styles.entryItem,
+                  isRelay && styles.entryItemRelay,
                   {
                     backgroundColor: itemStyle.backgroundColor,
                     borderWidth: itemStyle.borderWidth,
@@ -216,9 +217,13 @@ export const CalendarDay: React.FC<CalendarDayProps> = ({
                   },
                 ]}
               >
-                <Text style={[styles.entryText, { color: itemStyle.textColor }]} numberOfLines={1}>
+                {/* R は省略される題名の外に置く (同じ Text の末尾だと、狭いセルで題名と一緒に切れる) */}
+                {isRelay && <Text style={[styles.entryText, styles.relayMark]}>R</Text>}
+                <Text
+                  style={[styles.entryText, isRelay && styles.entryTextRelay, { color: itemStyle.textColor }]}
+                  numberOfLines={1}
+                >
                   {title}
-                  {isRelay && <Text style={styles.relayMark}> R</Text>}
                 </Text>
               </View>
             );
@@ -318,9 +323,19 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontWeight: "500",
   },
+  // 引き継ぎの記録: 先頭に固定幅の「R」、残りを題名にして題名側だけ省略する
+  entryItemRelay: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  entryTextRelay: {
+    flexShrink: 1,
+  },
   relayMark: {
     fontWeight: "bold",
     color: "#DC2626",
+    flexShrink: 0,
+    marginRight: 2,
   },
   moreEntriesText: {
     fontSize: 8,

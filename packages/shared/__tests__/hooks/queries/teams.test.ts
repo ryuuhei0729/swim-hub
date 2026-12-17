@@ -203,6 +203,63 @@ describe("Team Query Hooks", () => {
     });
   });
 
+  // -------------------------------------------------------------------------
+  // X-02 (Android のオフライン): チーム未所属 (空の一覧を取得済み) の人が、再取得に失敗したときに
+  // 全画面エラーにしないための判定。teams は取得前も [] なので、空の一覧を取得済みかどうかは
+  // hasTeamsData (一度でも取得できたか) で見分ける
+  // -------------------------------------------------------------------------
+  describe("useTeamsQuery の hasTeamsData (X-02)", () => {
+    const render = () =>
+      renderQueryHook(() =>
+        useTeamsQuery(mockSupabase, {
+          enableRealtime: false,
+          coreApi: mockCoreApi as unknown as TeamCoreAPI,
+          membersApi: mockMembersApi as unknown as TeamMembersAPI,
+          announcementsApi: mockAnnouncementsApi as unknown as TeamAnnouncementsAPI,
+        }),
+      );
+
+    it("所属なし (空の一覧) を取得できたら hasTeamsData は true (teams は [])", async () => {
+      mockCoreApi.getMyTeams.mockResolvedValue([]);
+      const { result } = render();
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.teams).toEqual([]);
+      expect(result.current.hasTeamsData).toBe(true);
+    });
+
+    it("一度も取得できていない (最初の取得が失敗) なら false", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockCoreApi.getMyTeams.mockRejectedValue(new TypeError("Network request failed"));
+      const { result } = render();
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.teams).toEqual([]);
+      expect(result.current.hasTeamsData).toBe(false);
+    });
+
+    it("空の一覧を取得したあと再取得に失敗しても、true のまま (所属なしの画面を出し続けられる)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockCoreApi.getMyTeams.mockResolvedValueOnce([]);
+      const { result } = render();
+      await waitFor(() => expect(result.current.hasTeamsData).toBe(true));
+
+      mockCoreApi.getMyTeams.mockRejectedValue(
+        new TypeError("fetch failed: java.net.UnknownHostException: Unable to resolve host"),
+      );
+      await act(async () => {
+        await result.current.refetch();
+      });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.teams).toEqual([]);
+      expect(result.current.hasTeamsData).toBe(true);
+    });
+
+    it("読み込み中 (まだ結果が無い) は false", () => {
+      mockCoreApi.getMyTeams.mockReturnValue(new Promise(() => {}));
+      const { result } = render();
+      expect(result.current.hasTeamsData).toBe(false);
+    });
+  });
+
   describe("useCreateTeamMutation", () => {
     it("チームを作成できる", async () => {
       const newTeam = { name: "新規チーム", description: "説明" };

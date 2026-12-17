@@ -15,7 +15,7 @@ import {
   Platform,
 } from "react-native";
 import { getTrialDaysRemaining } from "@apps/shared/utils/trialDays";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -31,6 +31,8 @@ type BillingPeriod = "monthly" | "annual";
 
 export const PaywallScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+  // Duo (閉じた状態) の右端の縦のステータスバー・戻るボタンと「閉じる」が重ならないよう、右の safe area の内側に置く
+  const { right: rightInset } = useSafeAreaInsets();
   const { subscription, refreshSubscription } = useAuth();
   const { t } = useTranslation();
   const toast = useToast();
@@ -126,7 +128,7 @@ export const PaywallScreen: React.FC = () => {
 
   if (loadingOfferings) {
     return (
-      <SafeAreaView style={styles.container} edges={["bottom"]}>
+      <SafeAreaView style={styles.container} edges={["bottom", "left", "right"]}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#2563EB" />
         </View>
@@ -140,9 +142,9 @@ export const PaywallScreen: React.FC = () => {
     (subscription?.status === "active" || subscription?.status === "trialing");
   if (isPremium) {
     return (
-      <SafeAreaView style={styles.container} edges={["bottom"]}>
+      <SafeAreaView style={styles.container} edges={["bottom", "left", "right"]}>
         <TouchableOpacity
-          style={styles.closeButton}
+          style={[styles.closeButton, { right: 16 + rightInset }]}
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
           accessibilityLabel={t("paywallMobile.closeAria")}
@@ -157,10 +159,10 @@ export const PaywallScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
+    <SafeAreaView style={styles.container} edges={["bottom", "left", "right"]}>
       {/* 閉じるボタン */}
       <TouchableOpacity
-        style={styles.closeButton}
+        style={[styles.closeButton, { right: 16 + rightInset }]}
         onPress={() => navigation.goBack()}
         accessibilityRole="button"
         accessibilityLabel={t("common.aria.close")}

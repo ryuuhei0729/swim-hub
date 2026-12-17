@@ -10,8 +10,9 @@
 // =============================================================================
 
 import { QueryClient } from "@tanstack/react-query";
-import { configure, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Alert, type AlertButton } from "react-native";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTableDispatchSupabase } from "./utils/tableSupabaseMock";
 import { createWrapper, harness, USER_ID } from "./myPageScreenHarness";
 import { MyPageScreen } from "../MyPageScreen";
@@ -148,5 +149,72 @@ describe("MyPageScreen — 「AI と連携」の行 (MCP PR3c)", () => {
     renderScreen();
     expect(await screen.findByText("テストユーザー")).toBeTruthy();
     expect(screen.getByTestId("account-row-ai")).toBeTruthy();
+  });
+});
+
+// =============================================================================
+// プロフィールが出せない画面でもログアウトできる (2026-12-17)
+// オフラインで未取得の全画面エラー・「プロフィールが見つかりません」の画面にはログアウトの行が無く、
+// 別のユーザーに替えられなかった。どちらの画面にもログアウトの行を出し、押すと確認のうえ signOut を呼ぶ
+// =============================================================================
+describe("MyPageScreen — プロフィールが出せない画面のログアウト", () => {
+  function renderWithUsers(users: { data: unknown; error?: unknown }) {
+    const supabaseMock = createTableDispatchSupabase({ userId: USER_ID, tables: { users } });
+    harness.supabase = supabaseMock.client;
+    harness.getMyTeams.mockResolvedValue([]);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(<MyPageScreen />, { wrapper: createWrapper(queryClient) });
+  }
+
+  /** ログアウトの行を押し、確認の「ログアウト」(destructive) を押す */
+  async function logoutViaRow() {
+    fireEvent.click(screen.getByTestId("account-logout"));
+    const call = vi.mocked(Alert.alert).mock.calls.at(-1)!; // 直前に行を押したので確認が出ている
+    const buttons = call[2] as AlertButton[];
+    await act(async () => {
+      await buttons.find((b) => b.style === "destructive")?.onPress?.();
+    });
+  }
+
+  beforeEach(() => {
+    harness.navigate.mockClear();
+    harness.subscription = null;
+    harness.isGuardian = false;
+    harness.signOut.mockClear();
+    vi.mocked(Alert.alert).mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("プロフィールの取得に失敗した全画面エラーでも、ログアウトの行が出て、押すとログアウトする", async () => {
+    renderWithUsers({ data: null, error: { message: "データの取得に失敗しました", code: "" } });
+    await waitFor(() => expect(screen.getByTestId("account-logout")).toBeTruthy());
+    // 全画面エラー (再試行のボタンがある) で、「見つかりません」の画面ではない
+    expect(screen.getByText("データの取得に失敗しました")).toBeTruthy();
+    expect(screen.queryByText("プロフィールが見つかりません")).toBeNull();
+    expect(screen.queryByText("プロフィールを編集")).toBeNull();
+    expect(screen.getByText("ログアウト")).toBeTruthy();
+
+    await logoutViaRow();
+    expect(harness.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("「プロフィールが見つかりません」の画面でも、ログアウトの行が出て、押すとログアウトする", async () => {
+    renderWithUsers({ data: null, error: null });
+    expect(await screen.findByText("プロフィールが見つかりません")).toBeTruthy();
+    expect(screen.getByTestId("account-logout")).toBeTruthy();
+
+    await logoutViaRow();
+    expect(harness.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("確認で「キャンセル」を押したらログアウトしない", async () => {
+    renderWithUsers({ data: null, error: null });
+    expect(await screen.findByText("プロフィールが見つかりません")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("account-logout"));
+    const buttons = vi.mocked(Alert.alert).mock.calls.at(-1)![2] as AlertButton[]; // 直前に行を押した
+    act(() => buttons.find((b) => b.style === "cancel")?.onPress?.());
+    expect(harness.signOut).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import { SWIM_STYLES, SWIM_CATEGORIES } from "../types";
 import { formatTime, formatTimeAverage } from "@/utils/formatters";
 import { SelectChips } from "./SelectChips";
 import DistanceInput from "./DistanceInput";
+import { timesInGrid } from "../utils/timesInGrid";
 
 interface PracticeMenuItemProps {
   menu: PracticeMenu;
@@ -138,6 +139,7 @@ export default function PracticeMenuItem({
           onChange={(value) => onUpdate("distance", value)}
           label={t("distanceLabel")}
           otherLabel={t("distanceOther")}
+          integerHint={t("distanceIntegerOnly")}
           testIdPrefix="practice-distance"
         />
 
@@ -224,14 +226,14 @@ export default function PracticeMenuItem({
             data-testid="time-input-button"
           >
             <ClockIcon className="h-5 w-5" />
-            {menu.times && menu.times.length > 0
-              ? t("timeEdit", { count: menu.times.length })
+            {timesInGrid(menu).length > 0
+              ? t("timeEdit", { count: timesInGrid(menu).length })
               : t("timeAdd")}
           </Button>
         </div>
 
         {/* 既存タイム表示 */}
-        {menu.times && menu.times.length > 0 && <PracticeTimesDisplay menu={menu} />}
+        {timesInGrid(menu).length > 0 && <PracticeTimesDisplay menu={menu} />}
 
         {/* メモ */}
         <div>
@@ -255,6 +257,8 @@ export default function PracticeMenuItem({
  */
 function PracticeTimesDisplay({ menu }: { menu: PracticeMenu }) {
   const t = useTranslations("forms.practiceMenu");
+  // 本数・セットを減らして範囲外になったタイムは表示せず、平均・最速にも入れない
+  const times = timesInGrid(menu);
   return (
     <div className="mt-2 sm:mt-3">
       <div className="flex items-center gap-2 mb-1.5 sm:mb-3">
@@ -281,10 +285,10 @@ function PracticeTimesDisplay({ menu }: { menu: PracticeMenu }) {
                   <td className="py-1 sm:py-2 px-1 sm:px-2 font-medium text-gray-700 whitespace-nowrap">{t("repHeader", { n: repNumber })}</td>
                   {Array.from({ length: Number(menu.sets) || 1 }, (_, setIndex) => {
                     const setNumber = setIndex + 1;
-                    const time = menu.times.find(
+                    const time = times.find(
                       (te) => te.setNumber === setNumber && te.repNumber === repNumber,
                     );
-                    const setTimes = menu.times.filter(
+                    const setTimes = times.filter(
                       (te) => te.setNumber === setNumber && te.time > 0,
                     );
                     const setFastest =
@@ -307,7 +311,7 @@ function PracticeTimesDisplay({ menu }: { menu: PracticeMenu }) {
               <td className="py-1 sm:py-2 px-1 sm:px-2 font-medium text-gray-800 whitespace-nowrap">{t("avgRow")}</td>
               {Array.from({ length: Number(menu.sets) || 1 }, (_, setIndex) => {
                 const setNumber = setIndex + 1;
-                const setTimes = menu.times.filter((te) => te.setNumber === setNumber && te.time > 0);
+                const setTimes = times.filter((te) => te.setNumber === setNumber && te.time > 0);
                 const average =
                   setTimes.length > 0
                     ? setTimes.reduce((sum: number, te) => sum + te.time, 0) / setTimes.length
@@ -332,7 +336,7 @@ function PracticeTimesDisplay({ menu }: { menu: PracticeMenu }) {
               <td className="py-1 sm:py-2 px-1 sm:px-2 text-center" colSpan={Number(menu.sets) || 1}>
                 <span className="text-blue-800 font-bold">
                   {(() => {
-                    const allValidTimes = menu.times.filter((te) => te.time > 0);
+                    const allValidTimes = times.filter((te) => te.time > 0);
                     const overallAverage =
                       allValidTimes.length > 0
                         ? allValidTimes.reduce((sum: number, te) => sum + te.time, 0) /
@@ -354,7 +358,7 @@ function PracticeTimesDisplay({ menu }: { menu: PracticeMenu }) {
               <td className="py-1 sm:py-2 px-1 sm:px-2 text-center" colSpan={Number(menu.sets) || 1}>
                 <span className="text-blue-800 font-bold">
                   {(() => {
-                    const allValidTimes = menu.times.filter((te) => te.time > 0);
+                    const allValidTimes = times.filter((te) => te.time > 0);
                     const overallFastest =
                       allValidTimes.length > 0 ? Math.min(...allValidTimes.map((te) => te.time)) : 0;
                     return overallFastest > 0 ? formatTime(overallFastest) : "-";

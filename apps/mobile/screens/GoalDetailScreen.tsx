@@ -221,7 +221,15 @@ export const GoalDetailScreen: React.FC = () => {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={[styles.content, { paddingBottom: getSafeFooterPadding(24, insets.bottom) }]}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingBottom: getSafeFooterPadding(24, insets.bottom),
+          // Duo (閉じた状態) の右端の縦のステータスバーと編集の鉛筆が重ならないよう、左右の safe area の内側に置く
+          paddingLeft: 16 + insets.left,
+          paddingRight: 16 + insets.right,
+        },
+      ]}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}

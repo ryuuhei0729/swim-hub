@@ -281,3 +281,67 @@ describe("resolveEntryMutations — 不変条件 (create/update/delete が互い
     expect(result.deletes).toEqual(["u3"]);
   });
 });
+
+// =============================================================================
+// Sprint Contract fix5 D4 / OPS-27: 削除は「フォームを開いた時点で読み込んだエントリー」のうち、画面で外したものだけ
+//   契約: resolveEntryMutations(formEntries, existingEntries, isEditMode, loadedEntryIds)
+//   第4引数 loadedEntryIds (readonly string[]) = フォームを開いた時点で読み込んだ entries.id。
+//   deletes は loadedEntryIds に含まれる id だけ (保存の直前に取り直した existingEntries に、開いた後で
+//   他の人 (管理者) が足したエントリーがあっても消さない)
+// =============================================================================
+describe("resolveEntryMutations — 開いた後に足されたエントリーは消さない (OPS-27)", () => {
+  // C が開いた時点: 50m自由形 (e-50) だけ。保存の直前: 管理者が 100m自由形 (e-100) を足している
+  const FR50 = 1;
+  const FR100 = 2;
+  const FR200 = 3;
+
+  it("C が何も変えずに保存しても、管理者が足した 100m自由形は deletes に入らない", () => {
+    const result = resolveEntryMutations(
+      [form("e-50", FR50, 30.5, null)],
+      [existing("e-50", FR50), existing("e-100", FR100)],
+      true,
+      ["e-50"],
+    );
+    expect(result.deletes).toEqual([]);
+    expect(result.updates.map((u) => u.id)).toEqual(["e-50"]);
+    expect(result.creates).toEqual([]);
+  });
+
+  it("C が画面で 50m自由形を外して保存すると、消えるのは 50m自由形だけ (管理者が足した 100m自由形は残る)", () => {
+    const result = resolveEntryMutations(
+      [form("e-200", FR200, 140, null)],
+      [existing("e-50", FR50), existing("e-200", FR200), existing("e-100", FR100)],
+      true,
+      ["e-50", "e-200"],
+    );
+    expect(result.deletes).toEqual(["e-50"]);
+    expect(result.updates.map((u) => u.id)).toEqual(["e-200"]);
+  });
+
+  it("読み込んだ全部を外して保存すると、読み込んだものだけ消える", () => {
+    const result = resolveEntryMutations(
+      [],
+      [existing("e-50", FR50), existing("e-100", FR100)],
+      true,
+      ["e-50"],
+    );
+    expect(result.deletes).toEqual(["e-50"]);
+  });
+
+  it("C が新しく足した種目が、開いた後に管理者が足したものと同じなら、2件目を作らず既存を更新する", () => {
+    const result = resolveEntryMutations(
+      [form("e-50", FR50, 30.5, null), form("draft-1", FR100, 65, "C が入れた")],
+      [existing("e-50", FR50), existing("e-100", FR100)],
+      true,
+      ["e-50"],
+    );
+    expect(result.creates).toEqual([]);
+    expect(result.updates.map((u) => u.id).sort()).toEqual(["e-100", "e-50"]);
+    expect(result.deletes).toEqual([]);
+  });
+
+  it("読み込んだエントリーが保存の直前に既に消えていたら (他の端末で削除)、deletes に入れない", () => {
+    const result = resolveEntryMutations([], [existing("e-100", FR100)], true, ["e-50"]);
+    expect(result.deletes).toEqual([]);
+  });
+});

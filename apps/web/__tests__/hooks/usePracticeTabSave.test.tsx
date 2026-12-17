@@ -668,4 +668,85 @@ describe("usePracticeTabSave", () => {
       ]);
     });
   });
+
+  // ---------------------------------------------------------------------
+  // PRA-32 (回帰テストの NG): 本数・セットを減らしたら、範囲外 (セット数 × 本数の外) のタイムは保存しない。
+  // 更新は replacePracticeTimes でタイムを置き換えるので、範囲外のタイムは DB からも消える
+  // ---------------------------------------------------------------------
+  describe("本数・セットを減らしたら範囲外のタイムは保存しない (PRA-32)", () => {
+    const LOG_ID = "11111111-1111-1111-1111-111111111111";
+    /** 4 本 × 2 セット分のタイム (1セット目 30〜33、2セット目 40〜43) */
+    const fourByTwo = [
+      ...[1, 2, 3, 4].map((rep) => ({ setNumber: 1, repNumber: rep, time: 29 + rep })),
+      ...[1, 2, 3, 4].map((rep) => ({ setNumber: 2, repNumber: rep, time: 39 + rep })),
+    ];
+    const log = (reps: number, sets: number, tempMenuId?: string) => ({
+      style: "Fr",
+      swimCategory: "Swim" as const,
+      distance: 100,
+      reps,
+      sets,
+      circleTime: 90,
+      note: "",
+      tags: [],
+      times: fourByTwo,
+      ...(tempMenuId ? { tempMenuId } : {}),
+    });
+
+    it("既存のログを 2本×1セットに減らして保存すると、範囲内の 2 件だけで置き換える", async () => {
+      const result = setup();
+      await act(async () => {
+        await result.current(
+          baseParams({ editingPracticeId: "practice-1", originalLogIds: [LOG_ID], logs: [log(2, 1, LOG_ID)] }),
+        );
+      });
+
+      expect(mocks.replacePracticeTimes).toHaveBeenCalledTimes(1);
+      expect(mocks.replacePracticeTimes).toHaveBeenCalledWith(LOG_ID, [
+        { set_number: 1, rep_number: 1, time: 30 },
+        { set_number: 1, rep_number: 2, time: 31 },
+      ]);
+    });
+
+    it("セットだけ減らした (4本×1セット) ときは 2 セット目のタイムを保存しない", async () => {
+      const result = setup();
+      await act(async () => {
+        await result.current(
+          baseParams({ editingPracticeId: "practice-1", originalLogIds: [LOG_ID], logs: [log(4, 1, LOG_ID)] }),
+        );
+      });
+
+      const saved = mocks.replacePracticeTimes.mock.calls[0]![1] as Array<{ set_number: number }>;
+      expect(saved).toHaveLength(4);
+      expect(saved.every((t) => t.set_number === 1)).toBe(true);
+    });
+
+    it("新規のログでも、範囲外のタイムは createPracticeTimes に渡さない", async () => {
+      const result = setup();
+      await act(async () => {
+        await result.current(baseParams({ editingPracticeId: "practice-1", logs: [log(3, 1)] }));
+      });
+
+      expect(mocks.createPracticeTimes).toHaveBeenCalledTimes(1);
+      const saved = mocks.createPracticeTimes.mock.calls[0]![0] as Array<{
+        set_number: number;
+        rep_number: number;
+      }>;
+      expect(saved.map((t) => [t.set_number, t.rep_number])).toEqual([
+        [1, 1],
+        [1, 2],
+        [1, 3],
+      ]);
+    });
+
+    it("範囲が変わらなければ全部保存する (4本×2セット = 8 件)", async () => {
+      const result = setup();
+      await act(async () => {
+        await result.current(
+          baseParams({ editingPracticeId: "practice-1", originalLogIds: [LOG_ID], logs: [log(4, 2, LOG_ID)] }),
+        );
+      });
+      expect(mocks.replacePracticeTimes.mock.calls[0]![1]).toHaveLength(8);
+    });
+  });
 });

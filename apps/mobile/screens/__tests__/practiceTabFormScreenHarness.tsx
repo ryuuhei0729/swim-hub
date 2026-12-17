@@ -24,7 +24,9 @@
 //   @apps/shared/utils/milestoneJudgment      runMilestoneJudgment は何もしない
 //   @/hooks/useIOSCalendarSync        何もしない
 //   @/utils/imageUpload               画像の解決・アップロードは harness の関数
-//   ImageUploader / VideoUploader / PremiumBadge / DatePickerField  描画しない
+//   ImageUploader                     harness.imageUploaderActions のボタンだけを描画する (押すと onImagesChange を呼ぶ)。
+//                                     既定は空 (何も描画しない)。画像は Premium のときだけ出る (canUploadImage)
+//   VideoUploader / PremiumBadge / DatePickerField  描画しない
 //
 // 🚨 テストファイル側で上記モジュールを vi.mock し直してはいけない (巻き上げで先に登録され、
 //    このファイルの import 時に上書きされて黙って無効になる)。挙動を変えたいときは harness に項目を足す。
@@ -64,6 +66,8 @@ const harness = vi.hoisted(() => ({
   deleteImagesViaApi: vi.fn(),
   templates: [] as unknown[],
   createTemplate: vi.fn(),
+  /** ImageUploader の代わりに描画するボタン。押すと onImagesChange(newFiles, deletedIds) を呼ぶ */
+  imageUploaderActions: [] as Array<{ label: string; newFiles: unknown[]; deletedIds: string[] }>,
 }));
 
 vi.mock("react-native", async (importOriginal) => {
@@ -190,7 +194,21 @@ vi.mock("@/utils/imageUpload", async () => {
   };
 });
 
-vi.mock("@/components/shared/ImageUploader", () => ({ ImageUploader: () => null }));
+vi.mock("@/components/shared/ImageUploader", () => ({
+  ImageUploader: ({
+    onImagesChange,
+  }: {
+    onImagesChange: (newFiles: unknown[], deletedIds: string[]) => void;
+  }) => (
+    <>
+      {harness.imageUploaderActions.map((action) => (
+        <button key={action.label} onClick={() => onImagesChange(action.newFiles, action.deletedIds)}>
+          {action.label}
+        </button>
+      ))}
+    </>
+  ),
+}));
 vi.mock("@/components/shared/VideoUploader", () => ({ VideoUploader: () => null }));
 vi.mock("@/components/shared/PremiumBadge", () => ({ PremiumBadge: () => null }));
 vi.mock("@/components/ui/DatePickerField", () => ({ DatePickerField: () => null }));
@@ -246,4 +264,5 @@ export function resetPracticeTabFormHarness() {
   harness.deleteImagesViaApi.mockResolvedValue(undefined);
   harness.templates = [];
   harness.createTemplate.mockReset().mockResolvedValue({ id: "template-new" });
+  harness.imageUploaderActions = [];
 }

@@ -23,6 +23,7 @@
 //   @apps/shared/hooks/queries/user     useUserQuery
 //   @apps/shared/hooks/queries/goalTargets  __mocks__ の自動モック (目標なし)
 //   @apps/shared/api/entries / records / styles   EntryAPI / RecordAPI.getRecords / StyleAPI.getStyles
+//   supabase.from("relay_record_legs")  select("record_id").in("record_id", ids) → harness.relayLegRecordIds (既定は空)
 //   @/lib/timerHandoff/api              fetchTimerHandoff / fetchTimerHandoffStatus / consumeTimerHandoff
 //   @/lib/storeReview                   何もしない
 //   @/hooks/useIOSCalendarSync          何もしない
@@ -115,6 +116,8 @@ const harness = vi.hoisted(() => {
     /** expo-crypto の randomUUID が返した回数 (連番の UUID を返す) */
     uuidSeq: 0,
     teamMembersQuery: { data: [] as unknown[], isLoading: false, isError: false, refetch: vi.fn() },
+    /** relay_record_legs にある record_id (リレーの脚の記録)。select("record_id").in("record_id", ids) に答える。既定は空 */
+    relayLegRecordIds: [] as string[],
     userQuery: { profile: null },
     bestTimesQuery: { data: [] as unknown[] },
   };
@@ -348,14 +351,25 @@ function makeSupabase() {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: { id: TEST_USER_ID } }, error: null })),
     },
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: vi.fn(async () => ({ data: harness.competitionRow, error: null })),
-          maybeSingle: vi.fn(async () => ({ data: harness.competitionRow, error: null })),
-        })),
-      })),
-    })),
+    from: vi.fn((table: string) =>
+      table === "relay_record_legs"
+        ? {
+            select: vi.fn(() => ({
+              in: vi.fn(async (_column: string, ids: string[]) => ({
+                data: harness.relayLegRecordIds.filter((id) => ids.includes(id)).map((id) => ({ record_id: id })),
+                error: null,
+              })),
+            })),
+          }
+        : {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                single: vi.fn(async () => ({ data: harness.competitionRow, error: null })),
+                maybeSingle: vi.fn(async () => ({ data: harness.competitionRow, error: null })),
+              })),
+            })),
+          },
+    ),
   };
 }
 
@@ -416,6 +430,7 @@ export function resetCompetitionTabFormHarness() {
   harness.uploadVideo.mockImplementation(async () => {});
   harness.competitionRow = null;
   harness.existingRecords = [];
+  harness.relayLegRecordIds = [];
   harness.styles = [];
   harness.asyncStorage.clear();
   setAuth();

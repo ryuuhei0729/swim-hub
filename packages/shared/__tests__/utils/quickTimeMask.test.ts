@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  backspaceQuickSeed,
   formatQuickBuffer,
   quickBufferToSeconds,
   quickTimeContextFromSeconds,
@@ -77,5 +78,43 @@ describe("quickTimeMask (練習タイムの2本目以降のマスク入力)", ()
       expect(quickTimeContextFromSeconds(33.2)).toEqual({ minutes: 0, tensDigit: 3 });
       expect(quickTimeContextFromSeconds(72.2)).toEqual({ minutes: 1, tensDigit: 1 });
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PRA-25 (回帰テストの NG、Android の PRA-28 も同じ): シードのバックスペース
+// 1本目 1:12.3 → 2本目の自動入力「1.1」をバックスペース2回で消し、3・3 と打つと 33 秒台になる
+// (分の「1」が十の位として残って 13.3 になってはいけない)。mobile の PracticeTimeFormScreen の
+// キー入力と、web の applyQuickMaskInput が同じ関数を使う
+// ---------------------------------------------------------------------------
+describe("backspaceQuickSeed (PRA-25)", () => {
+  it("十の位だけのシードは1文字ずつ消える", () => {
+    expect(backspaceQuickSeed("3")).toBe("");
+    expect(backspaceQuickSeed("")).toBe("");
+  });
+
+  it("「分.十の位」の十の位を消すと「分.」になる", () => {
+    expect(backspaceQuickSeed("1.1")).toBe("1.");
+    expect(backspaceQuickSeed("12.3")).toBe("12.");
+  });
+
+  it("分の区切り「.」を消したら分も一緒に消える (分の数字だけが残らない)", () => {
+    expect(backspaceQuickSeed("1.")).toBe("");
+    expect(backspaceQuickSeed("12.")).toBe("");
+  });
+
+  it("1:12.3 の次の本: 「1.1」をバックスペース2回 → 3・3 と打つと 33.0、もう1つ 3 で 33.3 (13.3 にならない)", () => {
+    let seed = seedFromSeconds(72.3);
+    expect(seed).toBe("1.1");
+    seed = backspaceQuickSeed(seed);
+    expect(formatQuickBuffer(seed, "")).toBe("1.");
+    seed = backspaceQuickSeed(seed);
+    expect(seed).toBe("");
+    expect(formatQuickBuffer(seed, "")).toBe("");
+
+    expect(formatQuickBuffer(seed, "33")).toBe("33.");
+    expect(quickBufferToSeconds(seed, "33")).toBe(33);
+    expect(formatQuickBuffer(seed, "333")).toBe("33.3");
+    expect(quickBufferToSeconds(seed, "333")).toBeCloseTo(33.3, 5);
   });
 });

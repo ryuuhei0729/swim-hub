@@ -32,14 +32,34 @@
 
 import React from "react";
 import { render, fireEvent, screen, act, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  /** ScrollView の ref.scrollToEnd (X-11: 下端の欄にフォーカスしたら末尾へスクロールする) */
+  scrollToEnd: vi.fn(),
   uploadProfileImageViaApi: vi.fn(),
   // 実際の useAuth().getAccessToken は () => Promise<string | null> (AuthProvider.tsx) のため、
   // 型を合わせて null を返すケース ([V-P-29]) もテストできるようにする
   getAccessToken: vi.fn<() => Promise<string | null>>(() => Promise.resolve("mock-token")),
 }));
+
+// TextInput は文字入力・フォーカスを DOM のイベントに結線し (WiredTextInput)、ScrollView は ref に
+// scrollToEnd を出す (共有モックの ScrollView は div なので scrollToEnd を持たない)
+vi.mock("react-native", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("react-native");
+  const { WiredTextInput } = await import("@/__tests__/helpers/wiredTextInput");
+  const ScrollView = ({
+    children,
+    ref,
+  }: {
+    children?: React.ReactNode;
+    ref?: React.Ref<{ scrollToEnd: (opts?: { animated?: boolean }) => void }>;
+  }) => {
+    React.useImperativeHandle(ref, () => ({ scrollToEnd: mocks.scrollToEnd }));
+    return React.createElement("div", { "data-testid": "profile-edit-scroll" }, children);
+  };
+  return { ...actual, TextInput: WiredTextInput, ScrollView };
+});
 
 vi.mock("@/utils/imageUpload", () => ({
   uploadProfileImageViaApi: mocks.uploadProfileImageViaApi,
@@ -282,5 +302,123 @@ describe("ProfileEditModal — 名前の条件 (v2 D7)", () => {
     const { onUpdate } = renderModal({ profile: { ...BASE_PROFILE, name: "   " } });
     await submit();
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================
+// ACC-05 (回帰テストの NG): 画像を選んでキャンセル (閉じる) → 開き直して名前だけ変えて保存しても、
+// 前に選んだ画像はアップロードしない。キャンセル (handleClose) でも、親が閉じた (visible=false) ときでも捨てる。
+// 開いたままプロフィールが取り直されたときは、選んだ画像を捨てない
+// =============================================================================
+describe("ProfileEditModal — キャンセルした画像を持ち越さない (ACC-05)", () => {
+  beforeEach(() => {
+    mocks.getAccessToken.mockResolvedValue("mock-token");
+    mocks.uploadProfileImageViaApi.mockReset().mockResolvedValue({ path: "user-1/new-avatar.jpg" });
+  });
+
+  const nameInput = () => screen.getByPlaceholderText("名前を入力") as HTMLInputElement;
+
+  async function changeNameAndSave(name: string) {
+    fireEvent.change(nameInput(), { target: { value: name } });
+    await act(async () => {
+      fireEvent.click(screen.getByText("更新"));
+    });
+  }
+
+  it("画像を選んで「キャンセル」→ 開き直して名前だけ変えて保存: 画像はアップロードしない", async () => {
+    const { onUpdate, onAvatarChange, onClose, rerender } = renderModal();
+    fireEvent.click(screen.getByTestId("avatar-upload-stub"));
+    fireEvent.click(screen.getByText("キャンセル"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // 親が閉じて、また開く
+    const props = { onClose, profile: BASE_PROFILE, onUpdate, onAvatarChange };
+    rerender(<ProfileEditModal visible={false} {...props} />);
+    rerender(<ProfileEditModal visible={true} {...props} />);
+
+    await changeNameAndSave("Jiro");
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ name: "Jiro" }));
+    expect(mocks.uploadProfileImageViaApi).not.toHaveBeenCalled();
+    expect(onAvatarChange).not.toHaveBeenCalled();
+  });
+
+  it("画像を選んで「キャンセル」を押した時点で捨てる (親が閉じなくても、そのまま保存してアップロードしない)", async () => {
+    const { onUpdate } = renderModal();
+    fireEvent.click(screen.getByTestId("avatar-upload-stub"));
+    fireEvent.click(screen.getByText("キャンセル"));
+
+    await changeNameAndSave("Jiro");
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadProfileImageViaApi).not.toHaveBeenCalled();
+  });
+
+  it("キャンセルを通らずに閉じられた (親が visible=false にした) 場合も、開き直したら前の画像は捨てている", async () => {
+    const { onUpdate, onAvatarChange, onClose, rerender } = renderModal();
+    fireEvent.click(screen.getByTestId("avatar-upload-stub"));
+
+    const props = { onClose, profile: BASE_PROFILE, onUpdate, onAvatarChange };
+    rerender(<ProfileEditModal visible={false} {...props} />);
+    rerender(<ProfileEditModal visible={true} {...props} />);
+
+    await changeNameAndSave("Jiro");
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadProfileImageViaApi).not.toHaveBeenCalled();
+  });
+
+  it("開いたままプロフィールが取り直されても、選んだ画像は捨てずに保存でアップロードする", async () => {
+    const { onUpdate, onAvatarChange, onClose, rerender } = renderModal();
+    fireEvent.click(screen.getByTestId("avatar-upload-stub"));
+    rerender(
+      <ProfileEditModal
+        visible={true}
+        onClose={onClose}
+        profile={{ ...BASE_PROFILE }}
+        onUpdate={onUpdate}
+        onAvatarChange={onAvatarChange}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("更新"));
+    });
+    await waitFor(() => expect(mocks.uploadProfileImageViaApi).toHaveBeenCalledTimes(1));
+    expect(onAvatarChange).toHaveBeenCalledWith("user-1/new-avatar.jpg");
+  });
+});
+
+// =============================================================================
+// X-11 (回帰テストの NG): 一番下の自己紹介欄にフォーカスすると、キーボードで隠れないよう
+// 300ms 後 (キーボードの動きが落ち着いてから) に ScrollView を末尾へスクロールする
+// =============================================================================
+describe("ProfileEditModal — 自己紹介欄にフォーカスしたら末尾へスクロール (X-11)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("自己紹介欄にフォーカスすると、300ms 後に scrollToEnd({ animated: true }) を呼ぶ", () => {
+    renderModal();
+    fireEvent.focus(screen.getByPlaceholderText("自己紹介を入力してください"));
+    act(() => {
+      vi.advanceTimersByTime(299);
+    });
+    expect(mocks.scrollToEnd).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(mocks.scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(mocks.scrollToEnd).toHaveBeenCalledWith({ animated: true });
+  });
+
+  it("名前の欄 (上の方の欄) にフォーカスしてもスクロールしない", () => {
+    renderModal();
+    fireEvent.focus(screen.getByPlaceholderText("名前を入力"));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(mocks.scrollToEnd).not.toHaveBeenCalled();
   });
 });

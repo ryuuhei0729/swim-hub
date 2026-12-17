@@ -27,6 +27,11 @@ interface ConfirmDialogProps {
    * 確認ボタンが取り消せない操作 (入力の破棄など) のときは "cancel" にして、Enter の押し間違いで実行されないようにする
    */
   initialFocus?: "confirm" | "cancel";
+  /**
+   * 右上の × を出さない。「キャンセル」と「実行」の2択だけにしたい確認 (入力済みのログの削除など) で、
+   * × がどちらの意味か紛れないようにする
+   */
+  hideCloseButton?: boolean;
 }
 
 export default function ConfirmDialog({
@@ -41,6 +46,7 @@ export default function ConfirmDialog({
   onTertiary,
   tertiaryLabel,
   initialFocus = "confirm",
+  hideCloseButton = false,
 }: ConfirmDialogProps) {
   const tCommon = useTranslations("common");
   const resolvedConfirmLabel = confirmLabel ?? tCommon("submit");
@@ -137,14 +143,16 @@ export default function ConfirmDialog({
         className="relative z-101 bg-white rounded-lg shadow-xl max-w-md w-full mx-4 animate-in zoom-in-95 fade-in duration-200"
       >
         {/* 閉じるボタン */}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
-          aria-label={tCommon("close")}
-        >
-          <XMarkIcon className="h-5 w-5" />
-        </button>
+        {!hideCloseButton && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+            aria-label={tCommon("close")}
+          >
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+        )}
 
         <div className="p-6">
           {/* アイコンとタイトル */}
@@ -156,7 +164,7 @@ export default function ConfirmDialog({
               <h3 id="confirm-dialog-title" className="text-lg font-semibold text-gray-900">
                 {title}
               </h3>
-              <p id="confirm-dialog-description" className="mt-2 text-sm text-gray-600">
+              <p id="confirm-dialog-description" className="mt-2 text-sm text-gray-600 whitespace-pre-line">
                 {message}
               </p>
             </div>

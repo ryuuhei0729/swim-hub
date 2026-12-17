@@ -12,6 +12,8 @@
 //   code: "" }` という **Error ではないプレーンオブジェクト** を返す (API 層はそれを throw する)
 // - auth-js: `AuthRetryableFetchError` (status 0) に包んで返す
 // - storage-js: `StorageUnknownError` の `originalError` に元の例外を持つ
+// - Android の expo/fetch (OkHttp): `fetch failed: java.net.ConnectException: Failed to connect to ...` や
+//   `java.net.UnknownHostException` / `java.net.SocketTimeoutException` のように、Java の例外名が入った文言になる
 // - mobile の fetchWithTimeout: 時間切れで `NetworkTimeoutError` を投げる
 
 export type NetworkErrorKind = "timeout" | "network";
@@ -35,7 +37,15 @@ const NETWORK_MESSAGE_PATTERNS = [
   "load failed",
   "network connection was lost",
   "internet connection appears to be offline",
+  // Android (expo/fetch): `fetch failed: java.net.ConnectException ...`、Java の通信系の例外 (java.net.*)
+  "fetch failed",
+  "java.net.",
+  "unable to resolve host",
+  "software caused connection abort",
 ];
+
+/** Android で時間切れを表す Java の例外名 (`java.net.SocketTimeoutException` など)。network より先に見る */
+const ANDROID_TIMEOUT_PATTERNS = ["sockettimeoutexception", "interruptedioexception: timeout"];
 
 const TIMEOUT_MESSAGE_PATTERNS = ["timed out", "timeout"];
 
@@ -56,6 +66,7 @@ function readField(value: unknown, key: string): unknown {
 function classifyMessage(message: string): NetworkErrorKind | null {
   const lower = message.toLowerCase();
   if (lower.startsWith("timeouterror")) return "timeout";
+  if (ANDROID_TIMEOUT_PATTERNS.some((p) => lower.includes(p))) return "timeout";
   if (NETWORK_MESSAGE_PATTERNS.some((p) => lower.includes(p))) return "network";
   return null;
 }

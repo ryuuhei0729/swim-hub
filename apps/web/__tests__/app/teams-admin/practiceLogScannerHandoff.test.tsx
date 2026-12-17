@@ -8,7 +8,7 @@
  *     (logs/page.tsx が searchParams.scannerHandoff を受け、PracticeLogDataLoader が行を読んで
  *      parseScannerHandoffPayload を通したものを渡す)
  *   scannerHandoff があれば OcrScanModal を最初から開き、initialResult に payload を渡す。反映は handleOcrApply
- *   保存成功 (replace_practice_logs の成功直後) に localStorage へ scannerHandoffSaved:{userId}:{handoffId} = practiceId を書き、
+ *   保存成功 (save_team_practice_logs の成功直後) に localStorage へ scannerHandoffSaved:{userId}:{handoffId} = practiceId を書き、
  *   consume_scanner_handoff({ p_id, p_practice_id }) を呼ぶ。失敗は 1 回だけ再試行。成功したらマーカーを消す。
  *   2 回とも失敗したらマーカーを残す。保存後の遷移 (/teams-admin/{teamId}?tab=practices) は変えない
  */
@@ -85,7 +85,7 @@ async function applyAndSave() {
   await waitFor(() => expect(screen.getByRole("button", { name: ja.teamsAdmin.ocr.results.applyButton })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: ja.teamsAdmin.ocr.results.applyButton }));
   fireEvent.click(document.querySelector('[data-testid="team-practice-log-submit-button"]')!);
-  await waitFor(() => expect(rpc.mock.calls.some((c) => c[0] === "replace_practice_logs")).toBe(true));
+  await waitFor(() => expect(rpc.mock.calls.some((c) => c[0] === "save_team_practice_logs")).toBe(true));
 }
 
 function navigations(): unknown[] {
@@ -97,7 +97,7 @@ beforeEach(() => {
   window.localStorage.clear();
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) =>
-    name === "replace_practice_logs"
+    name === "save_team_practice_logs"
       ? { data: { success: true, log_ids: ["log-1"] }, error: null }
       : { data: "ok", error: null },
   );
@@ -147,7 +147,7 @@ describe("保存と consume (成功条件 30)", () => {
     expect(markerWrite, "マーカーが書かれていない").toBeGreaterThanOrEqual(0);
     expect(setItem.mock.calls[markerWrite]![1]).toBe("practice-1");
     const consumeOrder = rpc.mock.invocationCallOrder[rpc.mock.calls.findIndex((c) => c[0] === "consume_scanner_handoff")]!;
-    const replaceOrder = rpc.mock.invocationCallOrder[rpc.mock.calls.findIndex((c) => c[0] === "replace_practice_logs")]!;
+    const replaceOrder = rpc.mock.invocationCallOrder[rpc.mock.calls.findIndex((c) => c[0] === "save_team_practice_logs")]!;
     expect(replaceOrder).toBeLessThan(setItem.mock.invocationCallOrder[markerWrite]!);
     expect(setItem.mock.invocationCallOrder[markerWrite]!).toBeLessThan(consumeOrder);
 
@@ -158,7 +158,7 @@ describe("保存と consume (成功条件 30)", () => {
   it("consume が 1 回失敗したら 1 回だけ再試行する", async () => {
     let n = 0;
     rpc.mockImplementation(async (name: string) => {
-      if (name === "replace_practice_logs") return { data: { success: true, log_ids: ["log-1"] }, error: null };
+      if (name === "save_team_practice_logs") return { data: { success: true, log_ids: ["log-1"] }, error: null };
       return ++n === 1 ? { data: null, error: { message: "network" } } : { data: "ok", error: null };
     });
     await applyAndSave();
@@ -168,7 +168,7 @@ describe("保存と consume (成功条件 30)", () => {
 
   it("consume が 2 回とも失敗したらマーカーを残し (3 回目は呼ばない)、保存済みであることを知らせる", async () => {
     rpc.mockImplementation(async (name: string) =>
-      name === "replace_practice_logs"
+      name === "save_team_practice_logs"
         ? { data: { success: true, log_ids: ["log-1"] }, error: null }
         : { data: null, error: { message: "network" } },
     );
@@ -183,7 +183,7 @@ describe("保存と consume (成功条件 30)", () => {
 
   it("保存が失敗したらマーカーを書かず consume も呼ばない", async () => {
     rpc.mockImplementation(async (name: string) =>
-      name === "replace_practice_logs" ? { data: null, error: { message: "boom" } } : { data: "ok", error: null },
+      name === "save_team_practice_logs" ? { data: null, error: { message: "boom" } } : { data: "ok", error: null },
     );
     await applyAndSave();
     await new Promise((r) => setTimeout(r, 50));
@@ -248,8 +248,10 @@ describe("解析結果を反映しなかった保存 (§7.2 B1)", () => {
       expect(screen.queryByRole("button", { name: ja.teamsAdmin.ocr.results.applyButton })).not.toBeInTheDocument(),
     );
 
+    // fix5 D3: 変更 0 件の保存は RPC を呼ばないので、メモを直して保存させる
+    fireEvent.change(screen.getByTestId("team-practice-log-note-1"), { target: { value: "既存のログ (直した)" } });
     fireEvent.click(document.querySelector('[data-testid="team-practice-log-submit-button"]')!);
-    await waitFor(() => expect(rpc.mock.calls.some((c) => c[0] === "replace_practice_logs")).toBe(true));
+    await waitFor(() => expect(rpc.mock.calls.some((c) => c[0] === "save_team_practice_logs")).toBe(true));
     await waitFor(() => expect(navigations()).toContain("/teams-admin/team-1?tab=practices"));
 
     expect(consumeCalls()).toEqual([]);
@@ -264,7 +266,17 @@ describe("解析結果を反映しなかった保存 (§7.2 B1)", () => {
     const overwrite = await screen.findByRole("button", { name: ja.teamsAdmin.practiceLog.overwriteConfirm.confirmLabel });
     fireEvent.click(overwrite);
     fireEvent.click(document.querySelector('[data-testid="team-practice-log-submit-button"]')!);
+    // fix5 Contract v2: 上書きで既存ログが消えるので、保存時に削除確認が出る。了承する
+    const deleteConfirm = await screen.findByRole("dialog");
+    expect(deleteConfirm.textContent).toContain("太郎");
+    const accept = within(deleteConfirm)
+      .getAllByRole("button")
+      .find((b) => b.textContent !== ja.common.cancel);
+    fireEvent.click(accept!);
     await waitFor(() => expect(consumeCalls()).toHaveLength(1));
+    expect(rpc.mock.calls.find((c) => c[0] === "save_team_practice_logs")?.[1]).toEqual(
+      expect.objectContaining({ p_delete_log_ids: ["log-existing"] }),
+    );
     expect(consumeCalls()[0]!.p_id).toBe(H);
   });
 });

@@ -18,7 +18,7 @@
 
 import React, { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DistanceChips, DISTANCE_PRESETS } from "@/components/practices/DistanceChips";
 import {
   a11ySelected,
@@ -157,5 +157,130 @@ describe("DistanceChips (mobile) — セグメントスイッチ", () => {
     expect(selectedLabels()).toEqual(["その他"]);
     // RN の editable={false} (真偽値は DOM 属性に出ないので props から読む)
     expect(rnPropsOf(input()!).editable).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PRA-13 (回帰テストの NG): 「その他」の距離は整数だけ。
+// 数字キーパッドで「.」などを打てない作りにし、数字以外を含む文字列 (貼り付け) は受け付けない。
+// 「12.5」が黙って 125 に化けてはいけない
+// ---------------------------------------------------------------------------
+describe("DistanceChips (mobile) — 「その他」の距離は整数だけ (PRA-13)", () => {
+  it("入力欄は数字だけのキーパッド (number-pad。「.」のキーが無い)", () => {
+    renderChips("");
+    expect(rnPropsOf(input()!).keyboardType).toBe("number-pad");
+  });
+
+  it("数字を打つとその整数になる", () => {
+    const { onChange } = renderChips("");
+    changeRnText(input()!, "1");
+    changeRnText(input()!, "12");
+    changeRnText(input()!, "125");
+    expect(onChange).toHaveBeenLastCalledWith(125);
+    expect(input()!.value).toBe("125");
+  });
+
+  it.each([".", ",", "e", "+", "-"])("「12」のあとに「%s」を打っても入らず、12 のまま", (ch) => {
+    const { onChange } = renderChips("");
+    changeRnText(input()!, "12");
+    onChange.mockClear();
+    changeRnText(input()!, `12${ch}`);
+    expect(input()!.value).toBe("12");
+    // 値が変わる呼び出しは無い (呼ばれても 12 のまま)
+    for (const [v] of onChange.mock.calls) expect(v).toBe(12);
+  });
+
+  it.each(["12.5", "1e3", "-50", "+50", "1,000", "abc"])(
+    "数字以外を含む「%s」を貼り付けても受け付けず、元の値のまま (125 などに化けない)",
+    (pasted) => {
+      const { onChange } = renderChips(400);
+      onChange.mockClear();
+      changeRnText(input()!, pasted);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(input()!.value).toBe("400");
+    },
+  );
+
+  it("全部消すと空になる", () => {
+    const { onChange } = renderChips(400);
+    changeRnText(input()!, "");
+    expect(onChange).toHaveBeenLastCalledWith("");
+    expect(input()!.value).toBe("");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PRA-13 (続き): 数字以外の文字を無視したときは、欄の下に案内 (forms.practiceMenu.distanceIntegerOnly) を出す。
+// 無言で無視すると、「12.5」と打って「.」が消え 125 になったことに気づけない。
+// 案内は数字を足しても残り、欄が空になる・フォーカスが外れる・プリセットを選ぶと消える。
+// 値を変えない動き (数字以外を含む入力は丸ごと無視) はそのまま
+// ---------------------------------------------------------------------------
+describe("DistanceChips (mobile) — 数字以外を無視したときの案内 (PRA-13)", () => {
+  const HINT = "距離は整数 (m) で入力してください";
+  const hint = () => screen.queryByText(HINT);
+  const blur = () => act(() => (rnPropsOf(input()!).onBlur as () => void)());
+
+  it("数字だけを打っている間は案内を出さない", () => {
+    renderChips("");
+    changeRnText(input()!, "1");
+    changeRnText(input()!, "12");
+    expect(hint()).toBeNull();
+  });
+
+  it("「12」のあとに「.」を打つと案内が出て、値は 12 のまま", () => {
+    const { onChange } = renderChips("");
+    changeRnText(input()!, "12");
+    onChange.mockClear();
+    changeRnText(input()!, "12.");
+    expect(hint()).not.toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input()!.value).toBe("12");
+  });
+
+  it("「12.5」を貼り付けたときも案内が出て、値は変わらない", () => {
+    const { onChange } = renderChips(400);
+    onChange.mockClear();
+    changeRnText(input()!, "12.5");
+    expect(hint()).not.toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input()!.value).toBe("400");
+  });
+
+  it("案内は、続けて数字を足しても残る (「12.」→「125」で 125 になったことに気づける)", () => {
+    const { onChange } = renderChips("");
+    changeRnText(input()!, "12");
+    changeRnText(input()!, "12.");
+    changeRnText(input()!, "125");
+    expect(onChange).toHaveBeenLastCalledWith(125);
+    expect(hint()).not.toBeNull();
+  });
+
+  it("欄を空にすると案内は消える", () => {
+    renderChips("");
+    changeRnText(input()!, "12");
+    changeRnText(input()!, "12.");
+    expect(hint()).not.toBeNull();
+    changeRnText(input()!, "");
+    expect(hint()).toBeNull();
+  });
+
+  it("フォーカスが外れると案内は消える", () => {
+    renderChips("");
+    changeRnText(input()!, "12");
+    changeRnText(input()!, "12e");
+    expect(hint()).not.toBeNull();
+    blur();
+    expect(hint()).toBeNull();
+  });
+
+  it("プリセットを選ぶと案内は消え、「その他」に戻しても出ない", () => {
+    renderChips("");
+    changeRnText(input()!, "12");
+    changeRnText(input()!, "12-");
+    expect(hint()).not.toBeNull();
+    fireEvent.click(preset(50));
+    expect(hint()).toBeNull();
+    fireEvent.click(other());
+    expect(hint()).toBeNull();
   });
 });

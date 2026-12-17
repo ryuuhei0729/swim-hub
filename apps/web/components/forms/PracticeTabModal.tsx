@@ -24,6 +24,7 @@ import TimeInputModal from "@/components/forms/TimeInputModal";
 import { PracticeMenuItem } from "@/components/forms/practice-log/components";
 import { PracticeLogTemplateSelectModal } from "@/components/practice-log-templates/PracticeLogTemplateSelectModal";
 import { usePracticeLogForm } from "@/components/forms/practice-log/hooks";
+import { timesInGrid } from "@/components/forms/practice-log/utils/timesInGrid";
 import { useAuth } from "@/contexts";
 import {
   checkIsPremium,
@@ -259,7 +260,7 @@ export default function PracticeTabModal({
   const overLimitMenuIndices = useMemo(
     () =>
       findLogsOverPracticeTimeLimit(
-        menus.map((menu) => countEnteredPracticeTimes(menu.times)),
+        menus.map((menu) => countEnteredPracticeTimes(timesInGrid(menu))),
         isPremium,
         menus.map((menu) => savedTimeCountsByMenuId[menu.id] ?? 0),
       ),
@@ -1138,7 +1139,10 @@ export default function PracticeTabModal({
           setCount={Number(getCurrentMenu()?.sets) || 1}
           repCount={Number(getCurrentMenu()?.reps) || 1}
           initialTimes={
-            (getCurrentMenu()?.times || []) as Array<{
+            (() => {
+              const current = getCurrentMenu();
+              return current ? timesInGrid(current) : [];
+            })() as Array<{
               id: string;
               setNumber: number;
               repNumber: number;

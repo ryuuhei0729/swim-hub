@@ -457,6 +457,7 @@ export const DashboardScreen: React.FC = () => {
         >
           <StaleDataBanner
             visible={isError && hasCachedEntries}
+            showWhenOffline={hasCachedEntries}
             onRetry={() => refetch()}
           />
           <DashboardNoticesSection teams={teams} />

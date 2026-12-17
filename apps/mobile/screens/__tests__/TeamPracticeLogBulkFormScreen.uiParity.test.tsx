@@ -217,15 +217,6 @@ function getAddMenuTabButton(container: HTMLElement): HTMLElement {
  *  (accessibilityLabel="remove item" は全タブ共通のハードコード文字列で index 別に
  *   区別できないため、DOM 上の並び順 = タブの表示順であることを利用する) */
 /** 直近の削除確認 Alert で「削除」(destructive) を押す */
-function pressLastAlertDestructive(): void {
-  const calls = vi.mocked(Alert.alert).mock.calls;
-  const buttons = calls[calls.length - 1]?.[2] as
-    | Array<{ style?: string; onPress?: () => void }>
-    | undefined;
-  const destructive = buttons?.find((b) => b.style === "destructive")?.onPress;
-  expect(destructive).toBeTypeOf("function");
-  act(() => destructive?.());
-}
 
 function getRemoveTabButtons(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll('[accessibilitylabel="remove item"]')) as HTMLElement[];
@@ -441,10 +432,11 @@ describe("TeamPracticeLogBulkFormScreen [V-9] 種目チップの選択が保存�
       expect(mocks.rpcCalls.length).toBeGreaterThan(0);
     });
     const call = mocks.rpcCalls[0]!;
-    expect(call.name).toBe("replace_practice_logs");
-    const args = call.args as { p_logs_data: Array<{ style: string }> };
-    expect(args.p_logs_data.length).toBeGreaterThan(0);
-    for (const log of args.p_logs_data) {
+    // fix5 D3: 保存は差分保存の save_team_practice_logs (旧 replace_practice_logs は使わない)
+    expect(call.name).toBe("save_team_practice_logs");
+    const args = call.args as { p_logs: Array<{ style: string }> };
+    expect(args.p_logs.length).toBeGreaterThan(0);
+    for (const log of args.p_logs) {
       expect(log.style).toBe("Ba");
     }
   });
@@ -462,15 +454,18 @@ describe("TeamPracticeLogBulkFormScreen [V-9] 種目チップの選択が保存�
     // 1つのメニューにまとまる (メニューのタブが2つに分かれない)
     expect(getRemoveTabButtons(container)).toHaveLength(0);
 
+    // fix5 D3: 変えていないログは送らないので、本数を1つ増やして2人分を送らせてから style を見る
+    // (このファイルの react-native モックの TextInput は onChangeText を結線しないので、ボタンで変える)
+    fireEvent.click(document.querySelector('[testid="practice-rep-count-increase"]')!);
     await act(async () => {
       fireEvent.click(screen.getByText("チーム練習ログを保存"));
     });
     await waitFor(() => {
       expect(mocks.rpcCalls.length).toBeGreaterThan(0);
     });
-    const args = mocks.rpcCalls[0]!.args as { p_logs_data: Array<{ style: string }> };
-    expect(args.p_logs_data).toHaveLength(2);
-    for (const log of args.p_logs_data) {
+    const args = mocks.rpcCalls[0]!.args as { p_logs: Array<{ style: string }> };
+    expect(args.p_logs).toHaveLength(2);
+    for (const log of args.p_logs) {
       expect(log.style).toBe("Fr");
     }
   });
@@ -649,7 +644,7 @@ describe("TeamPracticeLogBulkFormScreen [V-10] テンプレート非破壊マー
     await waitFor(() => expect(mocks.rpcCalls.length).toBeGreaterThan(0));
 
     const args = mocks.rpcCalls[0]!.args as {
-      p_logs_data: Array<{
+      p_logs: Array<{
         user_id: string;
         style: string;
         distance: number;
@@ -659,8 +654,8 @@ describe("TeamPracticeLogBulkFormScreen [V-10] テンプレート非破壊マー
       }>;
     };
 
-    const member1Log = args.p_logs_data.find((l) => l.user_id === "member-1");
-    const member2Log = args.p_logs_data.find((l) => l.user_id === "member-2");
+    const member1Log = args.p_logs.find((l) => l.user_id === "member-1");
+    const member2Log = args.p_logs.find((l) => l.user_id === "member-2");
 
     // メニュー1 (member-1): テンプレートのフィールドで上書きされている
     expect(member1Log).toBeTruthy();
@@ -671,13 +666,9 @@ describe("TeamPracticeLogBulkFormScreen [V-10] テンプレート非破壊マー
     // メニュー1自身の targetUserIds (=member-1 が消えていない) と times (58.12) が保持されている
     expect(member1Log!.practice_times).toEqual([{ time: 58.12 }].map((t) => expect.objectContaining(t)));
 
-    // メニュー2 (member-2): 一切変更されていない (他メニュー無傷)
-    expect(member2Log).toBeTruthy();
-    expect(member2Log!.style).toBe("Ba");
-    expect(member2Log!.distance).toBe(200);
-    expect(member2Log!.rep_count).toBe(6);
-    expect(member2Log!.set_count).toBe(2);
-    expect(member2Log!.practice_times).toEqual([{ time: 130.5 }].map((t) => expect.objectContaining(t)));
+    // メニュー2 (member-2): 一切変更されていない (他メニュー無傷)。fix5 D3 の差分保存では、
+    // 変えていないログは送らない (= DB の member-2 のログに触らない) ので p_logs に現れない
+    expect(member2Log).toBeUndefined();
   });
 
   // ---- ミューテーション実証について (論証。実行不可の理由を明記) ----
@@ -694,8 +685,8 @@ describe("TeamPracticeLogBulkFormScreen [V-10] テンプレート非破壊マー
   // その場合 handleSubmit の `for (const menu of menus) { for (member of members.filter(...)) }`
   // は menus.length===1 のテンプレートメニューのみを走査するため、
   // 上のテストの `member2Log` (メニュー2 = member-2 の対象ユーザー) は
-  // p_logs_data に一切現れなくなる (`args.p_logs_data.find(...) === undefined`)。
-  // つまり `expect(member2Log).toBeTruthy()` が red になる。
+  // p_logs に一切現れなくなる。fix5 D3 の差分保存では member-2 のログは「読み込んだのに送られない」
+  // = 削除 (p_delete_log_ids) に回るので、削除の確認が出るか p_delete_log_ids に log-b が入り、上の画面確認と合わせて red になる。
   // 同様に member1Log 側も times が [] になるため
   // `expect(member1Log!.practice_times).toEqual(...)` (58.12 を含む) も red になる。
   // → 上のテスト本体 (実行済み・green) が、D-5 の回帰 (丸ごと置換への先祖返り) を
@@ -733,8 +724,8 @@ describe("TeamPracticeLogBulkFormScreen [removeMenu] メニュー削除の3分�
     const removeButtons = getRemoveTabButtons(container);
     expect(removeButtons).toHaveLength(3);
     fireEvent.click(removeButtons[0]!);
-    // 既存ログのメニューなので削除確認が出る
-    pressLastAlertDestructive();
+    // fix5 Contract v2: 既存ログのメニューでも × のその場では確認を出さない (保存時の削除確認にまとめる)
+    expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
 
     // タブは2枚になり、位置0 (表示上「メニュー 1」) に MENU-B の内容がアクティブのまま表示される
     await waitFor(() => {
@@ -762,7 +753,8 @@ describe("TeamPracticeLogBulkFormScreen [removeMenu] メニュー削除の3分�
     // アクティブ自身 (末尾) を削除する
     const removeButtons = getRemoveTabButtons(container);
     fireEvent.click(removeButtons[2]!);
-    pressLastAlertDestructive();
+    // fix5 Contract v2: 既存ログのメニューでも × のその場では確認を出さない (保存時の削除確認にまとめる)
+    expect(vi.mocked(Alert.alert)).not.toHaveBeenCalled();
 
     // 残り2枚のうち、1つ前 (MENU-B) にクランプされてアクティブ表示される
     await waitFor(() => {
@@ -779,7 +771,7 @@ describe("TeamPracticeLogBulkFormScreen [removeMenu] メニュー削除の3分�
 // (1ログ18件。DB の enforce_free_practice_times_limit) を超えて保存できなくなる。2件目は別のメニューにする
 // =============================================================================
 describe("TeamPracticeLogBulkFormScreen 同じメンバーの同じメニューのログが2件ある練習", () => {
-  it("2件目を別のメニューとして読み込み、保存し直してもログは2件・タイムは各ログのまま", async () => {
+  it("2件目を別のメニューとして読み込み、何も変えずに保存してもログは送らない (2件・タイムは各ログのまま)", async () => {
     const times = (base: number) =>
       Array.from({ length: 10 }, (_, i) => ({ set_number: 1, rep_number: i + 1, time: base + i }));
     mocks.supabaseResponses.practice_logs = {
@@ -796,14 +788,10 @@ describe("TeamPracticeLogBulkFormScreen 同じメンバーの同じメニュー�
     await act(async () => {
       fireEvent.click(screen.getByText("チーム練習ログを保存"));
     });
-    await waitFor(() => expect(mocks.rpcCalls.length).toBeGreaterThan(0));
-
-    const args = mocks.rpcCalls[0]!.args as {
-      p_logs_data: Array<{ user_id: string; practice_times: Array<{ time: number }> }>;
-    };
-    const member1Logs = args.p_logs_data.filter((l) => l.user_id === "member-1");
-    expect(member1Logs).toHaveLength(2);
-    expect(member1Logs.map((l) => l.practice_times.length)).toEqual([10, 10]);
+    // fix5 D3: 変えていないので RPC を呼ばない (DB の2件のログ・タイムはそのまま)。
+    // 2件目だけ直したときの送り方は TeamPracticeLogBulkFormScreen.diffSave.test.tsx で見る
+    await waitFor(() => expect(mocks.goBack.mock.calls.length + vi.mocked(Alert.alert).mock.calls.length).toBeGreaterThan(0));
+    expect(mocks.rpcCalls).toHaveLength(0);
   });
 });
 

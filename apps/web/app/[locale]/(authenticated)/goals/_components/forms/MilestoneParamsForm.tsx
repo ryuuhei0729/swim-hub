@@ -55,6 +55,7 @@ export function PracticeTimeParamsForm({
         onChange={(value) => onChange({ ...params, distance: value === "" ? 0 : Number(value) })}
         label={t("paramsForm.distanceLabel")}
         otherLabel={tPracticeMenu("distanceOther")}
+        integerHint={tPracticeMenu("distanceIntegerOnly")}
         testIdPrefix="goal-milestone-repstime-distance"
         autoFocusCustomInput={false}
       />
@@ -187,6 +188,7 @@ export function SetParamsForm({ params, onChange }: SetParamsFormProps) {
         onChange={(value) => onChange({ ...params, distance: value === "" ? 0 : Number(value) })}
         label={t("paramsForm.distanceLabel")}
         otherLabel={tPracticeMenu("distanceOther")}
+        integerHint={tPracticeMenu("distanceIntegerOnly")}
         testIdPrefix="goal-milestone-set-distance"
         autoFocusCustomInput={false}
       />

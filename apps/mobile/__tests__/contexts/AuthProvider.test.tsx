@@ -17,13 +17,14 @@
  * [AP-10] オンボーディング状態 — 圏外・タイムアウトで取得できなくても完了済みの利用者を
  *         オンボーディングへ送らない (端末キャッシュを使い、電波が戻ったら問い合わせ直す)
  * [AP-11] 保護者アカウントの判定 — is_guardian_account RPC の結果で決め、圏外では端末の値を使う
- * [AP-12] ログアウト — 保護者アカウントはこの端末だけログアウトする (共有アカウントのため)
+ * [AP-12] ログアウト — 保護者アカウントはこの端末だけログアウトする (共有アカウントのため)。
+ *         オフラインでは通常のアカウントも最初から scope: local (全端末を無効にする通信を待たない。2026-12-17)
  * [AP-13] RevenueCat — 保護者でないと分かってからログインする。保護者はログインしない
  * [AP-14] 新規登録 — 確認メールの戻り先は web の /api/auth/callback (custom scheme にしない)
  */
 
 import React from "react";
-import { describe, it, vi, beforeEach, expect } from "vitest";
+import { describe, it, vi, beforeEach, afterEach, expect } from "vitest";
 import { render, screen, act, waitFor } from "@testing-library/react";
 
 // expo-auth-session が expo-modules-core の CodedError を必要とするが、
@@ -809,6 +810,63 @@ describe("[AP-12] ログアウト", () => {
   });
 
   it("通常のアカウントは今まで通り (scope 指定なし = 全端末) でログアウトする", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: false, error: null });
+    renderWithAuth(<SignOutButton />);
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
+
+    await act(async () => {
+      screen.getByText("signout").click();
+    });
+
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
+    expect(mocks.signOut).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("[AP-12] ログアウト — オフライン (2026-12-17)", () => {
+  // 全端末のセッションを無効にする呼び出し (scope 指定なし) は通信が通らないと返ってこない。
+  // オフラインでそれを待つと、タイムアウトまでログアウトが進まなかった
+  beforeEach(() => {
+    onlineManager.setOnline(true);
+    mocks.rpcFn.mockReset();
+    mocks.signOut.mockReset();
+    mocks.signOut.mockImplementation(((options?: { scope?: string }) =>
+      options?.scope === "local"
+        ? Promise.resolve({ error: null })
+        : new Promise(() => {})) as unknown as () => Promise<{ error: null }>);
+    mocks.getQueryClient.mockClear();
+    setupImmediateInitialSession();
+    setupSingleResult({ data: { onboarding_completed: true }, error: null });
+    setupCachedGuardian(null);
+  });
+
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    mocks.signOut.mockReset();
+    mocks.signOut.mockImplementation(async () => ({ error: null }));
+  });
+
+  it("オフラインなら通常のアカウントも最初から scope: local でログアウトし、通信を待たずに後片付け (キャッシュの削除) まで終わる", async () => {
+    mocks.rpcFn.mockResolvedValue({ data: false, error: null });
+    renderWithAuth(<SignOutButton />);
+    await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));
+    onlineManager.setOnline(false);
+    const clearsBefore = mocks.getQueryClient.mock.calls.length;
+
+    await act(async () => {
+      screen.getByText("signout").click();
+    });
+
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    // 全端末向けの呼び出し (返ってこない) を一度もしていない
+    expect(mocks.signOut).not.toHaveBeenCalledWith(undefined);
+    // 後片付け (clearQueryCache) まで進んでいる
+    await waitFor(() => expect(mocks.getQueryClient.mock.calls.length).toBeGreaterThan(clearsBefore));
+  });
+
+  it("オンラインなら通常のアカウントは今までどおり scope 指定なし (全端末) でログアウトする", async () => {
+    mocks.signOut.mockImplementation((async () => ({ error: null })) as () => Promise<{ error: null }>);
     mocks.rpcFn.mockResolvedValue({ data: false, error: null });
     renderWithAuth(<SignOutButton />);
     await waitFor(() => expect(screen.getByTestId("guardian").textContent).toBe("false"));

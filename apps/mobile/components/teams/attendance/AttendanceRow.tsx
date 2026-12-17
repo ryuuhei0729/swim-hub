@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 72,
     gap: 1,
   },
   titleLine: {
@@ -293,9 +293,13 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: "#6B7280",
   },
+  // 長い備考 (約 80 字) が右の列を押し広げて、イベント名が消えないようにする。
+  // 右の列は縮めて (備考は 1 行で省略)、イベント名の列には最低限の幅を残す
   memberAside: {
     alignItems: "flex-end",
     gap: 4,
+    flexShrink: 1,
+    maxWidth: "62%",
   },
   noteButton: {
     flexDirection: "row",

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -280,5 +280,59 @@ describe("DashboardScreen — 月の切り替え時の読み込み表示", () =>
     );
     expect(screen.queryByTestId("calendar-skeleton")).toBeNull();
     expect(screen.getByTestId("calendar")).toBeTruthy();
+  });
+});
+
+// =============================================================================
+// HOME-41 / X-02 (Android のオフライン): ホームのカレンダーが手元にあるとき、オフラインになったら
+// 「前回読み込んだ内容」の帯を出す (再取得の失敗を待たない)。カレンダーがまだ無ければ出さない
+// =============================================================================
+describe("DashboardScreen — オフラインの帯 (HOME-41)", () => {
+  const STALE_OFFLINE = "オフラインのため、前回読み込んだ内容を表示しています。";
+
+  beforeEach(() => {
+    check.state.expiredGoal = null;
+    check.state.expiredMilestone = null;
+    supabaseMock = createTableDispatchSupabase({
+      userId: USER_ID,
+      tables: {
+        users: { data: { personal_practice_color: null, personal_competition_color: null } },
+        user_team_calendar_colors: { data: [] },
+        practices: { data: [] },
+        competitions: { data: [] },
+      },
+    });
+    apiMocks.getMyTeams.mockResolvedValue([]);
+    apiMocks.announcementsList.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    vi.restoreAllMocks();
+  });
+
+  it("カレンダーを読み込んだあとオフラインになると、帯を出す (オンラインに戻ると消える)", async () => {
+    apiMocks.getCalendarEntries.mockResolvedValue([]);
+    await mountDashboard();
+    expect(screen.getByTestId("calendar")).toBeTruthy();
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
+
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.getByText(STALE_OFFLINE)).toBeTruthy();
+
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
+  });
+
+  it("カレンダーがまだ無い (読み込み中) ときは、オフラインでも帯は出さない", async () => {
+    apiMocks.getCalendarEntries.mockReturnValue(new Promise(() => {}));
+    await mountDashboard();
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(screen.queryByText(STALE_OFFLINE)).toBeNull();
   });
 });
