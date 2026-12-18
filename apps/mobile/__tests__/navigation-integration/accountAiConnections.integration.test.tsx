@@ -5,7 +5,7 @@
  *
  * 本物の NavigationContainer と、本物の MainStack (createNativeStackNavigator をモックしない) を組む。
  * 画面コンポーネントだけを識別できるスタブに差し替える。MainTabs (TabNavigator) のスタブは、
- * アカウントタブの「AI と連携」の行と同じ呼び方 (navigation.navigate("AccountAiConnections")) をするボタンだけを持つ
+ * アカウント画面 (ヘッダー右上から開く Account) の「AI と連携」の行と同じ呼び方 (navigation.navigate("AccountAiConnections")) をするボタンだけを持つ
  * (行がこの名前で navigate することは screens/__tests__/MyPageScreen.accountMenu.test.tsx が確かめる)。
  *
  * 判定対象:
@@ -69,6 +69,10 @@ vi.mock("@/screens/PaywallScreen", () => ({ PaywallScreen: () => null }));
 vi.mock("@/screens/GoalDetailScreen", () => ({ GoalDetailScreen: () => null }));
 vi.mock("@/screens/GoalFormScreen", () => ({ GoalFormScreen: () => null }));
 vi.mock("@/screens/MilestoneFormScreen", () => ({ MilestoneFormScreen: () => null }));
+// 共通ヘッダーの3ボタンから開く画面 (2026-12-18 Sprint Contract v1)。アカウント (Account) は MyPageScreen
+vi.mock("@/screens/NotificationsScreen", () => ({ NotificationsScreen: () => null }));
+vi.mock("@/screens/TodoScreen", () => ({ TodoScreen: () => null }));
+vi.mock("@/screens/MyPageScreen", () => ({ MyPageScreen: () => null }));
 
 import { MainStack } from "@/navigation/MainStack";
 

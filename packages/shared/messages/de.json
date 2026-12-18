@@ -5,10 +5,15 @@
         "home": "Start",
         "practices": "Training",
         "competitions": "Wettkämpfe",
-        "records": "Einträge",
         "teams": "Teams",
-        "goals": "Ziele",
-        "account": "Konto"
+        "goals": "Ziele"
+      },
+      "header": {
+        "notifications": "Mitteilungen",
+        "todo": "Aufgaben",
+        "account": "Konto",
+        "todoBadgeAria": "{count} Aufgaben",
+        "notificationsUnreadAria": "Mitteilungen (ungelesen)"
       },
       "titles": {
         "practiceDetail": "Trainingsdetails",
@@ -28,7 +33,9 @@
         "teamSettings": "Teameinstellungen",
         "teamAnnouncements": "Mitteilungen",
         "teamRankings": "Ranglisten",
-        "teamMemberGoals": "Ziele der Mitglieder"
+        "teamMemberGoals": "Ziele der Mitglieder",
+        "notifications": "Mitteilungen",
+        "todo": "Aufgaben"
       }
     }
   },
@@ -5217,6 +5224,31 @@
       "announcementNotFound": "Die Mitteilung wurde nicht gefunden.",
       "bulkRegisterPracticeFailed": "Die Trainings konnten nicht angelegt werden.",
       "bulkRegisterCompetitionFailed": "Die Wettkämpfe konnten nicht angelegt werden."
+    }
+  },
+  "notifications": {
+    "screen": {
+      "loading": "Mitteilungen werden geladen...",
+      "loadFailed": "Mitteilungen konnten nicht geladen werden",
+      "empty": "Keine neuen Mitteilungen",
+      "feedbackWithCompetition": "{author} hat dein Ergebnis bei {competition} kommentiert",
+      "feedbackWithoutCompetition": "{author} hat dein Ergebnis kommentiert",
+      "unknownAuthor": "Ein Team-Admin",
+      "teamAnnouncement": "Mitteilung von {teamName}",
+      "unread": "Ungelesen"
+    }
+  },
+  "todo": {
+    "screen": {
+      "loading": "Aufgaben werden geladen...",
+      "loadFailed": "Aufgaben konnten nicht geladen werden",
+      "empty": "Nichts zu erledigen",
+      "sectionAttendance": "Teilnahme",
+      "sectionEntry": "Meldungen",
+      "sectionRecord": "Ergebnisse",
+      "attendanceLine": "Teilnahme nicht beantwortet · {teamName}",
+      "entryLine": "Meldung offen · {teamName}",
+      "recordLine": "Ergebnis nicht eingetragen"
     }
   }
 }

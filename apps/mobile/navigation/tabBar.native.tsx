@@ -42,12 +42,10 @@ type JsTabNavigator = ReturnType<typeof createBottomTabNavigator<TabParamList>>;
 /** タブのアイコン。OS が選択状態に応じて色を塗るので黒 1 色で用意する */
 const TAB_ICONS: Record<TabFeatherIcon, number> = {
   home: require("../assets/icons/tabs/home.png"),
-  clipboard: require("../assets/icons/tabs/clipboard.png"),
-  "bar-chart-2": require("../assets/icons/tabs/bar-chart-2.png"),
+  waves: require("../assets/icons/tabs/waves.png"),
   award: require("../assets/icons/tabs/award.png"),
   users: require("../assets/icons/tabs/users.png"),
   target: require("../assets/icons/tabs/target.png"),
-  user: require("../assets/icons/tabs/user.png"),
 };
 
 export const createTabNavigator = () =>

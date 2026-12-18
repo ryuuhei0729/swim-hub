@@ -47,7 +47,7 @@ export const tabNavigatorScreenOptions: BottomTabNavigationOptions = {
     borderTopWidth: 1,
     paddingTop: 8,
     paddingBottom: 8,
-    // 6タブで360dp幅でも各ラベルの幅を確保するため左右の余白は取らない
+    // 360dp幅でも各ラベルの幅を確保するため左右の余白は取らない
     paddingHorizontal: 0,
     height: 64,
   },
@@ -71,7 +71,9 @@ export const tabScreenOptions = (tab: TabVisual): BottomTabNavigationOptions => 
   tabBarLabel: ({ color }) => <TabBarLabel color={color}>{tab.label}</TabBarLabel>,
   tabBarAccessibilityLabel: tab.label,
   tabBarButtonTestID: tab.testID,
-  tabBarIcon: ({ color }) => <Feather name={tab.feather} size={20} color={color} />,
+  tabBarIcon: ({ color }) => (
+    <Feather name={tab.feather === "waves" ? "activity" : tab.feather} size={20} color={color} />
+  ),
   tabBarBadge: tab.badge,
 });
 

@@ -50,7 +50,6 @@ import {
 } from "@apps/shared/hooks/queries/keys";
 import type { CalendarColorSettings } from "@apps/shared/types/calendarColors";
 import { useDayDetailHandlers } from "@/hooks/useDayDetailHandlers";
-import { DashboardNoticesSection } from "@/components/dashboard/DashboardNoticesSection";
 import { NextCompetitionCard } from "@/components/dashboard/NextCompetitionCard";
 import { LastPracticeCard } from "@/components/dashboard/LastPracticeCard";
 import { DashboardCardCarousel } from "@/components/dashboard/DashboardCardCarousel";
@@ -288,7 +287,7 @@ export const DashboardScreen: React.FC = () => {
           ? Math.max(0, keyboardHeight - containerBottomGap)
           : Math.max(0, insets.bottom + IOS_TAB_BAR_HEIGHT - containerBottomGap);
 
-  // この画面と子孫(DashboardNoticesSection・NextCompetitionCard・DashboardBestTimesSection)が
+  // この画面と子孫(NextCompetitionCard・DashboardBestTimesSection)が
   // 依存する全クエリを尽くす。
   // announcements/notifications/dashboard は子孫が queryKey を握っているため
   // refetch を直接呼べず、queryClient.invalidateQueries で狙う
@@ -402,7 +401,7 @@ export const DashboardScreen: React.FC = () => {
   // エラー状態 (表示できるデータが無いときだけ全画面エラーにする)
   if (isError && error && !hasCachedEntries) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={[]}>
         <ErrorView
           message={error.message || t("dashboard.mobile.calendarFetchFailed")}
           error={error}
@@ -416,10 +415,8 @@ export const DashboardScreen: React.FC = () => {
   // ローディング状態 (初回だけ。月の切り替え時はカレンダーのグリッドの上端に読み込み中のバーを出す)
   if (isLoading && !hasLoadedCalendar) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-        <DashboardSkeleton
-          showNotices={teams.some((m) => m.status === "approved" && m.is_active)}
-        />
+      <SafeAreaView style={styles.container} edges={[]}>
+        <DashboardSkeleton />
       </SafeAreaView>
     );
   }
@@ -429,7 +426,7 @@ export const DashboardScreen: React.FC = () => {
       <SafeAreaView
         ref={containerRef}
         style={styles.container}
-        edges={["top", "left", "right"]}
+        edges={[]}
         onLayout={measureContainer}
       >
         <ScrollView
@@ -460,7 +457,6 @@ export const DashboardScreen: React.FC = () => {
             showWhenOffline={hasCachedEntries}
             onRetry={() => refetch()}
           />
-          <DashboardNoticesSection teams={teams} />
           {/* 次の大会・前回の練習を横に並べ、スワイプで切り替える。
               前回の練習が無ければ出さない。最初に見せるカードは useDashboardInitialCard が選ぶ */}
           <DashboardCardCarousel

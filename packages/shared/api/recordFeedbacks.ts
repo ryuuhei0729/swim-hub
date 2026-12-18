@@ -13,6 +13,7 @@ import {
   type RecordFeedbackErrorCode,
   type RecordFeedbackSummary,
   type RecordFeedbackSummaryRow,
+  type ReceivedRecordFeedback,
   type UnreadRecordFeedback,
 } from "../types/recordFeedback";
 
@@ -63,6 +64,24 @@ export function summarizeRecordFeedbacks(
   return result;
 }
 
+/** listReceived の SELECT が返す埋め込み付きの1行 */
+interface ReceivedFeedbackNestedRow {
+  id: string;
+  record_id: string;
+  team_id: string;
+  author_id: string | null;
+  content: string;
+  read_at: string | null;
+  created_at: string;
+  updated_at: string;
+  author: { name: string | null } | null;
+  records: {
+    competition_id: string | null;
+    style_id: number;
+    competitions: { title: string | null; date: string | null } | null;
+  };
+}
+
 export class RecordFeedbackAPI {
   constructor(private supabase: SupabaseClient) {}
 
@@ -108,6 +127,39 @@ export class RecordFeedbackAPI {
     return ((data ?? []) as UnreadRecordFeedback[]).map((row) => ({
       ...row,
       time: Number(row.time),
+    }));
+  }
+
+  /**
+   * 自分宛ての FB の受信一覧 (更新が新しい順)。mobile のお知らせ画面用。
+   * 記録が消えた FB を出さないため records は inner join。作者が読めない (退会・チーム外) ときは author_name が null。
+   */
+  async listReceived(userId: string, limit = 30): Promise<ReceivedRecordFeedback[]> {
+    const { data, error } = await this.supabase
+      .from("record_feedbacks")
+      .select(
+        "id, record_id, team_id, author_id, content, read_at, created_at, updated_at, " +
+          "author:users!author_id(name), " +
+          "records!inner(id, competition_id, style_id, competitions(title, date))",
+      )
+      .eq("recipient_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(limit);
+    if (error) throw error;
+    return ((data ?? []) as unknown as ReceivedFeedbackNestedRow[]).map((row) => ({
+      id: row.id,
+      record_id: row.record_id,
+      team_id: row.team_id,
+      author_id: row.author_id,
+      author_name: row.author?.name ?? null,
+      content: row.content,
+      read_at: row.read_at,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      competition_id: row.records.competition_id,
+      competition_title: row.records.competitions?.title ?? null,
+      competition_date: row.records.competitions?.date ?? null,
+      style_id: row.records.style_id,
     }));
   }
 

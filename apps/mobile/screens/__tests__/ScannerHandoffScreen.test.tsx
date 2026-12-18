@@ -402,7 +402,7 @@ describe("取り込み先を選んだあとの遷移", () => {
     );
   });
 
-  it("フォームから戻ってきて状態が consumed なら「取り込みました」を出し、底の MainTabs (記録タブ) に戻る (新しく積まない。§7.2 F1)", async () => {
+  it("フォームから戻ってきて状態が consumed なら「取り込みました」を出し、底の MainTabs (練習タブ) に戻る (新しく積まない。§7.2 F1)", async () => {
     let status = "ok";
     setup({ status: () => status });
     renderScreen();
@@ -416,7 +416,8 @@ describe("取り込み先を選んだあとの遷移", () => {
     await waitFor(() => expect(pageText()).toMatch(/取り込みました/));
     // 「取り込みました」を見せてから移る。移った後のスタックが [MainTabs] だけ (取り込み画面は残らない)
     await waitFor(() => expect(stackAfterNavigation().map((r) => r.name)).toEqual(["MainTabs"]), { timeout: 3000 });
-    expect(stackAfterNavigation()[0]!.params).toEqual(expect.objectContaining({ screen: "Records" }));
+    // 2026-12-18 (Sprint Contract v1: 5タブ化) で記録タブは練習・大会タブに分かれた。取り込んだのは練習なので練習タブ
+    expect(stackAfterNavigation()[0]!.params).toEqual({ screen: "Practices" });
     expect(navigatedParams("PracticeTabForm")).toBeUndefined();
   });
 });

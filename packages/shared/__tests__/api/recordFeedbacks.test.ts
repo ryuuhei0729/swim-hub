@@ -144,3 +144,117 @@ describe("RecordFeedbackAPI", () => {
     await expect(api.listUnread()).rejects.toBe(error);
   });
 });
+
+// =============================================================================
+// listReceived — 自分宛ての記録 FB の受信一覧 (mobile のお知らせ画面。2026-12-18 Sprint Contract v1)
+// 仕様: from("record_feedbacks").select(... author:users!author_id(name), records!inner(id, competition_id, style_id,
+//       competitions(title, date))).eq("recipient_id", userId).order("updated_at", { ascending: false }).limit(30)
+// ★ 戻り値は1行ずつ平らにした形 (QA が決めた形。実装と食い違うときは QA に相談):
+//   { id, record_id, team_id, author_id, author_name, content, read_at, created_at, updated_at,
+//     competition_id, competition_title, competition_date, style_id }
+// =============================================================================
+describe("RecordFeedbackAPI.listReceived", () => {
+  /** 呼び出し順を問わずに受け付け、最後に await された時点で result を返すクエリビルダー */
+  function receivedClient(result: { data: unknown; error: unknown }) {
+    const calls: Record<string, unknown[][]> = {};
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "order", "limit", "in", "is", "not", "range"]) {
+      builder[method] = (...args: unknown[]) => {
+        (calls[method] ??= []).push(args);
+        return builder;
+      };
+    }
+    builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+      Promise.resolve(result).then(resolve, reject);
+    const from = vi.fn(() => builder);
+    const client = { from, rpc: vi.fn() } as unknown as SupabaseClient;
+    return { client, from, calls };
+  }
+
+  const nestedRow = (overrides: Record<string, unknown> = {}) => ({
+    id: "f1",
+    record_id: "r1",
+    team_id: "t1",
+    recipient_id: "me",
+    author_id: "coach",
+    content: "後半のラップがそろってきた",
+    read_at: null,
+    created_at: "2026-12-17T09:00:00Z",
+    updated_at: "2026-12-17T10:00:00Z",
+    author: { name: "田中コーチ" },
+    records: { id: "r1", competition_id: "c1", style_id: 3, competitions: { title: "秋季大会", date: "2026-11-20" } },
+    ...overrides,
+  });
+
+  it("自分宛ての FB を record_feedbacks から新しい順 (updated_at の降順) に既定 30 件取る", async () => {
+    const { client, from, calls } = receivedClient({ data: [], error: null });
+    await new RecordFeedbackAPI(client).listReceived("me");
+
+    expect(from).toHaveBeenCalledWith("record_feedbacks");
+    expect(calls.eq).toContainEqual(["recipient_id", "me"]);
+    expect(calls.order).toEqual([["updated_at", { ascending: false }]]);
+    expect(calls.limit).toEqual([[30]]);
+    // 記録が消えた FB を出さないため records は inner join で、作者名と大会名も一緒に取る
+    const select = String(calls.select?.[0]?.[0] ?? "");
+    expect(select).toMatch(/records!inner/);
+    expect(select).toMatch(/users!author_id/);
+    expect(select).toMatch(/competitions\s*\(/);
+  });
+
+  it("件数を渡せばその件数で取る", async () => {
+    const { client, calls } = receivedClient({ data: [], error: null });
+    await new RecordFeedbackAPI(client).listReceived("me", 5);
+    expect(calls.limit).toEqual([[5]]);
+  });
+
+  it("作者名・大会名・大会日を平らにして返す", async () => {
+    const { client } = receivedClient({ data: [nestedRow()], error: null });
+    const rows = await new RecordFeedbackAPI(client).listReceived("me");
+    expect(rows).toEqual([
+      {
+        id: "f1",
+        record_id: "r1",
+        team_id: "t1",
+        author_id: "coach",
+        author_name: "田中コーチ",
+        content: "後半のラップがそろってきた",
+        read_at: null,
+        created_at: "2026-12-17T09:00:00Z",
+        updated_at: "2026-12-17T10:00:00Z",
+        competition_id: "c1",
+        competition_title: "秋季大会",
+        competition_date: "2026-11-20",
+        style_id: 3,
+      },
+    ]);
+  });
+
+  it("作者が読めない (退会・チーム外で users が null) ときは author_name を null にする", async () => {
+    const { client } = receivedClient({ data: [nestedRow({ author_id: null, author: null })], error: null });
+    const [row] = await new RecordFeedbackAPI(client).listReceived("me");
+    expect(row?.author_name).toBeNull();
+    expect(row?.author_id).toBeNull();
+  });
+
+  it("大会に紐づかない記録 (competitions が null) は大会名・大会日を null にする", async () => {
+    const { client } = receivedClient({
+      data: [nestedRow({ records: { id: "r1", competition_id: null, style_id: 3, competitions: null } })],
+      error: null,
+    });
+    const [row] = await new RecordFeedbackAPI(client).listReceived("me");
+    expect(row?.competition_id).toBeNull();
+    expect(row?.competition_title).toBeNull();
+    expect(row?.competition_date).toBeNull();
+  });
+
+  it("data が null なら空配列", async () => {
+    const { client } = receivedClient({ data: null, error: null });
+    await expect(new RecordFeedbackAPI(client).listReceived("me")).resolves.toEqual([]);
+  });
+
+  it("エラーはそのまま投げる (RLS・埋め込みの失敗を握りつぶさない)", async () => {
+    const error = { code: "PGRST200", message: "Could not find a relationship" };
+    const { client } = receivedClient({ data: null, error });
+    await expect(new RecordFeedbackAPI(client).listReceived("me")).rejects.toBe(error);
+  });
+});

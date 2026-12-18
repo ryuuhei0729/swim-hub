@@ -23,7 +23,7 @@ interface ProfileDisplayProps {
 type ProfileDisplayNavigationProp = NativeStackNavigationProp<MainStackParamList>;
 
 /**
- * プロフィールカード (アカウントタブの先頭)
+ * プロフィールカード (アカウント画面の先頭)
  * 画像・名前を中央に置き、生年月日・性別を 1 行、その下に自己紹介と所属チームを並べる
  */
 export const ProfileDisplay: React.FC<ProfileDisplayProps> = ({
@@ -76,7 +76,7 @@ export const ProfileDisplay: React.FC<ProfileDisplayProps> = ({
   };
 
   const handleTeamPress = (teamId: string) => {
-    navigation.navigate("MainTabs", { screen: "Teams", params: { teamId } });
+    navigation.popTo("MainTabs", { screen: "Teams", params: { teamId } });
   };
 
   return (

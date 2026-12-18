@@ -4,6 +4,7 @@
 //   - 「閉じる」: 同じセッション中は、閉じたときに出ていた FB では再表示しない
 //   - 「記録画面へ」: 一緒に出ていた他の FB は閉じた扱いにしない。開かなかった未読は
 //     次にダッシュボードを開いたときにまた出す (web と同じ。swimhub-tasks#92)
+//   - 「記録画面へ」の行き先は大会タブ (2026-12-18 Sprint Contract v1 で記録タブを練習・大会タブに分けた)
 // =============================================================================
 
 import React from "react";
@@ -112,7 +113,7 @@ describe("RecordFeedbackArrivalHost", () => {
     fireEvent.click(screen.getByText("open-fb-1"));
     expect(mocks.navigate).toHaveBeenCalledWith(
       "MainTabs",
-      expect.objectContaining({ screen: "Records" }),
+      expect.objectContaining({ screen: "Competitions" }),
     );
     // 記録画面へ移る間は出し直さない
     expect(screen.queryByTestId("popup")).toBeNull();
@@ -133,6 +134,25 @@ describe("RecordFeedbackArrivalHost", () => {
     refocus();
     expect(screen.getByText("open-fb-2")).toBeTruthy();
     expect(screen.queryByText("open-fb-1")).toBeNull();
+  });
+
+  it("「記録画面へ」は大会タブ (Competitions) に openRecord だけを渡す (記録タブの segment は渡さない。2026-12-18 5タブ化)", () => {
+    render(<RecordFeedbackArrivalHost enabled />);
+    fireEvent.click(screen.getByText("open-fb-1"));
+
+    expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    expect(mocks.navigate).toHaveBeenCalledWith("MainTabs", {
+      screen: "Competitions",
+      params: {
+        openRecord: {
+          recordId: "rec-fb-1",
+          competitionId: "comp-1",
+          competitionTitle: "秋季大会",
+          competitionDate: "2026-11-20",
+          requestKey: expect.any(String),
+        },
+      },
+    });
   });
 
   it("「閉じる」を押した FB は、同じセッション中は戻ってきても出さない", () => {

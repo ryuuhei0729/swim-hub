@@ -54,6 +54,9 @@ type PracticeScreenItem =
       isLast: boolean;
     };
 
+/** 上・左右の安全領域は TabNavigator の共通ヘッダー (TabScreenFrame) が取る */
+const safeAreaEdges: Edge[] = [];
+
 /**
  * 練習記録一覧画面 (2026-12-03 ユーザーと決めた形。utils/practiceList.ts の冒頭も参照)
  * - 上のタグのボタン: 使われた回数が多い順のタグ。選んでいるタグをもう一度押すと解除する
@@ -62,18 +65,7 @@ type PracticeScreenItem =
  * - タグを選んだとき: そのタグが付いたメニューを種目ごとの見出しとカードに分け、カードの中は新しい順
  * サーバーからは過去1年〜1年先を一括取得し、まとめ方と表示件数はクライアント側で処理する。
  */
-interface PracticesScreenProps {
-  /**
-   * 記録タブ (RecordsHubScreen) の中に置かれるとき true。親が上端の安全領域を
-   * 取っているので、この画面では上端のインセットを付けない
-   */
-  embedded?: boolean;
-}
-
-const safeAreaEdges = (embedded?: boolean): Edge[] =>
-  embedded ? ["left", "right"] : ["top", "left", "right"];
-
-export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) => {
+export const PracticesScreen: React.FC = () => {
   const { supabase } = useAuth();
   const { t } = useTranslation();
 
@@ -305,7 +297,7 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   // エラー状態 (表示できるデータが無いときだけ全画面エラーにする)
   if (error && !hasCachedPractices) {
     return (
-      <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+      <SafeAreaView style={styles.container} edges={safeAreaEdges}>
         <ErrorView
           message={error.message || t("practice.mobile.fetchFailed")}
           error={error}
@@ -319,7 +311,7 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   // ローディング状態（初回読み込み時）
   if (isLoading && allPractices.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+      <SafeAreaView style={styles.container} edges={safeAreaEdges}>
         <PracticeListSkeleton />
       </SafeAreaView>
     );
@@ -328,7 +320,7 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   // データが空の場合（絞り込み前の全件が0件）
   if (allPractices.length === 0 && !isLoading) {
     return (
-      <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+      <SafeAreaView style={styles.container} edges={safeAreaEdges}>
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyText}>{t("practice.page.emptyTitle")}</Text>
         </View>
@@ -337,7 +329,7 @@ export const PracticesScreen: React.FC<PracticesScreenProps> = ({ embedded }) =>
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+    <SafeAreaView style={styles.container} edges={safeAreaEdges}>
       {rankedTags.length > 0 && (
         <PracticeTagChips
           tags={rankedTags}

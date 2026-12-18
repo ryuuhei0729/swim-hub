@@ -32,6 +32,9 @@ import { PaywallScreen } from "@/screens/PaywallScreen";
 import { GoalDetailScreen } from "@/screens/GoalDetailScreen";
 import { GoalFormScreen } from "@/screens/GoalFormScreen";
 import { MilestoneFormScreen } from "@/screens/MilestoneFormScreen";
+import { NotificationsScreen } from "@/screens/NotificationsScreen";
+import { TodoScreen } from "@/screens/TodoScreen";
+import { MyPageScreen } from "@/screens/MyPageScreen";
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
@@ -60,6 +63,22 @@ export const MainStack: React.FC = () => {
       }}
     >
       <Stack.Screen name="MainTabs" component={TabNavigator} />
+      {/* 共通ヘッダー (TabScreenHeader) の3ボタンから右スライドで開く画面 */}
+      <Stack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{ ...baseHeaderOptions, title: t("navigation.mobile.titles.notifications") }}
+      />
+      <Stack.Screen
+        name="Todo"
+        component={TodoScreen}
+        options={{ ...baseHeaderOptions, title: t("navigation.mobile.titles.todo") }}
+      />
+      <Stack.Screen
+        name="Account"
+        component={MyPageScreen}
+        options={{ ...baseHeaderOptions, title: t("account.mobile.pageTitle") }}
+      />
       <Stack.Screen
         name="PracticeForm"
         component={PracticeFormScreen}

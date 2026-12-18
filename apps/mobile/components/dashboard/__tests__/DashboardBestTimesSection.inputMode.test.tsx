@@ -308,7 +308,7 @@ describe("他のタブへの移動", () => {
   it("入力が残ったまま他のタブへ移ると確かめ、「入力を続ける」でホームへ戻す", async () => {
     const { container } = await enterInputMode();
     typeIntoCell(container, "3_0_0", "53.80");
-    leaveToTab("Records");
+    leaveToTab("Practices");
 
     expect(Alert.alert).toHaveBeenCalledTimes(1);
     alertButtons().find((b) => b.text === "入力を続ける")!.onPress!();
@@ -328,7 +328,7 @@ describe("他のタブへの移動", () => {
 
   it("入力が無ければ確かめない", async () => {
     await enterInputMode();
-    leaveToTab("Records");
+    leaveToTab("Practices");
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 

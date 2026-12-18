@@ -28,6 +28,8 @@ import type { MainStackParamList } from "@/navigation/types";
 import type { UserProfile } from "@swim-hub/shared/types";
 import { colors, sectionSurface } from "@/constants/theme";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getAutoAdjustedFooterPadding, getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useIsGuardian } from "@/hooks/useIsGuardian";
 
@@ -37,7 +39,7 @@ const CONTACT_URL = "https://swim-hub.app/contact";
 const TIME_LEVEL_URL = "https://swim-hub.app/time-level";
 
 /**
- * アカウントタブ (旧マイページ + 設定)
+ * アカウント画面 (旧マイページ + 設定。ヘッダー右上のボタンから MainStack に積む)
  * 上にプロフィールカード、下に iOS の設定アプリ風の一覧を置き、各行から詳細画面へ進む。
  * (ベストタイム表は 2026-11-07 にホームへ、設定画面は 2026-11-09 にこの画面と
  *  プラン / カレンダー / ログインとセキュリティ の3画面へ分けた)
@@ -45,6 +47,7 @@ const TIME_LEVEL_URL = "https://swim-hub.app/time-level";
 export const MyPageScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const { supabase, user, subscription, signOut } = useAuth();
+  const insets = useSafeInsets();
   const { t } = useTranslation();
   const isGuardian = useIsGuardian();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -169,13 +172,13 @@ export const MyPageScreen: React.FC = () => {
     ]);
   }, [t]);
 
-  // 作成・参加したチームをチームタブで開く
+  // 作成・参加したチームをチームタブで開く (navigate だと MainTabs をもう1つ積むので popTo で底の MainTabs に戻る)
   const handleTeamAdded = useCallback(
     (teamId: string) => {
       setIsCreateTeamModalOpen(false);
       setIsJoinTeamModalOpen(false);
       void refetchProfile();
-      navigation.navigate("MainTabs", { screen: "Teams", params: { teamId } });
+      navigation.popTo("MainTabs", { screen: "Teams", params: { teamId } });
     },
     [navigation, refetchProfile],
   );
@@ -210,7 +213,7 @@ export const MyPageScreen: React.FC = () => {
   // プロフィールが出せない画面 (オフラインで未取得・見つからない) でもログアウトできるようにする。
   // ログアウトはこの画面にしか無く、塞がると別のユーザーに替えられない
   const fallbackLogout = (
-    <View style={styles.fallbackLogout}>
+    <View style={[styles.fallbackLogout, { paddingBottom: getSafeFooterPadding(24, insets.bottom) }]}>
       <ListGroup>
         <ListRow
           label={
@@ -233,7 +236,7 @@ export const MyPageScreen: React.FC = () => {
   // エラー状態 (前回取得したプロフィールが無いときだけ全画面エラーにする)
   if (isError && error && !profile) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={["left", "right"]}>
         <ErrorView
           message={error.message || t("mypage.mobile.dataFetchFailed")}
           error={error}
@@ -247,19 +250,10 @@ export const MyPageScreen: React.FC = () => {
     );
   }
 
-  // ページタイトル。上に固定せず、プロフィールと同じ白いカードの先頭に置いて一緒にスクロールさせる。
-  // 読み込み中も出し、表示後に中身がずれないようにする
-  const pageTitle = (
-    <Text style={styles.pageTitle} accessibilityRole="header">
-      {t("account.mobile.pageTitle")}
-    </Text>
-  );
-
   // ローディング状態
   if (isLoading && !profile) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-        <View style={styles.loadingTitle}>{pageTitle}</View>
+      <SafeAreaView style={styles.container} edges={["left", "right"]}>
         <AccountSkeleton />
       </SafeAreaView>
     );
@@ -268,7 +262,7 @@ export const MyPageScreen: React.FC = () => {
   // プロフィールがない場合
   if (!profile) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={["left", "right"]}>
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{t("mypage.mobile.profileNotFound")}</Text>
         </View>
@@ -278,7 +272,7 @@ export const MyPageScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.container} edges={["left", "right"]}>
       <StaleDataBanner
         visible={isError}
         onRetry={() => {
@@ -288,8 +282,11 @@ export const MyPageScreen: React.FC = () => {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        // iOS 26 の浮いたタブバーの下に末尾が隠れないよう、OS に下端の余白を足させる
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: getAutoAdjustedFooterPadding(24, insets.bottom, Platform.OS) },
+        ]}
+        // iOS は OS が下端の safe area を足す。Android は上の paddingBottom で3ボタンナビを避ける
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={
           <RefreshControl
@@ -300,9 +297,8 @@ export const MyPageScreen: React.FC = () => {
           />
         }
       >
-        {/* ページタイトル + プロフィール (1枚のカードにまとめる) */}
+        {/* 見出し「アカウント」は MainStack のネイティブヘッダーが出す */}
         <View style={styles.profileCard}>
-          {pageTitle}
           <ProfileDisplay
             profile={profile}
             teams={teams}
@@ -437,7 +433,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
     gap: 16,
   },
   profileCard: {
@@ -446,21 +441,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 20,
   },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "#111827",
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  loadingTitle: {
-    backgroundColor: colors.surface,
-    paddingTop: 12,
-  },
   fallbackLogout: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 96,
   },
   errorContainer: {
     padding: 20,

@@ -93,14 +93,14 @@ export const GoalsScreen: React.FC = () => {
 
   if (!firstRoundDone) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={[]}>
         <GoalListSkeleton />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.container} edges={[]}>
       <GoalsContent
         today={today}
         refreshing={refreshing}

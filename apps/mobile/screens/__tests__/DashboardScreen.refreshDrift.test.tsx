@@ -22,9 +22,10 @@
 // 4. 手順2で列挙した「実測済みの active query 集合」の全てについて、
 //    dataUpdateCount が増加したことを assert する
 //
-// これにより、DashboardNoticesSection (または将来追加される別の子孫コンポーネント)
-// が新しいクエリを増やしたとき、refreshAll がそれを尽くしていなければ
-// このテストは自動的に FAIL する。
+// これにより、ホームの子孫コンポーネントが新しいクエリを増やしたとき、
+// refreshAll がそれを尽くしていなければこのテストは自動的に FAIL する。
+// (2026-12-18 にお知らせカード DashboardNoticesSection はホームから外し、ヘッダーのお知らせ・ToDo に移した。
+//  ファイル末尾の「お知らせカードの撤去」が、ホームがお知らせを描画しない・取りに行かないことを見る)
 //
 // ミューテーション確認 (このテストが本当にバグを検出できることの証明) は
 // このファイルの末尾のコメントと QA 報告に記載する。実行手順:
@@ -292,11 +293,10 @@ describe("DashboardScreen — pull-to-refresh のクエリ網羅性 (ドリフ�
     async () => {
       render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
 
-      // 初期ロードが落ち着くまで待つ (calendar / teams / calendarColorSettings /
-      // TeamCard の announcements / notifications x2 が揃う)
+      // 初期ロードが落ち着くまで待つ (calendar / teams / calendarColorSettings などが揃う)
       await waitForQuiescence(queryClient);
       await waitFor(() => {
-        expect(apiMocks.announcementsList).toHaveBeenCalled();
+        expect(apiMocks.getCalendarEntries).toHaveBeenCalled();
       });
       await waitForQuiescence(queryClient);
 
@@ -325,21 +325,18 @@ describe("DashboardScreen — pull-to-refresh のクエリ網羅性 (ドリフ�
     },
   );
 
-  it("[観測前提] DashboardNoticesSection の announcements クエリが実際に active として観測される", async () => {
+  it("[観測前提] 初期ロード後、表示されうるデータを持つ active な query が1つ以上ある (ドリフト検出が空走しない)", async () => {
     render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
     await waitForQuiescence(queryClient);
-    await waitFor(() => {
-      expect(apiMocks.announcementsList).toHaveBeenCalled();
-    });
-
-    const hasAnnouncementsQuery = activeQueries(queryClient).some((q) => q.queryKey[0] === "announcements");
-    expect(hasAnnouncementsQuery).toBe(true);
+    await waitFor(() => expect(apiMocks.getCalendarEntries).toHaveBeenCalled());
+    await waitForQuiescence(queryClient);
+    expect(activeQueries(queryClient).length).toBeGreaterThan(0);
   });
 
   it("[V-03] calendar / teams / calendarColorSettings の3クエリが refreshAll で実際に再 fetch される", async () => {
     render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
     await waitForQuiescence(queryClient);
-    await waitFor(() => expect(apiMocks.announcementsList).toHaveBeenCalled());
+    await waitFor(() => expect(apiMocks.getCalendarEntries).toHaveBeenCalled());
     await waitForQuiescence(queryClient);
 
     const callsBefore = {
@@ -361,7 +358,7 @@ describe("DashboardScreen — pull-to-refresh のクエリ網羅性 (ドリフ�
   it("[異常系] calendar のみ失敗しても spinner に相当する Promise は例外を投げず、他クエリは再取得される", async () => {
     render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
     await waitForQuiescence(queryClient);
-    await waitFor(() => expect(apiMocks.announcementsList).toHaveBeenCalled());
+    await waitFor(() => expect(apiMocks.getCalendarEntries).toHaveBeenCalled());
     await waitForQuiescence(queryClient);
 
     apiMocks.getCalendarEntries.mockRejectedValueOnce(new Error("network down"));
@@ -380,7 +377,7 @@ describe("DashboardScreen — pull-to-refresh のクエリ網羅性 (ドリフ�
   it("[キャッシュ優先] 再取得に失敗しても、表示中のデータを全画面エラーに置き換えず通知だけ出す", async () => {
     render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
     await waitForQuiescence(queryClient);
-    await waitFor(() => expect(apiMocks.announcementsList).toHaveBeenCalled());
+    await waitFor(() => expect(apiMocks.getCalendarEntries).toHaveBeenCalled());
     await waitForQuiescence(queryClient);
 
     expect(screen.queryByText(i18n.t("common.staleData.failed"))).toBeNull();
@@ -395,6 +392,70 @@ describe("DashboardScreen — pull-to-refresh のクエリ網羅性 (ドリフ�
     await waitFor(() => expect(screen.getByText(i18n.t("common.staleData.failed"))).toBeTruthy());
     // 全画面の ErrorView (生の error.message を出す) には切り替わらない
     expect(screen.queryByText("network down")).toBeNull();
+  });
+});
+
+// -----------------------------------------------------------------------------
+// 2026-12-18 Sprint Contract v1 (共通ヘッダー + 5タブ): ホームの「お知らせ」カード (DashboardNoticesSection) は
+// ヘッダーのお知らせ・ToDo に移したので、ホームには出さない。ホームは「次の大会・前回の練習・カレンダー」から始まる。
+// このファイルの DashboardScreen を描くモック一式をそのまま使うため、ここに置く。
+// -----------------------------------------------------------------------------
+describe("DashboardScreen — お知らせカードの撤去", () => {
+  let queryClient: QueryClient;
+
+  beforeEach(() => {
+    captured.refreshAll = null;
+    supabaseMock = createTableDispatchSupabase({
+      userId: USER_ID,
+      tables: {
+        users: { data: { personal_practice_color: null, personal_competition_color: null } },
+        user_team_calendar_colors: { data: [] },
+        practices: { data: [] },
+        competitions: { data: [] },
+      },
+    });
+    apiMocks.getMyTeams.mockResolvedValue([APPROVED_TEAM]);
+    apiMocks.getCalendarEntries.mockResolvedValue([]);
+    // チームに公開中のお知らせがある (以前ならホームのカードに出ていた)
+    apiMocks.announcementsList.mockResolvedValue([
+      {
+        id: "ann-1",
+        team_id: TEAM_ID,
+        title: "年末年始の練習スケジュール",
+        content: "12/29〜1/3 はお休みです",
+        created_by: "coach-1",
+        is_published: true,
+        start_at: null,
+        end_at: null,
+        created_at: "2026-12-18T00:00:00Z",
+        updated_at: "2026-12-18T00:00:00Z",
+      },
+    ]);
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+  });
+
+  it("お知らせカード (dashboard-notices) とチームのお知らせのタイトルを描画しない", async () => {
+    const { container } = render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
+    await waitForQuiescence(queryClient);
+    await waitFor(() => expect(apiMocks.getMyTeams).toHaveBeenCalled());
+    await waitForQuiescence(queryClient);
+
+    expect(container.querySelector('[testid="dashboard-notices"]')).toBeNull();
+    expect(container.querySelector('[testid="dashboard-notices-toggle"]')).toBeNull();
+    expect(screen.queryByText("年末年始の練習スケジュール")).toBeNull();
+    expect(screen.queryByText(i18n.t("dashboard.notices.title"))).toBeNull();
+  });
+
+  it("ホームはチームのお知らせを取りに行かない (お知らせはヘッダーのお知らせ画面で読む)", async () => {
+    render(<DashboardScreen />, { wrapper: createWrapper(queryClient) });
+    await waitForQuiescence(queryClient);
+    await waitFor(() => expect(apiMocks.getCalendarEntries).toHaveBeenCalled());
+    await waitForQuiescence(queryClient);
+
+    expect(apiMocks.announcementsList).not.toHaveBeenCalled();
+    expect(activeQueries(queryClient).some((q) => q.queryKey[0] === "announcements")).toBe(false);
   });
 });
 

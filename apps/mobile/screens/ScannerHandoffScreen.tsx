@@ -190,7 +190,7 @@ export const ScannerHandoffScreen: React.FC = () => {
   // 取り込みが済んでいたら、「取り込みました」を見せてから MainTabs へ
   useEffect(() => {
     if (view.kind !== "imported") return;
-    const timer = setTimeout(() => navigation.popTo("MainTabs", { screen: "Records" }), IMPORTED_REDIRECT_DELAY_MS);
+    const timer = setTimeout(() => navigation.popTo("MainTabs", { screen: "Practices" }), IMPORTED_REDIRECT_DELAY_MS);
     return () => clearTimeout(timer);
   }, [view.kind, navigation]);
 

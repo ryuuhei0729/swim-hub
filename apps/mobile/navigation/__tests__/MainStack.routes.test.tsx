@@ -7,6 +7,8 @@
 //              TeamDetail が stack に再登録されていないこと
 //   [TD-2]     チームタブから開く画面 (チーム設定・お知らせ・ランキング・メンバーの目標) の登録とタイトル
 //   [TD-3]     メンバーの目標の詳細 (TeamMemberGoalDetail) の登録と、見出し = メンバー名
+//   [header]   共通ヘッダーの3ボタンから開く Notifications / Todo / Account (= MyPageScreen) の登録・ヘッダー・タイトル
+//              (2026-12-18 Sprint Contract v1)。Records / MyPage はどこにも登録しない
 //
 // ■ テスト方針
 //   MainStack 全体を実描画すると 20 近い画面が起動するため、画面はすべて null
@@ -75,6 +77,10 @@ vi.mock("@/screens/PaywallScreen", () => ({ PaywallScreen: () => null }));
 vi.mock("@/screens/GoalDetailScreen", () => ({ GoalDetailScreen: () => null }));
 vi.mock("@/screens/GoalFormScreen", () => ({ GoalFormScreen: () => null }));
 vi.mock("@/screens/MilestoneFormScreen", () => ({ MilestoneFormScreen: () => null }));
+// 共通ヘッダーの3ボタンから開く画面 (2026-12-18 Sprint Contract v1)。アカウント (Account) の画面は MyPageScreen
+vi.mock("@/screens/NotificationsScreen", () => ({ NotificationsScreen: () => null }));
+vi.mock("@/screens/TodoScreen", () => ({ TodoScreen: () => null }));
+vi.mock("@/screens/MyPageScreen", () => ({ MyPageScreen: () => null }));
 // フォーカスポイントの追加・編集画面 (ホームと目標タブのカードから開く)
 vi.mock("../TabNavigator", () => ({ TabNavigator: () => null }));
 
@@ -100,6 +106,9 @@ vi.mock("@react-navigation/native-stack", () => ({
 
 import { ScannerHandoffScreen } from "@/screens/ScannerHandoffScreen";
 import { AiConnectionsScreen } from "@/screens/AiConnectionsScreen";
+import { NotificationsScreen } from "@/screens/NotificationsScreen";
+import { TodoScreen } from "@/screens/TodoScreen";
+import { MyPageScreen } from "@/screens/MyPageScreen";
 import { CommonActions, StackRouter } from "@react-navigation/routers";
 import { MainStack } from "../MainStack";
 
@@ -107,6 +116,33 @@ describe("MainStack — 登録された画面", () => {
   beforeEach(() => {
     stackMocks.screens = [];
     render(<MainStack />);
+  });
+
+  it.each([
+    { name: "Notifications", component: () => NotificationsScreen, title: () => ja.navigation.mobile.titles.notifications },
+    { name: "Todo", component: () => TodoScreen, title: () => ja.navigation.mobile.titles.todo },
+    { name: "Account", component: () => MyPageScreen, title: () => ja.account.mobile.pageTitle },
+  ])(
+    "[header] 共通ヘッダーから開く $name が1つ登録され、画面・ネイティブヘッダー (戻る付き)・タイトルが付いている",
+    ({ name, component, title }) => {
+      const registered = stackMocks.screens.filter((s) => s.name === name);
+      expect(registered, name).toHaveLength(1);
+      expect(registered[0]!.component).toBe(component());
+      const options = registered[0]!.options as { title?: string; headerShown?: boolean; headerBackTitle?: string; presentation?: string };
+      expect(typeof options, `${name} の options はオブジェクト`).toBe("object");
+      expect(typeof title(), `${name} のタイトルの ja 文言がある`).toBe("string");
+      expect(options.title).toBe(title());
+      expect(options.headerShown).toBe(true);
+      expect(options.headerBackTitle).toBe(ja.common.back);
+      // 右からスライドする通常の push (モーダルではない)
+      expect(options.presentation ?? "card").toBe("card");
+    },
+  );
+
+  it("[header] 5タブ化で外したタブ (Records / MyPage) は MainStack にも登録しない", () => {
+    const names = stackMocks.screens.map((s) => s.name);
+    expect(names).not.toContain("Records");
+    expect(names).not.toContain("MyPage");
   });
 
   it("[TD-1] チーム詳細 (TeamDetail) は stack に登録されていない (チームタブの中に出す)", () => {

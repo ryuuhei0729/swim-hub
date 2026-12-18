@@ -212,7 +212,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   if (isError && error && !hasCachedTeams) {
     const errorMessage = toUserFacingMessage(error, t("teams.mobile.fetchListFailed"));
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={[]}>
         <ErrorView message={errorMessage} onRetry={() => refetch()} fullScreen />
       </SafeAreaView>
     );
@@ -221,7 +221,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   // ローディング状態 (最後に開いたチームの読み込み前も、別のチームを一瞬出さないよう待つ)
   if ((isLoading && teams.length === 0) || !hydrated) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={[]}>
         <TeamSkeleton />
       </SafeAreaView>
     );
@@ -244,7 +244,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (!selectedMembership) {
     return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.container} edges={[]}>
         <StaleDataBanner
           visible={isError && hasCachedTeams}
           showWhenOffline={hasCachedTeams}
@@ -285,7 +285,7 @@ export const TeamsScreen: React.FC<Props> = ({ route, navigation }) => {
   const selectedTeamId = selectedMembership.team_id;
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.container} edges={[]}>
       <TeamDetailView
         key={selectedTeamId}
         teamId={selectedTeamId}

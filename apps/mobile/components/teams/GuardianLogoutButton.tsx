@@ -8,8 +8,8 @@ import { useAuth } from "@/contexts/AuthProvider";
 
 /**
  * 保護者版のチーム画面のヘッダーに置くログアウトボタン。
- * 保護者版にはアカウントタブが無いため、ここがログアウトの唯一の入口になる。
- * 確認ダイアログ・失敗時の表示はアカウントタブ (MyPageScreen) と同じ文言を使う。
+ * 保護者版にはアカウント画面が無いため、ここがログアウトの唯一の入口になる。
+ * 確認ダイアログ・失敗時の表示はアカウント画面 (MyPageScreen) と同じ文言を使う。
  */
 export const GuardianLogoutButton: React.FC = () => {
   const { t } = useTranslation();
