@@ -717,13 +717,13 @@ const styles = StyleSheet.create({
   // ---- ホーム ----
   // DashboardScreen.scrollContent
   dashboardRoot: {
-    paddingTop: 8,
+    paddingTop: 0,
   },
-  // NextCompetitionCard.card / top / row / rowGoal
+  // NextCompetitionCard.card / top / row / rowGoal (ホームの先頭では DashboardScreen.carouselCard が marginTop を 4 にする)
   nextCompetitionCard: {
     ...cardSurface,
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 4,
     padding: 14,
   },
   nextCompetitionTop: {
