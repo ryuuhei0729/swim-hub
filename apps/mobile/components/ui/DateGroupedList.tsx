@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { View, Text, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { getDay, isValid, parseISO } from "date-fns";
 import { formatDate } from "@apps/shared/utils/date";
 import { colors } from "@/constants/theme";
@@ -14,19 +14,25 @@ import { useDateLocale } from "@/hooks/useDateLocale";
 const SUNDAY = 0;
 const SATURDAY = 6;
 
-/** 月の見出し (「2026年12月」)。month は yyyy-MM-dd */
-export const ListMonthHeader: React.FC<{ month: string }> = ({ month }) => {
+/** 月の見出し (「2026年12月」)。month は yyyy-MM-dd。style で左右の余白を一覧に合わせられる */
+export const ListMonthHeader: React.FC<{ month: string; style?: StyleProp<TextStyle> }> = ({
+  month,
+  style,
+}) => {
   const locale = useDateLocale();
   return (
-    <Text style={dateListStyles.sectionHeader} accessibilityRole="header">
+    <Text style={[dateListStyles.sectionHeader, style]} accessibilityRole="header">
       {formatDate(month, "yearMonth", locale)}
     </Text>
   );
 };
 
 /** 一覧の見出し (タグ名・年など、月の見出しと同じ見た目) */
-export const ListSectionHeader: React.FC<{ title: string }> = ({ title }) => (
-  <Text style={dateListStyles.sectionHeader} accessibilityRole="header">
+export const ListSectionHeader: React.FC<{ title: string; style?: StyleProp<TextStyle> }> = ({
+  title,
+  style,
+}) => (
+  <Text style={[dateListStyles.sectionHeader, style]} accessibilityRole="header">
     {title}
   </Text>
 );

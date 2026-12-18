@@ -16,7 +16,7 @@ vi.mock("../BestTimeBadge", () => ({
   default: ({ recordId }: { recordId: string }) => <span data-testid={`best-${recordId}`} />,
 }));
 
-import { CompetitionRow } from "../RecordListRows";
+import { CompetitionRow, EventRecordRow } from "../RecordListRows";
 
 const comp = (overrides: Partial<Competition> = {}): Competition =>
   ({
@@ -148,5 +148,44 @@ describe("CompetitionRow", () => {
     expect(screen.getAllByText("記録を入力 ›")).toHaveLength(2);
     fireEvent.click(screen.getAllByText("記録を入力 ›")[1]!.closest("button")!);
     expect(onEntryPress).toHaveBeenCalledWith(expect.objectContaining({ entryId: "e2" }));
+  });
+});
+
+/**
+ * 種目を選んだときの 1 行 (EventRecordRow)。2026-12-18 ユーザー指定で、水路の印を大会名の直後から外し、
+ * 水路・タイム・ベスト差をそれぞれ縦にそろう列にした。列の配置は jsdom では見られない
+ * (変更前も大会名と印は兄弟の要素だったので、要素の親子では区別できない) ので、ここでは中身と押したときの動きを見る。
+ * 列がそろうかはシミュレータで確かめる
+ */
+describe("EventRecordRow", () => {
+  function renderEventRow(r: RecordWithDetails) {
+    const onRecordPress = vi.fn();
+    render(<EventRecordRow record={r} isFirst isLast onRecordPress={onRecordPress} />);
+    return { onRecordPress };
+  }
+
+  it("大会名・水路 (省略しない)・タイム・ベスト差を出し、押した記録で開く", () => {
+    const { onRecordPress } = renderEventRow(
+      record("r1", "100m 自由形", 57.74, comp({ title: "東京都春季水泳競技大会", pool_type: 0 })),
+    );
+
+    const name = screen.getByText("東京都春季水泳競技大会");
+    expect(screen.getByText("短水路")).toBeTruthy();
+    expect(screen.getByText("57.74")).toBeTruthy();
+    expect(screen.getByTestId("best-r1")).toBeTruthy();
+
+    fireEvent.click(name.closest("button")!);
+    expect(onRecordPress).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }));
+  });
+
+  it("長水路の記録は「長水路」、大会に紐づかない記録は「(一括入力)」と出す", () => {
+    renderEventRow(record("r1", "100m 自由形", 63.15, null, { pool_type: 1 }));
+    expect(screen.getByText("(一括入力)")).toBeTruthy();
+    expect(screen.getByText("長水路")).toBeTruthy();
+  });
+
+  it("リレーの引き継ぎの記録は、タイムの末尾に R を付ける", () => {
+    renderEventRow(record("r1", "100m 自由形", 57.12, comp(), { is_relaying: true }));
+    expect(screen.getByText("57.12", { exact: false }).textContent).toBe("57.12 R");
   });
 });

@@ -11,6 +11,7 @@ import {
 } from "date-fns";
 import { Skeleton, SkeletonBlock } from "./Skeleton";
 import { cardSurface, colors, sectionSurface } from "@/constants/theme";
+import { RECORD_LIST_SIDE_MARGIN } from "@/components/records/recordListLayout";
 
 /**
  * 各画面の初回読み込み中に出すスケルトン
@@ -92,19 +93,23 @@ export const PracticeListSkeleton: React.FC = () => (
 
 /**
  * 大会: 上の種目のボタン + 月の見出しの下に 1 大会 1 行 (左に日付、右に大会名と種目ごとのタイム・ベスト差)。
- * RecordEventChips と DateGroupedList (dateListStyles) と同じ寸法。スタイルは練習と共通 (practice* の名前のまま使う)
+ * RecordEventChips と DateGroupedList (dateListStyles) と同じ寸法。スタイルは練習と共通 (practice* の名前のまま使う)。
+ * 左右の余白だけは大会タブの一覧に合わせて詰める (record* で上書き)
  */
 export const RecordListSkeleton: React.FC = () => (
   <Skeleton>
-    <View style={styles.practiceChips}>
+    <View style={[styles.practiceChips, styles.recordChips]}>
       {[64, 72, 64, 56, 56].map((width, i) => (
         <SkeletonBlock key={i} width={width} height={34} radius={17} />
       ))}
     </View>
-    <Line width={96} size={14} style={styles.practiceMonth} />
-    <View style={styles.practiceMonthCard}>
+    <Line width={96} size={14} style={[styles.practiceMonth, styles.recordMonth]} />
+    <View style={[styles.practiceMonthCard, styles.recordMonthCard]}>
       {range(5).map((i) => (
-        <View key={i} style={[styles.practiceDayRow, i > 0 && styles.practiceDayDivider]}>
+        <View
+          key={i}
+          style={[styles.practiceDayRow, styles.recordDayRow, i > 0 && styles.practiceDayDivider]}
+        >
           <View style={styles.practiceDate}>
             <Line width={20} size={17} />
             <Line width={14} size={11} />
@@ -482,6 +487,21 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingLeft: 8,
     paddingRight: 12,
+  },
+  // 大会タブは一覧の左右を詰めている (RecordListRows・RecordEventPicker と同じ RECORD_LIST_SIDE_MARGIN)
+  recordChips: {
+    paddingHorizontal: RECORD_LIST_SIDE_MARGIN,
+  },
+  recordMonth: {
+    marginHorizontal: RECORD_LIST_SIDE_MARGIN + 2,
+  },
+  recordMonthCard: {
+    marginHorizontal: RECORD_LIST_SIDE_MARGIN,
+  },
+  recordDayRow: {
+    gap: 8,
+    paddingLeft: 4,
+    paddingRight: 8,
   },
   practiceDayDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,

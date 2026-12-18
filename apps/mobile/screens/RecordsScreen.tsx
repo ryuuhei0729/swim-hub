@@ -14,6 +14,7 @@ import { useRecordFeedbackSummariesQuery } from "@apps/shared/hooks/queries/reco
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { StandaloneRecordDetailModal } from "@/components/records";
 import { CompetitionRow, EventRecordRow } from "@/components/records/RecordListRows";
+import { RECORD_LIST_SIDE_MARGIN } from "@/components/records/recordListLayout";
 import { RecordEventChips, RecordEventSheet } from "@/components/records/RecordEventPicker";
 import { RecordEventFilters, RecordEventSummary } from "@/components/records/RecordEventSummary";
 import { ListMonthHeader, ListSectionHeader } from "@/components/ui/DateGroupedList";
@@ -492,7 +493,7 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
     ({ item, index }: { item: RecordsScreenItem; index: number }) => {
       switch (item.type) {
         case "month":
-          return <ListMonthHeader month={item.month} />;
+          return <ListMonthHeader month={item.month} style={styles.listHeader} />;
         case "competition":
           return (
             <ListItemEnter index={index} enabled={listEnterEnabled}>
@@ -518,7 +519,12 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
             />
           ) : null;
         case "year":
-          return <ListSectionHeader title={t("recordMobile.list.year", { year: item.year })} />;
+          return (
+            <ListSectionHeader
+              title={t("recordMobile.list.year", { year: item.year })}
+              style={styles.listHeader}
+            />
+          );
         case "eventRow":
           return (
             <EventRecordRow
@@ -695,6 +701,10 @@ const styles = StyleSheet.create({
   listContent: {
     paddingTop: 2,
     paddingBottom: 16,
+  },
+  // 月・年の見出しを、左右を詰めた記録のカードの端に合わせる (共通の見出しはカードの端 + 2)
+  listHeader: {
+    marginHorizontal: RECORD_LIST_SIDE_MARGIN + 2,
   },
   emptyContainer: {
     padding: 40,

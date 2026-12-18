@@ -6,6 +6,7 @@ import { BottomSheet } from "@/components/history";
 import { ChipScrollRow } from "@/components/ui/ChipScrollRow";
 import { colors } from "@/constants/theme";
 import { STROKE_ORDER, groupEventsByStroke, type EventOption } from "@/utils/recordList";
+import { RECORD_LIST_SIDE_MARGIN } from "./recordListLayout";
 
 /** ボタンの表記「50m Fr」(モック・ホームの次の大会カードと同じ、距離と略号の間に空白) */
 const eventLabel = (event: EventOption) => `${event.style.distance}m ${event.style.style}`;
@@ -165,15 +166,16 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 10,
     paddingBottom: 2,
-    paddingRight: 16,
+    paddingRight: RECORD_LIST_SIDE_MARGIN,
   },
   scroll: {
     flex: 1,
     minWidth: 0,
   },
+  // 下の記録の一覧と左の端をそろえる
   row: {
     gap: 8,
-    paddingLeft: 16,
+    paddingLeft: RECORD_LIST_SIDE_MARGIN,
   },
   chip: {
     flexDirection: "row",
