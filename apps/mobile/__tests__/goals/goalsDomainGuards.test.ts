@@ -165,9 +165,11 @@ describe("S11 Edge-to-Edge", () => {
     expect(src).toMatch(/getSafeFooterPadding\([^)]*insets\.bottom\)/);
   });
 
-  it("GoalsScreen はタブのルート画面: 下端はタブバーが保護する (JS 描画版は tabBar.tsx の SafeAreaView edges bottom、ネイティブ版は OS が扱う)。上端のみ SafeAreaView", () => {
+  it("GoalsScreen はタブのルート画面: 下端はタブバーが保護する (JS 描画版は tabBar.tsx の SafeAreaView edges bottom、ネイティブ版は OS が扱う)。上端は共通ヘッダーが持つので左右だけ", () => {
     const src = read("screens/GoalsScreen.tsx");
-    expect(src).toMatch(/edges=\{\["top", "left", "right"\]\}/);
+    // 2026-12-18 (Sprint Contract v1): 上の安全領域は TabNavigator の screenLayout で包む共通ヘッダーが取る。画面は "top" を持たない
+    expect(src).toMatch(/<SafeAreaView/);
+    expect(src).not.toMatch(/edges=\{\[[^\]]*"top"/);
     expect(read("navigation/tabBar.tsx")).toMatch(/<SafeAreaView[^>]*edges=\{\["bottom"\]\}/);
     // TabNavigator はプラットフォーム別の TabBarShell で包む (実機は tabBar.native.tsx が解決される)
     expect(read("navigation/TabNavigator.tsx")).toMatch(/<TabBarShell>/);

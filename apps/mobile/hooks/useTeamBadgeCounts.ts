@@ -19,7 +19,7 @@ const EMPTY: TeamBadgeCount = { unanswered: 0, pendingMembers: 0 };
  * チーム関連のバッジ件数。下のタブバーの「チーム」バッジ (合計) と、
  * チーム画面の中のタブ・チーム切替シートのバッジ (チームごと) を同じ数え方で出す。
  *
- * 出欠未回答はホームの DashboardNoticesSection と同じ引数 (承認済みチームを一覧の順で) にして
+ * 出欠未回答は共通ヘッダーの ToDo (useTodoItems) と同じ引数 (承認済みチームを一覧の順で) にして
  * queryKey を揃え、同じキャッシュを使う。
  */
 export function useTeamBadgeCounts(): {

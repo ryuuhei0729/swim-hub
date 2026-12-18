@@ -3,7 +3,7 @@ appId: ${APP_ID}
 ---
 - runFlow: ../subflows/login.yaml
 - tapOn:
-    id: "tab-mypage"
+    id: "header-account"
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: ${OUTPUT_DIR}/${DEVICE_TAG}_04_mypage

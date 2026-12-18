@@ -29,7 +29,7 @@ interface TeamAnnouncementListProps {
 /**
  * チームお知らせ一覧コンポーネント
  * 一覧では本文を3行までにし、項目を押すとポップアップで全文を見せる
- * (ダッシュボードのお知らせ詳細 DashboardNoticesSection と同じ形)
+ * (お知らせ画面 (NotificationsScreen) のチームのお知らせ詳細と同じ形)
  */
 export const TeamAnnouncementList: React.FC<TeamAnnouncementListProps> = ({
   announcements,

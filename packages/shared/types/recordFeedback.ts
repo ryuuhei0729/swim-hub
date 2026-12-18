@@ -61,6 +61,27 @@ export interface UnreadRecordFeedback {
   record_created_at: string;
 }
 
+/**
+ * 自分宛ての FB の受信一覧 (RecordFeedbackAPI.listReceived) の1行。
+ * 作者名・大会名・大会日は埋め込みを平らにしたもの (読めない・紐づかないときは null)
+ */
+export interface ReceivedRecordFeedback {
+  id: string;
+  record_id: string;
+  team_id: string;
+  author_id: string | null;
+  author_name: string | null;
+  content: string;
+  /** null = 未読 */
+  read_at: string | null;
+  created_at: string;
+  updated_at: string;
+  competition_id: string | null;
+  competition_title: string | null;
+  competition_date: string | null;
+  style_id: number;
+}
+
 /** DB / トリガが返す機械可読なエラーコード */
 export type RecordFeedbackErrorCode =
   | "duplicate"

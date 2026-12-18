@@ -5,10 +5,15 @@
         "home": "ホーム",
         "practices": "練習",
         "competitions": "大会",
-        "records": "記録",
         "teams": "チーム",
-        "goals": "目標",
-        "account": "アカウント"
+        "goals": "目標"
+      },
+      "header": {
+        "notifications": "お知らせ",
+        "todo": "ToDo",
+        "account": "アカウント",
+        "todoBadgeAria": "やること {count}件",
+        "notificationsUnreadAria": "お知らせ (未読あり)"
       },
       "titles": {
         "practiceDetail": "練習記録詳細",
@@ -28,7 +33,9 @@
         "teamSettings": "チーム設定",
         "teamAnnouncements": "お知らせ",
         "teamRankings": "ランキング",
-        "teamMemberGoals": "メンバーの目標"
+        "teamMemberGoals": "メンバーの目標",
+        "notifications": "お知らせ",
+        "todo": "ToDo"
       }
     }
   },
@@ -5217,6 +5224,31 @@
       "announcementNotFound": "お知らせが見つかりません",
       "bulkRegisterPracticeFailed": "練習の登録に失敗しました",
       "bulkRegisterCompetitionFailed": "大会の登録に失敗しました"
+    }
+  },
+  "notifications": {
+    "screen": {
+      "loading": "お知らせを読み込み中...",
+      "loadFailed": "お知らせを読み込めませんでした",
+      "empty": "新しいお知らせはありません",
+      "feedbackWithCompetition": "{author}が{competition}の記録にコメントしました",
+      "feedbackWithoutCompetition": "{author}が記録にコメントしました",
+      "unknownAuthor": "チームの管理者",
+      "teamAnnouncement": "{teamName}のお知らせ",
+      "unread": "未読"
+    }
+  },
+  "todo": {
+    "screen": {
+      "loading": "ToDo を読み込み中...",
+      "loadFailed": "ToDo を読み込めませんでした",
+      "empty": "やることはありません",
+      "sectionAttendance": "出欠",
+      "sectionEntry": "エントリー",
+      "sectionRecord": "記録",
+      "attendanceLine": "出欠が未回答 ・ {teamName}",
+      "entryLine": "エントリー受付中 ・ {teamName}",
+      "recordLine": "大会記録が未入力"
     }
   }
 }

@@ -5,10 +5,15 @@
         "home": "Home",
         "practices": "Practices",
         "competitions": "Competitions",
-        "records": "Records",
         "teams": "Teams",
-        "goals": "Goals",
-        "account": "Account"
+        "goals": "Goals"
+      },
+      "header": {
+        "notifications": "Notifications",
+        "todo": "To do",
+        "account": "Account",
+        "todoBadgeAria": "{count} to do",
+        "notificationsUnreadAria": "Notifications (unread)"
       },
       "titles": {
         "practiceDetail": "Practice details",
@@ -28,7 +33,9 @@
         "teamSettings": "Team settings",
         "teamAnnouncements": "Announcements",
         "teamRankings": "Rankings",
-        "teamMemberGoals": "Member goals"
+        "teamMemberGoals": "Member goals",
+        "notifications": "Notifications",
+        "todo": "To do"
       }
     }
   },
@@ -5214,6 +5221,31 @@
       "announcementNotFound": "Announcement not found.",
       "bulkRegisterPracticeFailed": "Failed to register the practices.",
       "bulkRegisterCompetitionFailed": "Failed to register the competitions."
+    }
+  },
+  "notifications": {
+    "screen": {
+      "loading": "Loading notifications...",
+      "loadFailed": "Couldn't load notifications",
+      "empty": "No new notifications",
+      "feedbackWithCompetition": "{author} commented on your result at {competition}",
+      "feedbackWithoutCompetition": "{author} commented on your result",
+      "unknownAuthor": "A team admin",
+      "teamAnnouncement": "{teamName} announcement",
+      "unread": "Unread"
+    }
+  },
+  "todo": {
+    "screen": {
+      "loading": "Loading your to-do list...",
+      "loadFailed": "Couldn't load your to-do list",
+      "empty": "Nothing to do",
+      "sectionAttendance": "Attendance",
+      "sectionEntry": "Entries",
+      "sectionRecord": "Results",
+      "attendanceLine": "Attendance not answered · {teamName}",
+      "entryLine": "Entries open · {teamName}",
+      "recordLine": "Results not entered"
     }
   }
 }

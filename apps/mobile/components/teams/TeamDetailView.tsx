@@ -190,7 +190,7 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
           accessibilityLabel={t("teams.mobile.headerAnnouncements")}
           testID="team-header-announcements"
         >
-          <Feather name="bell" size={21} color="#374151" />
+          <Feather name="volume-2" size={21} color="#374151" />
         </Pressable>
         {isGuardian ? (
           <GuardianLogoutButton />

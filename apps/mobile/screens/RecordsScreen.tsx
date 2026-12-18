@@ -73,24 +73,18 @@ type RecordsScreenItem =
  */
 export interface RecordsScreenProps {
   /**
-   * 記録タブ (RecordsHubScreen) の中に置かれるとき true。親が上端の安全領域を
-   * 取っているので、この画面では上端のインセットを付けない
-   */
-  embedded?: boolean;
-  /**
    * 指定された記録の詳細 (カードをタップしたときと同じ画面) を開く要求。
-   * ダッシュボードの FB 受信ポップアップ「記録画面へ」から記録タブ経由で渡される
+   * ダッシュボードの FB 受信ポップアップ「記録画面へ」とお知らせ画面の FB の行から大会タブ経由で渡される
    */
   openRecordRequest?: RecordsOpenRecordRequest;
   /** openRecordRequest を処理したら呼ぶ (呼び出し側がパラメータを消す) */
   onOpenRecordRequestHandled?: () => void;
 }
 
-const safeAreaEdges = (embedded?: boolean): Edge[] =>
-  embedded ? ["left", "right"] : ["top", "left", "right"];
+/** 上・左右の安全領域は TabNavigator の共通ヘッダー (TabScreenFrame) が取る */
+const safeAreaEdges: Edge[] = [];
 
 export const RecordsScreen: React.FC<RecordsScreenProps> = ({
-  embedded,
   openRecordRequest,
   onOpenRecordRequestHandled,
 }) => {
@@ -556,7 +550,7 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
   // エラー状態 (表示できるデータが無いときだけ全画面エラーにする)
   if (isError && error && !hasCachedRecords) {
     return (
-      <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+      <SafeAreaView style={styles.container} edges={safeAreaEdges}>
         <ErrorView
           message={error.message || t("recordMobile.fetchFailed")}
           error={error}
@@ -570,14 +564,14 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
   // ローディング状態（初回のみ）
   if (isLoading && records.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+      <SafeAreaView style={styles.container} edges={safeAreaEdges}>
         <RecordListSkeleton />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={safeAreaEdges(embedded)}>
+    <SafeAreaView style={styles.container} edges={safeAreaEdges}>
       {events.length > 0 && (
         <RecordEventChips
           events={events}

@@ -13,14 +13,35 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alert, type AlertButton } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CommonActions, StackActions, StackRouter, type NavigationAction } from "@react-navigation/routers";
 import { createTableDispatchSupabase } from "./utils/tableSupabaseMock";
 import { createWrapper, harness, USER_ID } from "./myPageScreenHarness";
+
+// チームの作成・参加モーダルは、表示中に「作成・参加できた」(onSuccess) を起こすボタンだけの代わりにする
+// (このファイルの観点は、その後にどこへ移るか。モーダル自体の入力は TeamCreateModal / TeamJoinModal のテストが見る)
+vi.mock("@/components/teams/TeamCreateModal", () => ({
+  TeamCreateModal: ({ visible, onSuccess }: { visible: boolean; onSuccess?: (teamId: string) => void }) =>
+    visible ? (
+      <button type="button" onClick={() => onSuccess?.("team-created")}>
+        stub-team-created
+      </button>
+    ) : null,
+}));
+vi.mock("@/components/teams/TeamJoinModal", () => ({
+  TeamJoinModal: ({ visible, onSuccess }: { visible: boolean; onSuccess: (teamId: string) => void }) =>
+    visible ? (
+      <button type="button" onClick={() => onSuccess("team-joined")}>
+        stub-team-joined
+      </button>
+    ) : null,
+}));
+
 import { MyPageScreen } from "../MyPageScreen";
 
 // react-native のモックは testID をそのまま DOM 属性に落とす
 configure({ testIdAttribute: "testID" });
 
-function renderScreen(user: Record<string, unknown> = {}) {
+function renderScreen(user: Record<string, unknown> = {}, teams: unknown[] = []) {
   const supabaseMock = createTableDispatchSupabase({
     userId: USER_ID,
     tables: {
@@ -28,7 +49,7 @@ function renderScreen(user: Record<string, unknown> = {}) {
     },
   });
   harness.supabase = supabaseMock.client;
-  harness.getMyTeams.mockResolvedValue([]);
+  harness.getMyTeams.mockResolvedValue(teams);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -42,11 +63,21 @@ describe("MyPageScreen — アカウントタブの一覧", () => {
     harness.isGuardian = false;
   });
 
-  it("見出しは「アカウント」で、旧ヘッダーの「設定」ボタンは無い", async () => {
+  // 2026-12-18 (Sprint Contract v1): アカウントはタブではなく、共通ヘッダーの右上から push で開く Account 画面になった。
+  // 見出し「アカウント」は stack のネイティブヘッダー (MainStack の title) が出すので、画面は自前の見出しを持たない
+  // (二重に出ない)。読み込み中の見出し (loadingTitle) も同じ。旧ヘッダーの「設定」ボタンも無いまま
+  it("自前の見出し「アカウント」を出さない (ネイティブヘッダーと二重にしない)。旧ヘッダーの「設定」ボタンも無い", async () => {
     renderScreen();
     expect(await screen.findByText("テストユーザー")).toBeTruthy();
-    expect(screen.getByText("アカウント")).toBeTruthy();
+    expect(screen.queryByText("アカウント")).toBeNull();
     expect(screen.queryByLabelText("設定画面を開く")).toBeNull();
+  });
+
+  it("読み込み中も自前の見出し「アカウント」を出さない", () => {
+    renderScreen();
+    // プロフィールの取得が終わる前 (最初の描画)
+    expect(screen.queryByText("テストユーザー")).toBeNull();
+    expect(screen.queryByText("アカウント")).toBeNull();
   });
 
   it("プロフィールカードに編集ボタンと、生年月日がなくても性別が出る", async () => {
@@ -216,5 +247,84 @@ describe("MyPageScreen — プロフィールが出せない画面のログア�
     const buttons = vi.mocked(Alert.alert).mock.calls.at(-1)![2] as AlertButton[]; // 直前に行を押した
     act(() => buttons.find((b) => b.style === "cancel")?.onPress?.());
     expect(harness.signOut).not.toHaveBeenCalled();
+  });
+});
+
+// =============================================================================
+// アカウント画面からチームタブへ (reviewer の High。2026-12-18 にアカウントはタブではなく push 画面 (Account) になった)
+// Account の上から navigate("MainTabs", …) すると、React Navigation v7 の navigate は戻らずに MainTabs をもう1つ積み、
+// stack が ["MainTabs", "Account", "MainTabs"] になる。popTo("MainTabs", …) で底の MainTabs に戻ること。
+// 呼び出しを本物の StackRouter (@react-navigation/routers) に流して、結果の stack で確かめる
+// (所属チームのバッジの経路は __tests__/navigation-integration/accountTeamNavigation.integration.test.tsx が実ナビゲーションでも見る)。
+// 修正前 (navigate) は stack が ["MainTabs", "Account", "MainTabs"] になり、どちらも赤になる。
+// =============================================================================
+describe("MyPageScreen — チームタブへ移るとき MainTabs を二重に積まない", () => {
+  const approved = (teamId: string, name: string) => ({
+    id: `m-${teamId}`,
+    team_id: teamId,
+    user_id: USER_ID,
+    role: "user",
+    status: "approved",
+    is_active: true,
+    teams: { id: teamId, name },
+  });
+
+  /** Account を開いた状態 ([MainTabs, Account]) に、画面が呼んだ navigate / popTo を順に流した後の stack */
+  function stackAfterNavigation() {
+    const router = StackRouter({});
+    const options = { routeNames: ["MainTabs", "Account"], routeParamList: {}, routeGetIdList: {} };
+    let state = router.getInitialState(options);
+    type RouterAction = Parameters<typeof router.getStateForAction>[1];
+    const apply = (action: NavigationAction) => {
+      state = (router.getStateForAction(state, action as RouterAction, options) as typeof state | null) ?? state;
+    };
+    apply(CommonActions.navigate("Account"));
+    const calls = [
+      ...harness.navigate.mock.calls.map((a, i) => ({
+        order: harness.navigate.mock.invocationCallOrder[i]!,
+        action: CommonActions.navigate(a[0] as string, a[1] as object),
+      })),
+      ...harness.popTo.mock.calls.map((a, i) => ({
+        order: harness.popTo.mock.invocationCallOrder[i]!,
+        action: StackActions.popTo(a[0] as string, a[1] as object),
+      })),
+    ].sort((a, b) => a.order - b.order);
+    for (const { action } of calls) apply(action);
+    return state.routes.map((r) => ({ name: r.name, params: r.params }));
+  }
+
+  beforeEach(() => {
+    harness.navigate.mockClear();
+    harness.popTo.mockClear();
+    harness.subscription = null;
+    harness.isGuardian = false;
+  });
+
+  it("所属チームのバッジ → 底の MainTabs に戻ってチームタブでそのチームを開く", async () => {
+    renderScreen({}, [approved("team-alpha", "スイムクラブ海峰"), approved("team-beta", "Guma")]);
+    fireEvent.click(await screen.findByText("Guma"));
+
+    expect(stackAfterNavigation()).toEqual([
+      { name: "MainTabs", params: { screen: "Teams", params: { teamId: "team-beta" } } },
+    ]);
+  });
+
+  it.each([
+    { choice: "チームを作成", stub: "stub-team-created", teamId: "team-created" },
+    { choice: "チームに参加", stub: "stub-team-joined", teamId: "team-joined" },
+  ])("「＋」→ $choice → 成功したら、底の MainTabs に戻ってチームタブでそのチームを開く (handleTeamAdded)", async ({ choice, stub, teamId }) => {
+    renderScreen();
+    expect(await screen.findByText("テストユーザー")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("profile-add-team"));
+    const buttons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] as AlertButton[];
+    act(() => buttons.find((b) => b.text === choice)!.onPress!());
+    fireEvent.click(await screen.findByText(stub));
+
+    expect(stackAfterNavigation()).toEqual([
+      { name: "MainTabs", params: { screen: "Teams", params: { teamId } } },
+    ]);
+    // 成功したらモーダルは閉じる
+    await waitFor(() => expect(screen.queryByText(stub)).toBeNull());
   });
 });

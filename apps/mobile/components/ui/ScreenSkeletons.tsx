@@ -54,7 +54,7 @@ const Line: React.FC<LineProps> = ({ width, size, lineHeight, style }) => (
 );
 
 // =============================================================================
-// 練習・大会 (記録タブ)
+// 練習・大会 (タブ)
 // =============================================================================
 
 /**
@@ -326,30 +326,11 @@ const buildCalendarWeeks = (today: Date): { date: Date; inMonth: boolean }[][] =
 const BEST_TIME_DISTANCES = 5;
 const BEST_TIME_STYLES = 5;
 
-interface DashboardSkeletonProps {
-  /**
-   * お知らせ欄 (DashboardNoticesSection) の場所を取るか。お知らせ欄は所属チームのお知らせ・やることが
-   * 無ければ出ないので、チームに所属している (承認済み) と分かっているときだけ見出しの分を取る
-   */
-  showNotices?: boolean;
-}
-
-/** ホーム: お知らせ (見出しのみ) / 次の大会のカード / 月カレンダー / Best Time 表 */
-export const DashboardSkeleton: React.FC<DashboardSkeletonProps> = ({ showNotices = false }) => {
+/** ホーム: 次の大会のカード / 月カレンダー / Best Time 表 */
+export const DashboardSkeleton: React.FC = () => {
   const weeks = buildCalendarWeeks(new Date());
   return (
     <Skeleton style={styles.dashboardRoot}>
-      {/* DashboardNoticesSection: 開閉の状態と件数で中身の高さが変わるので、見出しの行だけを置く */}
-      {showNotices && (
-        <View style={styles.noticesCard}>
-          <View style={styles.noticesHeader}>
-            <SkeletonBlock width={16} height={16} radius={8} />
-            <Line width={64} size={15} />
-            <View style={styles.flex} />
-            <SkeletonBlock width={18} height={18} radius={4} />
-          </View>
-        </View>
-      )}
       {/* NextCompetitionCard: 大会名・場所 + 残り日数の箱、下にエントリー2件 */}
       <View style={styles.nextCompetitionCard}>
         <View style={styles.nextCompetitionTop}>
@@ -737,19 +718,6 @@ const styles = StyleSheet.create({
   // DashboardScreen.scrollContent
   dashboardRoot: {
     paddingTop: 8,
-  },
-  // DashboardNoticesSection.container / header
-  noticesCard: {
-    ...cardSurface,
-    marginHorizontal: 16,
-    marginTop: 12,
-    padding: 12,
-  },
-  noticesHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 28,
   },
   // NextCompetitionCard.card / top / row / rowGoal
   nextCompetitionCard: {

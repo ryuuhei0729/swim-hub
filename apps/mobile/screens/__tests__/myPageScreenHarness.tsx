@@ -6,7 +6,7 @@
 // このファイルを import するだけで、下記モジュールが vi.mock される。
 // 画面ごとに差し替えたい値は `harness` のプロパティを書き換える。
 //
-//   @react-navigation/native       useNavigation (navigate は harness.navigate) / useFocusEffect (マウント時に1回だけ発火)
+//   @react-navigation/native       useNavigation (navigate は harness.navigate、popTo は harness.popTo) / useFocusEffect (マウント時に1回だけ発火)
 //   @/hooks/usePullToRefresh       渡された refresh を harness.refreshAll に記録し、そのまま返す
 //   expo-image-picker / expo-image-manipulator  ネイティブ API を空のスタブにする
 //   @apps/shared/api/teams         TeamCoreAPI.getMyTeams
@@ -40,6 +40,8 @@ const harness = vi.hoisted(() => ({
   refreshAll: null as null | (() => Promise<unknown>),
   /** useNavigation().navigate */
   navigate: vi.fn(),
+  /** useNavigation().popTo (アカウント画面からチームタブへ戻る。2026-12-18 アカウントは push 画面になった) */
+  popTo: vi.fn(),
   /** useAuth().subscription (アカウントタブの「プラン」行の値) */
   subscription: null as unknown,
   signOut: vi.fn(async () => ({ error: null })),
@@ -48,7 +50,7 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: harness.navigate, goBack: vi.fn(), setOptions: vi.fn() }),
+  useNavigation: () => ({ navigate: harness.navigate, popTo: harness.popTo, goBack: vi.fn(), setOptions: vi.fn() }),
   useFocusEffect: (callback: () => void) => {
     React.useEffect(() => {
       callback();

@@ -19,10 +19,9 @@ interface RecordFeedbackArrivalHostProps {
   enabled: boolean;
 }
 
-/** 記録タブ側で開く対象を「記録画面へ」から渡すためのパラメータを組み立てる */
+/** 大会タブ側で開く対象を「記録画面へ」から渡すためのパラメータを組み立てる */
 export function buildOpenRecordParams(feedback: UnreadRecordFeedback, nonce: string) {
   return {
-    segment: "competitions" as const,
     openRecord: {
       recordId: feedback.record_id,
       competitionId: feedback.competition_id,
@@ -95,7 +94,7 @@ export const RecordFeedbackArrivalHost: React.FC<RecordFeedbackArrivalHostProps>
       setSuppressedUntilRefocus(true);
       setPopupItems(null);
       navigation.navigate("MainTabs", {
-        screen: "Records",
+        screen: "Competitions",
         params: buildOpenRecordParams(feedback, `${feedback.id}:${Date.now()}`),
       });
     },

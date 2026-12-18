@@ -19,12 +19,9 @@ export type AuthStackParamList = {
   ResetPassword: undefined;
 };
 
-/** 記録タブの中の切り替え (練習記録一覧 / 大会記録一覧) */
-export type RecordsSegment = "practices" | "competitions";
-
 /**
- * 記録タブ (大会記録一覧) で、記録カードをタップしたときと同じ詳細を開く要求。
- * ダッシュボードの FB 受信ポップアップの「記録画面へ」から渡す。
+ * 大会タブ (大会記録一覧) で、記録カードをタップしたときと同じ詳細を開く要求。
+ * ダッシュボードの FB 受信ポップアップの「記録画面へ」とお知らせ画面の FB の行から渡す。
  * requestKey は同じ記録を続けて開く要求を区別するための一意な値。
  */
 export interface RecordsOpenRecordRequest {
@@ -43,10 +40,11 @@ export interface TeamOpenEventRequest {
 }
 
 // タブナビゲーターのパラメータ型
-// iOS 標準のタブバーは 5 つまでしか並ばないため、練習と大会は Records (記録) タブの中で切り替える
+// ホーム・練習・大会・チーム・目標の5タブ。お知らせ・ToDo・アカウントは共通ヘッダーのボタンから MainStack に積む
 export type TabParamList = {
   Dashboard: undefined;
-  Records: { segment?: RecordsSegment; openRecord?: RecordsOpenRecordRequest } | undefined;
+  Practices: undefined;
+  Competitions: { openRecord?: RecordsOpenRecordRequest } | undefined;
   /**
    * チームタブは最後に開いたチームを表示する。teamId / initialTab を渡すとそのチーム・タブを開く
    * (ホームの出欠未回答・カレンダーの出欠変更・プロフィールの所属チーム・大会保存後の戻り先)
@@ -73,8 +71,6 @@ export type TabParamList = {
       }
     | undefined;
   Goals: undefined;
-  /** アカウントタブ (ルート名は旧称のまま。プロフィール + 設定の入口) */
-  MyPage: undefined;
 };
 
 /**
@@ -255,6 +251,12 @@ export type MainStackParamList = {
   /** milestoneId あり = 編集、なし = 新規作成 */
   MilestoneForm: { goalId: string; milestoneId?: string };
   Paywall: undefined;
+  /** 共通ヘッダーの「お知らせ」。チームのお知らせと記録 FB を新しい順に出す */
+  Notifications: undefined;
+  /** 共通ヘッダーの「ToDo」。出欠の未回答・エントリー未提出・大会記録の未入力 */
+  Todo: undefined;
+  /** 共通ヘッダーの「アカウント」 (MyPageScreen。プロフィール + 設定の入口) */
+  Account: undefined;
 };
 
 // ルートナビゲーターのパラメータ型（認証状態に応じて切り替え）

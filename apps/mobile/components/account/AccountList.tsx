@@ -4,7 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { colors, cardSurface } from "@/constants/theme";
 
 /**
- * アカウントタブとその詳細画面で使う、iOS の設定アプリ風のグループ化された一覧。
+ * アカウント画面とその詳細画面で使う、iOS の設定アプリ風のグループ化された一覧。
  * ListGroup の中に ListRow を並べると、行のあいだに区切り線が入る。
  */
 

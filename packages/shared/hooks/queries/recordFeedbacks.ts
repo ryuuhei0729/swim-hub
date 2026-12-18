@@ -13,6 +13,7 @@ import { RecordFeedbackAPI, summarizeRecordFeedbacks } from "../../api/recordFee
 import type {
   RecordFeedback,
   RecordFeedbackSummary,
+  ReceivedRecordFeedback,
   UnreadRecordFeedback,
 } from "../../types/recordFeedback";
 
@@ -23,6 +24,7 @@ export const recordFeedbackKeys = {
   summary: (userId: string | undefined, recordIds: string[]) =>
     [...recordFeedbackKeys.summaries(), userId ?? "", ...[...new Set(recordIds)].sort()] as const,
   unread: (userId: string | undefined) => [...recordFeedbackKeys.all, "unread", userId ?? ""] as const,
+  received: (userId: string | undefined) => [...recordFeedbackKeys.all, "received", userId ?? ""] as const,
 } as const;
 
 function useRecordFeedbackApi(supabase: SupabaseClient, api?: RecordFeedbackAPI) {
@@ -93,6 +95,25 @@ export function useUnreadRecordFeedbacksQuery(
   });
 }
 
+/** 自分宛ての FB の受信一覧 (mobile のお知らせ画面用) */
+export function useReceivedRecordFeedbacksQuery(
+  supabase: SupabaseClient,
+  currentUserId: string | undefined,
+  options: { enabled?: boolean; api?: RecordFeedbackAPI } = {},
+) {
+  const { enabled = true, api } = options;
+  const feedbackApi = useRecordFeedbackApi(supabase, api);
+  return useQuery<ReceivedRecordFeedback[]>({
+    queryKey: recordFeedbackKeys.received(currentUserId),
+    queryFn: () => {
+      if (!currentUserId) throw new Error("userId is required");
+      return feedbackApi.listReceived(currentUserId);
+    },
+    enabled: enabled && !!currentUserId,
+    staleTime: 30 * 1000,
+  });
+}
+
 function useInvalidateRecordFeedbacks() {
   const queryClient = useQueryClient();
   return (recordId?: string) =>
@@ -102,6 +123,7 @@ function useInvalidateRecordFeedbacks() {
         : queryClient.invalidateQueries({ queryKey: recordFeedbackKeys.all }),
       queryClient.invalidateQueries({ queryKey: recordFeedbackKeys.summaries() }),
       queryClient.invalidateQueries({ queryKey: [...recordFeedbackKeys.all, "unread"] }),
+      queryClient.invalidateQueries({ queryKey: [...recordFeedbackKeys.all, "received"] }),
     ]);
 }
 

@@ -5,10 +5,15 @@
         "home": "首页",
         "practices": "训练",
         "competitions": "比赛",
-        "records": "记录",
         "teams": "团队",
-        "goals": "目标",
-        "account": "账户"
+        "goals": "目标"
+      },
+      "header": {
+        "notifications": "通知",
+        "todo": "待办",
+        "account": "账户",
+        "todoBadgeAria": "{count} 项待办",
+        "notificationsUnreadAria": "通知 (有未读)"
       },
       "titles": {
         "practiceDetail": "训练记录详情",
@@ -28,7 +33,9 @@
         "teamSettings": "团队设置",
         "teamAnnouncements": "公告",
         "teamRankings": "排名",
-        "teamMemberGoals": "成员目标"
+        "teamMemberGoals": "成员目标",
+        "notifications": "通知",
+        "todo": "待办"
       }
     }
   },
@@ -5217,6 +5224,31 @@
       "announcementNotFound": "未找到该公告。",
       "bulkRegisterPracticeFailed": "练习登记失败。",
       "bulkRegisterCompetitionFailed": "比赛登记失败。"
+    }
+  },
+  "notifications": {
+    "screen": {
+      "loading": "正在加载通知...",
+      "loadFailed": "无法加载通知",
+      "empty": "暂无新通知",
+      "feedbackWithCompetition": "{author}评论了你在{competition}的成绩",
+      "feedbackWithoutCompetition": "{author}评论了你的成绩",
+      "unknownAuthor": "团队管理员",
+      "teamAnnouncement": "{teamName}的公告",
+      "unread": "未读"
+    }
+  },
+  "todo": {
+    "screen": {
+      "loading": "正在加载待办...",
+      "loadFailed": "无法加载待办",
+      "empty": "没有待办事项",
+      "sectionAttendance": "出勤",
+      "sectionEntry": "报名",
+      "sectionRecord": "成绩",
+      "attendanceLine": "出勤未回复 ・ {teamName}",
+      "entryLine": "报名中 ・ {teamName}",
+      "recordLine": "比赛成绩未录入"
     }
   }
 }
