@@ -9,6 +9,8 @@ import { useAuth } from "@/contexts/AuthProvider";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
 import { colors, cardSurface } from "@/constants/theme";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import { fetchTimerHandoffStatus } from "@/lib/timerHandoff/api";
 import { loadCompetitionFormDraft } from "@/lib/timerHandoff/competitionFormDraft";
 import { parseCompetitionFormDraftForm } from "@/lib/timerHandoff/competitionFormDraftForm";
@@ -31,6 +33,7 @@ export const TimerResultCompetitionSelectScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
   const { supabase, user } = useAuth();
   const { t } = useTranslation();
+  const insets = useSafeInsets();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   // 確認は 1 回だけ行う (画面の再描画で、メッセージや遷移を二重に出さない)
@@ -132,7 +135,14 @@ export const TimerResultCompetitionSelectScreen: React.FC = () => {
   if (!ready) return <LoadingSpinner fullScreen />;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        // 最後の大会が下端のナビゲーションバー (Android edge-to-edge) の背後に入らないようにする
+        { paddingBottom: getSafeFooterPadding(16, insets.bottom) },
+      ]}
+    >
       <Text style={styles.heading}>{t("timerHandoff.select.heading")}</Text>
       <Pressable
         style={[styles.row, styles.newRow]}

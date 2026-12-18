@@ -20,10 +20,12 @@
  * 持つ。
  */
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, Pressable, Platform, ScrollView, Alert, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getAutoAdjustedFooterPadding } from "@/utils/safeFooterPadding";
 import { useLeaveTeamMutation } from "@apps/shared/hooks/queries/teams";
 import { getLeaveBlockReason, type LeaveGuardMember } from "@apps/shared/utils/teamLeaveGuard";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
@@ -68,6 +70,7 @@ export const TeamSettingsTab: React.FC<TeamSettingsTabProps> = ({
   onTeamUpdated,
 }) => {
   const { t } = useTranslation();
+  const insets = useSafeInsets();
   const { supabase, user } = useAuth();
   const leaveTeamMutation = useLeaveTeamMutation(supabase);
 
@@ -140,8 +143,13 @@ export const TeamSettingsTab: React.FC<TeamSettingsTabProps> = ({
 
   return (
     <ScrollView
-      style={styles.container} contentContainerStyle={styles.content}
-      // チームタブは OS のタブバーの上に出るので、末尾がタブバーに隠れないよう OS に下端の余白を足させる
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        // 最下段の「危険な操作」(脱退・削除) が Android の3ボタンナビの背後に入らないようにする
+        { paddingBottom: getAutoAdjustedFooterPadding(24, insets.bottom, Platform.OS) },
+      ]}
+      // iOS は OS に下端の余白を足させる。Android は edge-to-edge でナビゲーションバーの背後まで描かれるので、末尾に inset 分の余白を自分で足す
       contentInsetAdjustmentBehavior="automatic"
     >
       {/* チーム情報（招待コードもこのカードに内包する） */}
@@ -263,8 +271,6 @@ const styles = StyleSheet.create({
   content: {
     padding: 12,
     gap: 8,
-    // 最下段の「危険な操作」が Android の3ボタンナビ直上に張り付かないようにする
-    paddingBottom: 24,
   },
   section: {
     ...cardSurface,

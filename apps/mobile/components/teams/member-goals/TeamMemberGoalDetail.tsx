@@ -7,11 +7,13 @@
 // =============================================================================
 
 import React, { useMemo } from "react";
-import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, Pressable, Platform, StyleSheet, ActivityIndicator } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getAutoAdjustedFooterPadding } from "@/utils/safeFooterPadding";
 import { localizedStyleName } from "@/utils/styleName";
 import { StyleAPI } from "@apps/shared/api/styles";
 import { styleKeys } from "@apps/shared/hooks/queries/keys";
@@ -37,6 +39,7 @@ const SECTION_ORDER: readonly SectionKey[] = ["upcoming", "noCompetition"];
 
 export const TeamMemberGoalDetail: React.FC<TeamMemberGoalDetailProps> = ({ teamId, memberId }) => {
   const { t } = useTranslation();
+  const insets = useSafeInsets();
   const { supabase } = useAuth();
 
   // 一覧と同じキーなので、一覧で取得済みならキャッシュをそのまま使う (取り直さない)
@@ -125,7 +128,11 @@ export const TeamMemberGoalDetail: React.FC<TeamMemberGoalDetailProps> = ({ team
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: getAutoAdjustedFooterPadding(32, insets.bottom, Platform.OS) },
+      ]}
+      // iOS は OS に下端の余白を足させる。Android は edge-to-edge でナビゲーションバーの背後まで描かれるので、末尾に inset 分の余白を自分で足す
       contentInsetAdjustmentBehavior="automatic"
     >
       <Text style={styles.note}>{t("teamMemberGoals.snapshotNote")}</Text>
@@ -138,7 +145,7 @@ export const TeamMemberGoalDetail: React.FC<TeamMemberGoalDetailProps> = ({ team
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { padding: 16, gap: 12, paddingBottom: 32 },
+  content: { padding: 16, gap: 12 },
   hint: { fontSize: 13, color: "#6B7280", textAlign: "center" },
   center: { alignItems: "center", padding: 24, gap: 12 },
   errorText: { fontSize: 14, color: "#DC2626", textAlign: "center", lineHeight: 20 },

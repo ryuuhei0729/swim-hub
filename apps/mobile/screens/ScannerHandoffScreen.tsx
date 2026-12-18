@@ -7,6 +7,8 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useIsGuardian } from "@/hooks/useIsGuardian";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import { useUserQuery } from "@apps/shared/hooks/queries/user";
 import {
   pickOwnSwimmer,
@@ -57,6 +59,8 @@ interface PracticeRow {
  */
 export const ScannerHandoffScreen: React.FC = () => {
   const sideInsets = useSafeAreaInsets();
+  // 下端は Android の3ボタンナビで live の inset が 0 になる端末があるので、下限を補った値を使う
+  const { bottom: bottomInset } = useSafeInsets();
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavProps>();
   const { handoffId } = route.params;
@@ -348,7 +352,12 @@ export const ScannerHandoffScreen: React.FC = () => {
       contentContainerStyle={[
         styles.content,
         // Duo (閉じた状態) の右端の縦のステータスバー・戻るボタンの下まで伸びないよう、左右の safe area の内側に置く
-        { paddingLeft: 16 + sideInsets.left, paddingRight: 16 + sideInsets.right },
+        {
+          paddingLeft: 16 + sideInsets.left,
+          paddingRight: 16 + sideInsets.right,
+          // 末尾の「新規作成」「変更」が下端のナビゲーションバー (Android edge-to-edge) の背後に入らないようにする
+          paddingBottom: getSafeFooterPadding(16, bottomInset),
+        },
       ]}
     >
       {/* 要約 */}
