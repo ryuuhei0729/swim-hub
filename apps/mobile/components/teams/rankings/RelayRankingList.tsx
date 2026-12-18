@@ -22,6 +22,7 @@ import {
   Text,
   Pressable,
   FlatList,
+  Platform,
   StyleSheet,
   type ListRenderItemInfo,
 } from "react-native";
@@ -33,6 +34,8 @@ import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { calcCumulativeTimes } from "@apps/shared/utils/relayEvents";
 import { toStyleCode } from "@apps/shared/utils/swimStyles";
 import { useDateLocale } from "@/hooks/useDateLocale";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getAutoAdjustedFooterPadding, getSafeFooterPadding } from "@/utils/safeFooterPadding";
 import {
   RANK_BADGE_WIDTH,
   ROW_BOTTOM_LINE_INDENT,
@@ -231,6 +234,7 @@ export interface RelayRankingListProps {
  */
 export const RelayRankingList: React.FC<RelayRankingListProps> = ({ rows, emptyVariant }) => {
   const { t } = useTranslation();
+  const insets = useSafeInsets();
   const dateLocale = useDateLocale();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
@@ -355,19 +359,28 @@ export const RelayRankingList: React.FC<RelayRankingListProps> = ({ rows, emptyV
   return (
     <View style={styles.container}>
       <FlatList
-        // チームタブは OS のタブバーの上に出るので、末尾がタブバーに隠れないよう OS に下端の余白を足させる
+        // iOS は OS に下端の余白を足させる。Android は edge-to-edge でナビゲーションバーの背後まで
+        // 描かれるので、「もっと見る」が無いときはリスト末尾に inset 分の余白を自分で足す
         contentInsetAdjustmentBehavior="automatic"
         data={visibleRows}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          {
+            paddingBottom: hasMore
+              ? LIST_PADDING
+              : getAutoAdjustedFooterPadding(LIST_PADDING, insets.bottom, Platform.OS),
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       />
       {/* 「さらに表示」は FlatList の ListFooterComponent ではなく兄弟として置く
           (個人種目版と同じ。リストの末尾までスクロールしなくても追加できる) */}
       {hasMore && (
         <Pressable
-          style={styles.showMoreButton}
+          // 画面の最下端に置かれるので、下端の safe area (Android のナビゲーションバー・iOS のホームインジケータ) の上に出す
+          style={[styles.showMoreButton, { marginBottom: getSafeFooterPadding(12, insets.bottom) }]}
           onPress={handleShowMore}
           accessibilityRole="button"
           accessibilityLabel={t("teams.ranking.showMore")}
@@ -379,12 +392,15 @@ export const RelayRankingList: React.FC<RelayRankingListProps> = ({ rows, emptyV
   );
 };
 
+/** リストの上下左右の余白 */
+const LIST_PADDING = 12;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
   listContent: {
-    padding: 12,
+    padding: LIST_PADDING,
     gap: 8,
   },
   emptyContainer: {
@@ -553,7 +569,6 @@ const styles = StyleSheet.create({
   },
   showMoreButton: {
     marginHorizontal: 12,
-    marginBottom: 12,
     paddingVertical: 12,
     borderRadius: 8,
     borderWidth: 1,

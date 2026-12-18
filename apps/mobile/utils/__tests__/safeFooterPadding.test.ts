@@ -20,7 +20,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getSafeFooterPadding } from "../safeFooterPadding";
+import { getAutoAdjustedFooterPadding, getSafeFooterPadding } from "../safeFooterPadding";
 
 describe("getSafeFooterPadding", () => {
   describe("有効な inset の場合", () => {
@@ -79,5 +79,27 @@ describe("getSafeFooterPadding", () => {
     it("base=0 かつ insetBottom が NaN のとき 0 を返す (フォールバック先の base が 0 でも NaN や undefined に汚染されない)", () => {
       expect(getSafeFooterPadding(0, NaN)).toBe(0);
     });
+  });
+});
+
+describe("getAutoAdjustedFooterPadding", () => {
+  it("Android では inset(48) が base(16) を上回るとき inset を採用する (3ボタンナビ)", () => {
+    expect(getAutoAdjustedFooterPadding(16, 48, "android")).toBe(48);
+  });
+
+  it("Android でも inset(0) が base(24) を下回るときは base を維持する (ジェスチャーナビ)", () => {
+    expect(getAutoAdjustedFooterPadding(24, 0, "android")).toBe(24);
+  });
+
+  it("Android で inset が NaN のときは base にフォールバックする", () => {
+    expect(getAutoAdjustedFooterPadding(12, NaN, "android")).toBe(12);
+  });
+
+  it("iOS では inset(34) があっても base(12) のまま (OS が contentInset に足すので二重にしない)", () => {
+    expect(getAutoAdjustedFooterPadding(12, 34, "ios")).toBe(12);
+  });
+
+  it("web でも base のまま", () => {
+    expect(getAutoAdjustedFooterPadding(32, 48, "web")).toBe(32);
   });
 });

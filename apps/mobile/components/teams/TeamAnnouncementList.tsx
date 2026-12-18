@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, ScrollView } from "react-native";
+import { View, Text, Pressable, Platform, StyleSheet, ActivityIndicator, ScrollView } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "@apps/shared/utils/date";
 import { useDateLocale } from "@/hooks/useDateLocale";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getAutoAdjustedFooterPadding } from "@/utils/safeFooterPadding";
 import type { TeamAnnouncement } from "@swim-hub/shared/types";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
@@ -42,6 +44,7 @@ export const TeamAnnouncementList: React.FC<TeamAnnouncementListProps> = ({
   deletingId = null,
 }) => {
   const { t } = useTranslation();
+  const insets = useSafeInsets();
   const locale = useDateLocale();
   // 全文を表示するお知らせ。閉じるアニメーション中も中身を残すため、開閉フラグと分けて持つ
   const [detailAnnouncement, setDetailAnnouncement] = useState<TeamAnnouncement | null>(null);
@@ -92,7 +95,8 @@ export const TeamAnnouncementList: React.FC<TeamAnnouncementListProps> = ({
       {/* お知らせ一覧 */}
       {announcements.length > 0 ? (
         <FlashList
-          // チームタブは OS のタブバーの上に出るので、末尾がタブバーに隠れないよう OS に下端の余白を足させる
+          // iOS は OS に下端の余白を足させる。Android は edge-to-edge でナビゲーションバーの背後まで
+          // 描かれるので、末尾に inset 分の余白を自分で足す (contentContainerStyle)
           contentInsetAdjustmentBehavior="automatic"
           data={announcements}
           keyExtractor={(item) => item.id}
@@ -177,7 +181,10 @@ export const TeamAnnouncementList: React.FC<TeamAnnouncementListProps> = ({
               </View>
             );
           }}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={{
+            ...styles.listContent,
+            paddingBottom: getAutoAdjustedFooterPadding(16, insets.bottom, Platform.OS),
+          }}
         />
       ) : (
         <View style={styles.emptyContainer}>

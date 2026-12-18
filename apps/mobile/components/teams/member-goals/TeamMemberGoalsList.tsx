@@ -10,7 +10,7 @@
 // =============================================================================
 
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, Pressable, StyleSheet } from "react-native";
+import { View, Text, TextInput, ScrollView, Pressable, Platform, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
@@ -22,6 +22,8 @@ import {
 } from "@apps/shared/utils/teamMemberGoalSummary";
 import type { TeamMembershipWithUser } from "@swim-hub/shared/types";
 import { colors } from "@/constants/theme";
+import { useSafeInsets } from "@/hooks/useSafeInsets";
+import { getAutoAdjustedFooterPadding } from "@/utils/safeFooterPadding";
 
 export interface TeamMemberGoalsListProps {
   teamId: string;
@@ -44,6 +46,7 @@ export const TeamMemberGoalsList: React.FC<TeamMemberGoalsListProps> = ({
   onSelect,
 }) => {
   const { t } = useTranslation();
+  const insets = useSafeInsets();
   const { supabase } = useAuth();
   const [query, setQuery] = useState("");
 
@@ -99,7 +102,11 @@ export const TeamMemberGoalsList: React.FC<TeamMemberGoalsListProps> = ({
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: getAutoAdjustedFooterPadding(32, insets.bottom, Platform.OS) },
+      ]}
+      // iOS は OS に下端の余白を足させる。Android は edge-to-edge でナビゲーションバーの背後まで描かれるので、末尾に inset 分の余白を自分で足す
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
     >
@@ -168,7 +175,7 @@ export const TeamMemberGoalsList: React.FC<TeamMemberGoalsListProps> = ({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { padding: 16, gap: 10, paddingBottom: 32 },
+  content: { padding: 16, gap: 10 },
   center: { alignItems: "center", padding: 24 },
   hint: { fontSize: 13, color: colors.textSecondary, textAlign: "center", paddingVertical: 16 },
   note: { fontSize: 12, color: colors.textSecondary },
