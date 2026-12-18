@@ -13,7 +13,6 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { cardSurface } from "@/constants/theme";
-import { CarouselNavContext } from "./DashboardCardFooter";
 
 interface DashboardCardCarouselProps {
   /**
@@ -55,16 +54,10 @@ const getSnapOffsets = (width: number, count: number): number[] => {
 };
 
 /**
- * ‹ ● › をカードの右下に重ねる位置。カードの外枠 (1) + カードの余白 (padding 14) の内側で、
- * カードの一番下の行 (DashboardCardFooter) と同じ高さになる。
- * NextCompetitionCard・LastPracticeCard の styles.card (padding・枠・marginHorizontal) を変えたらここも合わせる
- */
-const NAV_INSET = 15;
-
-/**
  * ホームのカードを横に並べ、1枚ずつスワイプで切り替える。
- * 隣のカードを端に少し覗かせてスワイプできることを示す。スワイプに加えて、カードの右下に重ねた
- * ‹ › とドットでも切り替えられる (web と同じ。カードは DashboardCardFooter でその分の行を空けておく)。
+ * 隣のカードを端に少し覗かせてスワイプできることを示す。スワイプに加えて、カードの下 (カードの外) に置いた
+ * ‹ › とドットでも切り替えられる (2026-12-18 ユーザー指定。12-08 にカードの右下へ重ねたものを外へ戻した。
+ * web はカードの中のまま)。
  * カードが1枚だけならカルーセルにせず、そのまま出す。
  * 各ページの高さは一番高いカードに揃う (横スクロールの中身は行方向で、ページが縦に伸びる)。
  */
@@ -156,57 +149,49 @@ const CarouselPager: React.FC<{ cards: React.ReactElement[]; initialIndex: numbe
             key={card.key ?? i}
             style={[styles.page, { width: pageWidth }, i > 0 && { marginLeft: -CARD_MARGIN }]}
           >
-            <CarouselNavContext.Provider value>{card}</CarouselNavContext.Provider>
-            {/* ‹ ● › は各カードの右下に重ね、カードと一緒に動かす (止まる位置でカードの右端が変わるため)。
-                各カードのナビはそのカード自身の位置 (i) を示す。今のカード以外のナビは隠して押せなくし、
-                読み上げからも外す (隣に覗くカードの右下に、押しても何も起きない ‹ › が見えてしまうため) */}
-            <View
-              style={[styles.nav, { right: CARD_MARGIN + NAV_INSET }, i !== index && styles.navHidden]}
-              pointerEvents={i === index ? "box-none" : "none"}
-              accessibilityElementsHidden={i !== index}
-              importantForAccessibility={i === index ? "auto" : "no-hide-descendants"}
-              testID={i === index ? "dashboard-card-carousel-nav" : undefined}
-            >
-              <Pressable
-                onPress={() => goTo(i - 1)}
-                disabled={i === 0}
-                accessibilityRole="button"
-                accessibilityLabel={t("dashboard.cardCarousel.previous")}
-                accessibilityState={{ disabled: i === 0 }}
-                style={[styles.arrow, i === 0 && styles.arrowDisabled]}
-                hitSlop={8}
-              >
-                <Feather name="chevron-left" size={14} color="#6B7280" />
-              </Pressable>
-              {cards.map((dotCard, j) => (
-                <Pressable
-                  key={dotCard.key ?? j}
-                  onPress={() => goTo(j)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("dashboard.cardCarousel.goTo", { index: j + 1 })}
-                  accessibilityState={{ selected: j === i }}
-                  // 見た目は小さい点のまま、押せる範囲を広げる
-                  style={styles.dotButton}
-                  hitSlop={{ top: 8, bottom: 8 }}
-                >
-                  <View style={[styles.dot, j === i && styles.dotActive]} />
-                </Pressable>
-              ))}
-              <Pressable
-                onPress={() => goTo(i + 1)}
-                disabled={i === cards.length - 1}
-                accessibilityRole="button"
-                accessibilityLabel={t("dashboard.cardCarousel.next")}
-                accessibilityState={{ disabled: i === cards.length - 1 }}
-                style={[styles.arrow, i === cards.length - 1 && styles.arrowDisabled]}
-                hitSlop={8}
-              >
-                <Feather name="chevron-right" size={14} color="#6B7280" />
-              </Pressable>
-            </View>
+            {card}
           </View>
         ))}
       </ScrollView>
+      {/* ‹ ● › はカードの外、カルーセルの下の中央に1つだけ置き、今のカード (index) を示す */}
+      <View style={styles.nav} testID="dashboard-card-carousel-nav">
+        <Pressable
+          onPress={() => goTo(index - 1)}
+          disabled={index === 0}
+          accessibilityRole="button"
+          accessibilityLabel={t("dashboard.cardCarousel.previous")}
+          accessibilityState={{ disabled: index === 0 }}
+          style={[styles.arrow, index === 0 && styles.arrowDisabled]}
+          hitSlop={8}
+        >
+          <Feather name="chevron-left" size={14} color="#6B7280" />
+        </Pressable>
+        {cards.map((dotCard, j) => (
+          <Pressable
+            key={dotCard.key ?? j}
+            onPress={() => goTo(j)}
+            accessibilityRole="button"
+            accessibilityLabel={t("dashboard.cardCarousel.goTo", { index: j + 1 })}
+            accessibilityState={{ selected: j === index }}
+            // 見た目は小さい点のまま、押せる範囲を広げる
+            style={styles.dotButton}
+            hitSlop={{ top: 8, bottom: 8 }}
+          >
+            <View style={[styles.dot, j === index && styles.dotActive]} />
+          </Pressable>
+        ))}
+        <Pressable
+          onPress={() => goTo(index + 1)}
+          disabled={index === cards.length - 1}
+          accessibilityRole="button"
+          accessibilityLabel={t("dashboard.cardCarousel.next")}
+          accessibilityState={{ disabled: index === cards.length - 1 }}
+          style={[styles.arrow, index === cards.length - 1 && styles.arrowDisabled]}
+          hitSlop={8}
+        >
+          <Feather name="chevron-right" size={14} color="#6B7280" />
+        </Pressable>
+      </View>
     </View>
   );
 };
@@ -215,7 +200,7 @@ const styles = StyleSheet.create({
   placeholder: {
     ...cardSurface,
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 4,
     // 次の大会 (エントリー2種目) のカードとほぼ同じ高さ。出たときに下の内容がずれにくい
     minHeight: 160,
     alignItems: "center",
@@ -225,15 +210,12 @@ const styles = StyleSheet.create({
     flexDirection: "column",
   },
   nav: {
-    position: "absolute",
-    bottom: NAV_INSET,
+    marginTop: 8,
     height: 24,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 2,
-  },
-  navHidden: {
-    opacity: 0,
   },
   arrow: {
     borderWidth: 1,

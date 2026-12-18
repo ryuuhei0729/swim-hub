@@ -648,12 +648,15 @@ const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
   },
+  // 上はヘッダーの下の余白 (8) + 最初のカードの marginTop (4) だけにする (2026-12-18 ユーザー指定で詰めた)
   scrollContent: {
-    paddingTop: 8,
+    paddingTop: 0,
     paddingBottom: 16,
   },
+  // 次の大会・前回の練習のカードは marginTop: 12 を持つが、ホームの先頭ではヘッダーに寄せて 4 にする
   carouselCard: {
     flex: 1,
+    marginTop: 4,
   },
   // FocusPointCard は外側の余白を持たないので、ホームの他のカードと同じ余白をここで付ける
   focusPointCard: {

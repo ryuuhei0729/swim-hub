@@ -68,7 +68,7 @@ export const LastPracticeCard: React.FC<LastPracticeCardProps> = ({
           <MenuRow key={row.logId} row={row} />
         ))}
       </View>
-      {/* 「他 N 件」は一番下の行の左。カルーセルの中では右に ‹ ● › が重なる */}
+      {/* 「他 N 件」は一番下の行の左 */}
       <DashboardCardFooter style={styles.footerDivider}>
         {hiddenCount > 0 && (
           <DashboardCardFooterText testID="last-practice-more">

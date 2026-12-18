@@ -75,7 +75,6 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
     return (
       <View style={[styles.card, styles.loading, style]} testID="next-competition-loading">
         <ActivityIndicator color="#2563EB" />
-        <DashboardCardFooter />
       </View>
     );
   }
@@ -85,7 +84,6 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
       <View style={[styles.card, style]}>
         <Text style={styles.kicker}>{t("dashboard.nextCompetition.title")}</Text>
         <Text style={styles.errorText}>{t("dashboard.nextCompetition.loadError")}</Text>
-        <DashboardCardFooter />
       </View>
     );
   }
@@ -126,7 +124,6 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
             )}
           </View>
         </View>
-        <DashboardCardFooter />
       </View>
     );
   }
@@ -270,7 +267,7 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
           ))}
         </>
       )}
-      {/* 「他 N 種目」は一番下の行の左。カルーセルの中では右に ‹ ● › が重なる。
+      {/* 「他 N 種目」は一番下の行の左。
           ボタンにはせず、カードを押して開くその大会日の詳細で全種目を見る。
           mobile の種目の行は上にだけ線を引くので、表の下端の線としてフッターに線を付ける (web は各行の下に線がある) */}
       <DashboardCardFooter style={state === "entries" && styles.footerDivider}>
