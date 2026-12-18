@@ -12,6 +12,7 @@ import { useDateLocale } from "@/hooks/useDateLocale";
 import { formatTime } from "@/utils/formatters";
 import { getRecordDate, type EventHistory, type PoolFilter } from "@/utils/recordList";
 import { PoolBadge } from "./PoolBadge";
+import { RECORD_LIST_SIDE_MARGIN } from "./recordListLayout";
 
 /**
  * 種目を選んだときの絞り込み: 水路の切り替え (全て / 短水路 / 長水路) と、右に「引き継ぎ」のチェック。
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: RECORD_LIST_SIDE_MARGIN,
     paddingTop: 8,
     paddingBottom: 2,
   },
@@ -208,7 +209,8 @@ const styles = StyleSheet.create({
   card: {
     ...cardSurface,
     borderRadius: 14,
-    marginHorizontal: 16,
+    // 下に並ぶ記録の一覧と左右の端をそろえる
+    marginHorizontal: RECORD_LIST_SIDE_MARGIN,
     marginTop: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,

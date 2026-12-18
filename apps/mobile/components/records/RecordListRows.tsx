@@ -16,6 +16,7 @@ import {
 import { RecordFeedbackCountBadge } from "@/components/record-feedback/RecordFeedbackCountBadge";
 import BestTimeBadge from "./BestTimeBadge";
 import { PoolBadge } from "./PoolBadge";
+import { RECORD_LIST_SIDE_MARGIN } from "./recordListLayout";
 
 /** FB の件数 (チーム記録のみ)。記録 id ごと */
 export type FeedbackSummaries = Record<string, { count: number; unreadCount: number }> | undefined;
@@ -139,7 +140,14 @@ export const CompetitionRow: React.FC<CompetitionRowProps> = React.memo(function
   const { t } = useTranslation();
   const title = competitionTitle(group, t);
   return (
-    <View style={[listSegmentStyle(isFirstInMonth, isLastInMonth), dateListStyles.row]}>
+    <View
+      style={[
+        listSegmentStyle(isFirstInMonth, isLastInMonth),
+        styles.segment,
+        dateListStyles.row,
+        styles.row,
+      ]}
+    >
       <ListDateColumn date={group.date} />
       <View style={dateListStyles.body}>
         {group.records.map((record, index) => (
@@ -182,7 +190,11 @@ interface EventRecordRowProps {
   onRecordPress: (record: RecordWithDetails) => void;
 }
 
-/** 種目を選んだときの 1 行: 日付 / 大会名と水路の印 / タイム (リレーは R) / ベスト差 */
+/**
+ * 種目を選んだときの 1 行: 日付 / 大会名 / 水路の印 / タイム (リレーは R) / ベスト差。
+ * 水路・タイム・ベスト差は最小の幅を決めた列にして、大会名の長さやベスト差の文字数で縦がずれないようにする
+ * (幅を超えるのは 1500m のタイム・分の表記のベスト差・リレーの R だけ)
+ */
 export const EventRecordRow: React.FC<EventRecordRowProps> = React.memo(function EventRecordRow({
   record,
   isFirst,
@@ -194,23 +206,23 @@ export const EventRecordRow: React.FC<EventRecordRowProps> = React.memo(function
     ? record.competition.title || t("competition.client.competitionFallback")
     : `(${t("competition.client.bulkInputLabel")})`;
   return (
-    <View style={listSegmentStyle(isFirst, isLast)}>
+    <View style={[listSegmentStyle(isFirst, isLast), styles.segment]}>
       <Pressable
         onPress={() => onRecordPress(record)}
         accessibilityRole="button"
         accessibilityLabel={`${name} ${formatTime(record.time)}${record.is_relaying ? " R" : ""}`}
         style={({ pressed }) =>
           pressed
-            ? [dateListStyles.row, styles.eventRow, dateListStyles.pressed]
-            : [dateListStyles.row, styles.eventRow]
+            ? [dateListStyles.row, styles.row, styles.eventRow, dateListStyles.pressed]
+            : [dateListStyles.row, styles.row, styles.eventRow]
         }
       >
         <ListDateColumn date={getRecordDate(record)} withMonth />
-        <View style={styles.eventRowName}>
-          <Text style={styles.eventRowNameText} numberOfLines={1}>
-            {name}
-          </Text>
-          <PoolBadge poolType={record.pool_type} />
+        <Text style={styles.eventRowName} numberOfLines={1}>
+          {name}
+        </Text>
+        <View style={styles.poolCell}>
+          <PoolBadge poolType={record.pool_type} style={styles.poolCellBadge} />
         </View>
         <RecordTime record={record} />
         <BestBadgeCell record={record} />
@@ -218,6 +230,12 @@ export const EventRecordRow: React.FC<EventRecordRowProps> = React.memo(function
     </View>
   );
 });
+
+/**
+ * ベスト差の列の最小の幅。compact の「Best+15.56」(約 70.5) まで収まる (2026-12-18 reviewer が SF の幅で測り、iPhone でも確認)。
+ * 「Best+5x.xx」の一部は 1pt 未満、分の表記の差 (「Best+1:00.00」約 81) は大きくはみ出し、その行だけ列が広がる
+ */
+const BADGE_COLUMN_WIDTH = 72;
 
 const styles = StyleSheet.create({
   titleRow: {
@@ -251,7 +269,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#1F2937",
   },
+  // 右寄せの数字で列の右端をそろえる。幅を決めておき、左隣の水路の列も縦にそろえる
+  // (「9:59.99」まで収まる幅。1500m の「15:00.00」やリレーの R はこの幅を少し超えて押し出す)
   time: {
+    minWidth: 72,
     fontSize: 16,
     fontWeight: "700",
     color: colors.textPrimary,
@@ -263,20 +284,30 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#DC2626",
   },
+  // ベスト差の列。「Best+0.58」も「初」も同じ幅の中で中央に置き、文字数でタイムが動かないようにする
+  // (幅を超えるラベルは折り返さず、その行だけ列が広がる。幅の目安は BADGE_COLUMN_WIDTH)
   badgeCell: {
-    minWidth: 64,
-    alignItems: "flex-end",
+    minWidth: BADGE_COLUMN_WIDTH,
+    alignItems: "center",
   },
   entered: {
     fontSize: 12,
     color: colors.textSecondary,
   },
   enterRecord: {
-    minWidth: 64,
+    minWidth: BADGE_COLUMN_WIDTH,
     textAlign: "right",
     fontSize: 12,
     fontWeight: "700",
     color: colors.primary,
+  },
+  segment: {
+    marginHorizontal: RECORD_LIST_SIDE_MARGIN,
+  },
+  row: {
+    gap: 8,
+    paddingLeft: 4,
+    paddingRight: 8,
   },
   eventRow: {
     alignItems: "center",
@@ -284,13 +315,14 @@ const styles = StyleSheet.create({
   eventRowName: {
     flex: 1,
     minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  eventRowNameText: {
-    flexShrink: 1,
     fontSize: 13,
     color: "#374151",
+  },
+  // 水路の列。「短水路」「長水路」を省略せずに出し、印の幅をそろえる (英語などで長い言語は列が少し広がる)
+  poolCell: {
+    minWidth: 48,
+  },
+  poolCellBadge: {
+    paddingHorizontal: 4,
   },
 });
