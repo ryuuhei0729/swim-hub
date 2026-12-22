@@ -3464,7 +3464,7 @@
       "buttonLabel": "Nach WA-Punkten vergleichen",
       "headerButtonLabel": "WA-Punkte",
       "infoAriaLabel": "Was sind WA-Punkte?",
-      "infoTooltip": "WA-Punkte sind das offizielle Punktesystem von World Aquatics. Eine Basiszeit auf Weltrekordniveau entspricht 1000 Punkten und wird als „1000 × (Basiszeit ÷ Zeit)³“ berechnet. So lässt sich die Schwimmleistung über Disziplinen und Bahnlängen hinweg vergleichen.",
+      "infoTooltip": "Mit WA-Punkten lässt sich die Schwimmleistung über Disziplinen und Bahnlängen hinweg vergleichen. Sie sind das offizielle Punktesystem von World Aquatics: Eine Basiszeit auf Weltrekordniveau entspricht 1000 Punkten; die Punkte werden als „1000 × (Basiszeit ÷ Zeit)³“ berechnet.",
       "modalTitle": "Nach WA-Punkten vergleichen",
       "rankLabel": "Rang",
       "pointsLabel": "WA-Punkte",

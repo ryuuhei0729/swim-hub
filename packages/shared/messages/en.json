@@ -3458,7 +3458,7 @@
       "buttonLabel": "Compare by WA Points",
       "headerButtonLabel": "WA Points",
       "infoAriaLabel": "What are WA Points?",
-      "infoTooltip": "WA Points is World Aquatics' official points system. A world-record-level base time scores 1000 points, calculated as \"1000×(base time ÷ your time)³\", so performances can be compared across events and courses.",
+      "infoTooltip": "WA Points let you compare performances across events and courses. They are World Aquatics' official points system: a world-record-level base time scores 1000 points, and points are calculated as \"1000×(base time ÷ your time)³\".",
       "modalTitle": "Compare by WA Points",
       "rankLabel": "Rank",
       "pointsLabel": "WA Points",
