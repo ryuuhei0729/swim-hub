@@ -52,7 +52,7 @@ export const LastPracticeCard: React.FC<LastPracticeCardProps> = ({
 
   return (
     <Pressable
-      style={[styles.card, style]}
+      style={[styles.card, visibleRows.length > 0 && styles.cardWithRows, style]}
       onPress={() => onOpenDay(practice.date)}
       accessibilityRole="button"
       accessibilityLabel={t("dashboard.lastPractice.openDay", { date })}
@@ -142,6 +142,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 12,
     padding: 14,
+  },
+  // メニューの行があるときの下端。次の大会のカードとそろえ、最後の行 (paddingVertical 8) と
+  // フッターが下の余白を持つので、カードの余白は最小にする (2026-12-22 ユーザー指定)
+  cardWithRows: {
+    paddingBottom: 2,
   },
   kicker: {
     fontSize: 12,

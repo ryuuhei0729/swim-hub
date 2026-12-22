@@ -92,7 +92,10 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
 
   if (state === "none" || !data) {
     return (
-      <View style={[styles.card, style]} testID="next-competition-none">
+      <View
+        style={[styles.card, styles.cardCompactBottom, style]}
+        testID="next-competition-none"
+      >
         <Text style={styles.kicker}>{t("dashboard.nextCompetition.title")}</Text>
         {/* 予定なしのときも、エントリー2種目のカードより高くしない (2026-11-28 ユーザー指定)。
             アイコンは出さず、説明は2行まで、ボタンは横に並べる */}
@@ -148,7 +151,11 @@ export const NextCompetitionCard: React.FC<NextCompetitionCardProps> = ({ hasTea
     // accessible={false}: カード全体を1つの読み上げ要素にすると、中のボタンが VoiceOver から
     // 個別に選べなくなる (iOS は accessible な要素の子を読み上げツリーから外す) ため
     <Pressable
-      style={[styles.card, style]}
+      style={[
+        styles.card,
+        state === "entries" ? styles.cardWithRows : styles.cardCompactBottom,
+        style,
+      ]}
       testID={`next-competition-${state}`}
       onPress={() => onOpenDay(competition.date)}
       accessible={false}
@@ -325,6 +332,15 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 12,
     padding: 14,
+  },
+  // 下の余白は詰める (2026-12-22 ユーザー指定「下方向の padding マジで少なくしていい」)。
+  // 種目の行が並ぶときは、最後の行 (paddingVertical 9) とフッターが下の余白を持つので最小にする
+  cardWithRows: {
+    paddingBottom: 2,
+  },
+  // エントリー未登録の点線の枠・大会なしのボタンが一番下に来るときは、角の丸みに付かない程度だけ空ける
+  cardCompactBottom: {
+    paddingBottom: 6,
   },
   loading: {
     minHeight: 120,
