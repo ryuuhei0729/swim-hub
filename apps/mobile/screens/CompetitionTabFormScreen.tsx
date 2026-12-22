@@ -3204,19 +3204,22 @@ export const CompetitionTabFormScreen: React.FC = () => {
                     )}
                   </View>
 
-                  {/* SwimHub Timer で計測 (#53): 下書きを保存して timer を開き、戻ったらこの行に反映する */}
-                  <Pressable
-                    style={[styles.timerMeasureButton, isSaving && styles.buttonDisabled]}
-                    onPress={() => void handleMeasureWithTimer(record)}
-                    disabled={isSaving}
-                    accessibilityRole="button"
-                    testID={`record-timer-measure-${index + 1}`}
-                  >
-                    <Ionicons name="stopwatch-outline" size={16} color="#2563EB" />
-                    <Text style={styles.timerMeasureButtonText}>
-                      {t("timerHandoff.form.measureButton")}
-                    </Text>
-                  </Pressable>
+                  {/* SwimHub Timer で計測 (#53): 下書きを保存して timer を開き、戻ったらこの行に反映する。
+                      Android は timer が未公開で開けないので、公開するまでボタンを出さない */}
+                  {Platform.OS !== "android" && (
+                    <Pressable
+                      style={[styles.timerMeasureButton, isSaving && styles.buttonDisabled]}
+                      onPress={() => void handleMeasureWithTimer(record)}
+                      disabled={isSaving}
+                      accessibilityRole="button"
+                      testID={`record-timer-measure-${index + 1}`}
+                    >
+                      <Ionicons name="stopwatch-outline" size={16} color="#2563EB" />
+                      <Text style={styles.timerMeasureButtonText}>
+                        {t("timerHandoff.form.measureButton")}
+                      </Text>
+                    </Pressable>
+                  )}
 
                   {/* タイム + 反応時間 */}
                   <View style={styles.timeReactionRow}>

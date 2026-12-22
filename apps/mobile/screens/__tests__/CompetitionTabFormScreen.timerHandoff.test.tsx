@@ -14,6 +14,7 @@
 import "./competitionTabFormScreenHarness";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React from "react";
+import { Platform } from "react-native";
 import { act, configure, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ja from "@apps/shared/messages/ja.json";
@@ -802,6 +803,34 @@ describe("指摘 5: 再起動時の問いかけから復元したフォームに
     expect((restored.getByPlaceholderText(memoPlaceholder()) as HTMLInputElement).value).toBe(
       "予選メモ\nラスト失速\n25m: 浮き上がり良",
     );
+  });
+});
+
+describe("Android では計測ボタンを出さない (timer が未公開)", () => {
+  beforeEach(() => setAuth({ subscription: PREMIUM_SUBSCRIPTION }));
+
+  it("Android: 記録の行に計測ボタンが無い", async () => {
+    const replaced = vi.spyOn(Platform, "OS", "get").mockReturnValue("android");
+    try {
+      existingCompetitionParams();
+      const utils = renderScreen();
+      await waitFor(() => expect((utils.getByTestId("record-time-1") as HTMLInputElement).value).toBe("29.00"));
+      expect(utils.queryByTestId("record-timer-measure-1")).toBeNull();
+    } finally {
+      replaced.mockRestore();
+    }
+  });
+
+  it("iOS: 記録の行に計測ボタンがある (上のテストの対)", async () => {
+    const replaced = vi.spyOn(Platform, "OS", "get").mockReturnValue("ios");
+    try {
+      existingCompetitionParams();
+      const utils = renderScreen();
+      await waitFor(() => expect((utils.getByTestId("record-time-1") as HTMLInputElement).value).toBe("29.00"));
+      expect(utils.getByTestId("record-timer-measure-1")).toBeTruthy();
+    } finally {
+      replaced.mockRestore();
+    }
   });
 });
 
