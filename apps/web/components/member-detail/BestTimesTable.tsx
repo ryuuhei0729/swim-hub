@@ -235,11 +235,7 @@ export function BestTimesTable({ bestTimes, gender }: BestTimesTableProps) {
             >
               {t("waPointsToggle")}
             </button>
-            <WaPointsInfoTooltip
-              buttonTestId="member-detail-best-times-wa-points-info-button"
-              ariaLabel={t("pointsInfoAriaLabel")}
-              tooltipText={t("pointsInfo")}
-            />
+            <WaPointsInfoTooltip buttonTestId="member-detail-best-times-wa-points-info-button" />
           </div>
           <label className="flex items-center space-x-2 cursor-pointer">
             <input

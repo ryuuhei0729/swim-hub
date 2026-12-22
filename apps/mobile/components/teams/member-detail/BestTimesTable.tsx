@@ -207,11 +207,7 @@ export const BestTimesTable: React.FC<BestTimesTableProps> = ({ bestTimes, gende
                 {t("teams.mobile.bestTimesWaPointsToggle")}
               </Text>
             </Pressable>
-            <WaPointsInfoTooltip
-              testID="member-detail-best-times-wa-info"
-              ariaLabel={t("teams.memberDetail.bestTimesTable.pointsInfoAriaLabel")}
-              tooltipText={t("teams.memberDetail.bestTimesTable.pointsInfo")}
-            />
+            <WaPointsInfoTooltip testID="member-detail-best-times-wa-info" />
           </View>
           <Pressable
             style={styles.checkboxContainer}

@@ -1481,8 +1481,6 @@
         "keepEditing": "Keep editing",
         "exitByBackdrop": "Exit input mode"
       },
-      "pointsInfoAriaLabel": "How points are calculated",
-      "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses.",
       "cellDetailAria": "Show details for {event} {time}"
     },
     "error": {
@@ -3416,9 +3414,7 @@
           "relaying": "R: Relay",
           "relayingExcludedFromWaPoints": "Relay times are excluded from WA Points"
         },
-        "waPointsToggle": "Show as points",
-        "pointsInfoAriaLabel": "How points are calculated",
-        "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses."
+        "waPointsToggle": "Show as points"
       }
     },
     "attendance": {

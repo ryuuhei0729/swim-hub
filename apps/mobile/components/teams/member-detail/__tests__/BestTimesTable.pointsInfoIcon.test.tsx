@@ -1,26 +1,11 @@
 // =============================================================================
 // BestTimesTable.pointsInfoIcon.test.tsx (apps/mobile/components/teams/member-detail)
 // =============================================================================
-// QA Sprint Contract 検証 (文言変更スプリント item #4): WAポイント表示トグル横の info アイコン
-// (`member-detail-best-times-wa-info`) は、従来 `teams.waPointsCompare.infoTooltip`
-// (WA専用の説明) にフォールバックしていた。その後、算出式の一般的な説明
-// (`teams.memberDetail.bestTimesTable.pointsInfo` / `pointsInfoAriaLabel`) を明示的に渡すよう
-// 配線し直された。本ファイルはこの配線が実際に効いていることを、実際の ja.json 値を使って
-// 検証する (web 版 `apps/web/__tests__/components/member-detail/BestTimesTable.infoIcon.test.tsx`
-// の mobile 相当。web 側は無変更、mobile 側にこの観点のテストがまだ無かったため新設する)。
-//
-// ## モック方針
-// react-i18next は `apps/mobile/vitest.setup.ts` のグローバルモックが実際の ja.json を
-// 解決するため、このファイル内でのローカルモックは不要。
-// 基準を選ぶ機能 (日本記録基準・区分記録基準) は 2026-12-22 に廃止し、点数は WAポイント固定。
-//
-// Sprint Contract 検証観点:
-//   [V-PI-01] info アイコンをタップすると開くポップアップのタイトルが
-//             teams.memberDetail.bestTimesTable.pointsInfoAriaLabel と一致する
-//             (旧フォールバック teams.waPointsCompare.infoAriaLabel = "WAポイントとは" ではない)
-//   [V-PI-02] ポップアップの本文が teams.memberDetail.bestTimesTable.pointsInfo と一致する
-//             (旧フォールバック teams.waPointsCompare.infoTooltip ではない。
-//             "World Aquatics" という WA 固有の文言を含まないことも確認する)
+// 「点数化」の横の info アイコン (`member-detail-best-times-wa-info`) をタップすると、
+// WAポイントの説明 (`teams.waPointsCompare.infoAriaLabel` / `infoTooltip`。WaPointsInfoTooltip の既定) が出る。
+// 点数は WAポイント固定 (2026-12-22 に日本記録基準・区分記録基準の選択を廃止) なので、
+// 基準を問わない一般的な説明 (旧 pointsInfo) はやめて WA の説明に戻した。
+// react-i18next は `apps/mobile/vitest.setup.ts` のグローバルモックが実際の ja.json を解決する。
 // =============================================================================
 
 import React from "react";
@@ -30,10 +15,8 @@ import type { BestTime } from "@apps/shared/types/ui";
 import { BestTimesTable } from "../BestTimesTable";
 import jaMessages from "@apps/shared/messages/ja.json";
 
-const EXPECTED_ARIA_LABEL = jaMessages.teams.memberDetail.bestTimesTable.pointsInfoAriaLabel;
-const EXPECTED_TOOLTIP_TEXT = jaMessages.teams.memberDetail.bestTimesTable.pointsInfo;
-const FALLBACK_WA_ARIA_LABEL = jaMessages.teams.waPointsCompare.infoAriaLabel;
-const FALLBACK_WA_TOOLTIP_TEXT = jaMessages.teams.waPointsCompare.infoTooltip;
+const EXPECTED_ARIA_LABEL = jaMessages.teams.waPointsCompare.infoAriaLabel;
+const EXPECTED_TOOLTIP_TEXT = jaMessages.teams.waPointsCompare.infoTooltip;
 
 function getByRawTestId(container: HTMLElement, testId: string): HTMLElement {
   const el = container.querySelector(`[testid="${testId}"]`);
@@ -75,7 +58,7 @@ const buildBestTime = (overrides: Partial<BestTime> & { style: BestTime["style"]
 const FR100 = { name_jp: "100m自由形", distance: 100 };
 
 describe("BestTimesTable (member-detail) - WAポイントトグル横の info アイコン", () => {
-  it("[V-PI-01/02] info アイコンをタップすると、ポップアップのタイトル/本文が pointsInfoAriaLabel/pointsInfo と一致し、旧WA専用フォールバックではない", () => {
+  it("[V-PI-01/02] info アイコンをタップすると、ポップアップのタイトル/本文が WAポイントの説明 (teams.waPointsCompare) になる", () => {
     const bestTimes = [buildBestTime({ time: 54.97, style: FR100 })];
     const { container } = render(<BestTimesTable bestTimes={bestTimes} gender={0} />);
 
@@ -88,10 +71,6 @@ describe("BestTimesTable (member-detail) - WAポイントトグル横の info �
     expect(titleEl!.textContent).toBe(EXPECTED_ARIA_LABEL);
     expect(bodyEl!.textContent).toBe(EXPECTED_TOOLTIP_TEXT);
 
-    // 退行検出: ariaLabel/tooltipText を渡し忘れて teams.waPointsCompare.* (WA専用) に
-    // フォールバックしていないこと
-    expect(titleEl!.textContent).not.toBe(FALLBACK_WA_ARIA_LABEL);
-    expect(bodyEl!.textContent).not.toBe(FALLBACK_WA_TOOLTIP_TEXT);
-    expect(bodyEl!.textContent).not.toContain("World Aquatics");
+    expect(bodyEl!.textContent).toContain("World Aquatics");
   });
 });

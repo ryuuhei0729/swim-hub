@@ -48,9 +48,6 @@ const INFO_TEST_ID = "team-member-list-wa-info";
 const BUTTON_LABEL = jaMessages.teams.waPointsCompare.buttonLabel;
 const EXPECTED_TITLE = jaMessages.teams.waPointsCompare.infoAriaLabel;
 const EXPECTED_BODY = jaMessages.teams.waPointsCompare.infoTooltip;
-// 取り違え防止用: マイページ/メンバー詳細で使っている「点数化の一般説明」
-const MYPAGE_BODY = jaMessages.mypage.bestTimesTable.pointsInfo;
-const MEMBER_DETAIL_BODY = jaMessages.teams.memberDetail.bestTimesTable.pointsInfo;
 
 /**
  * 正のコントロール用の「確実に描画されている要素」。
@@ -108,15 +105,5 @@ describe("[V-WAI 反転] TeamMemberList から WAポイント比較ボタン + i
     // 説明本文も画面上に存在しない
     expect(screen.queryByText(EXPECTED_TITLE)).toBeNull();
     expect(screen.queryByText(EXPECTED_BODY)).toBeNull();
-  });
-
-  it("[V-WAI-03 反転] 取り違え対照: マイページ/メンバー詳細の説明文もここには現れない", () => {
-    renderList();
-
-    expect(getTitle()).toBeTruthy(); // 正のコントロール
-
-    // WA 用を消したつもりで別名前空間の説明文を残す、という取り違えが起きていないこと
-    expect(screen.queryByText(MYPAGE_BODY)).toBeNull();
-    expect(screen.queryByText(MEMBER_DETAIL_BODY)).toBeNull();
   });
 });
