@@ -213,6 +213,14 @@ vi.mock("expo-linear-gradient", () => ({
   } & Record<string, unknown>) => React.createElement("div", props, children),
 }));
 
+// react-native-svg は jsdom では読み込めない (ネイティブのモジュールを要る)。アイコン (WavesIcon など) は
+// 見た目だけなので、何も描かない部品に差し替える (個別に検証したいテストはファイル内の vi.mock で上書きする)
+vi.mock("react-native-svg", () => ({
+  default: () => null,
+  Svg: () => null,
+  Path: () => null,
+}));
+
 // 注意: @react-native-community/netinfoのモックは vitest.config.ts の resolve.alias で
 // __mocks__/@react-native-community/netinfo.ts にエイリアスされているため、ここでは不要
 

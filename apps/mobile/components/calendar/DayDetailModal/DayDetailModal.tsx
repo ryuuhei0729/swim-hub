@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { WavesIcon } from "@/components/ui/WavesIcon";
 import { format, isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@apps/shared/utils/date";
@@ -415,12 +416,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                             onClose();
                           }}
                         >
-                          <Feather
-                            name="droplet"
-                            size={28}
-                            color={chooserRecordIconColor}
-                            style={styles.addButtonCardIcon}
-                          />
+                          <View style={styles.addButtonCardIcon}>
+                            <Feather name="award" size={28} color={chooserRecordIconColor} />
+                          </View>
                           <Text style={styles.addButtonCardText}>{t("dashboard.dayDetail.addRecord")}</Text>
                         </Pressable>
                       )}
@@ -432,12 +430,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                             onClose();
                           }}
                         >
-                          <Feather
-                            name="activity"
-                            size={28}
-                            color={chooserPracticeIconColor}
-                            style={styles.addButtonCardIcon}
-                          />
+                          <View style={styles.addButtonCardIcon}>
+                            <WavesIcon size={28} color={chooserPracticeIconColor} />
+                          </View>
                           <Text style={styles.addButtonCardText}>{t("dashboard.dayDetail.addPractice")}</Text>
                         </Pressable>
                       )}
@@ -662,7 +657,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                         onClose();
                       }}
                     >
-                      <Feather name="droplet" size={20} color={chooserRecordIconColor} />
+                      <Feather name="award" size={20} color={chooserRecordIconColor} />
                       <Text
                         style={styles.addRecordButtonText}
                         numberOfLines={1}
@@ -681,7 +676,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                         onClose();
                       }}
                     >
-                      <Feather name="activity" size={20} color={chooserPracticeIconColor} />
+                      <WavesIcon size={20} color={chooserPracticeIconColor} />
                       <Text
                         style={styles.addRecordButtonText}
                         numberOfLines={1}
