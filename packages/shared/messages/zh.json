@@ -3464,7 +3464,7 @@
       "buttonLabel": "按WA积分比较",
       "headerButtonLabel": "WA比较",
       "infoAriaLabel": "什么是WA积分？",
-      "infoTooltip": "WA积分是World Aquatics（世界泳联）的官方积分制度。将世界纪录级别的基准时间设为1000分，按“1000×(基准时间÷成绩)³”计算。即使项目或泳池长度不同，也能比较游泳水平。",
+      "infoTooltip": "借助WA积分，即使项目或泳池长度不同，也能比较游泳水平。它是World Aquatics（世界泳联）的官方积分制度，将世界纪录级别的基准时间设为1000分，按“1000×(基准时间÷成绩)³”计算。",
       "modalTitle": "按WA积分比较",
       "rankLabel": "排名",
       "pointsLabel": "WA积分",

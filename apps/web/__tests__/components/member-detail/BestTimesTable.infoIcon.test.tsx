@@ -49,7 +49,7 @@ import jaMessages from "@apps/shared/messages/ja.json";
 // i アイコンは WaPointsInfoTooltip の既定の WAポイントの説明を出す
 // (このテスト更新時点でハードコード。実装の t() 呼び出し結果はコピーしていない)
 const EXPECTED_JA_TOOLTIP_TEXT =
-  "WAポイントは World Aquatics（世界水泳連盟）の公式ポイント制度です。世界記録級の基準タイムを1000点とし、「1000×(基準タイム÷記録)³」で算出します。種目やコースが異なっても泳力を比較できる指標です。";
+  "WAポイントは、種目やコースが異なっても泳力を比較できる指標です。World Aquatics（世界水泳連盟）の公式ポイント制度で、世界記録級の基準タイムを1000点とし、「1000×(基準タイム÷記録)³」で算出します。";
 const EXPECTED_JA_ARIA_LABEL = "WAポイントとは";
 
 function renderWithLocale(bestTimes: BestTime[], props: { gender?: number } = { gender: 0 }) {

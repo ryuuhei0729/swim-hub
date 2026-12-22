@@ -3464,7 +3464,7 @@
       "buttonLabel": "WAポイントで比較",
       "headerButtonLabel": "WA比較",
       "infoAriaLabel": "WAポイントとは",
-      "infoTooltip": "WAポイントは World Aquatics（世界水泳連盟）の公式ポイント制度です。世界記録級の基準タイムを1000点とし、「1000×(基準タイム÷記録)³」で算出します。種目やコースが異なっても泳力を比較できる指標です。",
+      "infoTooltip": "WAポイントは、種目やコースが異なっても泳力を比較できる指標です。World Aquatics（世界水泳連盟）の公式ポイント制度で、世界記録級の基準タイムを1000点とし、「1000×(基準タイム÷記録)³」で算出します。",
       "modalTitle": "WAポイントで比較",
       "rankLabel": "順位",
       "pointsLabel": "WAポイント",
