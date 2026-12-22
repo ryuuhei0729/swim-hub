@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthProvider";
 import BaseModal from "@/components/ui/BaseModal";
 import { useTranslations } from "next-intl";
@@ -12,7 +12,6 @@ import { AdminControls } from "@/components/member-detail/AdminControls";
 import { BestTimesTable } from "@/components/member-detail/BestTimesTable";
 import { RoleChangeModal } from "@/components/member-detail/RoleChangeModal";
 import { SwimmerStatusChangeModal } from "@/components/member-detail/SwimmerStatusChangeModal";
-import { resolveAgeCategory } from "@apps/shared/utils/domesticRecords";
 import type { MemberDetail } from "@/types/member-detail";
 
 // 型を再エクスポート（後方互換性のため）
@@ -71,13 +70,6 @@ export default function MemberDetailModal({
   const { error, isRemoving, handleRoleChange, handleSwimmerStatusChange, handleRemoveMember } =
     useMemberDetail(supabase, currentUserId, teamId, onMembershipChange);
   const { bestTimes, loading, error: bestTimesError, loadBestTimes } = useBestTimes(supabase);
-
-  // 年齢別ポイント比較用の区分。生の birthday はテーブルコンポーネントへ渡さない
-  // (必要なのは区分だけ。生年月日は gender より機微度が高い)
-  const ageCategory = useMemo(
-    () => resolveAgeCategory(displayMember?.users.birthday),
-    [displayMember?.users.birthday],
-  );
 
   // 依存配列は displayMember の user_id のみに絞る。displayMember オブジェクトへの
   // 依存だと、role/is_swimmer 変更で displayMember の参照が変わるたびに
@@ -208,11 +200,7 @@ export default function MemberDetailModal({
                 <div className="bg-gray-200 rounded-lg h-64"></div>
               </div>
             ) : bestTimes.length > 0 ? (
-              <BestTimesTable
-                bestTimes={bestTimes}
-                gender={displayMember.users.gender}
-                ageCategory={ageCategory}
-              />
+              <BestTimesTable bestTimes={bestTimes} gender={displayMember.users.gender} />
             ) : (
               <div className="text-center py-8">
                 <TrophyIcon className="h-12 w-12 text-gray-400 mx-auto mb-4" />

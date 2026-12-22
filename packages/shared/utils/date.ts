@@ -217,9 +217,7 @@ export function isCompetitionOver(
  * 3ヶ月間だけ1年ズレる。**
  *
  * ⚠️ **この判定を各所で書き直さないこと。** 同じ 4/1 基準を
- * `./domesticRecords.ts` の `resolveAgeCategory` (年齢別記録の基準日) と
- * `./rankingEventAxis.ts` の年度選択肢が読んでおり、片方だけズラすと
- * 「ランキングの今年度」と「年齢区分の基準年度」が静かに食い違う。
+ * `./rankingEventAxis.ts` の年度選択肢が読んでいる。
  *
  * `getMonth()` はローカルタイムゾーンで解釈される。この関数は「ユーザーにとっての
  * 今が何年度か」を返すものなので、ローカル解釈が正しい (UTC で判定すると

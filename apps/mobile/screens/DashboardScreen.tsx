@@ -307,7 +307,7 @@ export const DashboardScreen: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: recordKeys.bestTimes(user?.id),
       }),
-      // ベストタイム表の WA ポイント・区分記録に使う性別と生年月日
+      // ベストタイム表の WA ポイントに使う性別
       queryClient.invalidateQueries({ queryKey: userKeys.currentProfile() }),
       // チーム内フィードバックの未読 (受信ポップアップ)。ダッシュボードを表示するたびに確認する
       queryClient.invalidateQueries({ queryKey: recordFeedbackKeys.unread(user?.id) }),

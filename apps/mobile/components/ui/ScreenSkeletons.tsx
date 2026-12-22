@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
     marginTop: -4,
     paddingHorizontal: 16,
   },
-  // BestTimesTable のフッター (タイム/点数の切替 + 一括入力)
+  // BestTimesTable のフッター (タイム/WAポイントの切替 + 一括入力)
   bestTimesFooter: {
     flexDirection: "row",
     alignItems: "center",

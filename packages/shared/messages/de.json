@@ -1461,7 +1461,7 @@
       "waPointsToggle": "Als Punkte anzeigen",
       "waPointsToggleShort": "Punkte",
       "viewModeTime": "Zeit",
-      "viewModePoints": "Punkte",
+      "viewModePoints": "WA-Punkte",
       "edit": {
         "tapHint": "Tippen Sie auf ein leeres Feld, um eine Zeit einzugeben",
         "relayModeHint": "Staffelzeiten werden eingegeben",
@@ -1484,23 +1484,6 @@
         "keepEditing": "Weiter bearbeiten",
         "exitByBackdrop": "Eingabemodus beenden"
       },
-      "compareMetricLabel": "Vergleichsmaßstab",
-      "compareMetric": {
-        "wa": "WA-Punkte",
-        "nr": "Japanischer Rekord",
-        "age": "Alterskategorie-Rekord"
-      },
-      "ageCategoryLabel": "Alterskategorie",
-      "ageCategoryUnset": "Nicht festgelegt",
-      "ageCategory": {
-        "elementary": "Grundschule",
-        "juniorHigh": "Mittelschule",
-        "highSchool": "Oberschule",
-        "university": "Universität",
-        "general": "Allgemein"
-      },
-      "compareMetricInfoAriaLabel": "Was ist der Vergleichsmaßstab?",
-      "compareMetricInfo": "WA-Punkte: Offizielles Punktesystem von World Aquatics auf Basis der Weltrekorde\nJapanischer Rekord: Punktzahl im Verhältnis zum japanischen Rekord\nAlterskategorie-Rekord: Punktzahl im Verhältnis zu den Rekorden der Alterskategorien Grundschule, Mittelschule, Oberschule, Universität oder Allgemein",
       "pointsInfoAriaLabel": "Punkteberechnung",
       "pointsInfo": "Ein Ergebnis gleich dem Referenzrekord ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind.",
       "cellDetailAria": "Details zu {event} {time} anzeigen"
@@ -3440,23 +3423,6 @@
           "relayingExcludedFromWaPoints": "Staffelzeiten sind von den WA-Punkten ausgeschlossen"
         },
         "waPointsToggle": "Als Punkte anzeigen",
-        "compareMetricLabel": "Vergleichsmaßstab",
-        "compareMetric": {
-          "wa": "WA-Punkte",
-          "nr": "Japan-Rekord-Standard",
-          "age": "Alterskategorie-Standard"
-        },
-        "ageCategoryLabel": "Alterskategorie",
-        "ageCategoryUnset": "Nicht festgelegt",
-        "ageCategory": {
-          "elementary": "Grundschule",
-          "juniorHigh": "Mittelschule",
-          "highSchool": "Oberschule",
-          "university": "Universität",
-          "general": "Allgemein"
-        },
-        "compareMetricInfoAriaLabel": "Was ist der Vergleichsmaßstab?",
-        "compareMetricInfo": "WA-Punkte: Offizielles Punktesystem von World Aquatics, bewertet gegenüber Weltrekorden\nJapan-Rekord-Standard: Punktzahl gegenüber japanischen Landesrekorden\nAlterskategorie-Standard: Punktzahl gegenüber Rekorden der Alterskategorien Grundschule, Mittelschule, Oberschule, Universität oder Allgemein",
         "pointsInfoAriaLabel": "Punkteberechnung",
         "pointsInfo": "Eine Zeit, die dem Referenzrekord entspricht, ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind."
       }

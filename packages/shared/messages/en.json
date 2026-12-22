@@ -1458,7 +1458,7 @@
       "waPointsToggle": "Show as points",
       "waPointsToggleShort": "Points",
       "viewModeTime": "Time",
-      "viewModePoints": "Points",
+      "viewModePoints": "WA Points",
       "edit": {
         "tapHint": "Tap an empty cell to enter a time",
         "relayModeHint": "Entering relay times",
@@ -1481,23 +1481,6 @@
         "keepEditing": "Keep editing",
         "exitByBackdrop": "Exit input mode"
       },
-      "compareMetricLabel": "Compare by",
-      "compareMetric": {
-        "wa": "WA Points",
-        "nr": "Japan Record Standard",
-        "age": "Age Category Standard"
-      },
-      "ageCategoryLabel": "Age Category",
-      "ageCategoryUnset": "Not set",
-      "ageCategory": {
-        "elementary": "Elementary",
-        "juniorHigh": "Junior High",
-        "highSchool": "High School",
-        "university": "University",
-        "general": "Open"
-      },
-      "compareMetricInfoAriaLabel": "What are comparison metrics?",
-      "compareMetricInfo": "WA Points: World Aquatics' official points system, scored against world records\nJapan Record Standard: score against Japan national records\nAge Category Standard: score against elementary, junior high, high school, university, or open age-group records",
       "pointsInfoAriaLabel": "How points are calculated",
       "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses.",
       "cellDetailAria": "Show details for {event} {time}"
@@ -3434,23 +3417,6 @@
           "relayingExcludedFromWaPoints": "Relay times are excluded from WA Points"
         },
         "waPointsToggle": "Show as points",
-        "compareMetricLabel": "Compare by",
-        "compareMetric": {
-          "wa": "WA Points",
-          "nr": "Japan Record Standard",
-          "age": "Age Category Standard"
-        },
-        "ageCategoryLabel": "Age Category",
-        "ageCategoryUnset": "Not set",
-        "ageCategory": {
-          "elementary": "Elementary",
-          "juniorHigh": "Junior High",
-          "highSchool": "High School",
-          "university": "University",
-          "general": "Open"
-        },
-        "compareMetricInfoAriaLabel": "What are comparison metrics?",
-        "compareMetricInfo": "WA Points: World Aquatics' official points system, scored against world records\nJapan Record Standard: score against Japan national records\nAge Category Standard: score against elementary, junior high, high school, university, or open age-group records",
         "pointsInfoAriaLabel": "How points are calculated",
         "pointsInfo": "Matching the reference record scores 1000 points. Calculated as 1000×(reference time ÷ record)³, so performances can be compared across events and courses."
       }
