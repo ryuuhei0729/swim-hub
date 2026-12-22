@@ -1484,8 +1484,6 @@
         "keepEditing": "继续输入",
         "exitByBackdrop": "退出输入模式"
       },
-      "pointsInfoAriaLabel": "得分的计算方法",
-      "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。",
       "cellDetailAria": "查看 {event} {time} 的详情"
     },
     "error": {
@@ -3422,9 +3420,7 @@
           "relaying": "R：含接力",
           "relayingExcludedFromWaPoints": "接力成绩不计入WA积分"
         },
-        "waPointsToggle": "换算为得分",
-        "pointsInfoAriaLabel": "得分的计算方法",
-        "pointsInfo": "与基准纪录同成绩为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。"
+        "waPointsToggle": "换算为得分"
       }
     },
     "attendance": {

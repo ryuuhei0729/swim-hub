@@ -33,7 +33,7 @@ export interface WaPointsInfoTooltipProps {
  *
  * 文言は `teams.waPointsCompare` 名前空間 (infoAriaLabel / infoTooltip) を単一ソースとして
  * マイページ・メンバー詳細・メンバー一覧の3画面から共用する。`ariaLabel`/`tooltipText` を
- * 渡した呼び出し元 (ベストタイム表の点数化の説明アイコン等) はこのデフォルトを上書きできる。
+ * 渡した呼び出し元 (ロールの説明・タイム入力のヘルプ等) はこのデフォルトを上書きできる。
  */
 export const WaPointsInfoTooltip: React.FC<WaPointsInfoTooltipProps> = ({
   testID,

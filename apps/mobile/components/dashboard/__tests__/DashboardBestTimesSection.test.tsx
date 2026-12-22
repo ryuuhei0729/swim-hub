@@ -118,7 +118,7 @@ describe("[V-GENDER-WIRING] profile.gender をそのまま BestTimesTable に渡
 });
 
 describe("[V-PI] 点数化の横の info アイコン", () => {
-  it("[01/02] タップすると pointsInfoAriaLabel / pointsInfo を出し、旧 WA 専用の文言にフォールバックしない", async () => {
+  it("[01/02] タップすると WAポイントの説明 (teams.waPointsCompare) を出す", async () => {
     const { container } = setup({ gender: 0 });
     await screen.findByText("54.97");
     fireEvent.click(rawTestId(container, "best-times-wa-info")!);
@@ -126,10 +126,9 @@ describe("[V-PI] 点数化の横の info アイコン", () => {
     const modal = container.querySelector('[animationtype="none"]');
     expect(modal).toBeTruthy();
     const spans = Array.from(modal!.querySelectorAll("span")).filter((el) => !el.hasAttribute("data-testid"));
-    expect(spans[0]!.textContent).toBe(jaMessages.mypage.bestTimesTable.pointsInfoAriaLabel);
-    expect(spans[1]!.textContent).toBe(jaMessages.mypage.bestTimesTable.pointsInfo);
-    expect(spans[0]!.textContent).not.toBe(jaMessages.teams.waPointsCompare.infoAriaLabel);
-    expect(spans[1]!.textContent).not.toContain("World Aquatics");
+    expect(spans[0]!.textContent).toBe(jaMessages.teams.waPointsCompare.infoAriaLabel);
+    expect(spans[1]!.textContent).toBe(jaMessages.teams.waPointsCompare.infoTooltip);
+    expect(spans[1]!.textContent).toContain("World Aquatics");
   });
 });
 

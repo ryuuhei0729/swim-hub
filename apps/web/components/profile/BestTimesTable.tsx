@@ -538,11 +538,7 @@ export default function BestTimesTable({
           >
             {t("waPointsToggle")}
           </button>
-          <WaPointsInfoTooltip
-            buttonTestId="best-times-wa-points-info-button"
-            ariaLabel={t("pointsInfoAriaLabel")}
-            tooltipText={t("pointsInfo")}
-          />
+          <WaPointsInfoTooltip buttonTestId="best-times-wa-points-info-button" />
         </div>
         {footerAction}
         <span data-testid="best-times-legend" className="ml-auto text-xs text-red-600">

@@ -1484,8 +1484,6 @@
         "keepEditing": "Weiter bearbeiten",
         "exitByBackdrop": "Eingabemodus beenden"
       },
-      "pointsInfoAriaLabel": "Punkteberechnung",
-      "pointsInfo": "Ein Ergebnis gleich dem Referenzrekord ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind.",
       "cellDetailAria": "Details zu {event} {time} anzeigen"
     },
     "error": {
@@ -3422,9 +3420,7 @@
           "relaying": "R: Staffel",
           "relayingExcludedFromWaPoints": "Staffelzeiten sind von den WA-Punkten ausgeschlossen"
         },
-        "waPointsToggle": "Als Punkte anzeigen",
-        "pointsInfoAriaLabel": "Punkteberechnung",
-        "pointsInfo": "Eine Zeit, die dem Referenzrekord entspricht, ergibt 1000 Punkte. Berechnet als 1000×(Referenzzeit ÷ Ergebnis)³, sodass Leistungen über Disziplinen und Bahnlängen hinweg vergleichbar sind."
+        "waPointsToggle": "Als Punkte anzeigen"
       }
     },
     "attendance": {

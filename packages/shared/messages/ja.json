@@ -1484,8 +1484,6 @@
         "keepEditing": "入力を続ける",
         "exitByBackdrop": "入力モードを終える"
       },
-      "pointsInfoAriaLabel": "点数の算出方法",
-      "pointsInfo": "基準とする記録と同着で1000点になります。「1000×(基準タイム÷記録)³」で算出するため、種目やコースが異なっても比較できます。",
       "cellDetailAria": "{event} {time} の詳細を表示"
     },
     "error": {
@@ -3422,9 +3420,7 @@
           "relaying": "R: 引き継ぎあり",
           "relayingExcludedFromWaPoints": "引き継ぎタイムはWAポイント対象外です"
         },
-        "waPointsToggle": "泳力を点数化",
-        "pointsInfoAriaLabel": "点数の算出方法",
-        "pointsInfo": "基準とする記録と同着で1000点になります。「1000×(基準タイム÷記録)³」で算出するため、種目やコースが異なっても比較できます。"
+        "waPointsToggle": "泳力を点数化"
       }
     },
     "attendance": {

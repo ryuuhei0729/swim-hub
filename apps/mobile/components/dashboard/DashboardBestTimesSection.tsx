@@ -253,11 +253,7 @@ export const DashboardBestTimesSection: React.FC<DashboardBestTimesSectionProps>
             );
           })}
         </View>
-        <WaPointsInfoTooltip
-          testID="best-times-wa-info"
-          ariaLabel={t("mypage.bestTimesTable.pointsInfoAriaLabel")}
-          tooltipText={t("mypage.bestTimesTable.pointsInfo")}
-        />
+        <WaPointsInfoTooltip testID="best-times-wa-info" />
       </View>
       <Pressable
         style={styles.bulkInputButton}
