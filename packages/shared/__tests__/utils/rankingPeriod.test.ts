@@ -6,9 +6,7 @@
 //   packages/shared/utils/date.ts             … resolveFiscalYear (4/1 基準)
 //   packages/shared/utils/rankingEventAxis.ts … 選択肢・逆引き・注意書きの述語
 //
-// ⚠️ **`resolveFiscalYear` は第2弾で新設されたのにテストが1件も無かった**
-//    (`domesticRecords.ts` の `resolveAgeCategory` 経由で間接的に守られている
-//     だけだった)。直接テストを置く。
+// `resolveFiscalYear` を直接テストする。
 //
 // ─────────────────────────────────────────────────────────────────────────────
 // タイムゾーンについて

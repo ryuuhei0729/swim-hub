@@ -219,8 +219,7 @@ export function toRankingPeriodValue(period: RankingPeriod): RankingPeriodValue 
  * @param today 基準となる「現在時刻」。省略時は `new Date()`
  */
 export function buildRankingPeriodChoices(today: Date = new Date()): RankingPeriodChoice[] {
-  // 4/1 基準の年度判定は `./date.ts` の `resolveFiscalYear` が唯一の定義元
-  // (`domesticRecords.ts` の年齢区分の基準年度と同じ関数を読む)。
+  // 4/1 基準の年度判定は `./date.ts` の `resolveFiscalYear` が唯一の定義元。
   const currentFiscalYear = resolveFiscalYear(today);
   const allTime: RankingPeriod = { kind: "allTime" };
   const orEarlier: RankingPeriod = {

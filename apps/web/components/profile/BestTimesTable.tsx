@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { CalendarIcon } from "@heroicons/react/24/outline";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { formatTimeBest, formatDate } from "../../utils/formatters";
 import { WaPointsInfoTooltip } from "../ui/WaPointsInfoTooltip";
 import {
@@ -16,14 +16,7 @@ import {
   type Gender,
   type WaPointsCellCandidate,
 } from "@apps/shared/utils/waPoints";
-import {
-  AGE_CATEGORY_ORDER,
-  getBestDomesticPointsForCandidates,
-  type AgeCategory,
-  type CompareMetric,
-} from "@apps/shared/utils/domesticRecords";
 import { isNewRecord } from "@apps/shared/utils/bestTimeBadge";
-import { COMPACT_SELECT_CLASS } from "@/components/ui/selectStyles";
 import BaseModal from "@/components/ui/BaseModal";
 
 export interface BestTime {
@@ -59,9 +52,6 @@ type TabType = "all" | "short" | "long";
 interface BestTimesTableProps {
   bestTimes: BestTime[];
   gender?: number; // 0: 男性, 1: 女性, undefined/その他: 不明 (ポイント表示は常に「—」)
-  // resolveAgeCategory() の判定結果 (呼び出し元で算出)。birthday 自体は渡さない
-  // (必要なのは区分だけ。生年月日は gender より機微度が高い)。null/undefined は「未設定」
-  ageCategory?: AgeCategory | null;
   /** 上の段の左端に出す見出し (水路の切り替え・引き継ぎの左) */
   title?: React.ReactNode;
   /** 下の段に出す操作 (点数化ボタンの右、凡例の左)。ダッシュボードでは一括入力 */
@@ -92,7 +82,6 @@ const cellTestId = (style: string, distance: number) =>
 export default function BestTimesTable({
   bestTimes,
   gender,
-  ageCategory,
   title,
   footerAction,
   edit,
@@ -101,28 +90,8 @@ export default function BestTimesTable({
   const t = useTranslations("mypage.bestTimesTable");
   const tStyles = useTranslations("practice.styles");
   const tStyleAbbrev = useTranslations("practice.styleAbbrev");
-  const locale = useLocale();
-  // ja 以外のロケールではプルダウンUI自体を出さない (既存の WA トグルのみ)
-  const showCompareMetricPicker = locale === "ja";
   const [activeTab, setActiveTab] = useState<TabType>("all");
   const [includeRelaying, setIncludeRelaying] = useState<boolean>(false);
-  // 比較指標の初期選択は常に WA
-  const [compareMetric, setCompareMetric] = useState<CompareMetric>("wa");
-  // 年齢区分の手動上書き。
-  // undefined = ユーザーがまだ操作していない (prop の自動判定結果に追従し続ける)
-  // null      = ユーザーが明示的に「未設定」を選んだ (以後 prop が変わっても追従しない)
-  // AgeCategory = ユーザーが明示的にいずれかの区分を選んだ
-  // この3値を区別しないと、prop 側 (誕生日の後発設定・修正) が変わっても
-  // セレクトが古い値のまま固まる (未操作なのに「未設定」で固定される) バグになる。
-  const [ageCategoryOverride, setAgeCategoryOverride] = useState<AgeCategory | null | undefined>(
-    undefined,
-  );
-  // ユーザー未操作の間は prop (呼び出し元の自動判定結果) にそのまま追従する。
-  // prop の undefined と null はどちらも「区分不明」を意味し業務的な衝突が無いため、
-  // ここでの `??` は安全 (対して override 自体を `??` で畳むと「未設定を選んだ」と
-  // 「まだ選んでいない」が区別できなくなるため、上の状態変数では undefined/null を分けている)。
-  const effectiveAgeCategory: AgeCategory | null =
-    ageCategoryOverride === undefined ? (ageCategory ?? null) : ageCategoryOverride;
   const [isWaPointsMode, setIsWaPointsMode] = useState<boolean>(false);
   // マスを押したときに出す詳細 (大会名・日付・備考)。null の間は閉じている
   const [selectedDetail, setSelectedDetail] = useState<{
@@ -279,7 +248,7 @@ export default function BestTimesTable({
     }
   };
 
-  // ポイント表示用のセル取得関数 (WA / 日本記録 / 年齢別の3指標に対応)
+  // ポイント表示用のセル取得関数 (WAポイント固定)
   // 候補は「非リレー記録のみ」とし、includeRelaying の状態から完全に独立させる
   // (getBestTime とは意図的に別関数にし、既存のタイム表示アルゴリズムへの回帰を避ける)。
   // ALLタブでは短水路/長水路を問わず「最高得点」の候補を選ぶ (最速タイムではない)。
@@ -299,31 +268,6 @@ export default function BestTimesTable({
       .map((bt) => ({ time: bt.time, poolType: bt.pool_type === 1 ? 1 : 0 }));
 
     const styleKey = STYLE_KEY_MAP[style as keyof typeof STYLE_KEY_MAP];
-
-    if (compareMetric === "nr") {
-      // 「日本記録ポイント」= category="general" のショートカット (別テーブル・別経路は無い)
-      const result = getBestDomesticPointsForCandidates(
-        candidates,
-        "general",
-        gender as Gender,
-        styleKey,
-        distance,
-      );
-      return result === null ? null : { points: result.points, poolType: result.poolType };
-    }
-
-    if (compareMetric === "age") {
-      // birthday 未設定 (区分「未設定」) は既存の「gender undefined なら常に—」と対称に「—」
-      if (effectiveAgeCategory === null) return null;
-      const result = getBestDomesticPointsForCandidates(
-        candidates,
-        effectiveAgeCategory,
-        gender as Gender,
-        styleKey,
-        distance,
-      );
-      return result === null ? null : { points: result.points, poolType: result.poolType };
-    }
 
     const result = getBestWaPointsForCandidates(candidates, gender as Gender, styleKey, distance);
     return result === null ? null : { points: result.points, poolType: result.poolType };
@@ -578,7 +522,7 @@ export default function BestTimesTable({
         </table>
       </div>
 
-      {/* 下の段: 点数化・一括入力など・凡例 (2026-11-09 ユーザー指定)。比較指標はその下の行 */}
+      {/* 下の段: 点数化・一括入力など・凡例 (2026-11-09 ユーザー指定) */}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <div className="relative inline-block shrink-0">
           <button
@@ -607,58 +551,6 @@ export default function BestTimesTable({
             : `※ ${t("legend.longCourse")}, ${t("legend.relaying")}`}
         </span>
       </div>
-      {/* 比較指標 (WAポイント / 日本記録基準 / 区分記録基準) のプルダウン。点数化 ON かつ ja ロケール限定、
-          初期選択は常に WA。点数化ボタンの行の下の行に出す (2026-11-11 ユーザー指定。以前は同じ行) */}
-      {/*
-        select のボックス指定 (h-9 / py-1 / pl-2 sm:pl-3 / pr-7) は
-        `components/ui/selectStyles.ts` の COMPACT_SELECT_CLASS が唯一の定義元。
-        ▼ の重なりと 640〜767px の高さ不足の根拠コメントはそこにある。
-        🚨 ここにクラス文字列を書き戻さないこと (片方だけ直されて再発する)。
-      */}
-      {isWaPointsMode && showCompareMetricPicker && (
-        <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="best-times-compare-metric-row">
-          <div className="relative inline-block shrink-0">
-            <select
-              data-testid="best-times-compare-metric-select"
-              aria-label={t("compareMetricLabel")}
-              value={compareMetric}
-              onChange={(e) => setCompareMetric(e.target.value as CompareMetric)}
-              className={COMPACT_SELECT_CLASS}
-            >
-              <option value="wa">{t("compareMetric.wa")}</option>
-              <option value="nr">{t("compareMetric.nr")}</option>
-              <option value="age">{t("compareMetric.age")}</option>
-            </select>
-            <WaPointsInfoTooltip
-              buttonTestId="best-times-compare-metric-info-button"
-              ariaLabel={t("compareMetricInfoAriaLabel")}
-              tooltipText={t("compareMetricInfo")}
-            />
-          </div>
-
-          {compareMetric === "age" && (
-            <select
-              data-testid="best-times-age-category-select"
-              aria-label={t("ageCategoryLabel")}
-              value={effectiveAgeCategory ?? "unset"}
-              onChange={(e) =>
-                setAgeCategoryOverride(
-                  e.target.value === "unset" ? null : (e.target.value as AgeCategory),
-                )
-              }
-              className={COMPACT_SELECT_CLASS}
-            >
-              <option value="unset">{t("ageCategoryUnset")}</option>
-              {AGE_CATEGORY_ORDER.map((category) => (
-                <option key={category} value={category}>
-                  {t(`ageCategory.${category}`)}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
-
       <BaseModal
         isOpen={selectedDetail !== null}
         onClose={() => setSelectedDetail(null)}

@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { CheckCircleIcon, DocumentArrowUpIcon, TrophyIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "@/contexts";
 import { useBestTimesQuery } from "@apps/shared/hooks/queries/records";
 import { useUserQuery } from "@apps/shared/hooks/queries/user";
-import { resolveAgeCategory } from "@apps/shared/utils/domesticRecords";
 import BestTimesTable, { type BestTimesTableEdit } from "@/components/profile/BestTimesTable";
 import BestTimeInputGrid from "@/components/best-time-input/BestTimeInputGrid";
 import { useBestTimeBulkInput } from "@/components/best-time-input/useBestTimeBulkInput";
@@ -34,9 +33,6 @@ export default function DashboardBestTimesCard() {
     userId: user?.id,
   });
   const { profile } = useUserQuery(supabase, { enableRealtime: false });
-  // 年齢別ポイント比較用の区分。生の birthday はテーブルコンポーネントへ渡さない
-  // (必要なのは区分だけ。生年月日は gender より機微度が高い)
-  const ageCategory = useMemo(() => resolveAgeCategory(profile?.birthday), [profile?.birthday]);
 
   const bulk = useBestTimeBulkInput();
   const [isEditing, setIsEditing] = useState(false);
@@ -205,7 +201,6 @@ export default function DashboardBestTimesCard() {
         <BestTimesTable
           bestTimes={bestTimes}
           gender={profile?.gender}
-          ageCategory={ageCategory}
           title={title}
           footerAction={bulkInputButton}
           edit={edit}

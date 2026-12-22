@@ -1461,7 +1461,7 @@
       "waPointsToggle": "泳力を点数化",
       "waPointsToggleShort": "点数化",
       "viewModeTime": "タイム",
-      "viewModePoints": "点数",
+      "viewModePoints": "WAポイント",
       "edit": {
         "tapHint": "空いたマスをタップして入力",
         "relayModeHint": "引き継ぎタイムを入力中",
@@ -1484,23 +1484,6 @@
         "keepEditing": "入力を続ける",
         "exitByBackdrop": "入力モードを終える"
       },
-      "compareMetricLabel": "比較指標",
-      "compareMetric": {
-        "wa": "WAポイント",
-        "nr": "日本記録基準",
-        "age": "区分記録基準"
-      },
-      "ageCategoryLabel": "年齢区分",
-      "ageCategoryUnset": "未設定",
-      "ageCategory": {
-        "elementary": "学童",
-        "juniorHigh": "中学",
-        "highSchool": "高校",
-        "university": "学生",
-        "general": "一般"
-      },
-      "compareMetricInfoAriaLabel": "比較指標とは",
-      "compareMetricInfo": "WAポイント：World Aquatics（世界水泳連盟）の公式ポイント制度。世界記録を基準にした得点\n日本記録基準：日本記録に対する得点\n区分記録基準：学童・中学・高校・学生・一般の年代別記録に対する得点",
       "pointsInfoAriaLabel": "点数の算出方法",
       "pointsInfo": "基準とする記録と同着で1000点になります。「1000×(基準タイム÷記録)³」で算出するため、種目やコースが異なっても比較できます。",
       "cellDetailAria": "{event} {time} の詳細を表示"
@@ -3440,23 +3423,6 @@
           "relayingExcludedFromWaPoints": "引き継ぎタイムはWAポイント対象外です"
         },
         "waPointsToggle": "泳力を点数化",
-        "compareMetricLabel": "比較指標",
-        "compareMetric": {
-          "wa": "WAポイント",
-          "nr": "日本記録基準",
-          "age": "区分記録基準"
-        },
-        "ageCategoryLabel": "年齢区分",
-        "ageCategoryUnset": "未設定",
-        "ageCategory": {
-          "elementary": "学童",
-          "juniorHigh": "中学",
-          "highSchool": "高校",
-          "university": "学生",
-          "general": "一般"
-        },
-        "compareMetricInfoAriaLabel": "比較指標とは",
-        "compareMetricInfo": "WAポイント：World Aquatics（世界水泳連盟）の公式ポイント制度。世界記録を基準にした得点\n日本記録基準：日本記録に対する得点\n区分記録基準：学童・中学・高校・学生・一般の年代別記録に対する得点",
         "pointsInfoAriaLabel": "点数の算出方法",
         "pointsInfo": "基準とする記録と同着で1000点になります。「1000×(基準タイム÷記録)³」で算出するため、種目やコースが異なっても比較できます。"
       }

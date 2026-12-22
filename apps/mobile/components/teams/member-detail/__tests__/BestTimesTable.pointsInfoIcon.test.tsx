@@ -3,9 +3,7 @@
 // =============================================================================
 // QA Sprint Contract 検証 (文言変更スプリント item #4): WAポイント表示トグル横の info アイコン
 // (`member-detail-best-times-wa-info`) は、従来 `teams.waPointsCompare.infoTooltip`
-// (WA専用の説明) にフォールバックしていた。比較指標プルダウンの新設 (WA/日本記録/区分の
-// 3基準が選べるようになった) に伴い、プルダウンで「日本記録基準」を選んでいても WA の説明が
-// 出てしまう不整合を解消するため、どの基準でも通用する算出式の一般的な説明
+// (WA専用の説明) にフォールバックしていた。その後、算出式の一般的な説明
 // (`teams.memberDetail.bestTimesTable.pointsInfo` / `pointsInfoAriaLabel`) を明示的に渡すよう
 // 配線し直された。本ファイルはこの配線が実際に効いていることを、実際の ja.json 値を使って
 // 検証する (web 版 `apps/web/__tests__/components/member-detail/BestTimesTable.infoIcon.test.tsx`
@@ -13,7 +11,8 @@
 //
 // ## モック方針
 // react-i18next は `apps/mobile/vitest.setup.ts` のグローバルモックが実際の ja.json を
-// 解決するため、このファイル内でのローカルモックは不要 (他の compareMetric 系テストと同方針)。
+// 解決するため、このファイル内でのローカルモックは不要。
+// 基準を選ぶ機能 (日本記録基準・区分記録基準) は 2026-12-22 に廃止し、点数は WAポイント固定。
 //
 // Sprint Contract 検証観点:
 //   [V-PI-01] info アイコンをタップすると開くポップアップのタイトルが

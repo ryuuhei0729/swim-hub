@@ -182,22 +182,18 @@ describe("見出し・一括入力・エラー", () => {
   });
 });
 
-describe("比較指標の並び (2026-11-11 ユーザー指定)", () => {
-  it("「点数」を押すと、比較指標 (WA / 日本記録 / 区分記録) は「タイム / 点数」の行の下に出る (表の上ではない)", async () => {
+describe("点数は WAポイント固定 (2026-12-22 ユーザー指定)", () => {
+  it("切り替えは「タイム」「WAポイント」で、WAポイントを押しても基準の選択肢は出ない", async () => {
     const { container } = setup({ gender: 0 });
     await screen.findByText("54.97");
+    expect(rawTestId(container, "best-times-time-toggle")!.textContent).toBe("タイム");
     const toggle = rawTestId(container, "best-times-wa-points-toggle")!;
+    expect(toggle.textContent).toBe("WAポイント");
+
     fireEvent.click(toggle);
-    const segment = await waitFor(() => {
-      const el = rawTestId(container, "best-times-compare-metric-segment");
-      expect(el).toBeTruthy();
-      return el!;
-    });
-    // 「タイム / 点数」より後ろ (下) にあり、表 (距離の見出し) よりも後ろにある
-    expect(toggle.compareDocumentPosition(segment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const distanceHeader = screen.getByText(jaMessages.mypage.bestTimesTable.distanceHeader);
-    expect(
-      distanceHeader.compareDocumentPosition(segment) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    await screen.findByText("542");
+    expect(rawTestId(container, "best-times-compare-metric-segment")).toBeNull();
+    expect(screen.queryByText("日本記録基準")).toBeNull();
+    expect(screen.queryByText("区分記録基準")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -17,7 +17,6 @@ import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useTranslation } from "react-i18next";
 import { useBestTimesQuery } from "@apps/shared/hooks/queries/records";
 import { useUserQuery } from "@apps/shared/hooks/queries/user";
-import { resolveAgeCategory } from "@apps/shared/utils/domesticRecords";
 import { toUserFacingMessage } from "@apps/shared/utils/userFacingError";
 import { useAuth } from "@/contexts/AuthProvider";
 import { BestTimesTable, type BestTimesTableEdit } from "@/components/profile/BestTimesTable";
@@ -66,8 +65,6 @@ export const DashboardBestTimesSection: React.FC<DashboardBestTimesSectionProps>
     error,
   } = useBestTimesQuery(supabase, { userId: user?.id });
   const { profile } = useUserQuery(supabase, { enableRealtime: false });
-  // 区分記録基準の初期選択に使う年齢区分 (生年月日そのものは BestTimesTable に渡さない)
-  const ageCategory = useMemo(() => resolveAgeCategory(profile?.birthday), [profile?.birthday]);
   const errorMessage = error
     ? toUserFacingMessage(error, t("mypage.mobile.bestTimesFetchFailed"))
     : undefined;
@@ -226,7 +223,7 @@ export const DashboardBestTimesSection: React.FC<DashboardBestTimesSectionProps>
       }
     : undefined;
 
-  // 表の下の1行: 左に表示切り替え (タイム/点数)、右に一括入力。
+  // 表の下の1行: 左に表示切り替え (タイム/WAポイント)、右に一括入力。
   // 表示の切り替えは水路タブと同じセグメント形にして、今どちらを表示しているかを常に見せる。
   // 一括入力は別画面へ移る控えめな操作なので、枠の無いボタンにして右端へ寄せる。
   const viewModes = [
@@ -297,7 +294,6 @@ export const DashboardBestTimesSection: React.FC<DashboardBestTimesSectionProps>
           bestTimes={bestTimes}
           gender={profile?.gender}
           isWaPointsMode={isWaPointsMode}
-          ageCategory={ageCategory}
           title={title}
           footer={isEditing ? undefined : actions}
           edit={edit}

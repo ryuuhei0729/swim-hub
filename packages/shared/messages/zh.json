@@ -1461,7 +1461,7 @@
       "waPointsToggle": "换算为得分",
       "waPointsToggleShort": "得分",
       "viewModeTime": "成绩",
-      "viewModePoints": "得分",
+      "viewModePoints": "WA积分",
       "edit": {
         "tapHint": "点击空白格输入成绩",
         "relayModeHint": "正在输入接力交接成绩",
@@ -1484,23 +1484,6 @@
         "keepEditing": "继续输入",
         "exitByBackdrop": "退出输入模式"
       },
-      "compareMetricLabel": "比较指标",
-      "compareMetric": {
-        "wa": "WA积分",
-        "nr": "日本纪录基准",
-        "age": "年龄段纪录基准"
-      },
-      "ageCategoryLabel": "年龄段",
-      "ageCategoryUnset": "未设置",
-      "ageCategory": {
-        "elementary": "小学",
-        "juniorHigh": "初中",
-        "highSchool": "高中",
-        "university": "大学",
-        "general": "成年"
-      },
-      "compareMetricInfoAriaLabel": "什么是比较指标？",
-      "compareMetricInfo": "WA积分：World Aquatics（世界水上运动联合会）的官方积分制度，以世界纪录为基准的得分\n日本纪录基准：相对日本纪录的得分\n年龄段纪录基准：相对小学·初中·高中·大学·成年各年龄段纪录的得分",
       "pointsInfoAriaLabel": "得分的计算方法",
       "pointsInfo": "成绩与基准纪录相同时为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。",
       "cellDetailAria": "查看 {event} {time} 的详情"
@@ -3440,23 +3423,6 @@
           "relayingExcludedFromWaPoints": "接力成绩不计入WA积分"
         },
         "waPointsToggle": "换算为得分",
-        "compareMetricLabel": "比较指标",
-        "compareMetric": {
-          "wa": "WA积分",
-          "nr": "日本纪录基准",
-          "age": "年龄段纪录基准"
-        },
-        "ageCategoryLabel": "年龄段",
-        "ageCategoryUnset": "未设置",
-        "ageCategory": {
-          "elementary": "小学",
-          "juniorHigh": "初中",
-          "highSchool": "高中",
-          "university": "大学",
-          "general": "成年"
-        },
-        "compareMetricInfoAriaLabel": "什么是比较指标？",
-        "compareMetricInfo": "WA积分：World Aquatics（世界泳联）的官方积分制度，以世界纪录为基准的得分\n日本纪录基准：相对日本纪录的得分\n年龄段纪录基准：相对小学·初中·高中·大学·成年各年龄段纪录的得分",
         "pointsInfoAriaLabel": "得分的计算方法",
         "pointsInfo": "与基准纪录同成绩为1000分。按“1000×(基准用时÷成绩)³”计算，因此不同项目和泳池长度之间也可比较。"
       }
