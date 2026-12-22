@@ -33,6 +33,8 @@ const styles = StyleSheet.create({
   footer: {
     marginTop: "auto",
     paddingTop: 6,
+    // カードの下の余白は最小 (2) なので、「他 N 種目」の下はここで空ける
+    paddingBottom: 8,
     flexDirection: "row",
     alignItems: "center",
   },

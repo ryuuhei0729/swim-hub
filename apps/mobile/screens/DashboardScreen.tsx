@@ -480,7 +480,10 @@ export const DashboardScreen: React.FC = () => {
           </DashboardCardCarousel>
           {/* フォーカスポイントは泳ぐ前に毎回目に入るよう、カルーセルに入れず常に出す。
               並びは 次の大会・前回の練習のカルーセル → フォーカスポイント (2026-12-03 ユーザー指定) */}
-          <FocusPointCard compactEmpty style={styles.focusPointCard} />
+          <FocusPointCard
+            compactEmpty
+            style={[styles.focusPointCard, lastPractice && styles.focusPointCardAfterNav]}
+          />
           <View style={styles.calendar}>
             <CalendarView
               supabase={supabase}
@@ -662,6 +665,10 @@ const styles = StyleSheet.create({
   focusPointCard: {
     marginHorizontal: 16,
     marginTop: 12,
+  },
+  // カルーセルの ‹ ● › (カードが2枚のときだけ出る) の下は 2 にする (2026-12-22 ユーザー指定)
+  focusPointCardAfterNav: {
+    marginTop: 2,
   },
   calendar: {
     marginTop: 12,

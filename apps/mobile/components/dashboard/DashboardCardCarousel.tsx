@@ -162,9 +162,9 @@ const CarouselPager: React.FC<{ cards: React.ReactElement[]; initialIndex: numbe
           accessibilityLabel={t("dashboard.cardCarousel.previous")}
           accessibilityState={{ disabled: index === 0 }}
           style={[styles.arrow, index === 0 && styles.arrowDisabled]}
-          hitSlop={8}
+          hitSlop={12}
         >
-          <Feather name="chevron-left" size={14} color="#6B7280" />
+          <Feather name="chevron-left" size={12} color="#6B7280" />
         </Pressable>
         {cards.map((dotCard, j) => (
           <Pressable
@@ -175,7 +175,7 @@ const CarouselPager: React.FC<{ cards: React.ReactElement[]; initialIndex: numbe
             accessibilityState={{ selected: j === index }}
             // 見た目は小さい点のまま、押せる範囲を広げる
             style={styles.dotButton}
-            hitSlop={{ top: 8, bottom: 8 }}
+            hitSlop={{ top: 12, bottom: 12 }}
           >
             <View style={[styles.dot, j === index && styles.dotActive]} />
           </Pressable>
@@ -187,9 +187,9 @@ const CarouselPager: React.FC<{ cards: React.ReactElement[]; initialIndex: numbe
           accessibilityLabel={t("dashboard.cardCarousel.next")}
           accessibilityState={{ disabled: index === cards.length - 1 }}
           style={[styles.arrow, index === cards.length - 1 && styles.arrowDisabled]}
-          hitSlop={8}
+          hitSlop={12}
         >
-          <Feather name="chevron-right" size={14} color="#6B7280" />
+          <Feather name="chevron-right" size={12} color="#6B7280" />
         </Pressable>
       </View>
     </View>
@@ -209,9 +209,10 @@ const styles = StyleSheet.create({
   page: {
     flexDirection: "column",
   },
+  // 縦幅を取らないよう小さくし、上下の余白は 2 にする (2026-12-22 ユーザー指定)。
+  // 下の余白は DashboardScreen の次のカード (フォーカスポイント) の marginTop が持つ
   nav: {
-    marginTop: 8,
-    height: 24,
+    marginTop: 2,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -222,23 +223,22 @@ const styles = StyleSheet.create({
     borderColor: "#E5E7EB",
     borderRadius: 999,
     backgroundColor: "#FFFFFF",
-    padding: 4,
+    padding: 1,
   },
   arrowDisabled: {
     opacity: 0.4,
   },
   dotButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
     backgroundColor: "#D1D5DB",
   },
   dotActive: {
-    width: 16,
+    width: 12,
     backgroundColor: "#2563EB",
   },
 });
