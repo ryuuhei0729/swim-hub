@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { View, StyleSheet, Alert } from "react-native";
 import { useRoute, type RouteProp } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthProvider";
 import { useDeleteAnnouncementMutation } from "@apps/shared/hooks/queries/teams";
+import { announcementKeys } from "@apps/shared/hooks/queries/keys";
 import type { TeamAnnouncement } from "@swim-hub/shared/types";
 import { TeamAnnouncementList } from "@/components/teams/TeamAnnouncementList";
 import { TeamAnnouncementForm } from "@/components/teams/TeamAnnouncementForm";
@@ -19,7 +21,7 @@ import type { MainStackParamList } from "@/navigation/types";
 type RouteProps = RouteProp<MainStackParamList, "TeamAnnouncements">;
 
 /**
- * チームのお知らせ一覧。チームタブのヘッダー 🔔 から開く。
+ * チームのお知らせ一覧。管理者ビューの「その他」タブと、保護者版のチーム画面のヘッダーから開く。
  * 管理者ビューでは下書きも含めて全件を出し、作成・編集・削除ができる。
  * 利用者ビューでは公開中のものだけを読み取り専用で出す。
  */
@@ -40,6 +42,13 @@ export const TeamAnnouncementsScreen: React.FC = () => {
     [announcements, effectiveIsAdminView],
   );
 
+  // 共通ヘッダーの 🔔 (お知らせの画面・赤い点) は別のキャッシュを読むので、変更したら取り直させる
+  const queryClient = useQueryClient();
+  const refreshNoticesFeed = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: announcementKeys.lists() }),
+    [queryClient],
+  );
+
   const deleteAnnouncementMutation = useDeleteAnnouncementMutation(supabase);
   const {
     pendingKey: deletingAnnouncementId,
@@ -58,6 +67,7 @@ export const TeamAnnouncementsScreen: React.FC = () => {
           void runAnnouncementDelete(announcementId, async () => {
             try {
               await deleteAnnouncementMutation.mutateAsync(announcementId);
+              refreshNoticesFeed();
             } catch (deleteError) {
               Alert.alert(
                 t("common.error"),
@@ -100,7 +110,10 @@ export const TeamAnnouncementsScreen: React.FC = () => {
           }}
           teamId={teamId}
           editData={editingAnnouncement}
-          onSuccess={() => void refetch()}
+          onSuccess={() => {
+            void refetch();
+            refreshNoticesFeed();
+          }}
         />
       )}
     </View>

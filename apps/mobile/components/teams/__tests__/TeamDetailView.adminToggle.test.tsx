@@ -15,7 +15,8 @@
 //   [RS-2] 最後に開いていたタブをチームごとに覚え、開き直すと復元する
 //   [TB-1] 予定・出欠・その他タブの中身は管理者ビューかどうかで切り替わる
 //   [HD-1] ヘッダーのチーム名を押すと切替シートを開く。承認待ちでもヘッダーは出る
-//   [HD-2] ヘッダーの 🔔 / ⚙ はお知らせ・チーム設定の画面を開く (管理者以外にも出す)
+//   [HD-2] ヘッダーの ⚙ はチーム設定の画面を開く (管理者以外にも出す)
+//   [HD-3] お知らせの入口はヘッダーに出さない (管理者は「その他」タブから管理する)
 //
 // 実装の内部 (ストアかローカル state か) ではなく、1回の操作で観測できる UI の結果を見る。
 
@@ -208,14 +209,22 @@ describe("TeamDetailView — 管理者ビュー切替とチームごとの復元
     expect(onOpenSwitcher).toHaveBeenCalledTimes(1);
   });
 
-  it("[HD-2] 管理者でなくても 🔔 / ⚙ が出て、お知らせ・チーム設定の画面を teamId つきで開く", () => {
+  it("[HD-2] 管理者でなくても ⚙ が出て、チーム設定の画面を teamId つきで開く", () => {
     harness.nonAdminTeamIds.add("team-2");
     const { container } = renderView("team-2");
 
-    fireEvent.click(byTestId(container, "team-header-announcements"));
-    expect(harness.navigate).toHaveBeenLastCalledWith("TeamAnnouncements", { teamId: "team-2" });
-
     fireEvent.click(byTestId(container, "team-header-settings"));
     expect(harness.navigate).toHaveBeenLastCalledWith("TeamSettings", { teamId: "team-2" });
+  });
+
+  it.each([
+    ["利用者", "team-2"],
+    ["管理者", "team-1"],
+  ])("[HD-3] %sのヘッダーにはお知らせの入口を出さない", (role, teamId) => {
+    if (role === "利用者") harness.nonAdminTeamIds.add(teamId);
+    const { container } = renderView(teamId);
+
+    expect(byTestId(container, "team-header-settings")).toBeTruthy();
+    expect(container.querySelector('[testid="team-header-announcements"]')).toBeNull();
   });
 });

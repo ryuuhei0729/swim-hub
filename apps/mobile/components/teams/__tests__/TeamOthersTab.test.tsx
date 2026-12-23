@@ -1,7 +1,7 @@
 // =============================================================================
 // TeamOthersTab.test.tsx - チームタブ「その他」
 // =============================================================================
-//   [OT-1] ランキングのカードは全員に出る。メンバーの目標は管理者ビューのときだけ
+//   [OT-1] ランキングのカードは全員に出る。メンバーの目標・お知らせの管理は管理者ビューのときだけ
 //   [OT-2] カードを押すと、その画面を teamId つきで開く
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -25,13 +25,15 @@ describe("TeamOthersTab", () => {
 
     expect(screen.getByText("ランキング")).toBeTruthy();
     expect(screen.queryByText("メンバーの目標")).toBeNull();
+    expect(screen.queryByText("お知らせの管理")).toBeNull();
   });
 
-  it("[OT-1] 管理者ビュー: ランキングとメンバーの目標", () => {
+  it("[OT-1] 管理者ビュー: ランキング・メンバーの目標・お知らせの管理", () => {
     render(<TeamOthersTab teamId="team-1" isAdminView />);
 
     expect(screen.getByText("ランキング")).toBeTruthy();
     expect(screen.getByText("メンバーの目標")).toBeTruthy();
+    expect(screen.getByText("お知らせの管理")).toBeTruthy();
   });
 
   it("[OT-2] カードを押すとその画面を teamId つきで開く", () => {
@@ -42,5 +44,8 @@ describe("TeamOthersTab", () => {
 
     fireEvent.click(screen.getByText("メンバーの目標"));
     expect(navigate).toHaveBeenLastCalledWith("TeamMemberGoals", { teamId: "team-9" });
+
+    fireEvent.click(screen.getByText("お知らせの管理"));
+    expect(navigate).toHaveBeenLastCalledWith("TeamAnnouncements", { teamId: "team-9" });
   });
 });

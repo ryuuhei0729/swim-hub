@@ -9,7 +9,7 @@
 //   [S-02] ソースのどこからも Records / MyPage タブへ遷移しない (型の外の文字列遷移・getState の比較も含めて)
 //   [S-03] 撤去したファイル (RecordsHubScreen / DashboardNoticesSection) が残っていない
 //   [S-04] 練習タブのアイコン: assets/icons/tabs/waves.png (24px) / @2x (48px) / @3x (72px) があり、ネイティブのタブバーが使う
-//   [S-05] チーム画面の中のお知らせボタンは残し、アイコンは bell 以外 (共通ヘッダーのベルと区別する。PM 決定 5)
+//   [S-05] チーム画面の中のお知らせボタンは保護者版にだけ残し (出し分けは TeamDetailView の guardian / adminToggle のテスト)、アイコンは bell 以外 (共通ヘッダーのベルと区別する。PM 決定 5)
 //   [S-06] 共通ヘッダーが上の安全領域を持つので、ホーム・チーム・目標の画面と、push で開くアカウント (MyPageScreen) は
 //          SafeAreaView の edges に "top" を入れない (二重の余白にしない)
 //   [S-06b] 左右の安全領域もタブ画面の枠 (TabScreenFrame) が取り、5タブの画面は取らない (iPhone Duo の右側の列。Phase B の High)
@@ -112,7 +112,7 @@ describe("[S-04] 練習タブのアイコン (波)", () => {
   });
 });
 
-describe("[S-05] チーム画面の中のお知らせボタン", () => {
+describe("[S-05] チーム画面の中のお知らせボタン (保護者版)", () => {
   it("TeamDetailView はチームのお知らせ一覧への入口を残し、アイコンに bell を使わない", () => {
     const src = stripComments(read("components/teams/TeamDetailView.tsx"));
     expect(src).toMatch(/navigate\("TeamAnnouncements"/);
