@@ -309,7 +309,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 26px;margin:22px 0}footer a{text-
   .thread{z-index:2}
 }
 @media (max-width:820px),(max-aspect-ratio:9/10){
-  .bar .quiet{display:none}
+  .bar .quiet:not(.login){display:none}
   .scene:not(.intro) .say>p{font-size:clamp(17px,4.75vw,40px);letter-spacing:.04em}
   .intro .pin::after{background:linear-gradient(rgb(2 16 27/.74),rgb(2 16 27/.60) 46%,rgb(2 16 27/.05) 82%)}
   .intro .say{inset:0 0 auto;width:auto;padding-top:0;text-align:center}.intro .say>div,.intro .say>.on{top:92px;transform:none;padding:0 18px}
