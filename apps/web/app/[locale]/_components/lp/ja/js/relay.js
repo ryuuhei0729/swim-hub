@@ -9,6 +9,7 @@ import { clamp, lerp, ramp, smooth, ease, seg, chrome, keypad, mountScene } from
 
 const DAY = { date: '6/13（土）', d: '13', w: '土', title: '午後練', place: '市民プール' };
 const MENU = { dist: 50, reps: 3, sets: 1, min: 1, sec: 30, style: '自由形', tag: 'ゴールセット' };
+// 手元の紙に見える名前と数字は img/clip.webp に焼き込んである。ここを変えたら画像も直す
 const SWIMMERS = [
   { name: '佐藤陽太', times: [48.2, 47.8, 46.8] },
   { name: '橋本美咲', times: [44.1, 43.8, 43.2] },

@@ -231,6 +231,7 @@ describe("リンク", () => {
     expect(all.filter((h) => h.startsWith("/"))).toEqual([
       "/ja/login",
       "/ja/login",
+      "/ja/login",
       "/ja/pricing",
       "/ja/login",
       "/ja/pricing",
@@ -238,6 +239,12 @@ describe("リンク", () => {
       "/ja/privacy",
       "/ja/about",
     ]);
+  });
+
+  it("App Store は日本のストアへ", () => {
+    const store = hrefs().filter((h) => h.includes("apps.apple.com"));
+    expect(store).toHaveLength(2);
+    for (const h of store) expect(h).toMatch(/^https:\/\/apps\.apple\.com\/jp\/app\/swimhub\/id6756808731/);
   });
 
   it("ページ内リンクの行き先が、すべてある", () => {
