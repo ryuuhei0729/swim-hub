@@ -118,8 +118,8 @@ test.describe("LP (トップページ) のロケール別 UI", () => {
     const heroText = await heroSection.innerText();
     expect(heroText).toMatch(/[ぁ-ん]/);
 
-    // 無料登録ボタンが日本語 (行き先は入口 /ja/login。docs/specs/auth-entry.md で /signup から変わった)
-    const signupButton = page.locator('a[href$="/ja/login"]').filter({ hasText: /無料登録/ }).first();
+    // 「無料ではじめる」が日本語 (ja は別の LP で、文言は「無料登録」ではない。行き先は入口 /ja/login。docs/specs/auth-entry.md で /signup から変わった)
+    const signupButton = page.locator('a[href$="/ja/login"]').filter({ hasText: /無料ではじめる/ }).first();
     await expect(signupButton).toBeVisible();
     await expect(page.locator('a[href*="/signup"]')).toHaveCount(0);
 
@@ -160,10 +160,11 @@ test.describe("LP (トップページ) のロケール別 UI", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("LanguageSwitcher でのロケール切り替え (unauthenticated)", () => {
-  test("TC-I18N-B-005: /ja/ で EN をクリック → /en/ に遷移してテキストが英語に切り替わる", async ({
+  test("TC-I18N-B-005: /ja/about で EN をクリック → /en/about に遷移してテキストが英語に切り替わる", async ({
     page,
   }) => {
-    await page.goto("/ja/");
+    // ja の LP には言語の切り替えが無いので、切り替えのあるログイン前の画面から始める
+    await page.goto("/ja/about");
     await page.waitForLoadState("networkidle");
 
     // LanguageSwitcher (プルダウン) を開いて EN 項目をクリック

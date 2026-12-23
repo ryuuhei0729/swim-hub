@@ -1,8 +1,10 @@
 // LP は localePrefix: 'always' 環境のため、locale-aware な Link を使う。
 // `next/link` だと href="/login" が middleware の locale 付与の 308 リダイレクトに飛ばされ
 // 二重 round-trip になる。`@/i18n/navigation` の Link は現在の locale を保持する。
+import type { Metadata, Viewport } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import JaLp from "./_components/lp/ja/JaLp";
 import LpNav from "./_components/lp/LpNav";
 import LpHero from "./_components/lp/LpHero";
 import LpMarquee from "./_components/lp/LpMarquee";
@@ -16,14 +18,48 @@ import LpFooter from "./_components/lp/LpFooter";
 import LpStopwatch from "./_components/lp/LpStopwatch";
 import LpScrollEffects from "./_components/lp/LpScrollEffects";
 
-export default async function Home({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
+type HomeProps = { params: Promise<{ locale: string }> };
+
+// 日本語だけ新しい LP (_components/lp/ja) を出す。検索結果や共有で見える文言も、その LP に合わせる。
+// ほかの言語は今までの LP のままで、文言は layout.tsx の既定値 (messages の metadata) を使う
+const JA_DESCRIPTION =
+  "SwimHubは、競泳選手とチームのためのタイム管理アプリです。練習は1本ごとに、大会はラップまで。チームの代理入力、手書きの記録表の読み取り、目標、AI連携、カレンダー同期にも対応。";
+const JA_OG_TITLE = "練習と大会のタイムを、ひとつのアプリで。｜SwimHub";
+const JA_OG_IMAGE = "/lp/img/og.jpg";
+
+export async function generateMetadata({ params }: HomeProps): Promise<Metadata> {
+  const { locale } = await params;
+  if (locale !== "ja") return {};
+  return {
+    title: "SwimHub 練習と大会のタイムを、ひとつのアプリで",
+    description: JA_DESCRIPTION,
+    openGraph: {
+      title: JA_OG_TITLE,
+      description: JA_DESCRIPTION,
+      type: "website",
+      locale: "ja_JP",
+      images: [{ url: JA_OG_IMAGE, width: 1200, height: 630 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: JA_OG_TITLE,
+      description: JA_DESCRIPTION,
+      images: [JA_OG_IMAGE],
+    },
+  };
+}
+
+export async function generateViewport({ params }: HomeProps): Promise<Viewport> {
+  const { locale } = await params;
+  return locale === "ja" ? { themeColor: "#04111b" } : {};
+}
+
+export default async function Home({ params }: HomeProps) {
   const { locale } = await params;
   // Turbopack 環境で requestLocale 伝播が失敗するケースに備え、locale を明示的に渡す
   setRequestLocale(locale);
+
+  if (locale === "ja") return <JaLp />;
 
   const t = await getTranslations({ locale, namespace: "lp.v42" });
   // lp.footer は既存 lp namespace から (lp.footer.terms 等)
