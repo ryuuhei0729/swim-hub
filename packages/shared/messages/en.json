@@ -4457,16 +4457,11 @@
       "noRecordsForStroke": "No results",
       "enterRecord": "Add result",
       "personalBest": "Personal best",
-      "bestOneYearAgo": "Best 1 year ago",
-      "asOf": "As of {date}",
-      "improvedInYear": "{diff} faster this year",
-      "noChangeInYear": "No new best this year",
       "noMatchingRecords": "No matching records",
       "poolShortAbbrev": "SCM",
       "poolLongAbbrev": "LCM",
       "relayOnly": "Relay",
       "relayBest": "Relay best",
-      "relayBestOneYearAgo": "Relay best 1 year ago",
       "year": "{year}"
     }
   },

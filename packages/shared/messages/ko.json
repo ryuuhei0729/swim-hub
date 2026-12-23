@@ -4460,16 +4460,11 @@
       "noRecordsForStroke": "기록 없음",
       "enterRecord": "기록 입력",
       "personalBest": "개인 최고 기록",
-      "bestOneYearAgo": "1년 전 최고 기록",
-      "asOf": "{date} 기준",
-      "improvedInYear": "1년 동안 {diff} 단축",
-      "noChangeInYear": "1년간 기록 경신 없음",
       "noMatchingRecords": "조건에 맞는 기록이 없습니다",
       "poolShortAbbrev": "단수로",
       "poolLongAbbrev": "장수로",
       "relayOnly": "이어받기",
       "relayBest": "이어받기 최고 기록",
-      "relayBestOneYearAgo": "1년 전 이어받기 최고 기록",
       "year": "{year}년"
     }
   },

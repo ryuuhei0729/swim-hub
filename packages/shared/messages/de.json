@@ -4460,16 +4460,11 @@
       "noRecordsForStroke": "Keine Zeiten",
       "enterRecord": "Zeit eintragen",
       "personalBest": "Bestzeit",
-      "bestOneYearAgo": "Bestzeit vor 1 Jahr",
-      "asOf": "Stand {date}",
-      "improvedInYear": "{diff} schneller als vor 1 Jahr",
-      "noChangeInYear": "Keine neue Bestzeit seit 1 Jahr",
       "noMatchingRecords": "Keine passenden Zeiten",
       "poolShortAbbrev": "25 m",
       "poolLongAbbrev": "50 m",
       "relayOnly": "Staffel",
       "relayBest": "Staffel-Bestzeit",
-      "relayBestOneYearAgo": "Staffel-Bestzeit vor 1 Jahr",
       "year": "{year}"
     }
   },

@@ -571,7 +571,7 @@ describe("CompetitionClient", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 種目を選んだときの水路の切り替え・引き継ぎのチェック・1 年前との差
+  // 種目を選んだときの水路の切り替え・引き継ぎのチェック
   // ---------------------------------------------------------------------------
   describe("種目を選んだときの絞り込み", () => {
     const shortRecord = () =>
@@ -593,13 +593,15 @@ describe("CompetitionClient", () => {
 
       const all = screen.getByRole("radio", { name: "全て" });
       expect(all).toHaveAttribute("aria-checked", "true");
-      // 全て: 記録は両方並び、自己ベストは水路ごとに 2 つ (1 年前との差は出さない)
+      // 全て: 記録は両方並び、自己ベストは水路ごとに別々のカード
       expect(recordRow("短水路大会 30.50")).toBeInTheDocument();
       expect(recordRow("長水路大会 31.00")).toBeInTheDocument();
-      const summary = screen.getByTestId("record-event-summary");
-      expect(summary).toHaveTextContent("30.50");
-      expect(summary).toHaveTextContent("31.00");
-      expect(screen.queryByTestId("record-event-improvement")).not.toBeInTheDocument();
+      const shortCard = screen.getByTestId("record-event-best-0");
+      const longCard = screen.getByTestId("record-event-best-1");
+      expect(shortCard).toHaveTextContent("30.50");
+      expect(shortCard).not.toHaveTextContent("31.00");
+      expect(longCard).toHaveTextContent("31.00");
+      expect(longCard).not.toHaveTextContent("30.50");
 
       await user.click(screen.getByRole("radio", { name: "短水路" }));
 
@@ -615,7 +617,7 @@ describe("CompetitionClient", () => {
       expect(screen.queryByRole("button", { name: "短水路大会 30.50" })).not.toBeInTheDocument();
     });
 
-    it("水路を絞ると、1 年前の自己ベストとの差が出る", async () => {
+    it("水路を絞ったとき、1 年より前の記録があっても自己ベストだけを出し、1 年前との比較は出さない", async () => {
       const user = userEvent.setup();
       renderClient([
         shortRecord(),
@@ -629,11 +631,10 @@ describe("CompetitionClient", () => {
       await user.click(screen.getByRole("radio", { name: "短水路" }));
 
       const summary = screen.getByTestId("record-event-summary");
-      expect(summary).toHaveTextContent("1年前の自己ベスト");
-      expect(summary).toHaveTextContent("32.00");
-      expect(screen.getByTestId("record-event-improvement")).toHaveTextContent(
-        "この1年で 1.50 速くなった",
-      );
+      expect(summary).toHaveTextContent("自己ベスト");
+      expect(summary).toHaveTextContent("30.50");
+      expect(summary).not.toHaveTextContent("32.00");
+      expect(summary).not.toHaveTextContent(/1年/);
     });
 
     it("水路に当てはまる記録が無いときは「条件に合う記録はありません」", async () => {

@@ -4460,16 +4460,11 @@
       "noRecordsForStroke": "无记录",
       "enterRecord": "输入成绩",
       "personalBest": "个人最好成绩",
-      "bestOneYearAgo": "一年前的最好成绩",
-      "asOf": "截至 {date}",
-      "improvedInYear": "这一年快了 {diff}",
-      "noChangeInYear": "这一年没有刷新",
       "noMatchingRecords": "没有符合条件的记录",
       "poolShortAbbrev": "短池",
       "poolLongAbbrev": "长池",
       "relayOnly": "接力",
       "relayBest": "接力最好成绩",
-      "relayBestOneYearAgo": "一年前的接力最好成绩",
       "year": "{year}年"
     }
   },

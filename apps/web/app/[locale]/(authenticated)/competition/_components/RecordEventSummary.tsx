@@ -7,8 +7,6 @@
 
 import React from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { subYears } from "date-fns";
-import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
 import { formatTime } from "@apps/shared/utils/time";
 import type { RecordWithDetails } from "@apps/shared/types";
@@ -110,8 +108,9 @@ const CARD_CLASS = "rounded-2xl border border-gray-200 bg-white px-3.5 py-3";
 
 /**
  * 種目を選んだときのベストの欄。一覧と同じ記録 (個人 / 引き継ぎ) で出す。
- * - 全て: 長水路と短水路のベストを並べる (物差しが違うので 1 年前との差は出さない)
- * - 水路を絞ったとき: ベストと「1 年前の時点のベスト」、その差
+ * - 全て: 長水路と短水路のベストを、別々のカードで横に並べる (記録がある水路だけ)
+ * - 水路を絞ったとき: その水路のベスト
+ * 1 年前との比較は出さない (2026-12-23 ユーザー指定)。
  * 当てはまる記録が無いときは「条件に合う記録はありません」
  */
 export function RecordEventSummary({
@@ -120,7 +119,6 @@ export function RecordEventSummary({
   history,
   longHistory,
   shortHistory,
-  today,
 }: {
   pool: PoolFilter;
   /** 「引き継ぎ」のチェック。付いているときは見出しを「引き継ぎベスト」にする */
@@ -130,10 +128,8 @@ export function RecordEventSummary({
   /** 「全て」のときに並べる、長水路と短水路それぞれの自己ベスト */
   longHistory: EventHistory;
   shortHistory: EventHistory;
-  today: Date;
 }) {
   const t = useTranslations("recordMobile");
-  const locale = useLocale() as SupportedLocale;
   const bestSub = useBestSub();
   const bestLabel = t(relayOnly ? "list.relayBest" : "list.personalBest");
   const empty = (
@@ -147,65 +143,34 @@ export function RecordEventSummary({
     ].flatMap((column) => (column.best ? [{ poolType: column.poolType, best: column.best }] : []));
     if (columns.length === 0) return empty;
     return (
-      <div className={CARD_CLASS} data-testid="record-event-summary">
-        <div className="flex gap-3">
-          {columns.map(({ poolType, best }) => (
-            <div key={poolType} className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-gray-500">{bestLabel}</span>
-                <PoolBadge poolType={poolType} />
-              </div>
-              <p className="text-[22px] font-bold text-gray-900 tabular-nums">
-                {formatTime(best.time)}
-              </p>
-              <p className="truncate text-[11px] text-gray-500">{bestSub(best)}</p>
+      <div className="flex gap-2.5" data-testid="record-event-summary">
+        {columns.map(({ poolType, best }) => (
+          <div
+            key={poolType}
+            className={cn(CARD_CLASS, "min-w-0 flex-1")}
+            data-testid={`record-event-best-${poolType}`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-gray-500">{bestLabel}</span>
+              <PoolBadge poolType={poolType} />
             </div>
-          ))}
-        </div>
+            <p className="text-[22px] font-bold text-gray-900 tabular-nums">
+              {formatTime(best.time)}
+            </p>
+            <p className="truncate text-[11px] text-gray-500">{bestSub(best)}</p>
+          </div>
+        ))}
       </div>
     );
   }
 
-  const { best, bestOneYearAgo } = history;
+  const { best } = history;
   if (!best) return empty;
-  const improvement = bestOneYearAgo !== null ? bestOneYearAgo - best.time : null;
   return (
     <div className={CARD_CLASS} data-testid="record-event-summary">
-      <div className="flex gap-3">
-        <div className="min-w-0 flex-1">
-          <span className="text-[11px] text-gray-500">{bestLabel}</span>
-          <p className="text-[22px] font-bold text-gray-900 tabular-nums">{formatTime(best.time)}</p>
-          <p className="truncate text-[11px] text-gray-500">{bestSub(best)}</p>
-        </div>
-        {bestOneYearAgo !== null && (
-          <div className="min-w-0 flex-1">
-            <span className="text-[11px] text-gray-500">
-              {t(relayOnly ? "list.relayBestOneYearAgo" : "list.bestOneYearAgo")}
-            </span>
-            <p className="text-[22px] font-bold text-gray-500 tabular-nums">
-              {formatTime(bestOneYearAgo)}
-            </p>
-            <p className="text-[11px] text-gray-500">
-              {t("list.asOf", { date: formatDate(subYears(today, 1), "numeric", locale) })}
-            </p>
-          </div>
-        )}
-      </div>
-      {improvement !== null && (
-        <div
-          className="mt-2.5 flex border-t border-slate-100 pt-2.5"
-          data-testid="record-event-improvement"
-        >
-          {improvement > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-1 text-sm font-bold text-blue-700">
-              <ArrowUpIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("list.improvedInYear", { diff: formatTime(improvement) })}
-            </span>
-          ) : (
-            <span className="text-[13px] text-gray-500">{t("list.noChangeInYear")}</span>
-          )}
-        </div>
-      )}
+      <span className="text-[11px] text-gray-500">{bestLabel}</span>
+      <p className="text-[22px] font-bold text-gray-900 tabular-nums">{formatTime(best.time)}</p>
+      <p className="truncate text-[11px] text-gray-500">{bestSub(best)}</p>
     </div>
   );
 }

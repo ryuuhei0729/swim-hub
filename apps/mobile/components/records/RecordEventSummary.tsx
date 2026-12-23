@@ -1,7 +1,6 @@
 import React from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { subYears } from "date-fns";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { formatDate, type SupportedLocale } from "@apps/shared/utils/date";
@@ -70,6 +69,31 @@ const bestSub = (best: RecordWithDetails, t: TFunction, locale: SupportedLocale)
       : `(${t("competition.client.bulkInputLabel")})`
   }`;
 
+/** ベスト 1 件分のカード。poolType を渡すと見出しの横に水路のバッジを出す */
+const BestCard: React.FC<{
+  label: string;
+  best: RecordWithDetails;
+  poolType?: number;
+}> = ({ label, best, poolType }) => {
+  const { t } = useTranslation();
+  const locale = useDateLocale();
+  return (
+    <View
+      style={styles.card}
+      testID={poolType === undefined ? "record-event-best" : `record-event-best-${poolType}`}
+    >
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        {poolType !== undefined && <PoolBadge poolType={poolType} />}
+      </View>
+      <Text style={styles.bestValue}>{formatTime(best.time)}</Text>
+      <Text style={styles.sub} numberOfLines={1}>
+        {bestSub(best, t, locale)}
+      </Text>
+    </View>
+  );
+};
+
 interface RecordEventSummaryProps {
   pool: PoolFilter;
   /** 「引き継ぎ」のチェック。付いているときは見出しを「引き継ぎベスト」にする */
@@ -79,13 +103,13 @@ interface RecordEventSummaryProps {
   /** 「全て」のときに並べる、長水路と短水路それぞれの自己ベスト */
   longHistory: EventHistory;
   shortHistory: EventHistory;
-  today: Date;
 }
 
 /**
  * 種目を選んだときのベストの欄 (一覧と一緒にスクロールする)。一覧と同じ記録 (個人 / 引き継ぎ) で出す。
- * - 全て: 長水路と短水路のベストを並べる (物差しが違うので 1 年前との差は出さない)
- * - 水路を絞ったとき: ベストと「1 年前の時点のベスト」、その差
+ * - 全て: 長水路と短水路のベストを、別々のカードで横に並べる (記録がある水路だけ)
+ * - 水路を絞ったとき: その水路のベストのカード 1 つ
+ * 1 年前との比較は出さない (2026-12-23 ユーザー指定)。
  * 当てはまる記録が無いときは「条件に合う記録はありません」
  */
 export const RecordEventSummary: React.FC<RecordEventSummaryProps> = ({
@@ -94,85 +118,25 @@ export const RecordEventSummary: React.FC<RecordEventSummaryProps> = ({
   history,
   longHistory,
   shortHistory,
-  today,
 }) => {
   const { t } = useTranslation();
-  const locale = useDateLocale();
-  const bestLabel = t(relayOnly ? "recordMobile.list.relayBest" : "recordMobile.list.personalBest");
-  const empty = <Text style={styles.empty}>{t("recordMobile.list.noMatchingRecords")}</Text>;
+  const label = t(relayOnly ? "recordMobile.list.relayBest" : "recordMobile.list.personalBest");
+  const isAll = pool === "all";
+  const { best } = history;
+  const hasBest = isAll ? Boolean(longHistory.best || shortHistory.best) : Boolean(best);
 
-  if (pool === "all") {
-    const columns = [
-      { poolType: 1, best: longHistory.best },
-      { poolType: 0, best: shortHistory.best },
-    ].filter((column) => column.best);
-    if (columns.length === 0) return empty;
-    return (
-      <View style={styles.card} testID="record-event-summary">
-        <View style={styles.columns}>
-          {columns.map(({ poolType, best }) => (
-            <View key={poolType} style={styles.column}>
-              <View style={styles.labelRow}>
-                <Text style={styles.label}>{bestLabel}</Text>
-                <PoolBadge poolType={poolType} />
-              </View>
-              <Text style={styles.bestValue}>{formatTime(best!.time)}</Text>
-              <Text style={styles.sub} numberOfLines={1}>
-                {bestSub(best!, t, locale)}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    );
+  if (!hasBest) {
+    return <Text style={styles.empty}>{t("recordMobile.list.noMatchingRecords")}</Text>;
   }
-
-  const { best, bestOneYearAgo } = history;
-  if (!best) return empty;
-  const improvement = bestOneYearAgo !== null ? bestOneYearAgo - best.time : null;
   return (
-    <View style={styles.card} testID="record-event-summary">
-      <View style={styles.columns}>
-        <View style={styles.column}>
-          <Text style={styles.label}>{bestLabel}</Text>
-          <Text style={styles.bestValue}>{formatTime(best.time)}</Text>
-          <Text style={styles.sub} numberOfLines={1}>
-            {bestSub(best, t, locale)}
-          </Text>
-        </View>
-        {bestOneYearAgo !== null && (
-          <View style={styles.column}>
-            <Text style={styles.label}>
-              {t(
-                relayOnly
-                  ? "recordMobile.list.relayBestOneYearAgo"
-                  : "recordMobile.list.bestOneYearAgo",
-              )}
-            </Text>
-            <Text style={styles.pastValue}>{formatTime(bestOneYearAgo)}</Text>
-            <Text style={styles.sub}>
-              {t("recordMobile.list.asOf", {
-                date: formatDate(subYears(today, 1), "numeric", locale),
-              })}
-            </Text>
-          </View>
-        )}
-      </View>
-      {improvement !== null && (
-        <View style={styles.diffRow} testID="record-event-improvement">
-          {improvement > 0 ? (
-            <View style={styles.diffChip}>
-              <Feather name="arrow-up" size={14} color="#1D4ED8" />
-              <Text style={styles.diffText}>
-                {t("recordMobile.list.improvedInYear", {
-                  diff: formatTime(improvement),
-                })}
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.noChange}>{t("recordMobile.list.noChangeInYear")}</Text>
-          )}
-        </View>
+    <View style={styles.cards} testID="record-event-summary">
+      {isAll ? (
+        <>
+          {longHistory.best && <BestCard label={label} best={longHistory.best} poolType={1} />}
+          {shortHistory.best && <BestCard label={label} best={shortHistory.best} poolType={0} />}
+        </>
+      ) : (
+        best && <BestCard label={label} best={best} />
       )}
     </View>
   );
@@ -206,25 +170,25 @@ const styles = StyleSheet.create({
   relayCheckTextOn: {
     color: colors.primary,
   },
-  card: {
-    ...cardSurface,
-    borderRadius: 14,
+  cards: {
+    flexDirection: "row",
+    gap: 10,
     // 下に並ぶ記録の一覧と左右の端をそろえる
     marginHorizontal: RECORD_LIST_SIDE_MARGIN,
     marginTop: 10,
+  },
+  card: {
+    ...cardSurface,
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  columns: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  column: {
-    flex: 1,
-    minWidth: 0,
-  },
   labelRow: {
     flexDirection: "row",
+    // 狭い端末や長い訳語では、水路のバッジを次の行に送る
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
   },
@@ -238,39 +202,8 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontVariant: ["tabular-nums"],
   },
-  pastValue: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: colors.textSecondary,
-    fontVariant: ["tabular-nums"],
-  },
   sub: {
     fontSize: 11,
-    color: colors.textSecondary,
-  },
-  diffRow: {
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
-    flexDirection: "row",
-  },
-  diffChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: "#DBEAFE",
-  },
-  diffText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1D4ED8",
-  },
-  noChange: {
-    fontSize: 13,
     color: colors.textSecondary,
   },
   empty: {

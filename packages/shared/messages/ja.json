@@ -4460,16 +4460,11 @@
       "noRecordsForStroke": "記録なし",
       "enterRecord": "記録を入力",
       "personalBest": "自己ベスト",
-      "bestOneYearAgo": "1年前の自己ベスト",
-      "asOf": "{date} 時点",
-      "improvedInYear": "この1年で {diff} 速くなった",
-      "noChangeInYear": "この1年は更新なし",
       "noMatchingRecords": "条件に合う記録はありません",
       "poolShortAbbrev": "短水路",
       "poolLongAbbrev": "長水路",
       "relayOnly": "引き継ぎ",
       "relayBest": "引き継ぎベスト",
-      "relayBestOneYearAgo": "1年前の引き継ぎベスト",
       "year": "{year}年"
     }
   },

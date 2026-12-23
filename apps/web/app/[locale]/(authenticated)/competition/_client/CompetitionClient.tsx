@@ -80,7 +80,7 @@ const PAGE_INCREMENT = 20;
  *   選んでいるボタンをもう一度押すと解除する (「すべて」のボタンは置かない。並べ替え・絞り込みのシートは廃止した)
  * - 種目を選んでいないとき: 月の見出しの下に 1 大会 1 行。エントリー済みで記録がまだ無い大会も同じ並び
  * - 種目を選んだとき: 水路の切り替え (全て / 短水路 / 長水路) と「引き継ぎ」のチェック、
- *   自己ベスト (水路を絞ったときは 1 年前からの差も) と、その種目の記録 (リレーは R) を新しい順に
+ *   自己ベストと、その種目の記録 (リレーは R) を新しい順に
  */
 export default function CompetitionClient({ styles }: CompetitionClientProps) {
   const { user, supabase } = useAuth();
@@ -96,8 +96,6 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
   // 「引き継ぎ」のチェック。付けるとリレーの引き継ぎの記録だけ、外すと個人の記録だけ (既定は外す)
   const [relayOnly, setRelayOnly] = useState(false);
   const [isEventSheetOpen, setIsEventSheetOpen] = useState(false);
-  // 「1 年前の自己ベスト」の基準日。画面を開いた日で固定する
-  const [today] = useState(() => new Date());
 
   // Zustandストア（ダッシュボードと共通の useCompetitionStore。タブモーダル状態もここに集約されている）
   const {
@@ -274,20 +272,20 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
   const eventHistory = useMemo(
     () =>
       selectedEvent
-        ? buildEventHistory(detailedRecords, selectedEvent.styleId, poolFilter, relayOnly, today)
+        ? buildEventHistory(detailedRecords, selectedEvent.styleId, poolFilter, relayOnly)
         : null,
-    [detailedRecords, selectedEvent, poolFilter, relayOnly, today],
+    [detailedRecords, selectedEvent, poolFilter, relayOnly],
   );
   // 「全て」のときに並べる、長水路と短水路それぞれの自己ベスト
   const poolHistories = useMemo(
     () =>
       selectedEvent
         ? {
-            long: buildEventHistory(detailedRecords, selectedEvent.styleId, 1, relayOnly, today),
-            short: buildEventHistory(detailedRecords, selectedEvent.styleId, 0, relayOnly, today),
+            long: buildEventHistory(detailedRecords, selectedEvent.styleId, 1, relayOnly),
+            short: buildEventHistory(detailedRecords, selectedEvent.styleId, 0, relayOnly),
           }
         : null,
-    [detailedRecords, selectedEvent, relayOnly, today],
+    [detailedRecords, selectedEvent, relayOnly],
   );
   const totalCount = eventHistory ? eventHistory.records.length : competitionGroups.length;
 
@@ -757,7 +755,6 @@ export default function CompetitionClient({ styles }: CompetitionClientProps) {
                   history={eventHistory}
                   longHistory={poolHistories.long}
                   shortHistory={poolHistories.short}
-                  today={today}
                 />
               </div>
               {visibleEventYears.map(({ year, records: yearRecords }) => (
