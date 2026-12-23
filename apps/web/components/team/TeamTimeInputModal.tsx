@@ -1,16 +1,20 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 import Button from "@/components/ui/Button";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import { formatTimeShort, formatTimeAverage } from "@apps/shared/utils/time";
+import { formatTimeAverage } from "@apps/shared/utils/time";
+import type { QuickTimeContext } from "@apps/shared/utils/quickTimeParser";
 import {
-  parseQuickTime,
-  QuickTimeContext,
-  defaultQuickTimeContext,
-} from "@apps/shared/utils/quickTimeParser";
-import { parseTime } from "@apps/shared/utils/time";
+  changeQuickTimeCell,
+  confirmQuickTimeCell,
+  focusQuickTimeCell,
+  isQuickTimeCellFilled,
+  savedTimeCell,
+  stripQuickTimeCell,
+  type QuickTimeCell,
+} from "@apps/shared/utils/quickTimeCell";
 
 interface TeamMember {
   id: string;
@@ -48,11 +52,16 @@ interface TeamTimeInputModalProps {
   maxTimesPerMember?: number;
 }
 
+/** 入力中のマス。2本目以降のマスク入力の途中経過 (先に入れた十の位など) を持つ */
+type TeamTimeCell = TeamTimeEntry["times"][number] & QuickTimeCell;
+interface TeamTimeRow {
+  memberId: string;
+  times: TeamTimeCell[];
+}
+
 /** 入力済み (タイムがある、または何か打ってある) のマスの数。excludeIndex のマスは数えない */
-function countFilledTimes(times: TeamTimeEntry["times"], excludeIndex: number): number {
-  return times.filter(
-    (entry, index) => index !== excludeIndex && (entry.time > 0 || entry.displayValue.trim() !== ""),
-  ).length;
+function countFilledTimes(times: TeamTimeCell[], excludeIndex: number): number {
+  return times.filter((entry, index) => index !== excludeIndex && isQuickTimeCellFilled(entry)).length;
 }
 
 export default function TeamTimeInputModal({
@@ -71,11 +80,14 @@ export default function TeamTimeInputModal({
   const tPractice = useTranslations("practice");
   const tCommon = useTranslations("common");
   const tPremium = useTranslations("forms.premium");
-  const [teamTimes, setTeamTimes] = useState<TeamTimeEntry[]>([]);
+  const [teamTimes, setTeamTimes] = useState<TeamTimeRow[]>([]);
   // 上限に達したメンバーの空のマスに入れようとしたときのエラー
   const [limitError, setLimitError] = useState<string | null>(null);
   // メンバーごとのクイック入力コンテキスト
   const [memberContexts, setMemberContexts] = useState<Record<string, QuickTimeContext>>({});
+  // 入力の直前に先頭から選択していたか (全選択して貼り付け・打鍵)。onChange の時点では選択範囲が
+  // 消えているので、keydown / paste で覚えておく
+  const replaceFromStartRef = useRef<{ input: HTMLInputElement; replaced: boolean } | null>(null);
 
   // チームメンバーとタイム入力の初期化。
   // マスは「セット数×本数」の固定長で、既存のタイムは (セット, 本) の位置に当てはめる。
@@ -85,11 +97,11 @@ export default function TeamTimeInputModal({
   // 空いているマスへ順に寄せる (捨てると、モーダルを開いて保存しただけでタイムが消える)
   useEffect(() => {
     if (isOpen && teamMembers.length > 0) {
-      const initialTeamTimes: TeamTimeEntry[] = teamMembers.map((member) => {
+      const initialTeamTimes: TeamTimeRow[] = teamMembers.map((member) => {
         const existing = (
           initialTimes?.find((entry) => entry.memberId === member.id)?.times ?? []
         ).filter((te) => te.time > 0);
-        const times: TeamTimeEntry["times"] = [];
+        const times: TeamTimeCell[] = [];
         for (let set = 1; set <= setCount; set++) {
           for (let rep = 1; rep <= repCount; rep++) {
             times.push({ setNumber: set, repNumber: rep, time: 0, displayValue: "" });
@@ -102,7 +114,7 @@ export default function TeamTimeInputModal({
           );
           const target = index >= 0 ? times[index] : undefined;
           if (target && target.time <= 0) {
-            times[index] = te;
+            times[index] = { ...te, ...savedTimeCell(te.time, te.displayValue) };
           } else {
             overflow.push(te);
           }
@@ -111,7 +123,7 @@ export default function TeamTimeInputModal({
           const index = times.findIndex((cell) => cell.time <= 0);
           const target = index >= 0 ? times[index] : undefined;
           if (!target) break;
-          times[index] = { ...te, setNumber: target.setNumber, repNumber: target.repNumber };
+          times[index] = { ...target, ...savedTimeCell(te.time, te.displayValue) };
         }
         return {
           memberId: member.id,
@@ -122,16 +134,14 @@ export default function TeamTimeInputModal({
     }
   }, [isOpen, teamMembers, setCount, repCount, initialTimes]);
 
-  // 上限に達したメンバーの空のマスに、新しくタイムを入れようとしているか
-  const exceedsLimit = useCallback(
-    (memberId: string, timeIndex: number, value: string): boolean => {
-      if (!Number.isFinite(maxTimesPerMember) || !value.trim()) return false;
-      const entry = teamTimes.find((e) => e.memberId === memberId);
-      const existing = entry?.times[timeIndex];
-      if (!entry || !existing) return false;
-      const alreadyFilled = existing.time > 0 || existing.displayValue.trim() !== "";
-      if (alreadyFilled) return false;
-      return countFilledTimes(entry.times, timeIndex) >= maxTimesPerMember;
+  // 上限に達したメンバーの空のマスか (新しくタイムを入れられない)
+  const isBlockedByLimit = useCallback(
+    (memberId: string, timeIndex: number): boolean => {
+      if (!Number.isFinite(maxTimesPerMember)) return false;
+      const times = teamTimes.find((e) => e.memberId === memberId)?.times;
+      const cell = times?.[timeIndex];
+      if (!times || !cell || isQuickTimeCellFilled(cell)) return false;
+      return countFilledTimes(times, timeIndex) >= maxTimesPerMember;
     },
     [maxTimesPerMember, teamTimes],
   );
@@ -145,117 +155,81 @@ export default function TeamTimeInputModal({
     [teamMembers, tPremium, maxTimesPerMember],
   );
 
-  // 入力中は displayValue のみ更新（パースしない）
-  const handleTimeInput = useCallback(
-    (memberId: string, timeIndex: number, value: string) => {
-      if (exceedsLimit(memberId, timeIndex, value)) {
-        showLimitError(memberId);
-        return;
-      }
-      setTeamTimes((prev) =>
-        prev.map((entry) => {
-          if (entry.memberId === memberId) {
-            const newTimes = [...entry.times];
-            const existing = newTimes[timeIndex];
-            if (!existing) return entry; // timeIndex は呼び出し元 (対象セル) の index から
-              // 渡され、times は固定長で生成されるため通常常に存在するが、型上は
-              // 保証されないため防御的に更新をスキップする
-            newTimes[timeIndex] = {
-              ...existing,
-              displayValue: value,
-            };
-            return { ...entry, times: newTimes };
-          }
-          return entry;
-        }),
-      );
-    },
-    [exceedsLimit, showLimitError],
-  );
-
-  // 入力確定時にパース（Enter または フォーカスアウト）
-  const handleTimeConfirm = useCallback(
-    (memberId: string, timeIndex: number, value: string) => {
-      if (!value.trim()) return;
-
-      // メンバーのコンテキストを取得
-      const prevContext = memberContexts[memberId] ?? defaultQuickTimeContext;
-
-      // クイック形式を試す
-      const quickResult = parseQuickTime(value, prevContext);
-
-      let time: number;
-      let displayValue: string;
-
-      if (quickResult) {
-        time = quickResult.time;
-        displayValue = quickResult.displayValue;
-        // コンテキストを更新
-        setMemberContexts((prev) => ({
-          ...prev,
-          [memberId]: quickResult.context,
-        }));
-      } else {
-        // フォールバック: 従来のparseTime
-        time = parseTime(value);
-        displayValue = time > 0 ? formatTimeShort(time) : value;
-
-        // 従来形式でもコンテキストを更新
-        if (time > 0) {
-          const totalSeconds = Math.floor(time);
-          const seconds = totalSeconds % 60;
-          const minutes = Math.floor(totalSeconds / 60);
-          const tensDigit = Math.floor(seconds / 10);
-          setMemberContexts((prev) => ({
-            ...prev,
-            [memberId]: { minutes, tensDigit },
-          }));
-        }
-      }
-
-      setTeamTimes((prev) =>
-        prev.map((entry) => {
-          if (entry.memberId === memberId) {
-            const newTimes = [...entry.times];
-            const existing = newTimes[timeIndex];
-            if (!existing) return entry; // timeIndex は呼び出し元 (対象セル) の index から
-              // 渡され、times は固定長で生成されるため通常常に存在するが、型上は
-              // 保証されないため防御的に更新をスキップする
-            newTimes[timeIndex] = {
-              ...existing,
-              displayValue: displayValue || value,
-              time,
-            };
-            return { ...entry, times: newTimes };
-          }
-          return entry;
-        }),
-      );
-    },
-    [memberContexts],
-  );
-
-  // Enterキーでパース＋次のフィールドへ移動
-  const handleKeyDown = useCallback(
+  const updateCell = useCallback(
     (
-      e: React.KeyboardEvent<HTMLInputElement>,
-      currentIndex: number,
       memberId: string,
       timeIndex: number,
-      value: string,
+      update: (cell: TeamTimeCell, times: TeamTimeCell[]) => TeamTimeCell,
     ) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        handleTimeConfirm(memberId, timeIndex, value);
-        const inputs = document.querySelectorAll<HTMLInputElement>("[data-team-time-input]");
-        const nextInput = inputs[currentIndex + 1];
-        if (nextInput) {
-          nextInput.focus();
-        }
-      }
+      setTeamTimes((prev) =>
+        prev.map((row) =>
+          row.memberId === memberId
+            ? {
+                ...row,
+                times: row.times.map((cell, i) => (i === timeIndex ? update(cell, row.times) : cell)),
+              }
+            : row,
+        ),
+      );
     },
-    [handleTimeConfirm],
+    [],
   );
+
+  // 2本目以降: 同じメンバーの直前の本の十の位 (1分以上なら「分.十の位」) を先に入れておく。
+  // 上限で入れられないマスには入れない (打ち始めた時点でエラーを出す)。
+  // Enter で移ったときは直前の本の確定がまだ state に無いので、関数形式の更新で最新の値を見る
+  const handleFocus = (memberId: string, timeIndex: number) => {
+    if (timeIndex === 0 || isBlockedByLimit(memberId, timeIndex)) return;
+    updateCell(memberId, timeIndex, (cell, times) =>
+      focusQuickTimeCell(cell, times[timeIndex - 1]?.time ?? 0),
+    );
+  };
+
+  // 入力の解釈は shared の quickTimeCell が持つ (個人の TimeInputModal・mobile と同じ)
+  const handleChange = (memberId: string, timeIndex: number, cell: TeamTimeCell, input: HTMLInputElement) => {
+    const remembered = replaceFromStartRef.current;
+    replaceFromStartRef.current = null;
+    if (input.value.trim() && isBlockedByLimit(memberId, timeIndex)) {
+      showLimitError(memberId);
+      return;
+    }
+    const next = changeQuickTimeCell(cell, input.value, {
+      replacedFromStart: remembered?.input === input && remembered.replaced,
+    });
+    updateCell(memberId, timeIndex, () => next);
+  };
+
+  // 確定 (Enter または フォーカスアウト)
+  const handleConfirm = (memberId: string, timeIndex: number, cell: TeamTimeCell) => {
+    const confirmed = confirmQuickTimeCell(cell, memberContexts[memberId]);
+    const { context } = confirmed;
+    if (context) setMemberContexts((prev) => ({ ...prev, [memberId]: context }));
+    updateCell(memberId, timeIndex, () => confirmed.cell);
+  };
+
+  const rememberSelection = (input: HTMLInputElement) => {
+    const { selectionStart, selectionEnd } = input;
+    replaceFromStartRef.current = {
+      input,
+      replaced: selectionStart === 0 && selectionEnd !== null && selectionEnd > 0,
+    };
+  };
+
+  // Enterキーで確定＋次のフィールドへ移動
+  const handleKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    currentIndex: number,
+    memberId: string,
+    timeIndex: number,
+    cell: TeamTimeCell,
+  ) => {
+    rememberSelection(e.currentTarget);
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    handleConfirm(memberId, timeIndex, cell);
+    const inputs = document.querySelectorAll<HTMLInputElement>("[data-team-time-input]");
+    inputs[currentIndex + 1]?.focus();
+  };
 
   // モーダルが開いた時にコンテキストをリセット
   useEffect(() => {
@@ -278,7 +252,10 @@ export default function TeamTimeInputModal({
   };
 
   const handleSubmit = () => {
-    onSubmit(teamTimes);
+    // 入力の途中経過は渡さない
+    onSubmit(
+      teamTimes.map((row) => ({ memberId: row.memberId, times: row.times.map(stripQuickTimeCell) })),
+    );
     onClose();
   };
 
@@ -363,28 +340,23 @@ export default function TeamTimeInputModal({
                         </td>
                         {Array.from({ length: setCount * repCount }, (_, timeIndex) => {
                           const globalIndex = memberIndex * (setCount * repCount) + timeIndex;
+                          const cell = memberTimes[timeIndex];
                           return (
                             <td key={timeIndex} className="px-3 py-3 text-center">
                               <input
                                 type="text"
                                 inputMode="decimal"
                                 placeholder="2.00.00"
-                                value={memberTimes[timeIndex]?.displayValue || ""}
+                                value={cell?.displayValue ?? ""}
+                                onFocus={() => handleFocus(member.id, timeIndex)}
                                 onChange={(e) =>
-                                  handleTimeInput(member.id, timeIndex, e.target.value)
+                                  cell && handleChange(member.id, timeIndex, cell, e.currentTarget)
                                 }
-                                onBlur={(e) =>
-                                  handleTimeConfirm(member.id, timeIndex, e.target.value)
-                                }
+                                onBlur={() => cell && handleConfirm(member.id, timeIndex, cell)}
                                 onKeyDown={(e) =>
-                                  handleKeyDown(
-                                    e,
-                                    globalIndex,
-                                    member.id,
-                                    timeIndex,
-                                    memberTimes[timeIndex]?.displayValue || "",
-                                  )
+                                  cell && handleKeyDown(e, globalIndex, member.id, timeIndex, cell)
                                 }
+                                onPaste={(e) => rememberSelection(e.currentTarget)}
                                 className="w-20 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                                 data-testid={`team-time-input-${memberIndex + 1}-${timeIndex + 1}`}
                                 data-team-time-input

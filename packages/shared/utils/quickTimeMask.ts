@@ -91,12 +91,10 @@ export function quickTimeContextFromSeconds(seconds: number): QuickTimeContext {
 }
 
 // =============================================================================
-// テキスト入力欄 (web の TimeInputModal) でのマスク入力
+// テキスト入力欄でのマスク入力 (画面からは quickTimeCell.ts を通して使う)
 //
-// mobile の PracticeTimeFormScreen は専用キーパッドで数字キーを1つずつ受け取るので、上の
-// formatQuickBuffer / quickBufferToSeconds / quickTypedCapacity を直接使う (ここは使わない)。
-// web はふつうのテキスト入力欄なので、onChange の新しい値から「何を打ったか」を読み取る
-// 必要があり、その読み取りをここに置く。
+// 入力欄の新しい値から「何を打ったか」を読み取る。mobile は onKeyPress で受け取ったキーを
+// 今の表示の末尾に足した (消した) 値にしてから渡すので、web と同じ解釈になる。
 //
 // 方針: ユーザーが打ったとおりの値にする。
 //   - シードの続きとして打てる桁数を超える数字や、自動で入る位置以外の「.」が来たら、
@@ -154,7 +152,9 @@ const freeResult = (displayValue: string, fromOverflow = false): QuickMaskInputR
 });
 
 /** 打ち足した文字を1つずつ解釈する */
-function feedQuickMask(start: QuickMaskState, chars: string): QuickMaskInputResult {
+function feedQuickMask(start: QuickMaskState, input: string): QuickMaskInputResult {
+  // 地域の設定によっては、数字キーボードの小数点が「,」になる (ドイツなど)。「.」と同じに扱う
+  const chars = input.replace(/,/g, ".");
   const { seed } = start;
   const capacity = quickTypedCapacity(seed);
   let typed = start.typed;

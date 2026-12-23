@@ -10,7 +10,7 @@
 // このファイルを import するだけで、下記モジュールが vi.mock される。値は `harness` を書き換える。
 //
 //   react-native                      Dimensions / Keyboard / KeyboardAvoidingView → View。
-//                                     TextInput は onChangeText を DOM の onChange に結線する
+//                                     TextInput は WiredTextInput (onChangeText / onKeyPress / onFocus / onBlur を DOM に結線)
 //   react-native-safe-area-context    insets 0
 //   @react-navigation/native          useRoute (harness.routeParams) / useNavigation
 //                                     (navigate / goBack / replace / dispatch / addListener) / usePreventRemove
@@ -78,6 +78,8 @@ const harness = vi.hoisted(() => ({
   }>,
   /** stub の「stub-member-confirm」で onConfirm に渡す user_id */
   memberIdsToConfirm: [] as string[],
+  /** 最後の描画で usePreventRemove に渡った値 (true なら、離れるときに未保存の確認が出る) */
+  preventRemove: false,
   /** expo-crypto の randomUUID が返した回数 */
   uuidSeq: 0,
 }));
@@ -91,6 +93,7 @@ vi.mock("expo-crypto", () => ({
 
 vi.mock("react-native", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-native")>();
+  const { WiredTextInput } = await import("@/__tests__/helpers/wiredTextInput");
   return {
     ...original,
     Dimensions: {
@@ -99,17 +102,7 @@ vi.mock("react-native", async (importOriginal) => {
     },
     Keyboard: { dismiss: vi.fn() },
     KeyboardAvoidingView: original.View,
-    TextInput: ({
-      onChangeText,
-      value,
-      ...props
-    }: { onChangeText?: (text: string) => void; value?: string } & Record<string, unknown>) =>
-      React.createElement("input", {
-        type: "text",
-        ...props,
-        value,
-        onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChangeText?.(e.target.value),
-      }),
+    TextInput: WiredTextInput,
   };
 });
 
@@ -131,7 +124,9 @@ vi.mock("@react-navigation/native", () => ({
     addListener: () => () => {},
     setOptions: vi.fn(),
   }),
-  usePreventRemove: () => {},
+  usePreventRemove: (prevent: boolean) => {
+    harness.preventRemove = prevent;
+  },
   useFocusEffect: () => {},
 }));
 
@@ -237,6 +232,7 @@ export function resetTeamPracticeLogBulkHarness() {
   harness.memberSelectProps.length = 0;
   harness.memberIdsToConfirm = [];
   harness.uuidSeq = 0;
+  harness.preventRemove = false;
 }
 
 /** 最後に描画された MemberSelectModal の props */
