@@ -1,12 +1,14 @@
 /**
  * LP レスポンシブ修正 検証スペック
  *
+ * 対象は en / zh / ko / de の LP (_components/lp/Lp*.tsx)。ja は別の LP になったので lp-ja.spec.ts で見る。
+ *
  * Sprint Contract Verification Checklist (Phase B):
  * V-01: Desktop 1280px — ヘッダーにログイン/無料登録が両方表示
  * V-02: Tablet 960px  — ヘッダーにログイン/無料登録が両方表示 (ハンバーガーと共存)
  * V-03: Mobile 375px  — ヘッダーにログイン/無料登録が両方表示
  * V-04: 320px         — ヘッダーが破綻しない (横スクロールなし)
- * V-05: 5言語         — ヘッダーのCTAが1行に収まる (特に de)
+ * V-05: 4言語         — ヘッダーのCTAが1行に収まる (特に de)
  * V-06: Pricing       — Premium badge 改行なし (特に de)
  * V-07: Pricing       — Premium CTA 改行なし (特に de)
  * V-08: Pricing       — Free CTA 改行なし
@@ -180,20 +182,20 @@ test.describe("LP レスポンシブ修正 検証", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     const nav = await getNavState(page);
 
     expect(nav.loginVisible, "ログインリンクが表示されていること").toBe(true);
-    expect(nav.loginText, "ログインテキスト確認").toBe("ログイン");
+    expect(nav.loginText, "ログインテキスト確認").toBe("Log In");
 
-    const signupVisible = nav.ctaItems.some((i) => i.visible && i.text === "無料登録");
+    const signupVisible = nav.ctaItems.some((i) => i.visible && i.text === "Sign Up Free");
     expect(signupVisible, "無料登録ボタンが表示されていること").toBe(true);
 
     expect(nav.hasHorizontalOverflow, "横スクロールが発生していないこと").toBe(false);
 
     await page.screenshot({
-      path: "test-results/lp-screenshots/v01-1280-ja.png",
+      path: "test-results/lp-screenshots/v01-1280-en.png",
     });
   });
 
@@ -202,12 +204,12 @@ test.describe("LP レスポンシブ修正 検証", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 960, height: 800 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     const nav = await getNavState(page);
 
     expect(nav.loginVisible, "960px: ヘッダーのログインは非表示").toBe(false);
-    const headerSignupVisible = nav.ctaItems.some((i) => i.visible && i.text === "無料登録");
+    const headerSignupVisible = nav.ctaItems.some((i) => i.visible && i.text === "Sign Up Free");
     expect(headerSignupVisible, "960px: ヘッダーの無料登録は非表示").toBe(false);
 
     expect(nav.burgerVisible, "ハンバーガーボタンが表示されていること").toBe(true);
@@ -221,7 +223,7 @@ test.describe("LP レスポンシブ修正 検証", () => {
     expect(menu?.signupVisible, "メニュー内無料登録表示").toBe(true);
 
     await page.screenshot({
-      path: "test-results/lp-screenshots/v02-960-ja.png",
+      path: "test-results/lp-screenshots/v02-960-en.png",
     });
   });
 
@@ -230,12 +232,12 @@ test.describe("LP レスポンシブ修正 検証", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     const nav = await getNavState(page);
 
     expect(nav.loginVisible, "375px: ヘッダーのログインは非表示").toBe(false);
-    const headerSignupVisible = nav.ctaItems.some((i) => i.visible && i.text === "無料登録");
+    const headerSignupVisible = nav.ctaItems.some((i) => i.visible && i.text === "Sign Up Free");
     expect(headerSignupVisible, "375px: ヘッダーの無料登録は非表示").toBe(false);
 
     expect(nav.burgerVisible, "375px: ハンバーガー表示").toBe(true);
@@ -249,14 +251,14 @@ test.describe("LP レスポンシブ修正 検証", () => {
     expect(menu?.signupVisible, "メニュー内無料登録表示").toBe(true);
 
     await page.screenshot({
-      path: "test-results/lp-screenshots/v03-375-ja.png",
+      path: "test-results/lp-screenshots/v03-375-en.png",
     });
   });
 
   // V-04: 320px
   test("[V-04] 320px: ヘッダーが破綻しない (横スクロールなし)", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     const nav = await getNavState(page);
     expect(
@@ -265,13 +267,12 @@ test.describe("LP レスポンシブ修正 検証", () => {
     ).toBe(false);
 
     await page.screenshot({
-      path: "test-results/lp-screenshots/v04-320-ja.png",
+      path: "test-results/lp-screenshots/v04-320-en.png",
     });
   });
 
-  // V-05: 5言語 ヘッダーCTA 1行
+  // V-05: 4言語 ヘッダーCTA 1行
   for (const { locale, login, signup } of [
-    { locale: "ja", login: "ログイン", signup: "無料登録" },
     { locale: "en", login: "Log In", signup: "Sign Up Free" },
     { locale: "ko", login: "로그인", signup: "무료 가입" },
     { locale: "zh", login: "登录", signup: "免费注册" },
@@ -327,12 +328,12 @@ test.describe("LP レスポンシブ修正 検証", () => {
     });
   });
 
-  // V-06/07/08: Pricing buttons — ja
-  test("[V-06/07/08] ja Pricing: Premium badge/CTA/Free CTA が whiteSpace:nowrap で改行なし", async ({
+  // V-06/07/08: Pricing buttons — en
+  test("[V-06/07/08] en Pricing: Premium badge/CTA/Free CTA が whiteSpace:nowrap で改行なし", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${BASE_URL}/ja#pricing`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en#pricing`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(500);
     await page.evaluate(() => document.querySelector("#pricing")?.scrollIntoView());
     await page.waitForTimeout(300);
@@ -364,7 +365,7 @@ test.describe("LP レスポンシブ修正 検証", () => {
     }
 
     await page.screenshot({
-      path: "test-results/lp-screenshots/v06-pricing-1280-ja.png",
+      path: "test-results/lp-screenshots/v06-pricing-1280-en.png",
     });
   });
 
@@ -435,10 +436,10 @@ test.describe("LP レスポンシブ修正 検証", () => {
     });
   });
 
-  // V-09: FinalCta — ja
-  test("[V-09] ja FinalCta: signup/login ボタンが改行なし", async ({ page }) => {
+  // V-09: FinalCta — en
+  test("[V-09] en FinalCta: signup/login ボタンが改行なし", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(500);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight - 1000));
     await page.waitForTimeout(300);
@@ -447,11 +448,11 @@ test.describe("LP レスポンシブ修正 検証", () => {
     expect(btns, ".lp-final-ctas が検出されること").not.toBeNull();
 
     for (const btn of btns!) {
-      expect(btn.whiteSpace, `FinalCta ja "${btn.text}" nowrap`).toBe("nowrap");
+      expect(btn.whiteSpace, `FinalCta en "${btn.text}" nowrap`).toBe("nowrap");
     }
 
     await page.screenshot({
-      path: "test-results/lp-screenshots/v09-finalcta-1280-ja.png",
+      path: "test-results/lp-screenshots/v09-finalcta-1280-en.png",
     });
   });
 
@@ -460,7 +461,7 @@ test.describe("LP レスポンシブ修正 検証", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     // Initially menu closed
     const menuBefore = await page.locator("#nav-menu").count();
@@ -492,7 +493,7 @@ test.describe("LP レスポンシブ修正 検証", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     // ヘッダーの CTA (.lp-nav-cta 内の login/signup) はモバイルで非表示
     const headerCtaVisible = await page.evaluate(() => {
@@ -530,7 +531,7 @@ test.describe("LP レスポンシブ修正 検証", () => {
     expect(
       entryLinksInMenu.login,
       `ハンバーガー内の入口へのリンクは ログイン・無料登録 の2つ (found: ${JSON.stringify(entryLinksInMenu.login)})`,
-    ).toEqual(["ログイン", "無料登録"]);
+    ).toEqual(["Log In", "Sign Up Free"]);
     expect(entryLinksInMenu.signup, "ハンバーガー内に /signup へのリンクは無い").toBe(0);
 
     await page.screenshot({

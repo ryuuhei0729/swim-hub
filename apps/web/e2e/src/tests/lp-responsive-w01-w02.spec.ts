@@ -1,6 +1,8 @@
 /**
  * W-01/W-02 再検証スペック (LP レスポンシブ修正 v2)
  *
+ * 対象は en / zh / ko / de の LP。ja は別の LP になったので lp-ja.spec.ts で見る。
+ *
  * W-01: nav signup ボタンが 375px/1280px(de) で nowrap・改行なし
  * W-02: 320px/375px で login と signup が両方表示され重なり・見切れなし
  * 回帰: Hero/Scanner CTA で横スクロール発生なし。Pricing badge/CTA 引き続き1行。
@@ -159,9 +161,9 @@ async function checkPageOverflow(page: Page) {
 // ---- W-01: signup nowrap 再確認 ----
 
 test.describe("W-01: nav signup ボタン nowrap", () => {
-  test("[W-01] 375px ja: ハンバーガー内の無料登録ボタンが nowrap で改行なし", async ({ page }) => {
+  test("[W-01] 375px en: ハンバーガー内の無料登録ボタンが nowrap で改行なし", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(`${BASE_URL}/ja`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE_URL}/en`, { waitUntil: "domcontentloaded" });
 
     // モバイルではヘッダーの signup は非表示、導線はハンバーガー内
     const nav = await getNavState(page);
@@ -175,7 +177,7 @@ test.describe("W-01: nav signup ボタン nowrap", () => {
     expect(menuSignup!.whiteSpace, "signup whiteSpace:nowrap").toBe("nowrap");
     expect(menuSignup!.wrapped, `signup 改行なし (text="${menuSignup!.text}")`).toBe(false);
 
-    await captureEvidence(page, `${SCRATCHPAD}/w01-375-ja.png`);
+    await captureEvidence(page, `${SCRATCHPAD}/w01-375-en.png`);
   });
 
   test("[W-01] 375px de: ハンバーガー内 Kostenlos registrieren が nowrap で改行なし", async ({ page }) => {
@@ -218,9 +220,9 @@ test.describe("W-01: nav signup ボタン nowrap", () => {
 
 test.describe("W-02: 320px/375px ハンバーガー内に login+signup 両方表示・横スクロールなし", () => {
   for (const { width, locale } of [
-    { width: 320, locale: "ja" },
+    { width: 320, locale: "en" },
     { width: 320, locale: "de" },
-    { width: 375, locale: "ja" },
+    { width: 375, locale: "en" },
     { width: 375, locale: "de" },
   ]) {
     test(`[W-02] ${width}px ${locale}: ハンバーガー内に login と signup が両方表示され横スクロールなし`, async ({
@@ -266,7 +268,7 @@ test.describe("W-02: 320px/375px ハンバーガー内に login+signup 両方表
 
 test.describe("回帰: Hero/Scanner CTA nowrap — 横スクロール発生なし", () => {
   for (const { width, locale } of [
-    { width: 375, locale: "ja" },
+    { width: 375, locale: "en" },
     { width: 375, locale: "de" },
     { width: 320, locale: "de" },
   ]) {
@@ -311,7 +313,7 @@ test.describe("回帰: Hero/Scanner CTA nowrap — 横スクロール発生な�
 // ---- 回帰: Pricing badge/CTA 引き続き1行 ----
 
 test.describe("回帰: Pricing badge/CTA 1行維持", () => {
-  for (const locale of ["ja", "de"]) {
+  for (const locale of ["en", "de"]) {
     test(`[回帰-Pricing] 1280px ${locale}: Premium badge/CTA/Free CTA 改行なし`, async ({
       page,
     }) => {

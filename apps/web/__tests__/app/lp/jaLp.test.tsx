@@ -1,0 +1,180 @@
+/**
+ * 日本語 LP (_components/lp/ja): 言語ごとの出し分け、サイト内リンク、起動と後片付け。
+ *
+ * 起動 (js/main.js の mount) は useEffect から呼ぶので、開発時は「起動 → 後片付け → 起動」と続く。
+ * 元の後片付けは WebGL のコンテキストを捨てていて、同じ canvas では2回目の起動ができず静止画になった。
+ */
+import { act, render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { isValidElement, StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import JaLp from "@/app/[locale]/_components/lp/ja/JaLp";
+import Home, { generateMetadata, generateViewport } from "@/app/[locale]/page";
+
+vi.mock("next-intl/server", () => ({
+  setRequestLocale: vi.fn(),
+  getTranslations: vi.fn(async () => Object.assign((key: string) => key, { raw: () => [] })),
+}));
+
+/** 1つの canvas からは同じコンテキストしか取れず、捨てた後は shader も作れない、という本物の決まりをまねる */
+class FakeGl {
+  lost = false;
+  live = 0;
+  texture: unknown = null;
+  constructor(readonly canvas: HTMLCanvasElement) {}
+}
+const contexts = new Map<HTMLCanvasElement, FakeGl>();
+function getContext(this: HTMLCanvasElement) {
+  if (!contexts.has(this)) contexts.set(this, new FakeGl(this));
+  const state = contexts.get(this)!;
+  const make = () => (state.lost ? null : (state.live++, {}));
+  const drop = (x: unknown) => void (x && state.live--);
+  const methods: Record<string, unknown> = {
+    isContextLost: () => state.lost,
+    getExtension: (name: string) =>
+      name === "WEBGL_lose_context" ? { loseContext: () => (state.lost = true) } : null,
+    getShaderParameter: (shader: unknown) => shader !== null,
+    getShaderInfoLog: () => "",
+    getAttachedShaders: () => [{}, {}],
+    getParameter: (name: string) => (name === "TEXTURE_BINDING_2D" ? state.texture : {}),
+    createShader: make,
+    createProgram: make,
+    createBuffer: make,
+    createTexture: () => (state.texture = make()),
+    deleteShader: drop,
+    deleteProgram: drop,
+    deleteBuffer: drop,
+    deleteTexture: drop,
+  };
+  return new Proxy(methods, { get: (t, k: string) => t[k] ?? (/^[A-Z_\d]+$/.test(k) ? k : vi.fn()) });
+}
+
+let images: { onload: (() => void) | null }[] = [];
+const loadImages = () => act(() => images.forEach((im) => im.onload?.()));
+
+beforeEach(() => {
+  contexts.clear();
+  images = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(getContext as never);
+  vi.stubGlobal(
+    "Image",
+    class {
+      onload: (() => void) | null = null;
+      src = "";
+      constructor() {
+        images.push(this);
+      }
+    },
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const ui = (
+  <NextIntlClientProvider locale="ja" messages={{}}>
+    <JaLp />
+  </NextIntlClientProvider>
+);
+const parts = (root: HTMLElement) => ({
+  screens: [...root.querySelectorAll(".visual > *")].map((e) => e.classList[1]),
+  threads: [...root.querySelectorAll(".thread")].map((e) => e.children.length),
+  water: [...root.querySelectorAll("canvas")].map((c) => c.parentElement!.classList.contains("live")),
+});
+const EXPECTED = {
+  screens: ["list", "goal", "ai", "calendar", "team"],
+  threads: [3, 4, 1],
+  water: [true, true, true],
+};
+
+describe("起動と後片付け", () => {
+  it("1回の起動で、画面の部品と水面が揃う", () => {
+    const { container } = render(ui);
+    loadImages();
+    expect(parts(container)).toEqual(EXPECTED);
+  });
+
+  it("二重に起動しても部品は重複せず、水面も描ける (StrictMode)", () => {
+    const { container } = render(<StrictMode>{ui}</StrictMode>);
+    // 3つの水面 × 2回。1回目の画像の読み込みは後片付けの後に終わる
+    expect(images).toHaveLength(6);
+    loadImages();
+    expect(parts(container)).toEqual(EXPECTED);
+    expect([...contexts.values()].map((c) => c.lost)).toEqual([false, false, false]);
+  });
+
+  it("1回目の後片付けで、GPU に作ったものを残さない", () => {
+    const once = render(ui);
+    loadImages();
+    const expected = [...contexts.values()].map((c) => c.live);
+    once.unmount();
+    contexts.clear();
+    images = [];
+
+    render(<StrictMode>{ui}</StrictMode>);
+    loadImages();
+    expect([...contexts.values()].map((c) => c.live)).toEqual(expected);
+  });
+
+  it("ほかの画面へ移ったら、WebGL のコンテキストを捨てる", () => {
+    const { unmount } = render(ui);
+    loadImages();
+    unmount();
+    expect([...contexts.values()].map((c) => c.lost)).toEqual([true, true, true]);
+  });
+});
+
+describe("リンク", () => {
+  const hrefs = () =>
+    [...render(ui).container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
+
+  it("サイトの中へのリンクは /ja/... で、絶対 URL が残っていない", () => {
+    const all = hrefs();
+    expect(all.filter((h) => h.includes("//swim-hub.app"))).toEqual([]);
+    expect(all.filter((h) => h.startsWith("/"))).toEqual([
+      "/ja/login",
+      "/ja/login",
+      "/ja/pricing",
+      "/ja/login",
+      "/ja/pricing",
+      "/ja/terms",
+      "/ja/privacy",
+      "/ja/about",
+    ]);
+  });
+
+  it("ページ内リンクの行き先が、すべてある", () => {
+    const { container } = render(ui);
+    const anchors = [...container.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href")!);
+    expect(anchors.length).toBeGreaterThan(0);
+    for (const anchor of anchors) expect(container.querySelector(anchor), anchor).not.toBeNull();
+  });
+});
+
+describe("言語ごとの出し分け (page.tsx)", () => {
+  const props = (locale: string) => ({ params: Promise.resolve({ locale }) });
+  const isJaLp = async (locale: string) => {
+    const el = await Home(props(locale));
+    return isValidElement(el) && el.type === JaLp;
+  };
+
+  it("ja は新しい LP、ほかの言語は今までの LP", async () => {
+    expect(await isJaLp("ja")).toBe(true);
+    for (const locale of ["en", "zh", "ko", "de"]) expect(await isJaLp(locale), locale).toBe(false);
+  });
+
+  it("題名・共有画像・テーマの色も ja だけ差し替え、ほかの言語は layout.tsx の値のまま", async () => {
+    expect(await generateMetadata(props("ja"))).toMatchObject({
+      title: "SwimHub 練習と大会のタイムを、ひとつのアプリで",
+      openGraph: { images: [{ url: "/lp/img/og.jpg" }] },
+      twitter: { images: ["/lp/img/og.jpg"] },
+    });
+    expect(await generateViewport(props("ja"))).toEqual({ themeColor: "#04111b" });
+    for (const locale of ["en", "zh", "ko", "de"]) {
+      expect(await generateMetadata(props(locale)), locale).toEqual({});
+      expect(await generateViewport(props(locale)), locale).toEqual({});
+    }
+  });
+});
