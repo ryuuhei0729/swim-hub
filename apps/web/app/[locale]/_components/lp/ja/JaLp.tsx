@@ -12,6 +12,7 @@ const APP_STORE_URL = "https://apps.apple.com/us/app/swimhub/id6756808731/";
  * - 動きは js/ (場面ごとに1ファイル)、見た目は site.css。画像とフォントは public/lp/
  * - 空の .ui .got .paper .table .marks1 .thread .visual には、js/ が起動時に中身を入れる
  * - フォント (public/lp/fonts) は使う文字だけを抜き出してある。文言を変えたら作り直す
+ *   (作り直す tools/fonts.py と、画像を作る render/ は、元の静的サイトの側にあり、このリポジトリには無い)
  */
 export default function JaLp() {
   return (
