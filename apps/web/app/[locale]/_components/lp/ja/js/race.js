@@ -3,7 +3,7 @@
  *
  * 入力画面は apps/mobile/screens/CompetitionTabFormScreen.tsx（レースレコードのタブ）の寸法・色・文言を写したHTML。
  * ラップ表は LapTimeDisplay.tsx、一覧の行は RecordListRows.tsx に合わせている。アプリが変わったら screen() と outcome() を直す。
- * 泳ぎも時計も入力も p だけの関数なので、スクロールを戻せばレースも巻き戻る。水面のゆらぎだけは、止まっていても続く。
+ * 進んだ距離も時計も入力も p だけの関数なので、スクロールを戻せばレースも巻き戻る。水面のゆらぎと、腕と脚のゆっくりした動きだけは、止まっていても続く。
  */
 import { clamp, lerp, ramp, smooth, ease, seg, chrome, keypad, mountScene } from './kit.js';
 import { mountWater } from './surface.js';
@@ -89,7 +89,7 @@ function setup({ sec, pin, $, $$, set, box, narrow, threads, curve, dash, beat, 
     const t = timeAt(p), s = swumAt(t);
     const near = smooth(ramp(s, 0, 14)), end = smooth(ramp(s, 34, 50)), fx = nw ? lerp(.44, .5, near) + .20 * end : lerp(lerp(.27, .36, near), .43, end), ly = laneY(LANE), live = nw ? p < .775 : move < .3;
     lens.aim({ x: s, y: ly, sx: W * fx, sy, scale, dist: 24, pitch: tilt });
-    shot = { v: lens.v, swimmers: PACE.map((k) => ({ s: t > 0 ? swumAt(t / k) : 0, on: t > .4 ? 1 : 0 })), marks: MARKS.map(([d], i) => [d, live ? smooth(ramp(p, .255 + i * .006, .275 + i * .006)) * (d === 50 ? .5 : 1) : 0]) }; water.now();
+    shot = { v: lens.v, swimmers: PACE.map((k) => ({ s: t > 0 ? swumAt(t / k) : 0, on: t > .4 ? 1 : 0, rest: smooth(ramp(t - GOAL * k, .1, 1.8)) })), marks: MARKS.map(([d], i) => [d, live ? smooth(ramp(p, .255 + i * .006, .275 + i * .006)) * (d === 50 ? .5 : 1) : 0]) }; water.now();
     const shown = fmt(clamp(t, 0, GOAL)).replace('.', '').padStart(4, ' '); digits.forEach((g, i) => g.forEach((e) => set(e, '.on', e.dataset.on.includes(shown[i])))); set(el.who, '.on', p > T.start - .02 && (nw ? p < .775 : move < .5));
     const beside = nw ? box(el.watch).r : 0; // 狭い画面では、目盛りと札を時計に重ねない
     lines.forEach((e, i) => { const [x, y] = lens.at(MARKS[i][0], ly - 1.25); set(e, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`); set(e, '.on', live && p > .262 + i * .006 && x > beside); });

@@ -88,6 +88,24 @@ test("読んでいる見出しに合わせて、機能の画面が切り替わ�
   await expect(page.locator(".visual > .on")).toHaveClass(/\bcalendar\b/);
 });
 
+test("絞り込む前の一覧が、絞り込んだ一覧に変わり、離れると元に戻る", async ({ page }) => {
+  await page.goto("/ja");
+  const practice = page.locator(".list .back .fx");
+  const race = page.locator(".list .front .fx");
+  await expect(practice).toHaveCSS("opacity", "0");
+
+  const move = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await move('[data-show="list"] h3');
+  await expect(practice).toHaveCSS("opacity", "1");
+  await expect(race).toHaveCSS("opacity", "1");
+
+  await move('[data-show="calendar"] h3');
+  await expect(practice).toHaveCSS("opacity", "0");
+});
+
 /** 場面の中の位置 (0..1) まで動かす */
 const scrollInto = (page: Page, scene: string, at: number) =>
   page.evaluate(

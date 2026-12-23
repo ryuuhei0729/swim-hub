@@ -35,7 +35,9 @@ const DAYS = [
 ];
 export const practiceList = () => `<div class="sc top gy">${chips(TAGS)}<p class="mh">2026年6月</p><div class="ls">${DAYS.map(([d, w, t, p, ms]) => `<div class="lr">${date(d, w)}<div class="lb"><b>${t}<small> · ${p}</small></b>${ms.map(menu).join('')}</div></div>`).join('')}</div></div>${chrome('練習', '')}${tabs('練習')}`;
 const GOALSET = [['6/18', '木', '33.21'], ['6/11', '木', '33.64'], ['6/4', '木', '33.92'], ['5/28', '木', '34.15'], ['5/21', '木', '34.08'], ['5/14', '木', '34.57'], ['5/7', '木', '34.90'], ['4/30', '木', '35.26']];
-export const practiceByTag = () => `<div class="sc top gy">${chips(TAGS, 'ゴールセット')}<p class="mh">自由形</p><div class="ls">${GOALSET.map(([d, w, a]) => `<div class="lr wide">${date(d, w)}<div class="lb">${menu(['50m × 6 × 3', "1'30\"", '', a])}<small class="sb">朝練 · 市民プール</small></div></div>`).join('')}</div></div>${chrome('練習', '')}${tabs('練習')}`;
+const practiceByTag = () => `<div class="sc top gy fx">${chips(TAGS, 'ゴールセット')}<p class="mh">自由形</p><div class="ls">${GOALSET.map(([d, w, a]) => `<div class="lr wide">${date(d, w)}<div class="lb">${menu(['50m × 6 × 3', "1'30\"", '', a])}<small class="sb">朝練 · 市民プール</small></div></div>`).join('')}</div></div>`;
+/** 絞り込む前の一覧に、タグで絞り込んだ後の一覧を重ねる。切り替えは product.js */
+export const practiceFilter = () => practiceList() + practiceByTag();
 
 /* ── 大会 ── */
 const EVENTS = [['100m 自由形'], ['50m 自由形'], ['200m 自由形']];
@@ -47,9 +49,10 @@ const MEETS = [
 ];
 export const raceList = () => `<div class="sc top gy">${chips(EVENTS, '', 1)}${MEETS.map(([d, w, t, p, rs, m]) => `<p class="mh">2026年${m}</p><div class="ls"><div class="lr">${date(d, w)}<div class="lb"><b class="tt">${t}<small> · ${p}</small><u>長水路</u></b>${rs.map(([e, v, b]) => `<p class="rl1"><span>${e}</span><strong>${v}</strong>${best(b)}</p>`).join('')}</div></div></div>`).join('')}</div>${chrome('大会', '')}${tabs('大会')}`;
 const HISTORY = [['2026年', [['6/14', '日', '春季記録会', '58.34', '-0.68'], ['5/17', '日', '市民記録会', '59.02', '-0.41']]], ['2025年', [['11/23', '日', '秋季記録会', '59.43', '-0.52'], ['8/24', '日', '夏季大会', '59.95', '-0.79'], ['6/8', '日', '春季記録会', '1:00.74', '-1.36']]], ['2024年', [['8/25', '日', '夏季大会', '1:02.10', '初']]]];
-export const raceByEvent = () => `<div class="sc top gy">${chips(EVENTS, '100m 自由形', 1)}<div class="flt"><div class="sg"><span>全て</span><span>短水路</span><span class="a">長水路</span></div><label><i></i>引き継ぎ</label></div>
+const raceByEvent = () => `<div class="sc top gy fx">${chips(EVENTS, '100m 自由形', 1)}<div class="flt"><div class="sg"><span>全て</span><span>短水路</span><span class="a">長水路</span></div><label><i></i>引き継ぎ</label></div>
   <div class="sum"><div><small>自己ベスト</small><b>58.34</b><small>2026/06/14 春季記録会</small></div><div class="ago"><small>1年前の自己ベスト</small><b>1:00.74</b><small>2025/06/20 時点</small></div><p><span>${f(I.up, 14)}この1年で 2.40 速くなった</span></p></div>
-  ${HISTORY.map(([y, rs]) => `<p class="mh">${y}</p><div class="ls">${rs.map(([d, w, t, v, b]) => `<div class="lr wide one">${date(d, w)}<span class="nm1">${t}</span><u class="lg">長水路</u><strong>${v}</strong>${best(b)}</div>`).join('')}</div>`).join('')}</div>${chrome('大会', '')}${tabs('大会')}`;
+  ${HISTORY.map(([y, rs]) => `<p class="mh">${y}</p><div class="ls">${rs.map(([d, w, t, v, b]) => `<div class="lr wide one">${date(d, w)}<span class="nm1">${t}</span><u class="lg">長水路</u><strong>${v}</strong>${best(b)}</div>`).join('')}</div>`).join('')}</div>`;
+export const raceFilter = () => raceList() + raceByEvent();
 
 /* ── 練習と大会の詳細（一覧のいちばん上の行を押した後） ── */
 const fix = (t) => (t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}` : t.toFixed(2));
