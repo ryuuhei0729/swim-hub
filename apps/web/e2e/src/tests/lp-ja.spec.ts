@@ -16,13 +16,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const width of [360, 390, 820, 1280]) {
-  test(`${width}px: 横スクロールが無く、「無料ではじめる」がヘッダーと最初の画面で見える`, async ({
+  test(`${width}px: 横スクロールが無く、「ログイン」と「無料ではじめる」が見える`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/ja");
 
     await expect(page.locator(".lp-ja header").getByRole("link", { name: "無料ではじめる" })).toBeVisible();
+    await expect(page.locator(".lp-ja header").getByRole("link", { name: "ログイン" })).toBeVisible();
     await expect(page.locator("#top").getByRole("link", { name: "無料ではじめる" })).toBeVisible();
 
     // 実際に横へ動かしてみて、動かないことを見る

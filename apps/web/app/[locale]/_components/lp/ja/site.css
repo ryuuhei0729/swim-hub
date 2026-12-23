@@ -326,6 +326,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 26px;margin:22px 0}footer a{text-
 }
 /* タブレットの縦: 「2本目以降は…」が2行になると、説明がクリップボードに重なる */
 @media (min-width:480px) and (max-width:820px),(min-width:480px) and (max-aspect-ratio:9/10){.scene.relay .say>p:nth-of-type(2){font-size:clamp(17px,3.5vw,34px)}}
+/* 幅 350px 未満: ログインと無料ではじめるを1行に収める */
+@media (max-width:349px){.bar .logo span{display:none}}
 /* 背の低いスマートフォン */
 @media (max-width:820px) and (max-height:720px) and (orientation:portrait){
   .intro .say>div,.intro .say>.on{top:76px}.intro .dev{top:calc(53svh - max(var(--a),var(--b))*10svh)}
