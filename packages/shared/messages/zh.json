@@ -3076,7 +3076,9 @@
         "rankingsTitle": "排名",
         "rankingsDescription": "按项目和距离的团队内排名",
         "goalsTitle": "成员目标",
-        "goalsDescription": "每场比赛的目标和里程碑进度"
+        "goalsDescription": "每场比赛的目标和里程碑进度",
+        "announcementsTitle": "公告管理",
+        "announcementsDescription": "创建、编辑和删除团队公告"
       },
       "attendanceTab": {
         "summaryTitle": "受理中的出勤",

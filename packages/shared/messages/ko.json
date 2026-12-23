@@ -3076,7 +3076,9 @@
         "rankingsTitle": "랭킹",
         "rankingsDescription": "종목·거리별 팀 내 랭킹",
         "goalsTitle": "멤버 목표",
-        "goalsDescription": "대회별 목표와 마일스톤 진행 상황"
+        "goalsDescription": "대회별 목표와 마일스톤 진행 상황",
+        "announcementsTitle": "공지 관리",
+        "announcementsDescription": "팀 공지 작성·수정·삭제"
       },
       "attendanceTab": {
         "summaryTitle": "접수 중인 출결",

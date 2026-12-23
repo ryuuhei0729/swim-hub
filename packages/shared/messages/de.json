@@ -3076,7 +3076,9 @@
         "rankingsTitle": "Ranglisten",
         "rankingsDescription": "Teamranglisten nach Disziplin und Strecke",
         "goalsTitle": "Ziele der Mitglieder",
-        "goalsDescription": "Ziele und Fortschritt der Meilensteine je Wettkampf"
+        "goalsDescription": "Ziele und Fortschritt der Meilensteine je Wettkampf",
+        "announcementsTitle": "Ankündigungen verwalten",
+        "announcementsDescription": "Team-Ankündigungen erstellen, bearbeiten und löschen"
       },
       "attendanceTab": {
         "summaryTitle": "Offene Abfragen",

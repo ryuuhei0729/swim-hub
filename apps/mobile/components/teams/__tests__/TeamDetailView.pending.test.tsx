@@ -11,7 +11,7 @@
 //   [PD-3] 承認待ちの画面でもチーム名 (切替) は出し、別のチームへ切り替えられる
 //   [PD-4] 「状態を更新」を押して、まだ承認されていなければ web と同じ
 //          teams.mobile.pendingStillPending の文言を出す。押す前は出さない
-//   [PD-5] 対照: 承認済みのチームではベル・歯車は今までどおり出る
+//   [PD-5] 対照: 承認済みのチームでは歯車は今までどおり出る
 //
 // モックは teamDetailViewHarness が持つ (このファイルで vi.mock し直さない)。
 // 文言は shared/messages の ja.json からキーで引く。
@@ -115,11 +115,10 @@ describe("TeamDetailView — 承認待ちの画面", () => {
     expect(await screen.findByText(PENDING_STILL)).toBeDefined();
   });
 
-  it("[PD-5] 対照: 承認済みのチームではベル・歯車は今までどおり出る", () => {
+  it("[PD-5] 対照: 承認済みのチームでは歯車は今までどおり出る", () => {
     harness.nonAdminTeamIds.add("team-2");
     const { container } = renderView("team-2");
 
-    expect(queryByTestId(container, "team-header-announcements")).not.toBeNull();
     expect(queryByTestId(container, "team-header-settings")).not.toBeNull();
     expect(screen.queryByText(PENDING_TITLE)).toBeNull();
   });

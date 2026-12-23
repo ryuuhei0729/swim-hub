@@ -3073,7 +3073,9 @@
         "rankingsTitle": "Rankings",
         "rankingsDescription": "Team rankings by event and distance",
         "goalsTitle": "Member goals",
-        "goalsDescription": "Goals and milestone progress for each competition"
+        "goalsDescription": "Goals and milestone progress for each competition",
+        "announcementsTitle": "Manage announcements",
+        "announcementsDescription": "Create, edit and delete team announcements"
       },
       "attendanceTab": {
         "summaryTitle": "Open attendance",

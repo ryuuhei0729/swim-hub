@@ -3076,7 +3076,9 @@
         "rankingsTitle": "ランキング",
         "rankingsDescription": "種目・距離ごとのチーム内ランキング",
         "goalsTitle": "メンバーの目標",
-        "goalsDescription": "大会ごとの目標とマイルストーンの進み具合"
+        "goalsDescription": "大会ごとの目標とマイルストーンの進み具合",
+        "announcementsTitle": "お知らせの管理",
+        "announcementsDescription": "チームのお知らせの作成・編集・削除"
       },
       "attendanceTab": {
         "summaryTitle": "受付中の出欠",

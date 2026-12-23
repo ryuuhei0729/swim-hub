@@ -5,7 +5,7 @@
  * カードを押すとそれぞれの画面 (MainStack) へ進む。
  *
  * - ランキング … 全員
- * - メンバーの目標 … 管理者ビューのときだけ
+ * - メンバーの目標・お知らせの管理 … 管理者ビューのときだけ
  *
  * 機能を足すときは CARDS に 1 行足す (タブを増やさない方針。teamTabDefs.ts 参照)。
  */
@@ -21,14 +21,14 @@ import { cardSurface, colors } from "@/constants/theme";
 type NavigationProp = NativeStackNavigationProp<MainStackParamList>;
 
 interface OthersCard {
-  id: "rankings" | "goals";
+  id: "rankings" | "goals" | "announcements";
   icon: keyof typeof Feather.glyphMap;
   iconColor: string;
   iconBackground: string;
   titleKey: string;
   descriptionKey: string;
   adminOnly: boolean;
-  route: "TeamRankings" | "TeamMemberGoals";
+  route: "TeamRankings" | "TeamMemberGoals" | "TeamAnnouncements";
 }
 
 const CARDS: OthersCard[] = [
@@ -51,6 +51,16 @@ const CARDS: OthersCard[] = [
     descriptionKey: "teams.mobile.others.goalsDescription",
     adminOnly: true,
     route: "TeamMemberGoals",
+  },
+  {
+    id: "announcements",
+    icon: "volume-2",
+    iconColor: "#D97706",
+    iconBackground: "#FEF3C7",
+    titleKey: "teams.mobile.others.announcementsTitle",
+    descriptionKey: "teams.mobile.others.announcementsDescription",
+    adminOnly: true,
+    route: "TeamAnnouncements",
   },
 ];
 

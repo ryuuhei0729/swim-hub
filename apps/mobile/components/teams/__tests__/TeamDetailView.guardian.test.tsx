@@ -96,7 +96,8 @@ describe("TeamDetailView — 保護者版", () => {
   it("[GD-4] お知らせは残し、チーム設定・管理者ビュー切替の代わりにログアウトを出す", () => {
     const { container } = renderView();
 
-    expect(queryByTestId(container, "team-header-announcements")).not.toBeNull();
+    fireEvent.click(queryByTestId(container, "team-header-announcements")!);
+    expect(harness.navigate).toHaveBeenLastCalledWith("TeamAnnouncements", { teamId: "team-1" });
     expect(queryByTestId(container, "team-header-settings")).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(queryByTestId(container, "guardian-logout-button")).not.toBeNull();
