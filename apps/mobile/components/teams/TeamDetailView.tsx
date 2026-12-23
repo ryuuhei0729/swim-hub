@@ -44,21 +44,22 @@ export interface TeamDetailViewProps {
 
 /**
  * チームタブの中身 (選択中のチーム1つ分)
- * ヘッダー (チーム名 = 切替ボタン・お知らせ・チーム設定・管理者ビュー切替) と、
+ * ヘッダー (チーム名 = 切替ボタン・チーム設定・管理者ビュー切替) と、
  * メンバー・予定・出欠・その他 の 4 タブを表示する。
  *
  * タブの数は管理者ビューでも変えない。管理者向けの機能は次の場所に置く:
  *   - 承認待ち・グループ管理 … メンバータブ (「メンバー / グループ」切替)
  *   - 練習・大会の追加・一括登録 … 予定タブ
  *   - 出欠の受付管理 … 出欠タブ (管理者ビューでは管理用の表示に切り替わる)
- *   - メンバーの目標 … その他タブ
- *   - お知らせの作成 … ヘッダー 🔔 から開く画面
+ *   - メンバーの目標・お知らせの管理 … その他タブ
+ *
+ * 利用者ビューにはお知らせの入口を置かない (共通ヘッダーの 🔔 からいつでも読めるため)。
  *
  * 保護者アカウント (閲覧専用) のときは保護者版として表示する:
  *   - チーム名の右に「保護者版」バッジ。チーム切替は onOpenSwitcher を渡したときだけ出す
  *     (兄弟が別のチームにいるなど、保護者として登録されたチームが2つ以上のとき)
  *   - 出欠タブを出さない (TEAM_TAB_DEFS の guardianVisible)
- *   - チーム設定・管理者ビュー切替の代わりにログアウトボタンを出す
+ *   - チーム設定・管理者ビュー切替の代わりに、お知らせとログアウトのボタンを出す
  *
  * 最後に開いていたタブと管理者ビューの ON/OFF は、チームごとに useTeamViewStore に保存して復元する。
  * 呼び出し側は teamId を key に渡し、チームを切り替えたら作り直すこと
@@ -113,7 +114,7 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
     badgeTotal - thisTeamCount.unanswered - thisTeamCount.pendingMembers,
   );
 
-  // 承認待ちの間はお知らせ・設定・管理者スイッチを出さない (脱退前の管理者情報がキャッシュに残っていても)
+  // 承認待ちの間は設定・管理者スイッチを出さない (脱退前の管理者情報がキャッシュに残っていても)
   const isPendingApproval = isError && error?.message === "PENDING_APPROVAL";
 
   const handlePendingRetry = async () => {
@@ -182,18 +183,21 @@ export const TeamDetailView: React.FC<TeamDetailViewProps> = ({
       )}
       {!isPendingApproval && (
       <View style={styles.headerActions}>
-        <Pressable
-          style={styles.headerIconButton}
-          onPress={() => navigation.navigate("TeamAnnouncements", { teamId })}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={t("teams.mobile.headerAnnouncements")}
-          testID="team-header-announcements"
-        >
-          <Feather name="volume-2" size={21} color="#374151" />
-        </Pressable>
         {isGuardian ? (
-          <GuardianLogoutButton />
+          <>
+            {/* 保護者版は共通ヘッダーの 🔔 が無いので、お知らせの入口をここに残す */}
+            <Pressable
+              style={styles.headerIconButton}
+              onPress={() => navigation.navigate("TeamAnnouncements", { teamId })}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t("teams.mobile.headerAnnouncements")}
+              testID="team-header-announcements"
+            >
+              <Feather name="volume-2" size={21} color="#374151" />
+            </Pressable>
+            <GuardianLogoutButton />
+          </>
         ) : (
           <>
             <Pressable

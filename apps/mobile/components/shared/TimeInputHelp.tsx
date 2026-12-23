@@ -7,9 +7,11 @@ import { CenterModal } from "@/components/ui/CenterModal";
 export interface TimeInputHelpProps {
   /**
    * true の場合、前セルからの引き継ぎ (十の位・分) の説明も表示する。
-   * クイック入力コンテキストを共有する画面 (練習タイム・チーム一括入力) のみ true。
+   * クイック入力コンテキストを共有する画面 (大会のチーム記録入力) のみ true。
    */
   showCarryOver?: boolean;
+  /** 本文を差し替える (練習タイムのように、入力の仕方が違う画面) */
+  body?: string;
   /** タップ判定用の testID (省略可)。渡した場合はトリガー行の Pressable に配線される */
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -33,15 +35,16 @@ export interface TimeInputHelpProps {
  */
 export const TimeInputHelp: React.FC<TimeInputHelpProps> = ({
   showCarryOver = false,
+  body: customBody,
   testID,
   style,
 }) => {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const title = t("forms.timeInput.helpTitle");
-  const body = showCarryOver
-    ? t("forms.timeInput.helpBody")
-    : t("forms.timeInput.helpBodyBasic");
+  const body =
+    customBody ??
+    (showCarryOver ? t("forms.timeInput.helpBody") : t("forms.timeInput.helpBodyBasic"));
 
   return (
     <View style={style}>

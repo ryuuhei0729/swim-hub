@@ -158,7 +158,6 @@ describe("rankEventsByCount / groupEventsByStroke", () => {
 });
 
 describe("buildEventHistory", () => {
-  const today = new Date(2026, 11, 3);
   const records = () => [
     record(FR50, 26.21, competition("2025夏", "2025-08-03")),
     record(FR50, 25.93, competition("2025秋", "2025-11-16")),
@@ -167,7 +166,6 @@ describe("buildEventHistory", () => {
     record(FR50, 24.9, competition("リレー", "2026-10-01"), {
       is_relaying: true,
     }),
-    // 1年前より前のリレーの引き継ぎ
     record(FR50, 25.0, competition("2025リレー", "2025-07-01"), {
       is_relaying: true,
     }),
@@ -178,34 +176,30 @@ describe("buildEventHistory", () => {
     record(FR100, 56.0, competition("別種目", "2026-09-01")),
   ];
 
-  it("「引き継ぎ」を外すと、その種目・水路の個人の記録だけを新しい順に並べ、ベストと1年前の時点のベストもその中で出す", () => {
-    const history = buildEventHistory(records(), FR50.id, 1, false, today);
+  it("「引き継ぎ」を外すと、その種目・水路の個人の記録だけを新しい順に並べ、ベストもその中で出す", () => {
+    const history = buildEventHistory(records(), FR50.id, 1, false);
     expect(history.records.map((r) => r.time)).toEqual([25.73, 25.31, 25.93, 26.21]);
     expect(history.best?.time).toBe(25.31);
-    // 2025-12-03 までの記録で一番速いもの (2025-07 のリレー 25.0 は入れない)
-    expect(history.bestOneYearAgo).toBe(25.93);
   });
 
   it("「引き継ぎ」を付けると、リレーの引き継ぎの記録だけを並べ、ベストもその中で出す", () => {
-    const history = buildEventHistory(records(), FR50.id, 1, true, today);
+    const history = buildEventHistory(records(), FR50.id, 1, true);
     expect(history.records.map((r) => r.time)).toEqual([24.9, 25.0]);
     expect(history.best?.time).toBe(24.9);
-    expect(history.bestOneYearAgo).toBe(25.0);
   });
 
   it("「全て」は長水路と短水路の記録を混ぜて並べる", () => {
     expect(
-      buildEventHistory(records(), FR50.id, "all", false, today).records.map((r) => r.time),
+      buildEventHistory(records(), FR50.id, "all", false).records.map((r) => r.time),
     ).toEqual([25.73, 25.0, 25.31, 25.93, 26.21]);
     expect(
-      buildEventHistory(records(), FR50.id, "all", true, today).records.map((r) => r.time),
+      buildEventHistory(records(), FR50.id, "all", true).records.map((r) => r.time),
     ).toEqual([24.7, 24.9, 25.0]);
   });
 
-  it("当てはまる記録が無ければ best は null、1年前より前の記録が無ければ1年前の時点のベストは null", () => {
+  it("当てはまる記録が無ければ、一覧は空で best は null", () => {
     const only = [record(FR50, 25.5, competition("今年", "2026-06-01"))];
-    expect(buildEventHistory(only, FR50.id, 1, false, today).bestOneYearAgo).toBeNull();
-    const relay = buildEventHistory(only, FR50.id, 1, true, today);
+    const relay = buildEventHistory(only, FR50.id, 1, true);
     expect(relay.records).toEqual([]);
     expect(relay.best).toBeNull();
   });

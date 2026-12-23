@@ -11,10 +11,9 @@
 //   選んでいるボタンをもう一度押すと解除する (「すべて」のボタンは置かない)
 // - 種目を選んだとき: その種目の記録を、水路 (全て / 短水路 / 長水路) と「引き継ぎ」のチェック
 //   (付けると引き継ぎだけ、外すと個人の記録だけ) で絞って新しい順に並べ、そのベストを上に出す。
-//   水路を絞ったときは「1 年前の時点のベスト」からの差も出す。
 //   チェックは外した状態で始める。ただし引き継ぎでしか泳いでいない種目は付けた状態で始める
 
-import { format, isValid, parseISO, subYears } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
 import type { RecordWithDetails, Style } from "../types";
 import type { EntryOnlyItem } from "./entryOnlyFilter";
 
@@ -208,22 +207,18 @@ export interface EventHistory {
   records: RecordWithDetails[];
   /** records のうち一番速い記録 */
   best: RecordWithDetails | null;
-  /** 1 年前の時点の records のベスト (それより前の記録が無ければ null) */
-  bestOneYearAgo: number | null;
 }
 
 /**
  * 種目を選んだときの一覧とベスト。
  * リレーの引き継ぎと個人の記録は混ぜない (2026-12-03 ユーザー指定): 「引き継ぎ」を付けると
- * 引き継ぎの記録だけ、外すと (既定) 個人の記録だけを並べ、ベストもその中で決める。
- * 1 年前の時点のベストは、今日から 1 年前の日まで (その日を含む) の記録のうち一番速いもの
+ * 引き継ぎの記録だけ、外すと (既定) 個人の記録だけを並べ、ベストもその中で決める
  */
 export function buildEventHistory(
   records: RecordWithDetails[],
   styleId: number,
   pool: PoolFilter,
   relaying: boolean,
-  today: Date,
 ): EventHistory {
   const list = records
     .filter(
@@ -244,12 +239,5 @@ export function buildEventHistory(
     if (!best || record.time < best.time) best = record;
   }
 
-  const oneYearAgo = format(subYears(today, 1), "yyyy-MM-dd");
-  let bestOneYearAgo: number | null = null;
-  for (const record of list) {
-    if (getRecordDate(record) > oneYearAgo) continue;
-    if (bestOneYearAgo === null || record.time < bestOneYearAgo) bestOneYearAgo = record.time;
-  }
-
-  return { records: list, best, bestOneYearAgo };
+  return { records: list, best };
 }

@@ -32,28 +32,23 @@ import type { TimeEntry } from "@apps/shared/types/ui";
 import { formatTime } from "@/utils/formatters";
 import { useQuickTimeInput } from "@/hooks/useQuickTimeInput";
 import {
-  formatQuickBuffer,
-  quickBufferToSeconds,
-  quickTypedCapacity,
-  seedFromSeconds,
-  backspaceQuickSeed,
-} from "@apps/shared/utils/quickTimeMask";
+  changeQuickTimeCell,
+  confirmQuickTimeCell,
+  focusQuickTimeCell,
+  pressQuickTimeCell,
+  quickTimeInputSource,
+  savedTimeCell,
+  type QuickTimeCell,
+  type QuickTimeInputSource,
+} from "@apps/shared/utils/quickTimeCell";
 
 type PracticeTimeFormScreenRouteProp = RouteProp<MainStackParamList, "PracticeTimeForm">;
 type PracticeTimeFormScreenNavigationProp = NativeStackNavigationProp<MainStackParamList>;
 
-// タイムエントリー（表示用にidとdisplayValueを追加）
-interface TimeEntryWithDisplay extends TimeEntry {
+// タイムエントリー (time・displayValue と、2本目以降のマスク入力の途中経過は QuickTimeCell が持つ)
+interface TimeEntryWithDisplay extends TimeEntry, QuickTimeCell {
+  time: number;
   id: string;
-  displayValue?: string;
-  /**
-   * 2本目以降のクイック入力で使う「引き継ぎシード」("3" = 十の位のみ、"1.2" = 分.十の位)。
-   * undefined の間は「未着手 (または既存値を編集前)」を表し、表示値は displayValue をそのまま使う。
-   * 一度でもフォーカス/キー入力でクイック入力モードに入ると文字列 (空文字含む) になる。
-   */
-  quickSeed?: string;
-  /** シードに続けてユーザーが打った生の数字 (最大2桁: 一の位・小数第1位。シードが空なら最大3桁) */
-  quickTyped?: string;
 }
 
 const QUICK_INPUT_ACCESSORY_ID = "practice-time-quick-input-next";
@@ -90,7 +85,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
   const insets = useSafeInsets();
 
   // クイック入力フック
-  const { parseInput, resetContext } = useQuickTimeInput();
+  const { getContext, setContext, resetContext } = useQuickTimeInput();
 
   // タイムエントリー
   const [times, setTimes] = useState<TimeEntryWithDisplay[]>([]);
@@ -102,6 +97,10 @@ export const PracticeTimeFormScreen: React.FC = () => {
 
   // 現在フォーカス中のセルID（保存時に blur を待たずに確定値へ反映するため）
   const focusedIdRef = useRef<string | null>(null);
+  // フォーカス中のセルの入力の受け取り方 (キー / 文字列)。離れるまで変えない
+  const inputSourceRef = useRef<QuickTimeInputSource>("text");
+  // フォーカス中のセルで、先頭から選択しているか (全選択して打ち直したら、先に入れた十の位は使わない)
+  const selectedFromStartRef = useRef(false);
 
   // 入力フィールドの参照（フォーカス遷移用）
   const inputRefs = useRef<(TextInputInstance | null)[]>([]);
@@ -124,8 +123,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
           id: existingTime?.id || `${set}-${rep}-${Date.now()}-${Math.random()}`,
           setNumber: set,
           repNumber: rep,
-          time: existingTime?.time || 0,
-          displayValue: existingTime && existingTime.time > 0 ? formatTime(existingTime.time) : "",
+          ...savedTimeCell(existingTime?.time ?? 0, formatTime(existingTime?.time ?? 0)),
         });
       }
     }
@@ -138,7 +136,7 @@ export const PracticeTimeFormScreen: React.FC = () => {
     setTimes(allCombinations);
   }, [setCount, repCount, initialTimes, resetContext]);
 
-  // 開いた時点から変わったか。確定タイムの差に加え、フォーカス中の1本目 (自由入力) で
+  // 開いた時点から変わったか。確定タイムの差に加え、フォーカス中の自由入力のセルで
   // 打ちかけてまだ確定していない文字列も変更として扱う (キーボードを出したままキャンセルを
   // 押すと blur が来ないため)。2本目以降のシード (前の本の十の位) だけが入った状態は
   // time=0 のままなので変更に数えない
@@ -174,51 +172,36 @@ export const PracticeTimeFormScreen: React.FC = () => {
     if (isSaved) navigation.goBack();
   }, [isSaved, navigation]);
 
-  // タイム入力の変更（入力中は表示値のみ更新）
-  const handleTimeChange = (id: string, value: string) => {
+  const updateEntry = (
+    id: string,
+    update: (entry: TimeEntryWithDisplay) => TimeEntryWithDisplay,
+  ) => setTimes((prev) => prev.map((entry) => (entry.id === id ? update(entry) : entry)));
+
+  // 自由入力のセル (1本目・既に値があるセル) の文字列が変わった
+  const handleChangeText = (id: string, value: string) => {
+    if (focusedIdRef.current === id && inputSourceRef.current === "keys") return;
     // "." が連続すると (例: "31." の後にもう一度 "." ) 無意味な "31.." になるため無視する
     if (value.includes("..")) return;
-    setTimes((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              displayValue: value,
-            }
-          : t,
-      ),
-    );
-    // フィールドを空にしたらコンテキストをリセットする。
-    // これをしないと、前回入力（例: 1:12.2）の「分」がクイック入力コンテキストに残り、
-    // 削除後に「33-3」を入力すると「1:33.3」に化けてしまう。
-    if (!value.trim()) {
-      resetContext();
-    }
+    updateEntry(id, (entry) => changeQuickTimeCell(entry, value));
   };
 
-  // タイム入力の確定（フォーカスアウト時 or Enter時）。確定したタイム (空なら 0) を返す
-  const handleTimeConfirm = (id: string, value: string): number => {
-    if (!value.trim()) {
-      // 空のまま blur / Enter したケースのフォールバック。
-      // 通常は handleTimeChange 側の resetContext で解除済みだが、こちらでも
-      // 分引き継ぎコンテキストを確実に解除する（setContextState は冪等）。
-      resetContext();
-      setTimes((prev) => prev.map((t) => (t.id === id ? { ...t, displayValue: "", time: 0 } : t)));
-      return 0;
-    }
-    const { time, displayValue } = parseInput(value);
-    setTimes((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              time,
-              displayValue,
-            }
-          : t,
-      ),
-    );
-    return time;
+  // 2本目以降のセルでキーを打った。入力の解釈は shared の quickTimeCell が持つ
+  // (代理入力・web の TimeInputModal と同じ)
+  const handleKeyPress = (id: string, key: string) => {
+    if (focusedIdRef.current !== id || inputSourceRef.current !== "keys") return;
+    const options = { replacedFromStart: selectedFromStartRef.current };
+    selectedFromStartRef.current = false;
+    updateEntry(id, (entry) => pressQuickTimeCell(entry, key, options));
+  };
+
+  // 確定（フォーカスアウト時 or Enter時）。確定したタイム (空なら 0) を返す
+  const handleConfirm = (entry: TimeEntryWithDisplay): number => {
+    const before = getContext();
+    const { cell, context } = confirmQuickTimeCell(entry, before);
+    if (context) setContext(context);
+    // 直前のキーがまだ画面に反映されていないことがあるので、確定は最新の値に対して行う
+    updateEntry(entry.id, (current) => confirmQuickTimeCell(current, before).cell);
+    return cell.time;
   };
 
   // 入力済みの件数が上限に達したら、空のマスには入力させない (入力済みのマスは直す・消すことができる)
@@ -252,86 +235,23 @@ export const PracticeTimeFormScreen: React.FC = () => {
     }
   };
 
-  // 2本目以降のクイック入力: フォーカス時に直前の本の十の位 (分がある場合は分.十の位) を
-  // シードとして先頭に入れておく。既に触った後・既存値がある場合は上書きしない
-  const handleQuickFocus = (id: string, globalIndex: number) => {
-    focusedIdRef.current = id;
-    setTimes((prev) => {
-      const current = prev[globalIndex];
-      if (!current) return prev;
-      const alreadyTouched = current.quickSeed !== undefined;
-      const hasExistingValue = (current.displayValue ?? "").trim() !== "";
-      if (alreadyTouched || hasExistingValue) return prev;
-      const prevEntry = prev[globalIndex - 1];
-      if (!prevEntry || prevEntry.time <= 0) {
-        // 引き継ぎ元が無い場合はシード無しでクイック入力モードに入る
-        return prev.map((t, i) => (i === globalIndex ? { ...t, quickSeed: "", quickTyped: "" } : t));
-      }
-      const seed = seedFromSeconds(prevEntry.time);
-      return prev.map((t, i) =>
-        i === globalIndex
-          ? {
-              ...t,
-              quickSeed: seed,
-              quickTyped: "",
-              displayValue: formatQuickBuffer(seed, ""),
-              time: quickBufferToSeconds(seed, ""),
-            }
-          : t,
-      );
-    });
-  };
-
-  // 2本目以降のクイック入力: 数字キー/バックスペースのみを扱う (「.」はマスク側で自動挿入するため無視)
-  const handleQuickKeyPress = (id: string, key: string) => {
+  // フォーカスした。2本目以降は、直前の本の十の位 (1分以上なら「分.十の位」) を先に入れておく
+  const handleFocus = (entry: TimeEntryWithDisplay, globalIndex: number) => {
+    focusedIdRef.current = entry.id;
+    inputSourceRef.current = quickTimeInputSource(entry, globalIndex === 0);
+    selectedFromStartRef.current = false;
+    if (globalIndex === 0) return;
     setTimes((prev) =>
-      prev.map((t) => {
-        if (t.id !== id) return t;
-        const seed = t.quickSeed ?? "";
-        const typed = t.quickTyped ?? "";
-        if (key === "Backspace") {
-          if (typed.length > 0) {
-            const nextTyped = typed.slice(0, -1);
-            return {
-              ...t,
-              quickTyped: nextTyped,
-              displayValue: formatQuickBuffer(seed, nextTyped),
-              time: quickBufferToSeconds(seed, nextTyped),
-            };
-          }
-          // 分の区切り「.」を消したら分も消す (残すと分の「1」が十の位として扱われ 13.3 になる)
-          const nextSeed = backspaceQuickSeed(seed);
-          return {
-            ...t,
-            quickSeed: nextSeed,
-            quickTyped: "",
-            displayValue: formatQuickBuffer(nextSeed, ""),
-            time: quickBufferToSeconds(nextSeed, ""),
-          };
-        }
-        if (!/^[0-9]$/.test(key)) return t;
-        const cap = quickTypedCapacity(seed);
-        if (typed.length >= cap) return t;
-        const nextTyped = typed + key;
-        return {
-          ...t,
-          quickTyped: nextTyped,
-          displayValue: formatQuickBuffer(seed, nextTyped),
-          time: quickBufferToSeconds(seed, nextTyped),
-        };
-      }),
+      prev.map((t, i) =>
+        i === globalIndex ? focusQuickTimeCell(t, prev[globalIndex - 1]?.time ?? 0) : t,
+      ),
     );
   };
 
   // キーボード上部の「次へ」アクセサリバー (iOS)。該当セルを確定し、次のセルへ移動する
   const handleAccessoryNext = (index: number) => {
     const entry = times[index];
-    if (entry && entry.quickSeed === undefined) {
-      // 1本目 (自由入力) はキーボードの Enter 相当の確定処理を先に行う
-      focusNextInput(index, handleTimeConfirm(entry.id, entry.displayValue || ""));
-      return;
-    }
-    focusNextInput(index);
+    focusNextInput(index, entry ? handleConfirm(entry) : undefined);
   };
 
   // セットごとのタイムを取得
@@ -370,13 +290,9 @@ export const PracticeTimeFormScreen: React.FC = () => {
     const focusedId = focusedIdRef.current;
     if (focusedId) {
       const focusedEntry = times.find((t) => t.id === focusedId);
-      // クイック入力セル (quickSeed が定義済み) は time が既にキー入力ごとに同期済みなのでここでは何もしない。
-      // 1本目 (自由入力、quickSeed === undefined) のみ blur 前の生文字列を確定し直す必要がある
-      if (focusedEntry && focusedEntry.quickSeed === undefined && focusedEntry.displayValue?.trim()) {
-        const { time, displayValue } = parseInput(focusedEntry.displayValue);
-        finalTimes = times.map((t) =>
-          t.id === focusedId ? { ...t, time, displayValue } : t,
-        );
+      if (focusedEntry) {
+        const { cell } = confirmQuickTimeCell(focusedEntry, getContext());
+        finalTimes = times.map((t) => (t.id === focusedId ? cell : t));
       }
     }
     // タイムデータをストアに保存（TimeEntry形式に変換）
@@ -447,10 +363,6 @@ export const PracticeTimeFormScreen: React.FC = () => {
                   // Free ユーザーは入力済みが上限 (18件) に達したら、空のマスには入力できない
                   const isDisabledByLimit = isPracticeTimeLimitReached && timeEntry.time <= 0;
 
-                  // 1本目のみ従来通りの自由入力 (分単位や "." を含む手入力に対応)。
-                  // 2本目以降は直前の本の十の位を引き継ぐクイック入力 (masked input)
-                  const isQuickInputCell = globalIndex > 0;
-
                   return (
                     <View key={timeEntry.id} style={[styles.timeInputContainer, isDisabledByLimit && { opacity: 0.4 }]}>
                       <Text style={styles.timeLabel}>{t("practice.modal.repLabel", { n: timeEntry.repNumber })}</Text>
@@ -460,39 +372,20 @@ export const PracticeTimeFormScreen: React.FC = () => {
                         }}
                         style={styles.timeInput}
                         value={timeEntry.displayValue || ""}
-                        onChangeText={
-                          isQuickInputCell ? undefined : (value) => handleTimeChange(timeEntry.id, value)
-                        }
-                        onKeyPress={
-                          isQuickInputCell
-                            ? (e) => handleQuickKeyPress(timeEntry.id, e.nativeEvent.key)
-                            : undefined
-                        }
-                        onFocus={() => {
-                          if (isQuickInputCell) {
-                            handleQuickFocus(timeEntry.id, globalIndex);
-                          } else {
-                            focusedIdRef.current = timeEntry.id;
-                          }
+                        onChangeText={(value) => handleChangeText(timeEntry.id, value)}
+                        onKeyPress={(e) => handleKeyPress(timeEntry.id, e.nativeEvent.key)}
+                        onSelectionChange={(e) => {
+                          const { start, end } = e.nativeEvent.selection;
+                          selectedFromStartRef.current = start === 0 && end > 0;
                         }}
+                        onFocus={() => handleFocus(timeEntry, globalIndex)}
                         onBlur={() => {
                           if (focusedIdRef.current === timeEntry.id) {
                             focusedIdRef.current = null;
                           }
-                          if (!isQuickInputCell) {
-                            handleTimeConfirm(timeEntry.id, timeEntry.displayValue || "");
-                          }
+                          handleConfirm(timeEntry);
                         }}
-                        onSubmitEditing={() => {
-                          if (!isQuickInputCell) {
-                            focusNextInput(
-                              globalIndex,
-                              handleTimeConfirm(timeEntry.id, timeEntry.displayValue || ""),
-                            );
-                            return;
-                          }
-                          focusNextInput(globalIndex);
-                        }}
+                        onSubmitEditing={() => focusNextInput(globalIndex, handleConfirm(timeEntry))}
                         placeholder={isDisabledByLimit ? t("practice.form.premiumLimited") : t("practice.form.timeInputPlaceholder")}
                         keyboardType="decimal-pad"
                         autoCapitalize="none"
