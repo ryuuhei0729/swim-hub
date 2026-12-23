@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: HomeProps): Promise<Metadata>
       description: JA_DESCRIPTION,
       type: "website",
       locale: "ja_JP",
-      images: [{ url: JA_OG_IMAGE, width: 1200, height: 630 }],
+      images: [{ url: JA_OG_IMAGE, width: 1200, height: 630, alt: JA_OG_TITLE }],
     },
     twitter: {
       card: "summary_large_image",

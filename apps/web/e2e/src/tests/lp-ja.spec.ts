@@ -16,7 +16,7 @@ for (const width of [360, 390, 820, 1280]) {
     await expect(page.locator(".lp-ja header").getByRole("link", { name: "無料ではじめる" })).toBeVisible();
     await expect(page.locator("#top").getByRole("link", { name: "無料ではじめる" })).toBeVisible();
 
-    // body に overflow-x: clip があり scrollWidth では分からないので、実際に横へ動かしてみる
+    // 実際に横へ動かしてみて、動かないことを見る
     await page.evaluate(() => window.scrollTo(1000, 0));
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
   });
@@ -40,6 +40,32 @@ test("別の画面へ移って戻っても、画面の部品が重複しない",
 
   await page.goBack();
   await expect.poll(counts).toEqual(expected);
+});
+
+test("ページ内リンクを押した後に別の画面へ移っても、「戻る」で LP に戻る", async ({ page }) => {
+  await page.goto("/ja");
+  const nav = page.locator(".lp-ja header nav");
+  await nav.getByRole("link", { name: "大会記録" }).click();
+  await nav.getByRole("link", { name: "料金" }).click();
+  await expect(page).toHaveURL(/#price$/);
+  const before = await page.evaluate(() => window.scrollY);
+
+  await page.getByRole("link", { name: "料金の詳細を見る" }).click();
+  await page.waitForURL("**/ja/pricing");
+  await page.goBack();
+  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(5);
+  await expect(page).toHaveURL(/#price$/);
+  // 戻る前に見ていた所 (料金) のあたりに戻る
+  await expect
+    .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - before))
+    .toBeLessThan(200);
+
+  // LP の中で戻る時は、画面を作り直さずに前の見出しへ動くだけ
+  await page.evaluate(() => (document.querySelector<HTMLElement>(".lp-ja")!.dataset.kept = "1"));
+  await page.goBack();
+  await expect(page).toHaveURL(/#race$/);
+  await expect(page.locator('.lp-ja[data-kept="1"]')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => Math.round(document.querySelector("#race")!.getBoundingClientRect().top))).toBe(0);
 });
 
 test("読んでいる見出しに合わせて、機能の画面が切り替わる", async ({ page }) => {
