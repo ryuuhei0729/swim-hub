@@ -2,6 +2,7 @@
  * アプリの画面。swim-hub の最新コードの寸法・色・文言を写したHTML。
  *   練習一覧 PracticesScreen / PracticeListRows / PracticeTagChips
  *   大会一覧 RecordsScreen / RecordListRows / RecordEventPicker / RecordEventSummary
+ *   練習と大会の詳細 DayDetailModal（PracticeLogDetail / TimeTable / RecordDetail）。一覧の行を押すと開く
  *   目標     GoalDetailScreen / GoalBeforeAfter / MilestoneList
  *   出欠     TeamAttendanceTab / AttendanceRow    エントリー TeamEntryBulkFormScreen
  *   連携     AccountCalendarScreen（GoogleCalendarSyncSettings / IOSCalendarSyncSettings）
@@ -13,6 +14,7 @@ const f = (d, w = 20) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fi
 const I = {
   home: '<path d="M3 9.5 12 3l9 6.5V21H3z"/><path d="M9 21v-8h6v8"/>', wave: '<path d="M2 8c2.5-2 4.5-2 7 0s4.500 2 7 0 4-1.500 6 0M2 15c2.500-2 4.500-2 7 0s4.500 2 7 0 4-1.500 6 0"/>', cup: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h4a4 4 0 0 1-4 5M7 5H3a4 4 0 0 0 4 5"/>',
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.870M16 3.130a4 4 0 0 1 0 7.750"/>', goal: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>', drop: '<path d="M12 2.700l5.660 5.660a8 8 0 1 1-11.310 0z"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   check: '<path d="M20 6 9 17l-5-5"/>', done: '<path d="M22 11v1a10 10 0 1 1-6-9.140"/><path d="M22 4 12 14l-3-3"/>', dot: '<circle cx="12" cy="12" r="10"/>', trash: '<path d="M3 6h18M19 6l-1 15H6L5 6M9 6V3h6v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>', down: '<path d="m6 9 6 6 6-6"/>',
 };
 const TABS = [['ホーム', 'home'], ['練習', 'wave'], ['大会', 'cup'], ['チーム', 'users'], ['目標', 'goal']];
@@ -48,6 +50,26 @@ const HISTORY = [['2026年', [['6/14', '日', '春季記録会', '58.34', '-0.68
 export const raceByEvent = () => `<div class="sc top gy">${chips(EVENTS, '100m 自由形', 1)}<div class="flt"><div class="sg"><span>全て</span><span>短水路</span><span class="a">長水路</span></div><label><i></i>引き継ぎ</label></div>
   <div class="sum"><div><small>自己ベスト</small><b>58.34</b><small>2026/06/14 春季記録会</small></div><div class="ago"><small>1年前の自己ベスト</small><b>1:00.74</b><small>2025/06/20 時点</small></div><p><span>${f(I.up, 14)}この1年で 2.40 速くなった</span></p></div>
   ${HISTORY.map(([y, rs]) => `<p class="mh">${y}</p><div class="ls">${rs.map(([d, w, t, v, b]) => `<div class="lr wide one">${date(d, w)}<span class="nm1">${t}</span><u class="lg">長水路</u><strong>${v}</strong>${best(b)}</div>`).join('')}</div>`).join('')}</div>${chrome('大会', '')}${tabs('大会')}`;
+
+/* ── 練習と大会の詳細（一覧のいちばん上の行を押した後） ── */
+const fix = (t) => (t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}` : t.toFixed(2));
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const more = `<i class="mo1">${f(I.more, 18)}</i>`;
+const dialog = (title, body) => `<div class="dlg"><div class="dc"><div class="dh"><b>${title}</b><i>${f(I.x, 24)}</i></div><div class="db">${body}</div></div></div>`;
+/** 1本ごとのタイム [セット][本]。平均は一覧の 33.21 と同じになる */
+export const SETS = [[33.62, 33.41, 33.28, 33.35, 33.20, 32.94], [33.58, 33.38, 33.24, 33.19, 33.12, 32.87], [33.46, 33.30, 33.17, 33.05, 32.96, 32.66]];
+export const practiceDetail = () => { const [, , t, p, [[m, c, st, , tag]]] = DAYS[0], all = SETS.flat(), row = (h, vs, cls = '') => `<tr${cls && ` class="${cls}"`}><th>${h}</th>${vs.join('')}</tr>`;
+  return dialog(t, `<div class="d1"><p class="dk">${`<u class="gr">練習ログ</u>`}${more}</p><b class="dt1">${t}</b><p class="dp">${f(I.pin, 14)}${p}</p>
+  <div class="dg"><u class="dtg" style="background:${TAG[tag]}">${tag}</u><div class="dx"><small>練習内容</small>${more}<p><span>${m.replace(/\d+/g, '<b>$&</b>')}</span><span><b>${c}</b>　<b>${st}</b></span></p></div>
+  <p class="dm"><i></i>タイム</p><div class="dx"><table>${row('', SETS.map((_, i) => `<th>${i + 1}セット目</th>`), 'h')}${SETS[0].map((_, r) => row(`${r + 1}本目`, SETS.map((s) => `<td${s[r] === Math.min(...s) ? ' class="lo"' : ''}>${fix(s[r])}</td>`))).join('')}${row('セット平均', SETS.map((s) => `<td>${fix(mean(s))}</td>`), 'av1')}</table>
+  <p class="ds"><span>全体最速<b>${fix(Math.min(...all))}</b></span><span>全体平均<b>${fix(mean(all))}</b></span></p></div></div></div>`); };
+/** 途中タイム [距離, 秒]。最後は一覧の 58.34 と同じ */
+export const SPLITS = [[25, 13.21], [50, 27.80], [75, 42.91], [100, 58.34]];
+export const raceDetail = () => { const [, , t, p, [[e, v, b]]] = MEETS[0], at = Object.fromEntries([[0, 0], ...SPLITS]), lap = (d, n) => (d % n ? '-' : fix(at[d] - at[d - n]));
+  return dialog(t, `<div class="d2"><p class="dk"><u>大会</u><b>${t}</b>${more}</p><p class="dp"><span>${f(I.pin, 14)}${p}</span><span>${f(I.drop, 14)}長水路(50m)</span></p>
+  <div class="dr"><div class="dx">${more}<p><small>種目</small><b>${e.replace(' ', '')}</b></p><p><small>タイム</small><strong>${v}</strong><i class="bb1">自己ベスト<b>${b}</b></i><em>(RT 0.68)</em></p></div>
+  <div class="dl"><p class="lt"><span class="a">距離別 Lap</span><span>All Lap</span></p><table><tr><th>距離</th><th>Split</th><th>25m Lap</th><th>50m Lap</th></tr>${SPLITS.map(([d, s]) => `<tr><td>${d}m</td><td>${fix(s)}</td><td>${lap(d, 25)}</td><td>${lap(d, 50)}</td></tr>`).join('')}</table></div>
+  <div class="dn"><small>メモ</small>前半は楽に入れた。後半の50mは、テンポを落とさずに泳げた。</div></div><p class="da1">${f(I.plus, 18)}大会記録を追加</p></div>`); };
 
 /* ── 目標 ── */
 const MS = [[1, '前半のタイム', '50m: 27.80', '2026年5月31日'], [1, 'ゴールセット', '50m × 6本 × 3セット @33.50 平均', '2026年6月30日'], [0, 'ゴールセット', '50m × 6本 × 3セット @32.80 平均', '2026年7月31日'], [0, '後半の持久力', "100m × 8本 (1'30\"サークル) 完遂", '2026年8月10日']];

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * 日本語の LP (_components/lp/ja)。ほかの言語の LP は lp-responsive*.spec.ts。
@@ -86,4 +86,41 @@ test("読んでいる見出しに合わせて、機能の画面が切り替わ�
     .locator('[data-show="calendar"]')
     .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await expect(page.locator(".visual > .on")).toHaveClass(/\bcalendar\b/);
+});
+
+/** 場面の中の位置 (0..1) まで動かす */
+const scrollInto = (page: Page, scene: string, at: number) =>
+  page.evaluate(
+    ([selector, p]) => {
+      const el = document.querySelector<HTMLElement>(selector)!;
+      window.scrollTo(0, el.offsetTop + (el.offsetHeight - window.innerHeight) * p);
+    },
+    [scene, at] as const,
+  );
+
+test("はじめの場面を進むと、一覧の行を押した後の詳細が開く", async ({ page }) => {
+  await page.goto("/ja");
+  const practice = page.locator(".pa .dlg");
+  const race = page.locator(".pb .dlg");
+  await expect(practice).toHaveCSS("opacity", "0");
+
+  await scrollInto(page, "#top", 0.5);
+  await expect(practice).toHaveCSS("opacity", "1");
+  await expect(race).toHaveCSS("opacity", "0");
+
+  await scrollInto(page, "#top", 1);
+  await expect(race).toHaveCSS("opacity", "1");
+});
+
+test("ストップウォッチは、スクロールで進み、泳ぎ終わりの 26.91 で止まる", async ({ page }) => {
+  await page.goto("/ja");
+  // 1桁ごとの、点いている棒の数 (2=5本 6=6本 9=6本 1=2本)
+  const bars = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".lcd g")].map((g) => g.querySelectorAll(".on").length),
+    );
+  await scrollInto(page, "#race", 0.1);
+  await expect.poll(bars).toEqual([0, 6, 6, 6]);
+  await scrollInto(page, "#race", 0.7);
+  await expect.poll(bars).toEqual([5, 6, 6, 2]);
 });
