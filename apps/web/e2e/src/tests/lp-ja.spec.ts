@@ -3,8 +3,17 @@ import { expect, test } from "@playwright/test";
 /**
  * 日本語の LP (_components/lp/ja)。ほかの言語の LP は lp-responsive*.spec.ts。
  *
- * WebGL の描画そのものは見ない (使えない端末では静止画になる作りで、CI の環境に左右される)。
+ * WebGL の描画そのものは見ないので、使えない端末と同じ静止画の表示で走らせる。
+ * GPU の無い CI では描画を CPU が肩代わりし、クリックが 5 秒の上限を超えることがある。
  */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...rest]);
+    } as typeof original;
+  });
+});
 
 for (const width of [360, 390, 820, 1280]) {
   test(`${width}px: 横スクロールが無く、「無料ではじめる」がヘッダーと最初の画面で見える`, async ({
