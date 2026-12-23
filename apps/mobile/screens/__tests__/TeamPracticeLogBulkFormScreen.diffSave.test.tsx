@@ -258,8 +258,8 @@ describe("OPS-12: サークル 0 / null は空欄で読み、触らなければ�
     const fake = setup({ members: [MEMBERS.B], logs: [logRow("log-b", "user-b", { circle, times: [70] })] });
     await renderTeamPracticeLogBulkScreen();
 
-    expect((document.querySelector('[testid="practice-circle-min"]') as HTMLInputElement).value).toBe("");
-    expect((document.querySelector('[testid="practice-circle-sec"]') as HTMLInputElement).value).toBe("");
+    expect((document.querySelector('[data-testid="practice-circle-min"]') as HTMLInputElement).value).toBe("");
+    expect((document.querySelector('[data-testid="practice-circle-sec"]') as HTMLInputElement).value).toBe("");
 
     await typeTime("Bさん", 0, "69.00");
     await pressSave();
@@ -576,8 +576,8 @@ describe("サークル欄のプレースホルダ", () => {
     setup({ members: [MEMBERS.B], logs: [logRow("log-b", "user-b", { circle: 0, times: [70] })] });
     await renderTeamPracticeLogBulkScreen();
 
-    const min = document.querySelector('[testid="practice-circle-min"]') as HTMLInputElement;
-    const sec = document.querySelector('[testid="practice-circle-sec"]') as HTMLInputElement;
+    const min = document.querySelector('[data-testid="practice-circle-min"]') as HTMLInputElement;
+    const sec = document.querySelector('[data-testid="practice-circle-sec"]') as HTMLInputElement;
     expect([min.value, sec.value]).toEqual(["", ""]);
     expect([min.getAttribute("placeholder"), sec.getAttribute("placeholder")]).toEqual(["--", "--"]);
   });

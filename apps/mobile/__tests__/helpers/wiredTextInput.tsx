@@ -16,6 +16,7 @@
 // 渡した props:
 //   - onChangeText ← fireEvent.change(input, { target: { value } })
 //   - onBlur / onFocus ← fireEvent.blur / fireEvent.focus
+//   - onSelectionChange ← fireEvent.select(input) (input.setSelectionRange の後)
 //   - onKeyPress ← fireEvent.keyDown(input, { key }) ({ nativeEvent: { key } } に変換)
 //   - testID → data-testid、accessibilityLabel → aria-label、editable={false} → readOnly
 //   - それ以外の props (placeholder・keyboardType・returnKeyType・maxLength など) は、共有モックと同じく
@@ -29,6 +30,7 @@ type WiredTextInputProps = {
   onBlur?: () => void;
   onFocus?: () => void;
   onKeyPress?: (e: { nativeEvent: { key: string } }) => void;
+  onSelectionChange?: (e: { nativeEvent: { selection: { start: number; end: number } } }) => void;
   value?: string;
   testID?: string;
   accessibilityLabel?: string;
@@ -41,6 +43,7 @@ export const WiredTextInput = ({
   onBlur,
   onFocus,
   onKeyPress,
+  onSelectionChange,
   value,
   testID,
   accessibilityLabel,
@@ -59,5 +62,11 @@ export const WiredTextInput = ({
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChangeText?.(e.target.value),
     onBlur: () => onBlur?.(),
     onFocus: () => onFocus?.(),
+    onSelect: (e: React.SyntheticEvent<HTMLInputElement>) =>
+      onSelectionChange?.({
+        nativeEvent: {
+          selection: { start: e.currentTarget.selectionStart ?? 0, end: e.currentTarget.selectionEnd ?? 0 },
+        },
+      }),
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => onKeyPress?.({ nativeEvent: { key: e.key } }),
   });

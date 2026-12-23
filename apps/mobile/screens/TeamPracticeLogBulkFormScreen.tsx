@@ -43,7 +43,19 @@ import { randomUUID } from "expo-crypto";
 import { checkIsPremium } from "@swim-hub/shared/utils/premium";
 import { FREE_PLAN_LIMITS } from "@swim-hub/shared/constants/premium";
 import { formatTime } from "@/utils/formatters";
-import { parseTime } from "@apps/shared/utils/time";
+import {
+  changeQuickTimeCell,
+  confirmQuickTimeCell,
+  focusQuickTimeCell,
+  isQuickTimeCellFilled,
+  isQuickTimeCellSettled,
+  pressQuickTimeCell,
+  quickTimeInputSource,
+  savedTimeCell,
+  type QuickTimeCell,
+  type QuickTimeInputSource,
+} from "@apps/shared/utils/quickTimeCell";
+import type { QuickTimeContext } from "@apps/shared/utils/quickTimeParser";
 import { LoadingSpinner } from "@/components/layout/LoadingSpinner";
 import { ErrorView } from "@/components/layout/ErrorView";
 import { TagChips, TagSelectModal, TagManageModal } from "@/components/shared";
@@ -70,7 +82,6 @@ import {
  * true に戻せば入口が復活する。web の練習ログ代理入力 (OcrScanModal) は対象外
  */
 const SHOW_TIMESHEET_SCAN_ENTRY = false;
-import { useQuickTimeInput } from "@/hooks/useQuickTimeInput";
 import { useTagModalTransition } from "@/hooks/useTagModalTransition";
 import type { MainStackParamList } from "@/navigation/types";
 import type { PracticeTag } from "@apps/shared/types";
@@ -93,8 +104,8 @@ function genId(): string {
   return `m-${Date.now().toString(36)}-${idCounter}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
-/** メンバー1名分のタイムエントリ（メニュー内） */
-interface MemberTimeEntry {
+/** メンバー1名分のタイムエントリ（メニュー内）。マスク入力の途中経過は QuickTimeCell が持つ */
+interface MemberTimeEntry extends QuickTimeCell {
   setNumber: number;
   repNumber: number;
   time: number;
@@ -123,6 +134,66 @@ interface PracticeMenu {
   /** user_id → タイムエントリ配列 */
   times: Record<string, MemberTimeEntry[]>;
 }
+
+/** タイムのマスの位置 */
+interface TimeCellPosition {
+  menuId: string;
+  userId: string;
+  setNumber: number;
+  repNumber: number;
+}
+
+const isSameCell = (a: TimeCellPosition | null, b: TimeCellPosition): boolean =>
+  a?.menuId === b.menuId &&
+  a.userId === b.userId &&
+  a.setNumber === b.setNumber &&
+  a.repNumber === b.repNumber;
+
+const timeContextKey = ({ menuId, userId }: TimeCellPosition): string => `${menuId}:${userId}`;
+
+const findTimeEntry = (
+  menu: PracticeMenu | undefined,
+  { userId, setNumber, repNumber }: Omit<TimeCellPosition, "menuId">,
+): MemberTimeEntry | undefined =>
+  menu?.times[userId]?.find((e) => e.setNumber === setNumber && e.repNumber === repNumber);
+
+/** menu の、同じメンバーの直前の本のタイム (秒)。1本目・未入力なら 0 */
+const previousTimeOf = (menu: PracticeMenu, cell: TimeCellPosition): number => {
+  const isFirstRep = cell.repNumber === 1;
+  if (isFirstRep && cell.setNumber === 1) return 0;
+  return (
+    findTimeEntry(menu, {
+      userId: cell.userId,
+      setNumber: isFirstRep ? cell.setNumber - 1 : cell.setNumber,
+      repNumber: isFirstRep ? Number(menu.reps) || 0 : cell.repNumber - 1,
+    })?.time ?? 0
+  );
+};
+
+/**
+ * 未保存の変更があるかを比べるための文字列。マスにフォーカスしただけ (引き継いだ十の位が先に
+ * 入っただけ・空のマスができただけ) では変わらない
+ */
+const menusSnapshot = (menus: PracticeMenu[]): string =>
+  JSON.stringify(
+    menus.map((menu) => ({
+      ...menu,
+      times: Object.fromEntries(
+        Object.entries(menu.times)
+          .map(([userId, entries]) => [
+            userId,
+            entries.filter(isQuickTimeCellFilled).map((entry) => ({
+              setNumber: entry.setNumber,
+              repNumber: entry.repNumber,
+              time: entry.time,
+              // 打ちかけの間だけ文字列も比べる。確定した値は「45.61」と「45.6」のように表示だけが変わりうる
+              typing: isQuickTimeCellSettled(entry) ? undefined : entry.displayValue,
+            })),
+          ] as const)
+          .filter(([, entries]) => entries.length > 0),
+      ),
+    })),
+  );
 
 interface PracticeInfo {
   id: string;
@@ -195,7 +266,8 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   // メンバー1人・1メニューあたりのタイムの上限。上限は入力者 (管理者) のプランで決まり、
   // 代理入力でも Free なら PRACTICE_TIMES_PER_LOG まで (DB の enforce_free_practice_times_limit と同じ)
   const maxTimesPerMember = isPremium ? Infinity : FREE_PLAN_LIMITS.PRACTICE_TIMES_PER_LOG;
-  const { parseInput, resetContext } = useQuickTimeInput();
+  // 「3-2」形式の引き継ぎ元。メニューとメンバーごとに持つ (前のメンバーの分や十の位を次の人に付けない)
+  const timeContextsRef = useRef<Map<string, QuickTimeContext>>(new Map());
 
   // メンバー一覧（権限判定にも使用）
   const { members, isLoading: membersLoading } = useTeamsQuery(supabase, {
@@ -387,8 +459,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         const memberTimes: MemberTimeEntry[] = log.practice_times.map((pt) => ({
           setNumber: pt.set_number,
           repNumber: pt.rep_number,
-          time: pt.time,
-          displayValue: pt.time > 0 ? formatTime(pt.time) : "",
+          ...savedTimeCell(pt.time, formatTime(pt.time)),
         }));
         group.times[log.user_id] = [...(group.times[log.user_id] ?? []), ...memberTimes];
       }
@@ -455,7 +526,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
         const builtMenus = buildMenusFromLogs(logs, present);
         loadedPayloadsRef.current = logs.map(toLoadedPayload);
         setMenus(builtMenus);
-        setLoadedMenusJson(JSON.stringify(builtMenus));
+        setLoadedMenusJson(menusSnapshot(builtMenus));
         loadedLogMenuIdsRef.current = new Set(logs.length > 0 ? builtMenus.map((m) => m.id) : []);
         initializedRef.current = true;
       } catch (err) {
@@ -477,7 +548,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
 
   // ---- 未保存の変更の破棄確認 ----
   // キャンセル・スワイプ・ヘッダーの戻るで、全員分の代理入力タイムが確認なしに消えないようにする
-  const hasUnsavedMenus = loadedMenusJson !== null && JSON.stringify(menus) !== loadedMenusJson;
+  const hasUnsavedMenus = loadedMenusJson !== null && menusSnapshot(menus) !== loadedMenusJson;
 
   usePreventRemove(!isSaved && hasUnsavedMenus, ({ data }) => {
     Alert.alert(t("common.discardTitle"), t("common.discardMessage"), [
@@ -542,7 +613,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const shouldConfirmMenuRemove = (menu: PracticeMenu): boolean =>
     !loadedLogMenuIdsRef.current.has(menu.id) &&
     (Object.values(menu.times).some((entries) =>
-      entries.some((e) => e.time > 0 || e.displayValue.trim() !== ""),
+      entries.some(isQuickTimeCellFilled),
     ) ||
       menu.note.trim() !== "" ||
       menu.tags.length > 0);
@@ -676,7 +747,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
       times: Object.fromEntries(
         d.members.map((m) => [
           m.userId,
-          limitTimes(m.times).map((time) => ({ ...time, displayValue: formatTime(time.time) })),
+          limitTimes(m.times).map((time) => ({ ...time, ...savedTimeCell(time.time, formatTime(time.time)) })),
         ]),
       ),
     }));
@@ -731,65 +802,95 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     return { ...menu, times: { ...menu.times, [userId]: nextEntries } };
   };
 
-  const setMemberTimeCell = (
-    menuId: string,
-    userId: string,
-    setNumber: number,
-    repNumber: number,
-    rawValue: string,
-    commit = false,
+  // フォーカス中のセル。保存ボタンを押した時点で未確定 (blur 前) の入力を確定するために使う
+  const focusedCellRef = useRef<TimeCellPosition | null>(null);
+  // フォーカス中のセルの入力の受け取り方 (キー / 文字列)。離れるまで変えない
+  const inputSourceRef = useRef<QuickTimeInputSource>("text");
+  // フォーカス中のセルで、先頭から選択しているか (全選択して打ち直したら、先に入れた十の位は使わない)
+  const selectedFromStartRef = useRef(false);
+
+  const updateTimeCell = (
+    cell: TimeCellPosition,
+    update: (entry: MemberTimeEntry, menu: PracticeMenu) => MemberTimeEntry,
   ) => {
-    // 入力中 (commit=false) は打った文字列をそのまま表示し、整形はフォーカスアウト時のみ行う。
-    // 以前はキー入力ごとに整形結果で上書きしていたため、「32.0」→「32.00」のように
-    // 文字数が戻り、Backspace で削除できなかった。
-    // 入力中の time はコンテキスト非依存の parseTime で仮に同期しておき、
-    // クイック入力 (「2.4」→ 直前の十の位を引き継いで 32.40) の解釈は確定時の parseInput で行う。
-    // 確定せずに保存した場合は handleSubmit 側でフォーカス中のセルを確定し直す。
-    // Free の入力者で、そのメンバーのこのメニューのタイムが上限に達しているときは、
-    // 空のマスに新しく入れようとした時点で止めて知らせる (保存してから DB に止められるより前に)。
-    // 既に入っているマスの書き換えは止めない
-    if (rawValue.trim() && Number.isFinite(maxTimesPerMember)) {
-      const menu = menus.find((m) => m.id === menuId);
-      const entries = menu?.times[userId] ?? [];
-      const isFilled = (e: MemberTimeEntry) => e.time > 0 || e.displayValue.trim() !== "";
-      const current = entries.find((e) => e.setNumber === setNumber && e.repNumber === repNumber);
-      const otherFilled = entries.filter(
-        (e) => !(e.setNumber === setNumber && e.repNumber === repNumber) && isFilled(e),
-      ).length;
-      if (!(current && isFilled(current)) && otherFilled >= maxTimesPerMember) {
-        Alert.alert(
-          t("common.error"),
-          `${getMemberName(userId)}: ${t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember })}`,
-        );
-        return;
-      }
-    }
-    if (!rawValue.trim()) resetContext();
-    const { time, displayValue } = commit
-      ? parseInput(rawValue)
-      : { time: parseTime(rawValue), displayValue: rawValue };
-    const entry: MemberTimeEntry = {
-      setNumber,
-      repNumber,
-      time,
-      displayValue: displayValue || rawValue,
-    };
+    const { menuId, userId, setNumber, repNumber } = cell;
     setMenus((prev) =>
-      prev.map((menu) => (menu.id === menuId ? withCellEntry(menu, userId, entry) : menu)),
+      prev.map((menu) => {
+        if (menu.id !== menuId) return menu;
+        const entry = findTimeEntry(menu, cell) ?? { setNumber, repNumber, time: 0, displayValue: "" };
+        return withCellEntry(menu, userId, update(entry, menu));
+      }),
     );
+  };
+
+  // Free の入力者で、そのメンバーのこのメニューのタイムが上限に達しているときの、空のマスか。
+  // 既に入っているマスの書き換えは止めない
+  const isBlockedByLimit = (cell: TimeCellPosition): boolean => {
+    if (!Number.isFinite(maxTimesPerMember)) return false;
+    const menu = menus.find((m) => m.id === cell.menuId);
+    const current = findTimeEntry(menu, cell);
+    if (current && isQuickTimeCellFilled(current)) return false;
+    const filled = (menu?.times[cell.userId] ?? []).filter(isQuickTimeCellFilled);
+    return filled.length >= maxTimesPerMember;
+  };
+
+  // フォーカスした。2本目以降は、同じメンバーの直前の本の十の位 (1分以上なら「分.十の位」) を
+  // 先に入れておく。上限で入れられないマスには入れない (打ち始めた時点で知らせる)
+  const handleTimeFocus = (cell: TimeCellPosition) => {
+    focusedCellRef.current = cell;
+    selectedFromStartRef.current = false;
+    const isFirst = cell.setNumber === 1 && cell.repNumber === 1;
+    if (isFirst || isBlockedByLimit(cell)) {
+      inputSourceRef.current = "text";
+      return;
+    }
+    const entry = findTimeEntry(menus.find((m) => m.id === cell.menuId), cell);
+    inputSourceRef.current = quickTimeInputSource(entry ?? { time: 0 }, false);
+    updateTimeCell(cell, (current, menu) => focusQuickTimeCell(current, previousTimeOf(menu, cell)));
+  };
+
+  // 自由入力のセル (メンバーごとの1本目・既に値があるセル) の文字列が変わった。
+  // 打った文字列をそのまま表示し、解釈と整形は確定時に行う (入力中に整形すると「32.0」→「32.00」の
+  // ように文字数が戻り、Backspace で消せない)
+  const handleTimeChangeText = (cell: TimeCellPosition, text: string) => {
+    if (inputSourceRef.current === "keys" && isSameCell(focusedCellRef.current, cell)) return;
+    // 保存してから DB に止められるより前に、空のマスに新しく入れようとした時点で止めて知らせる
+    if (text.trim() && isBlockedByLimit(cell)) {
+      Alert.alert(
+        t("common.error"),
+        `${getMemberName(cell.userId)}: ${t("forms.premium.practiceTimeLimit", { limit: maxTimesPerMember })}`,
+      );
+      return;
+    }
+    updateTimeCell(cell, (entry) => changeQuickTimeCell(entry, text));
+  };
+
+  // 2本目以降のセルでキーを打った。入力の解釈は shared の quickTimeCell が持つ
+  // (個人の PracticeTimeFormScreen・web と同じ)
+  const handleTimeKeyPress = (cell: TimeCellPosition, key: string) => {
+    if (inputSourceRef.current !== "keys" || !isSameCell(focusedCellRef.current, cell)) return;
+    const options = { replacedFromStart: selectedFromStartRef.current };
+    selectedFromStartRef.current = false;
+    updateTimeCell(cell, (entry) => pressQuickTimeCell(entry, key, options));
+  };
+
+  // フォーカスアウト: 自由入力はここで解釈して確定する。マスク入力で一の位まで打たずに離れたら空に戻す
+  const handleTimeBlur = (cell: TimeCellPosition) => {
+    if (isSameCell(focusedCellRef.current, cell)) focusedCellRef.current = null;
+    const entry = findTimeEntry(menus.find((m) => m.id === cell.menuId), cell);
+    if (!entry) return;
+    const contextKey = timeContextKey(cell);
+    const before = timeContextsRef.current.get(contextKey);
+    const { context } = confirmQuickTimeCell(entry, before);
+    if (context) timeContextsRef.current.set(contextKey, context);
+    // 直前のキーがまだ画面に反映されていないことがあるので、確定は最新の値に対して行う
+    updateTimeCell(cell, (current) => confirmQuickTimeCell(current, before).cell);
   };
 
   // ---- タイム入力の「次へ」移動 ----
   // 表示中メニューのセルを「メンバー → セット → 本」の順に並べ、次のセルへフォーカスを移す。
   // decimal-pad (iOS) には改行キーが無いため、キーボード上部に「次へ」/「完了」バーを出す。
   const timeInputRefs = useRef<Map<string, TextInputInstance>>(new Map());
-  // フォーカス中のセル。保存ボタンを押した時点で未確定 (blur 前) の入力を確定するために使う
-  const focusedCellRef = useRef<{
-    menuId: string;
-    userId: string;
-    setNumber: number;
-    repNumber: number;
-  } | null>(null);
   const activeMenu = menus[activeMenuIndex];
   const activeCellKeys: string[] = [];
   if (activeMenu) {
@@ -807,23 +908,11 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
     const nextKey = activeCellKeys[activeCellKeys.indexOf(cellKey) + 1];
     const nextInput = nextKey ? timeInputRefs.current.get(nextKey) : undefined;
     if (nextInput) {
-      // 移動元のセルは blur 時の onEndEditing で確定される
+      // 移動元のセルは blur 時の onBlur で確定される
       nextInput.focus();
     } else {
       Keyboard.dismiss();
     }
-  };
-
-  const getCellValue = (
-    menu: PracticeMenu,
-    userId: string,
-    setNumber: number,
-    repNumber: number,
-  ): string => {
-    const entry = (menu.times[userId] ?? []).find(
-      (e) => e.setNumber === setNumber && e.repNumber === repNumber,
-    );
-    return entry?.displayValue ?? "";
   };
 
   // ---- タグ管理（PracticeLogFormScreen と同パターン。TagSelectModal ⇄ TagManageModal の
@@ -981,24 +1070,19 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
   const handleSubmit = async () => {
     if (saving || isSaved) return;
 
-    // フォーカス中のセルは blur (onEndEditing) より先に保存ボタンが押されることがあり、
-    // その場合は入力中の仮の time のままなので、ここで確定し直してから保存する
+    // フォーカス中のセルは blur より先に保存ボタンが押されることがあり、その場合は自由入力が
+    // まだ解釈されていないので、ここで確定してから保存する
     let menusToSave = menus;
     const focused = focusedCellRef.current;
-    if (focused) {
-      const focusedEntry = menus
-        .find((m) => m.id === focused.menuId)
-        ?.times[focused.userId]?.find(
-          (e) => e.setNumber === focused.setNumber && e.repNumber === focused.repNumber,
-        );
-      if (focusedEntry && focusedEntry.displayValue.trim()) {
-        const { time, displayValue } = parseInput(focusedEntry.displayValue);
-        menusToSave = menus.map((m) =>
-          m.id === focused.menuId
-            ? withCellEntry(m, focused.userId, { ...focusedEntry, time, displayValue })
-            : m,
-        );
-      }
+    const focusedEntry = focused && findTimeEntry(menus.find((m) => m.id === focused.menuId), focused);
+    if (focused && focusedEntry) {
+      const { cell } = confirmQuickTimeCell(
+        focusedEntry,
+        timeContextsRef.current.get(timeContextKey(focused)),
+      );
+      menusToSave = menus.map((m) =>
+        m.id === focused.menuId ? withCellEntry(m, focused.userId, cell) : m,
+      );
     }
 
     const current = buildCurrentPayloads(menusToSave);
@@ -1115,7 +1199,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
               {t("teamsAdmin.practiceLog.unchangedLogsNote", { count: unchangedLogCount })}
             </Text>
           ) : null}
-          <TimeInputHelp showCarryOver style={{ marginTop: 8 }} />
+          <TimeInputHelp body={t("practice.form.timeInputHelpBody")} style={{ marginTop: 8 }} />
           {SHOW_TIMESHEET_SCAN_ENTRY && (
             <Pressable
               style={[styles.scanButton, saving && styles.scanButtonDisabled]}
@@ -1354,6 +1438,7 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                                     {Array.from({ length: repCount }, (_, ri) => {
                                       const repNumber = ri + 1;
                                       const cellKey = timeCellKey(userId, setNumber, repNumber);
+                                      const cell = { menuId: menu.id, userId, setNumber, repNumber };
                                       const isLastCell =
                                         cellKey === activeCellKeys[activeCellKeys.length - 1];
                                       return (
@@ -1367,42 +1452,15 @@ export const TeamPracticeLogBulkFormScreen: React.FC = () => {
                                               else timeInputRefs.current.delete(cellKey);
                                             }}
                                             style={styles.repInput}
-                                            value={getCellValue(menu, userId, setNumber, repNumber)}
-                                            onChangeText={(text) =>
-                                              setMemberTimeCell(
-                                                menu.id,
-                                                userId,
-                                                setNumber,
-                                                repNumber,
-                                                text,
-                                              )
-                                            }
-                                            onFocus={() => {
-                                              focusedCellRef.current = {
-                                                menuId: menu.id,
-                                                userId,
-                                                setNumber,
-                                                repNumber,
-                                              };
+                                            value={findTimeEntry(menu, cell)?.displayValue ?? ""}
+                                            onChangeText={(text) => handleTimeChangeText(cell, text)}
+                                            onKeyPress={(e) => handleTimeKeyPress(cell, e.nativeEvent.key)}
+                                            onSelectionChange={(e) => {
+                                              const { start, end } = e.nativeEvent.selection;
+                                              selectedFromStartRef.current = start === 0 && end > 0;
                                             }}
-                                            onEndEditing={(e) => {
-                                              if (
-                                                focusedCellRef.current?.menuId === menu.id &&
-                                                focusedCellRef.current.userId === userId &&
-                                                focusedCellRef.current.setNumber === setNumber &&
-                                                focusedCellRef.current.repNumber === repNumber
-                                              ) {
-                                                focusedCellRef.current = null;
-                                              }
-                                              setMemberTimeCell(
-                                                menu.id,
-                                                userId,
-                                                setNumber,
-                                                repNumber,
-                                                e.nativeEvent.text,
-                                                true,
-                                              );
-                                            }}
+                                            onFocus={() => handleTimeFocus(cell)}
+                                            onBlur={() => handleTimeBlur(cell)}
                                             onSubmitEditing={() => focusNextTimeCell(cellKey)}
                                             returnKeyType={isLastCell ? "done" : "next"}
                                             blurOnSubmit={false}
