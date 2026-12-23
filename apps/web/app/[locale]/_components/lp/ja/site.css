@@ -210,6 +210,11 @@ a{color:inherit}h1,h2,h3,p,dl,dd,ol,figure{margin:0;padding:0}ol{list-style:none
 .tb5{position:absolute;z-index:3;left:0;right:0;bottom:0;height:82px;padding:9px 8px 0;background:#fff;border-top:1px solid #e2e8f0;display:flex}.tb5 span{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:500;color:#64748b}.tb5 .a{color:#2563eb;font-weight:700}
 .cps{display:flex;gap:8px;padding:10px 16px 2px;white-space:nowrap;overflow:hidden}.cps span{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:99px;border:1px solid #d1d5db;background:#fff;font-size:13px;font-weight:600;color:#374151;flex:none}.cps i{width:8px;height:8px;border-radius:50%}.cps .a{background:#2563eb;border-color:#2563eb;color:#fff}.cps .mo{margin-left:auto;padding:0 12px;gap:3px;border:1px dashed #93c5fd;color:#2563eb}
 .ui .mh{margin:12px 18px 6px;font-size:14px;font-weight:700;color:#374151}
+/* 絞り込み。押したタグに輪が広がり（.tap）、絞り込んだ一覧に替わる（.cut） */
+.list .fx{opacity:0;transition:opacity .4s}.list .cut .fx{opacity:1}.list .fx .ls,.list .fx .sum{transform:translateY(26px);transition:transform .6s cubic-bezier(.2,.8,.2,1)}.list .cut .fx .ls,.list .cut .fx .sum{transform:none}
+.list .sc:not(.fx) .cps{overflow:visible}.list .sc:not(.fx) .cps span:first-child{position:relative;transition:background .2s,transform .2s}.list .tap .sc:not(.fx) .cps span:first-child{background:#dbeafe;transform:scale(.94)}
+.list .sc:not(.fx) .cps span:first-child::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgb(37 99 235/.34);opacity:0;transform:scale(.3)}.list .tap .sc:not(.fx) .cps span:first-child::after{animation:lp-tap .6s ease-out}
+@keyframes lp-tap{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(1.7)}}
 .ls{margin:0 16px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden}.lr{display:flex;gap:10px;padding:8px 12px 8px 8px}.lr+.lr{border-top:1px solid #e9eef3}.lb{flex:1}.lb>b{display:block;font-size:14px;margin-bottom:2px;white-space:nowrap}.ui .lb small{display:inline;font-weight:400;color:#64748b;margin:0}
 .lr .dt{width:40px;flex:none}.wide .dt{width:52px}.wide .dt b{font-size:13px!important;line-height:1.5}.sat span{color:#2563eb}.dt span{color:#64748b}.dt.sun span{color:#dc2626}.lr .dt.sat span{color:#2563eb}
 .mn+.mn{margin-top:6px}.mn p,.rl1{display:flex;align-items:baseline;gap:4px;font-size:13px;color:#1f2937;font-variant-numeric:tabular-nums}.mn p span{flex:1;white-space:nowrap}.mn em{font-style:normal;color:#64748b}.ui .mn p small{font-size:10px}.mn strong{font-size:16px;color:#0f172a}.mn u{display:inline-block;text-decoration:none;font-size:11px;font-weight:600;color:#374151;border-radius:12px;padding:2px 8px;margin-top:4px}
@@ -326,5 +331,5 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 26px;margin:22px 0}footer a{text-
   .intro .say>div,.intro .say>.on{top:76px}.intro .dev{top:calc(53svh - max(var(--a),var(--b))*10svh)}
   .relay .clip{top:30svh}.table{top:max(31.5svh,212px)}.scan .hand{top:calc(56svh + var(--t)*31svh)}.relay .got{top:55%}.relay .got em{display:none}
 }
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}.screens img,.desk,.phone,.say>*,.ts,.ok{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}.screens img,.desk,.phone,.say>*,.ts,.ok,.list .fx,.list .fx .ls,.list .fx .sum{transition:none!important}}
 }

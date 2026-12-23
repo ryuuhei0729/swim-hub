@@ -42,6 +42,7 @@ function getContext(this: HTMLCanvasElement) {
       name === "WEBGL_lose_context" ? { loseContext: () => (state.lost = true) } : null,
     getShaderParameter: (shader: unknown) => shader !== null,
     getShaderInfoLog: () => "",
+    getProgramParameter: (program: unknown) => program !== null,
     getAttachedShaders: () => [{}, {}],
     getParameter: (name: string) => (name === "TEXTURE_BINDING_2D" ? state.texture : {}),
     createShader: make,
@@ -155,6 +156,68 @@ describe("一覧と詳細の画面", () => {
     expect(detail.querySelector(".dr strong")!.textContent).toBe(listed);
     expect(texts(detail, ".dl tr:last-child td")).toEqual(["100m", listed, "15.43", "30.54"]);
     expect(texts(detail, ".dl tr:nth-child(2) td")).toEqual(["25m", "13.21", "13.21", "-"]);
+  });
+});
+
+describe("絞り込みの画面", () => {
+  const at = (top: number) =>
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      top,
+      bottom: top + 700,
+      left: 0,
+      right: 0,
+      width: 0,
+      height: 700,
+    } as DOMRect);
+  /** [練習, 大会] が絞り込み済みか */
+  const filtered = (root: HTMLElement) =>
+    [".list .back", ".list .front"].map((s) =>
+      root.querySelector(s)!.classList.contains("cut"),
+    );
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("絞り込む前の一覧から始まり、練習 → 大会の順に絞り込む", () => {
+    at(0);
+    const { container } = render(ui);
+    expect(filtered(container)).toEqual([false, false]);
+    vi.advanceTimersByTime(1600);
+    expect(filtered(container)).toEqual([true, false]);
+    vi.advanceTimersByTime(1500);
+    expect(filtered(container)).toEqual([true, true]);
+  });
+
+  it("動きを減らす設定では、はじめから絞り込んだ一覧を見せる", () => {
+    // spyOn だと、setup の vi.fn() に付いた実装が restoreAllMocks で戻らず、後のテストに残る
+    vi.stubGlobal("matchMedia", (media: string) =>
+      Object.assign(new EventTarget(), { matches: true, media }),
+    );
+    at(0);
+    expect(filtered(render(ui).container)).toEqual([true, true]);
+  });
+
+  it("絞り込む前に離れたら、待っても絞り込まない", () => {
+    at(0);
+    const { container } = render(ui);
+    vi.advanceTimersByTime(1100);
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
+      top: -3000,
+      bottom: -2300,
+    } as DOMRect);
+    window.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(5000);
+    expect(filtered(container)).toEqual([false, false]);
+    expect(container.querySelector(".list .tap")).toBeNull();
+  });
+
+  it("まだ画面に入っていない間は、絞り込まない", () => {
+    at(2000);
+    const { container } = render(ui);
+    vi.advanceTimersByTime(5000);
+    expect(filtered(container)).toEqual([false, false]);
   });
 });
 
