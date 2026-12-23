@@ -24,14 +24,14 @@ type HomeProps = { params: Promise<{ locale: string }> };
 // ほかの言語は今までの LP のままで、文言は layout.tsx の既定値 (messages の metadata) を使う
 const JA_DESCRIPTION =
   "SwimHubは、競泳選手とチームのためのタイム管理アプリです。練習は1本ごとに、大会はラップまで。チームの代理入力、手書きの記録表の読み取り、目標、AI連携、カレンダー同期にも対応。";
-const JA_OG_TITLE = "練習と大会のタイムを、ひとつのアプリで。｜SwimHub";
+const JA_OG_TITLE = "個人でもチームでも、水泳の記録管理をこれひとつで。｜SwimHub";
 const JA_OG_IMAGE = "/lp/img/og.jpg";
 
 export async function generateMetadata({ params }: HomeProps): Promise<Metadata> {
   const { locale } = await params;
   if (locale !== "ja") return {};
   return {
-    title: "SwimHub 練習と大会のタイムを、ひとつのアプリで",
+    title: "SwimHub 個人でもチームでも、水泳の記録管理をこれひとつで",
     description: JA_DESCRIPTION,
     openGraph: {
       title: JA_OG_TITLE,

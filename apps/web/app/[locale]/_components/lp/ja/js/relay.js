@@ -63,7 +63,7 @@ function setup({ pin, $, $$, set, box, narrow, threads, curve, dash, beat, top }
   function draw(p) {
     const nw = narrow(), rise = ease(ramp(p, ...T.rise)), move = ease(ramp(p, ...T.move));
     set(pin, '--r', rise.toFixed(4)); set(pin, '--m', move.toFixed(4)); set(pin, '--s', smooth(ramp(p, .70, .735)).toFixed(4));
-    const bt = p < .16 ? 0 : p < .375 ? 1 : p < .712 ? 2 : p < .85 ? 3 : 4; beat(bt);
+    beat(p < .375 ? 0 : p < .712 ? 1 : p < .85 ? 2 : 3);
 
     /* メニューをつくる */
     const f = ramp(p, ...T.form), on = (a) => f >= a, tap = (a) => f > a && f < a + .055;

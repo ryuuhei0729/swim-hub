@@ -1,5 +1,5 @@
 /**
- * 大会記録の場面。観客席から50m自由形を追いかけながら、15・25・35・50mのタイムを打つ。
+ * 大会記録の場面。観客席から50m自由形を追いかけながら、15・25・35・50mのタイムを打つ。測る距離は、はじめから並んでいる。
  *
  * 入力画面は apps/mobile/screens/CompetitionTabFormScreen.tsx（レースレコードのタブ）の寸法・色・文言を写したHTML。
  * ラップ表は LapTimeDisplay.tsx、一覧の行は RecordListRows.tsx に合わせている。アプリが変わったら screen() と outcome() を直す。
@@ -17,9 +17,9 @@ const LAST = MARKS.length - 1, GOAL = MARKS[LAST][1], SPLIT = Object.fromEntries
 /** ほかのレーンの速さ（自分を1とした所要時間の比） */
 const PACE = [1.052, 1.031, 1.006, 1, 1.016, 1.024, 1.043, 1.066];
 
-/** 場面の区切り（0..1） */
-const T = { rise: [.015, .09], every: .110, adds: [[.138, .150, .184, .190], [.202, .214, .248, .254]], start: .285, type: .066, kb: [.140, .155], kbOut: [.765, .79], lap: [.775, .825], all: .842, save: .885, move: [.900, .948], cards: .925 };
-const STILLS = [.265, .54, .74, .87, .995];
+/** 場面の区切り。スクロール量 0..1 を FROM..1 に置き換えて使う（前にあった「測る距離を並べる」場面を外した分、FROM から始まる） */
+const FROM = .145, T = { rise: [.157, .225], start: .285, type: .066, kb: [.205, .235], kbOut: [.765, .79], lap: [.775, .825], all: .842, save: .885, move: [.900, .948], cards: .925 };
+const STILLS = [.265, .54, .74, .87, .995].map((p) => (p - FROM) / (1 - FROM));
 
 /** 行き過ぎない3次補間 */
 function curve3(k) {
@@ -42,8 +42,8 @@ const screen = () => `<div class="sc"><div class="tabs"><span>大会</span><span
       <div class="fl"><small>種目 <q>*</q></small>${seg(['50m', '100m', '200m', '400m', '800m'], '50m', 'ds')}${seg(['自由形', '平泳ぎ', '背泳ぎ', 'バタフライ'], '自由形', 'st')}</div>
       <span class="tm1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="8"/><path d="M12 13.5V9M9.500 2h5"/></svg>SwimHub Timer で計測</span>
       <div class="rt"><div><small>タイム <q>*</q></small>${input('time', '2.00.00')}</div><div class="re"><small>リアクション</small>${input('', '0.69')}</div><div class="rl"><small>リレー</small><i></i></div></div>
-      <div class="fl"><small>スプリットタイム</small><div class="ev"><span class="e25">追加 /25m</span><span>追加 /50m</span><span class="e1">追加</span></div>
-        <div class="sp">${MARKS.map(([d]) => `<p data-d="${d}"><span><b class="km">${d}</b><em>m</em></span><b class="tv ph">2.00.00</b></p>`).join('')}</div>
+      <div class="fl"><small>スプリットタイム</small><div class="ev"><span class="e25">追加 /25m</span><span>追加 /50m</span><span>追加</span></div>
+        <div class="sp">${MARKS.map(([d]) => `<p><span><b class="km">${d}</b><em>m</em></span><b class="tv ph">2.00.00</b></p>`).join('')}</div>
         <div class="lp"><p class="lt"><span class="l1">距離別 Lap</span><span class="l2">All Lap</span></p><table><tr><th>距離</th><th>Time</th><th>25m Lap</th></tr>${[25, 50].map(lapRow).join('')}</table><div class="al">${allLap}</div></div></div>
       <div class="fl"><small>メモ</small><span class="fi ph memo">メモ（任意）</span></div>
     </div></div></div></div>
@@ -56,51 +56,47 @@ const TABLE = [['50m', fmt(BEST), '', '', '29.80'], ['100m', '58.34', '', '', ''
 const outcome = () => `<li class="me"><p>大会の一覧</p><div class="rc"><div class="dt sun"><b>${MEET.d}</b><span>${MEET.w}</span></div><div><b class="tt">${MEET.name}<small> · ${MEET.place}</small><u>長水路</u></b><p class="ml"><span>${EVENT}</span><strong>${fmt(GOAL)}</strong><i class="bb">Best${(GOAL - BEST).toFixed(2)}</i></p></div></div></li>
   <li><p>ベストタイム</p><div class="rc bt"><table><tr><th></th>${STROKES.map(([n, b, c]) => `<th style="background:${b};color:${c}">${n}</th>`).join('')}</tr>${TABLE.map((r, i) => `<tr><th>${r[0]}</th>${r.slice(1).map((v, j) => `<td style="background:${STROKES[j][1]};color:${STROKES[j][2]}"${i === 0 && j === 0 ? ' class="hot"' : ''}>${i === 0 && j === 0 ? `<s>${v}</s><b>${fmt(GOAL)}</b>` : v || '<em>—</em>'}</td>`).join('')}</tr>`).join('')}</table></div></li>`;
 
+/* 液晶の数字。7本の棒を、時刻に合わせて出し入れする */
+const BAR = '1.300,1 2.300,0 7.700,0 8.700,1 7.700,2 2.300,2', POLE = '1,1.300 2,2.300 2,8.700 1,9.700 0,8.700 0,2.300';
+const SEG = [[BAR, 0, 0, '02356789'], [POLE, 8, 0, '01234789'], [POLE, 8, 9, '013456789'], [BAR, 0, 18, '0235689'], [POLE, 0, 9, '0268'], [POLE, 0, 0, '045689'], [BAR, 0, 9, '2345689']];
+const DIGITS = [[0, 0, 1], [13, 0, 1], [28.500, 4, .8], [38.500, 4, .8]];
+const lcd = () => `${DIGITS.map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})">${SEG.map(([pts, a, b, on]) => `<polygon points="${pts}" transform="translate(${a} ${b})" data-on="${on}"/>`).join('')}</g>`).join('')}<rect class="on" x="24.700" y="17.800" width="2.200" height="2.200"/>`;
+
 export const mountRace = (root, signal, mq) => mountScene(root.querySelector('.race'), { stills: STILLS, setup }, signal, mq);
 
 function setup({ sec, pin, $, $$, set, box, narrow, threads, curve, dash, beat, top, signal, mq }) {
-  $('.ui').innerHTML = screen(); $('.got').innerHTML = outcome();
+  $('.ui').innerHTML = screen(); $('.lcd').innerHTML = lcd(); $('.got').innerHTML = outcome();
   $('.marks1').innerHTML = MARKS.map(([x]) => `<i data-x="${x}"><b>${x}m</b></i>`).join('') + MARKS.map(([d, t], i) => `<u data-i="${i}">${d}m<b>${fmt(t)}</b></u>`).join('');
-  const paths = threads(3), hand = $('.hand'), body = $('.bd'), keys = $$('.kb span'), cards = $$('.got li'), lines = $$('.marks1 i'), tags = $$('.marks1 u'), rows = $$('.sp p'), vals = $$('.sp .tv'), dists = $$('.sp .km');
-  const el = { time: $('.time'), e25: $('.e25'), e1: $('.e1'), sp: $('.sp'), lp: $('.lp'), sv: $('.sv'), l1: $('.l1'), l2: $('.l2'), kb: $('.kb'), ft: $('.ft'), hot: $('.hot'), clk: $('.clk b'), who: $('.clk') };
+  const paths = threads(3), hand = $('.hand'), body = $('.bd'), keys = $$('.kb span'), cards = $$('.got li'), lines = $$('.marks1 i'), tags = $$('.marks1 u'), rows = $$('.sp p'), vals = $$('.sp .tv'), digits = $$('.lcd g').map((g) => [...g.children]);
+  const el = { time: $('.time'), e25: $('.e25'), sp: $('.sp'), lp: $('.lp'), sv: $('.sv'), l1: $('.l1'), l2: $('.l2'), kb: $('.kb'), ft: $('.ft'), hot: $('.hot'), who: $('.clk'), watch: $('.watch') };
   const lens = new Lens(); let shot = null, tops = null, tilt = .74;
   const water = mountWater({ sec, canvas: $('.water'), signal, mq, Type: Pool, view: () => shot });
-  const size = () => { const nw = narrow(), W = pin.clientWidth, H = pin.clientHeight; return { nw, W, H, scale: nw ? Math.max(W * .072, H * .030) : Math.max(W * .035, H / 20.5, 34), sy: H * (nw ? .345 : .60) }; };
+  const size = () => { const nw = narrow(), W = pin.clientWidth, H = pin.clientHeight; return { nw, W, H, scale: nw ? Math.max(W * .072, H * .030) : Math.max(W * .035, H / 20.5, 34), sy: H * (nw ? .345 : .575) }; };
   const fit = () => {
-    water.fit(); tops = { time: 0, sp: top(el.e25, body) - 42 };
+    water.fit(); tops = { sp: top(el.e25, body) - 42 };
     // 縦長の画面では、奥のプールサイドが見出しの下に来るまで、目線を寝かせる
     const { nw, scale, sy } = size(), edge = box($('.say > p')).b + 14; tilt = .74;
     if (nw) for (tilt = .82; tilt > .38; tilt -= .02) { lens.aim({ x: 0, y: laneY(LANE), sx: 0, sy, scale, dist: 24, pitch: tilt }); if (lens.at(0, -10)[1] >= edge) break; }
   };
 
-  function draw(p) {
+  function draw(q0) {
+    const p = lerp(FROM, 1, q0);
     const { nw, W, H, scale, sy } = size(), rise = ease(ramp(p, ...T.rise)), move = ease(ramp(p, ...T.move));
     set(pin, '--r', rise.toFixed(4)); set(pin, '--m', move.toFixed(4)); set(pin, '--s', smooth(ramp(p, .775, .815)).toFixed(4));
-    beat(p < .275 ? 0 : p < .765 ? 1 : p < .897 ? 2 : 3);
+    beat(p < .765 ? 0 : p < .897 ? 1 : 2);
 
     /* ── 泳ぎ ── */
     const t = timeAt(p), s = swumAt(t);
-    const near = smooth(ramp(s, 0, 14)), end = smooth(ramp(s, 34, 50)), fx = nw ? lerp(.16, .5, near) + .20 * end : lerp(lerp(.17, .34, near), .43, end), ly = laneY(LANE), live = nw ? p < .775 : move < .3;
+    const near = smooth(ramp(s, 0, 14)), end = smooth(ramp(s, 34, 50)), fx = nw ? lerp(.44, .5, near) + .20 * end : lerp(lerp(.27, .36, near), .43, end), ly = laneY(LANE), live = nw ? p < .775 : move < .3;
     lens.aim({ x: s, y: ly, sx: W * fx, sy, scale, dist: 24, pitch: tilt });
     shot = { v: lens.v, swimmers: PACE.map((k) => ({ s: t > 0 ? swumAt(t / k) : 0, on: t > .4 ? 1 : 0 })), marks: MARKS.map(([d], i) => [d, live ? smooth(ramp(p, .255 + i * .006, .275 + i * .006)) * (d === 50 ? .5 : 1) : 0]) }; water.now();
-    set(el.clk, 'text', fmt(Math.min(t, GOAL))); set(el.who, '.on', p > T.start - .02 && (nw ? p < .775 : move < .5)); set(el.who, '.end', t >= GOAL);
-    lines.forEach((e, i) => { const [x, y] = lens.at(MARKS[i][0], ly - 1.25); set(e, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`); set(e, '.on', live && p > .262 + i * .006); });
-    tags.forEach((e, i) => { const [x, y] = lens.at(MARKS[i][0], ly + 1.25), on = p >= MARKS[i][2] && live && p < (MARKS[i + 2]?.[2] ?? 9) - .03; set(e, '.on', on); set(e, 'transform', `translate(${x.toFixed(1)}px,${(y + 8).toFixed(1)}px)`); });
-
-    /* ── 距離を並べる: 25mごとに足してから、15mと35mを1つずつ ── */
-    set(el.e25, '.hit', p > T.every && p < T.every + .014);
-    let hit = '', busy = -1; const turn = [0, -1, 1, -1];
-    rows.forEach((r, i) => {
-      const k = turn[i]; if (k < 0) { set(r, '.on', p > T.every + .01); set(r, 'order', String(i)); return; }
-      const [tap, a, b, done] = T.adds[k], text = String(MARKS[i][0]), q = ramp(p, a, b), n = Math.floor(ramp(q, .2, .8) * 2 + .001);
-      set(r, '.on', p > tap + .009); set(r, 'order', p >= done ? String(i) : '9'); set(dists[i], 'text', text.slice(0, n)); set(dists[i], '.fo', p > tap + .009 && p < done);
-      if (p > a && n < 2 && q > .2 && ramp(q, .2, .8) * 2 % 1 < .6) hit = text[n];
-      if (p > tap && p < tap + .012) busy = k;
-    });
-    set(el.e1, '.hit', busy >= 0);
+    const shown = fmt(clamp(t, 0, GOAL)).replace('.', '').padStart(4, ' '); digits.forEach((g, i) => g.forEach((e) => set(e, '.on', e.dataset.on.includes(shown[i])))); set(el.who, '.on', p > T.start - .02 && (nw ? p < .775 : move < .5));
+    const beside = nw ? box(el.watch).r : 0; // 狭い画面では、目盛りと札を時計に重ねない
+    lines.forEach((e, i) => { const [x, y] = lens.at(MARKS[i][0], ly - 1.25); set(e, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`); set(e, '.on', live && p > .262 + i * .006 && x > beside); });
+    tags.forEach((e, i) => { const [x, y] = lens.at(MARKS[i][0], ly + 1.25), on = p >= MARKS[i][2] && live && p < (MARKS[i + (nw ? 1 : 2)]?.[2] ?? 9) - (nw ? 0 : .03); set(e, '.on', on); set(e, 'transform', `translate(${(nw ? Math.max(x, beside + e.offsetWidth / 2 + 6) : x).toFixed(1)}px,${(y + 8).toFixed(1)}px)`); });
 
     /* ── 通過タイムを打つ ── */
-    let cur = -1;
+    let cur = -1, hit = '';
     MARKS.forEach(([, v, m], i) => {
       const txt = fmt(v), q = ramp(p, m + .004, m + .004 + T.type), n = Math.min(txt.length, Math.floor(ramp(q, .22, .86) * txt.length + .001)), on = q > 0 && q < 1; if (on) cur = i;
       set(vals[i], 'text', n ? txt.slice(0, n) : '2.00.00'); set(vals[i], '.ph', !n); set(vals[i], '.fo', on || (!i && q <= 0 && p > T.start - .02)); set(vals[i], '.pop', q >= .86 && q < 1);
@@ -111,7 +107,7 @@ function setup({ sec, pin, $, $$, set, box, narrow, threads, curve, dash, beat, 
 
     const kb = smooth(ramp(p, ...T.kb)) * (1 - smooth(ramp(p, ...T.kbOut)));
     set(el.kb, '--y', (1 - kb).toFixed(3)); set(el.ft, '--y', kb.toFixed(3)); set(el.lp, '.on', p > MARKS[LAST][2] + T.type); const all = p > T.all; set(el.l1, '.a', !all); set(el.l2, '.a', all); set(el.lp, '.all', all); set(el.l2, '.hit', all && p < T.all + .014); set(el.sv, '.hit', p > T.save && p < T.save + .014);
-    let y = lerp(0, tops.sp, ease(ramp(p, T.every - .04, T.every - .008))); y = lerp(y, (p > .7 ? top(el.lp, body) : 0) + el.lp.offsetHeight + 24 - (846 - 112 - 43 - 98), smooth(ramp(p, ...T.lap)));
+    const y = lerp(tops.sp, (p > .7 ? top(el.lp, body) : 0) + el.lp.offsetHeight + 24 - (846 - 112 - 43 - 98), smooth(ramp(p, ...T.lap)));
     set(body, 'transform', `translate3d(0,${(-Math.max(0, y)).toFixed(1)}px,0)`);
     cards.forEach((e, i) => set(e, '--c', smooth(ramp(p, T.cards + i * .014 + .006, T.cards + i * .014 + .032)).toFixed(3))); set(el.hot, '.on', p > .972);
 

@@ -8,11 +8,12 @@ const APP_STORE_URL = "https://apps.apple.com/us/app/swimhub/id6756808731/";
 /**
  * 日本語のトップページ (LP)。ほかの言語は page.tsx の旧 LP を使う。
  *
- * ビルド不要の静的サイトとして作られた LP の index.html を、そのまま JSX に移したもの。
+ * ビルド不要の静的サイトとして作られた LP の index.html を JSX に移し、文言と画面を直したもの。
  * - 動きは js/ (場面ごとに1ファイル)、見た目は site.css。画像とフォントは public/lp/
  * - 空の .ui .got .paper .table .marks1 .thread .visual には、js/ が起動時に中身を入れる
  * - フォント (public/lp/fonts) は使う文字だけを抜き出してある。文言を変えたら作り直す
- *   (作り直す tools/fonts.py と、画像を作る render/ は、元の静的サイトの側にあり、このリポジトリには無い)
+ *   (作り直す tools/fonts.py と、画像を作る render/ は、元の静的サイトの側にあり、このリポジトリには無い。
+ *   元の fonts.py は全ファイルをつなげてからコメントを消すので、コメントの中の「js/＊.js」などで本文の字まで落ちる。1ファイルずつ消すこと)
  */
 export default function JaLp() {
   return (
@@ -60,12 +61,9 @@ export default function JaLp() {
             <div className="say">
               <div className="on">
                 <h1>
-                  <span>
-                    練習と大会の
-                    <wbr />
-                    タイムを、
-                  </span>
-                  <span>ひとつのアプリで。</span>
+                  <span>個人でもチームでも、</span>
+                  <span>水泳の記録管理を</span>
+                  <span>これひとつで。</span>
                 </h1>
                 <p className="lead">
                   SwimHubは、競泳選手とチームのための
@@ -100,7 +98,7 @@ export default function JaLp() {
             <div
               className="dev pa"
               role="img"
-              aria-label="練習の一覧画面。日付ごとに、メニューと平均タイムとタグが並ぶ"
+              aria-label="練習の詳細画面。一覧でメニューを押すと、1本ごとのタイムと、セットごとの平均、全体の最速と平均が出る"
             >
               <div className="glass">
                 <div className="ui" aria-hidden="true" />
@@ -109,7 +107,7 @@ export default function JaLp() {
             <div
               className="dev pb"
               role="img"
-              aria-label="大会の一覧画面。大会ごとに、種目とタイムとベストとの差が並ぶ"
+              aria-label="大会の詳細画面。一覧で種目を押すと、タイムとベストとの差、距離ごとの途中タイムとラップが出る"
             >
               <div className="glass">
                 <div className="ui" aria-hidden="true" />
@@ -124,20 +122,22 @@ export default function JaLp() {
             <canvas className="water" aria-hidden="true" />
             <div className="say">
               <h2 id="race-h">大会記録</h2>
-              <p>先に、測る距離を並べておく。</p>
               <p>泳ぎを見ながら、通過タイムを打つ。</p>
               <p>ラップは、自動で出る。</p>
               <p>保存すると、ベストも更新。</p>
             </div>
             <div className="marks1" aria-hidden="true" />
-            <p className="clk" aria-hidden="true">
-              <span>
+            <div className="clk" aria-hidden="true">
+              <div className="watch">
+                <img src="/lp/img/watch.webp" alt="" width="640" height="890" loading="lazy" />
+                <svg className="lcd" viewBox="-4 -6 55 32" />
+              </div>
+              <p>
                 {"4レーン　青木"}
                 <br />
                 50m 自由形
-              </span>
-              <b>0.00</b>
-            </p>
+              </p>
+            </div>
             <Hand />
             <ul className="got" aria-hidden="true" />
             <svg className="thread" aria-hidden="true" />
@@ -148,12 +148,25 @@ export default function JaLp() {
         <section className="scene relay" id="proxy" aria-labelledby="relay-h">
           <div className="pin">
             <div className="say">
-              <h2 id="relay-h">代理入力</h2>
+              <h2 id="relay-h">コーチやマネージャーが代理で記録を入力可能</h2>
               <p>練習のあと。手元には、全員分のタイム。</p>
-              <p>メニューをつくるのは、一度だけ。</p>
-              <p>「7.6」と打てば、47.6。</p>
+              <p>
+                2本目以降は「7.6」と打つだけで、
+                <wbr />
+                47.6秒に。
+                <small>直前のタイム（48.2秒）の十の位を引き継ぎます。</small>
+              </p>
               <p>まとめて、ひとつの保存で。</p>
-              <p>帰り道には、自分の練習記録になっている。</p>
+              <p>
+                記録は、各選手の
+                <wbr />
+                個人アカウントに連携。
+                <small>
+                  代理で入力した記録が、
+                  <wbr />
+                  選手それぞれの練習記録として残ります。
+                </small>
+              </p>
             </div>
             <div className="clip" aria-hidden="true">
               <img src="/lp/img/clip.webp" alt="" width="1300" height="1360" loading="lazy" />
@@ -169,11 +182,47 @@ export default function JaLp() {
         <section className="scene scan" id="scan" aria-labelledby="scan-h">
           <div className="pin">
             <div className="say">
-              <h2 id="scan-h">SwimHub Scanner</h2>
-              <p>記録は、紙に書く派でも。</p>
-              <p>撮るだけでいい。</p>
-              <p>手書きの数字を、AIが読み取る。</p>
-              <p>そのまま、SwimHubの練習記録へ。</p>
+              <h2 id="scan-h">
+                <img src="/lp/img/scanner.webp" alt="" width="96" height="96" />
+                <span>SwimHub Scanner</span>
+                <em>別アプリ</em>
+              </h2>
+              <p>
+                記録は、紙に書く派でも。
+                <small>
+                  手書きの記録表をデータにする、
+                  <wbr />
+                  SwimHubとは別の専用アプリです。
+                </small>
+              </p>
+              <p>
+                撮るだけでいい。
+                <small>
+                  SwimHub Scannerを開いて、
+                  <wbr />
+                  スマホで記録表を撮ります。
+                </small>
+              </p>
+              <p>
+                手書きの数字を、AIが読み取る。
+                <small>
+                  選手の名前とタイムが表になり、
+                  <wbr />
+                  平均も自動で計算されます。
+                </small>
+              </p>
+              <p>
+                そのまま、
+                <wbr />
+                SwimHubの練習記録へ。
+                <small>
+                  結果をSwimHubに送って、
+                  <wbr />
+                  チームや自分の練習に取り込めます。
+                  <wbr />
+                  <a href="https://scanner.swim-hub.app">SwimHub Scannerを見る</a>
+                </small>
+              </p>
             </div>
             <div className="table" aria-hidden="true" />
             <Hand />
@@ -209,12 +258,14 @@ export default function JaLp() {
             </article>
             <article data-show="ai">
               <h3>
-                AIに、
+                使っているAIから、
                 <wbr />
-                自分の記録を聞く。
+                SwimHubに
+                <wbr />
+                アクセス。
               </h3>
               <p>
-                ClaudeやChatGPTとMCPでつながります。記録の推移を聞くことも、話しかけて練習を登録することもできます。
+                普段お使いのClaudeやChatGPTを、MCPでSwimHubにつなげます。記録の推移を聞くことも、話しかけて練習を登録することもできます。
               </p>
             </article>
             <article data-show="calendar">

@@ -10,6 +10,12 @@ import { isValidElement, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import JaLp from "@/app/[locale]/_components/lp/ja/JaLp";
+import {
+  practiceDetail,
+  practiceList,
+  raceDetail,
+  raceList,
+} from "@/app/[locale]/_components/lp/ja/js/screens.js";
 import Home, { generateMetadata, generateViewport } from "@/app/[locale]/page";
 
 vi.mock("next-intl/server", () => ({
@@ -126,6 +132,32 @@ describe("起動と後片付け", () => {
   });
 });
 
+describe("一覧と詳細の画面", () => {
+  const dom = (html: string) => {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    return el;
+  };
+  const texts = (el: Element, selector: string) =>
+    [...el.querySelectorAll(selector)].map((e) => e.textContent);
+
+  it("練習: 詳細の全体平均が、押した行の平均と同じ", () => {
+    const listed = dom(practiceList()).querySelector(".mn strong")!.textContent;
+    const detail = dom(practiceDetail());
+    expect(texts(detail, ".ds b")).toEqual(["32.66", listed]);
+    expect(texts(detail, ".av1 td")).toEqual(["33.30", "33.23", "33.10"]);
+    expect(texts(detail, "td.lo")).toEqual(["32.94", "32.87", "32.66"]);
+  });
+
+  it("大会: 詳細のタイムと最後の途中タイムが、押した行のタイムと同じ", () => {
+    const listed = dom(raceList()).querySelector(".rl1 strong")!.textContent;
+    const detail = dom(raceDetail());
+    expect(detail.querySelector(".dr strong")!.textContent).toBe(listed);
+    expect(texts(detail, ".dl tr:last-child td")).toEqual(["100m", listed, "15.43", "30.54"]);
+    expect(texts(detail, ".dl tr:nth-child(2) td")).toEqual(["25m", "13.21", "13.21", "-"]);
+  });
+});
+
 describe("リンク", () => {
   const hrefs = () =>
     [...render(ui).container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
@@ -167,7 +199,7 @@ describe("言語ごとの出し分け (page.tsx)", () => {
 
   it("題名・共有画像・テーマの色も ja だけ差し替え、ほかの言語は layout.tsx の値のまま", async () => {
     expect(await generateMetadata(props("ja"))).toMatchObject({
-      title: "SwimHub 練習と大会のタイムを、ひとつのアプリで",
+      title: "SwimHub 個人でもチームでも、水泳の記録管理をこれひとつで",
       openGraph: { images: [{ url: "/lp/img/og.jpg" }] },
       twitter: { images: ["/lp/img/og.jpg"] },
     });
