@@ -2,7 +2,7 @@
  * 代理入力の場面（チーム練習）。手元の記録 → コーチの画面 → 選手それぞれの画面。
  *
  * 入力画面は apps/mobile/screens/TeamPracticeLogBulkFormScreen.tsx の寸法・色・文言をそのまま写したHTML。
- * 「7.6 → 47.6」は packages/shared/utils/quickTimeParser.ts の十の位の引き継ぎと同じ挙動。
+ * 「78 → 47.8」は packages/shared/utils/quickTimeCell.ts と同じ挙動（十の位が先に入り、小数点は自動で付く）。
  * アプリ側が変わったら、ここの screen() と CELLS を合わせて直す。
  */
 import { clamp, lerp, ramp, smooth, ease, seg, chrome, keypad, mountScene } from './kit.js';
@@ -10,7 +10,7 @@ import { clamp, lerp, ramp, smooth, ease, seg, chrome, keypad, mountScene } from
 const DAY = { date: '6/13（土）', d: '13', w: '土', title: '午後練', place: '市民プール' };
 const MENU = { dist: 50, reps: 3, sets: 1, min: 1, sec: 30, style: '自由形', tag: 'ゴールセット' };
 const SWIMMERS = [
-  { name: '佐藤陽太', times: [48.2, 47.6, 46.8] },
+  { name: '佐藤陽太', times: [48.2, 47.8, 46.8] },
   { name: '橋本美咲', times: [44.1, 43.8, 43.2] },
   { name: '加藤奏太', times: [42.0, 41.6, 40.8] },
 ];
@@ -18,10 +18,11 @@ const avg = (t) => (t.reduce((a, b) => a + b, 0) / t.length).toFixed(2);
 
 /** 場面の区切り（0..1） */
 const T = { rise: [.07, .15], form: [.17, .35], down: [.355, .405], slow: .415, slowEach: .052, fastEach: .021, kbOut: [.705, .73], save: .742, toast: [.758, .835], move: [.835, .905], cards: .87 };
-// 打つ順番。最初の1マスだけ全部の数字、あとは十の位を引き継ぐので「7.6」のように短く打てる
+// 打つ順番。選手ごとの1本目は全部の数字、2本目以降は直前の十の位が先に入るので「78」のように短く打てる。
+// shown は、k 個目のキーまで打ったときの表示（「4」→「47.」→「47.8」）
 let at = T.slow;
-const CELLS = SWIMMERS.flatMap((s, i) => s.times.map((v, j) => {
-  const text = v.toFixed(1), len = i === 0 ? T.slowEach : T.fastEach, c = { i, j, text, typed: i + j === 0 ? text : text.slice(1), from: at, len }; at += len; return c;
+export const CELLS = SWIMMERS.flatMap((s, i) => s.times.map((v, j) => {
+  const text = v.toFixed(1), len = i === 0 ? T.slowEach : T.fastEach, c = { i, j, text, typed: j ? text.slice(1).replace('.', '') : text, shown: (k) => (j && k ? text.slice(0, k + 2) : text.slice(0, j ? 1 : k)), from: at, len }; at += len; return c;
 }));
 const TYPED = at;
 const STILLS = [.03, .30, .47, .515, .60, .775, .985];
@@ -78,7 +79,7 @@ function setup({ pin, $, $$, set, box, narrow, threads, curve, dash, beat, top }
     let n = -1; for (let i = 0; i < CELLS.length; i++) if (p >= CELLS[i].from) n = i;
     const typing = n >= 0 && p < TYPED + .012, c = CELLS[Math.max(0, n)], q = n < 0 ? 0 : clamp((p - c.from) / c.len);
     inputs.forEach((e, i) => {
-      const s = CELLS[i], done = i < n || (i === n && q > .74), part = i === n && !done ? s.typed.slice(0, Math.floor(ramp(q, .16, .60) * s.typed.length + .001)) : '';
+      const s = CELLS[i], done = i < n || (i === n && q > .74), part = i === n && !done ? s.shown(Math.floor(ramp(q, .16, .60) * s.typed.length + .001)) : '';
       set(e, 'text', done ? s.text : part || '2.00.00'); set(e, '.ph', !done && !part); set(e, '.fo', typing && i === n && !done); set(e, '.pop', i === n && done && typing);
     });
     const u = ramp(q, .16, .60) * c.typed.length, hit = typing && u > 0 && u < c.typed.length && u % 1 < .7 ? c.typed[Math.floor(u)] : '';

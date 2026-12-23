@@ -3,7 +3,7 @@ import { Link } from "@/i18n/navigation";
 import JaLpMount from "./JaLpMount";
 import "./site.css";
 
-const APP_STORE_URL = "https://apps.apple.com/us/app/swimhub/id6756808731/";
+const APP_STORE_URL = "https://apps.apple.com/jp/app/swimhub/id6756808731/";
 
 /**
  * 日本語のトップページ (LP)。ほかの言語は page.tsx の旧 LP を使う。
@@ -47,6 +47,9 @@ export default function JaLp() {
           <a className="quiet" href="#price">
             料金
           </a>
+          <Link className="quiet login" href="/login">
+            ログイン
+          </Link>
           <Link className="go" href="/login">
             無料ではじめる
           </Link>
@@ -151,10 +154,10 @@ export default function JaLp() {
               <h2 id="relay-h">コーチやマネージャーが代理で記録を入力可能</h2>
               <p>練習のあと。手元には、全員分のタイム。</p>
               <p>
-                2本目以降は「7.6」と打つだけで、
+                2本目以降は「78」と打つだけで、
                 <wbr />
-                47.6秒に。
-                <small>直前のタイム（48.2秒）の十の位を引き継ぎます。</small>
+                47.8秒に。
+                <small>直前のタイム（48.2秒）の十の位を引き継ぎ、小数点は自動で入ります。</small>
               </p>
               <p>まとめて、ひとつの保存で。</p>
               <p>
