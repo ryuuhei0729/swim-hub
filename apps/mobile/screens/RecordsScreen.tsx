@@ -69,7 +69,7 @@ type RecordsScreenItem =
  *   選んでいるボタンをもう一度押すと解除する (「すべて」のボタンは置かない)
  * - 種目を選んでいないとき: 月の見出しの下に 1 大会 1 行。エントリー済みで記録がまだ無い大会も同じ並び
  * - 種目を選んだとき: 種目のボタンの下に水路の切り替え (全て / 短水路 / 長水路) を固定し、
- *   自己ベスト (水路を絞ったときは 1 年前からの差も) と、その種目の記録 (リレーは R) を新しい順に
+ *   自己ベスト (全てのときは長水路・短水路を別々のカード) と、その種目の記録 (リレーは R) を新しい順に
  * サーバーからは十分大きい件数(pageSize=1000)を一括取得し、まとめ方と表示件数はクライアント側で処理する。
  */
 export interface RecordsScreenProps {
@@ -100,8 +100,6 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
   // 「引き継ぎ」のチェック。付けるとリレーの引き継ぎの記録だけ、外すと個人の記録だけ (既定は外す)
   const [relayOnly, setRelayOnly] = useState(false);
   const [isEventSheetOpen, setIsEventSheetOpen] = useState(false);
-  // 「1 年前の自己ベスト」の基準日。画面を開いた日で固定する
-  const [today] = useState(() => new Date());
 
   // 行タップで開く日付詳細モーダル（ダッシュボードと同一のDayDetailModal）
   const [modalDate, setModalDate] = useState<Date | null>(null);
@@ -251,20 +249,20 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
   const eventHistory = useMemo(
     () =>
       selectedEvent
-        ? buildEventHistory(records, selectedEvent.styleId, poolFilter, relayOnly, today)
+        ? buildEventHistory(records, selectedEvent.styleId, poolFilter, relayOnly)
         : null,
-    [records, selectedEvent, poolFilter, relayOnly, today],
+    [records, selectedEvent, poolFilter, relayOnly],
   );
   // 「全て」のときに並べる、長水路と短水路それぞれの自己ベスト
   const poolHistories = useMemo(
     () =>
       selectedEvent
         ? {
-            long: buildEventHistory(records, selectedEvent.styleId, 1, relayOnly, today),
-            short: buildEventHistory(records, selectedEvent.styleId, 0, relayOnly, today),
+            long: buildEventHistory(records, selectedEvent.styleId, 1, relayOnly),
+            short: buildEventHistory(records, selectedEvent.styleId, 0, relayOnly),
           }
         : null,
-    [records, selectedEvent, relayOnly, today],
+    [records, selectedEvent, relayOnly],
   );
   const totalCount = eventHistory ? eventHistory.records.length : competitionGroups.length;
 
@@ -515,7 +513,6 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
               history={eventHistory}
               longHistory={poolHistories.long}
               shortHistory={poolHistories.short}
-              today={today}
             />
           ) : null;
         case "year":
@@ -545,7 +542,6 @@ export const RecordsScreen: React.FC<RecordsScreenProps> = ({
       poolHistories,
       poolFilter,
       relayOnly,
-      today,
       t,
     ],
   );

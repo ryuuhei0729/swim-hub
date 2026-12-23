@@ -5,8 +5,8 @@
  *     「すべて」のボタンは無く、選んでいるボタンをもう一度押すと解除する
  *   - 「その他」のシートから選んだ種目は、選んでいる間だけ先頭に出る
  *   - 種目を選ぶと、水路の切り替え (全て / 短水路 / 長水路、最初は全て) が出て、その種目の記録を
- *     新しい順に並べる (リレーの引き継ぎはタイムの末尾に R)。全てでは長水路・短水路の自己ベスト、
- *     水路を絞ると自己ベストと 1 年前の時点の自己ベストからの差を上に出す
+ *     新しい順に並べる (リレーの引き継ぎはタイムの末尾に R)。全てでは長水路・短水路の自己ベストを
+ *     別々のカードで、水路を絞るとその水路の自己ベストだけを上に出す (1 年前との比較は出さない)
  */
 
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
@@ -280,8 +280,7 @@ const eventRowLabels = () =>
 
 describe("RecordsScreen — 種目のボタンと種目ごとの記録", () => {
   beforeEach(() => {
-    // 「1年前の自己ベスト」は画面を開いた日が基準なので、日付を固定する
-    // (固定しないと、2027-07-21 以降は都民大会 25.31 が1年前に入り「この1年は更新なし」に変わる)
+    // 記録の日付 (2025〜2026年) に対する「今日」を固定し、実行日で結果が変わらないようにする
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 3, 12, 0, 0));
     capturedModalProps.current = null;
@@ -304,7 +303,7 @@ describe("RecordsScreen — 種目のボタンと種目ごとの記録", () => {
     );
   });
 
-  it("種目を押すと、全ての水路の個人の記録を新しい順に並べ、水路で絞ると1年前からの差も出す。もう一度押すと解除する", async () => {
+  it("種目を押すと、全ての水路の個人の記録を新しい順に並べ、水路で絞るとその水路だけにする。もう一度押すと解除する", async () => {
     renderScreen();
     await waitFor(() => expect(chipLabels()).toContain("50m Fr"));
     expect(document.querySelector('[testid="record-event-pool"]')).toBeNull();
@@ -318,24 +317,26 @@ describe("RecordsScreen — 種目のボタンと種目ごとの記録", () => {
       "都民大会 25.31",
       "昨年秋 25.93",
     ]);
-    // 全てでは長水路と短水路の自己ベストを並べ、1年前との差は出さない
+    // 全てでは長水路と短水路の自己ベストを別々のカードに出す
     const summary = document.querySelector<HTMLElement>('[testid="record-event-summary"]')!;
     expect(within(summary).getAllByText("自己ベスト")).toHaveLength(2);
-    expect(within(summary).getByText("25.31")).toBeTruthy();
-    expect(within(summary).getByText("25.10")).toBeTruthy();
-    expect(document.querySelector('[testid="record-event-improvement"]')).toBeNull();
+    const longCard = summary.querySelector<HTMLElement>('[testid="record-event-best-1"]')!;
+    const shortCard = summary.querySelector<HTMLElement>('[testid="record-event-best-0"]')!;
+    expect(within(longCard).getByText("25.31")).toBeTruthy();
+    expect(within(longCard).queryByText("25.10")).toBeNull();
+    expect(within(shortCard).getByText("25.10")).toBeTruthy();
+    expect(within(shortCard).queryByText("25.31")).toBeNull();
     expect(screen.getByText("2026年")).toBeTruthy();
     expect(screen.getByText("2025年")).toBeTruthy();
 
-    // 長水路に絞ると、自己ベストと1年前の時点の自己ベストからの差
+    // 長水路に絞ると、長水路の自己ベストだけ。1年前より前の記録 (昨年秋 25.93) があっても比較は出さない
     fireEvent.click(document.querySelector('[testid="record-event-pool-option-1"]')!);
     expect(eventRowLabels()).toEqual(["秋季記録会 25.73", "都民大会 25.31", "昨年秋 25.93"]);
-    expect(screen.getByText("1年前の自己ベスト")).toBeTruthy();
-    expect(
-      within(document.querySelector<HTMLElement>('[testid="record-event-improvement"]')!).getByText(
-        "この1年で 0.62 速くなった",
-      ),
-    ).toBeTruthy();
+    const longSummary = document.querySelector<HTMLElement>('[testid="record-event-summary"]')!;
+    expect(within(longSummary).getAllByText("自己ベスト")).toHaveLength(1);
+    expect(within(longSummary).getByText("25.31")).toBeTruthy();
+    expect(screen.queryByText(/1年前/)).toBeNull();
+    expect(screen.queryByText(/この1年/)).toBeNull();
 
     fireEvent.click(document.querySelector('[testid="record-event-pool-option-0"]')!);
     expect(eventRowLabels()).toEqual(["短水路大会 25.10"]);
