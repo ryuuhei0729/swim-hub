@@ -9,8 +9,8 @@
  * リンクとして書かれた /signup が本番コードに無いことを見る。
  * (middleware が古い URL を判定するための "/signup" の比較はリンクではないので対象外)
  *
- * 描画して確かめられるもの (LpPricing) は app/lp/pricingLinkLocale.test.tsx が見る。
- * LpNav・LpHero・LpFinalCta・ScrollNavButtons・pricing ページは描画の準備が重いので、ここで書き方を見る。
+ * LP のリンクの行き先は app/lp/lp.test.tsx が描画して見る。
+ * ScrollNavButtons・pricing ページは描画の準備が重いので、ここで書き方を見る。
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -57,7 +57,7 @@ const files = SCAN_DIRS.flatMap((d) => sourceFiles(path.join(WEB_ROOT, d)));
 describe("本番コードに /signup へのリンクが残っていない", () => {
   it("走査が空振りしていない (LP・pricing のファイルを読んでいる)", () => {
     const rel = files.map((f) => path.relative(WEB_ROOT, f));
-    expect(rel).toContain(path.join("app", "[locale]", "_components", "lp", "LpNav.tsx"));
+    expect(rel).toContain(path.join("app", "[locale]", "_components", "lp", "Lp.tsx"));
     expect(rel).toContain(path.join("app", "[locale]", "pricing", "page.tsx"));
   });
 

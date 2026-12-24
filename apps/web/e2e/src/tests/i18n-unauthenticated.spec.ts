@@ -163,7 +163,7 @@ test.describe("LanguageSwitcher でのロケール切り替え (unauthenticated)
   test("TC-I18N-B-005: /ja/about で EN をクリック → /en/about に遷移してテキストが英語に切り替わる", async ({
     page,
   }) => {
-    // ja の LP には言語の切り替えが無いので、切り替えのあるログイン前の画面から始める
+    // LP の切り替えはフッターのリンク (B-006)。ここではログイン前の画面のプルダウンを見る
     await page.goto("/ja/about");
     await page.waitForLoadState("networkidle");
 
@@ -187,11 +187,8 @@ test.describe("LanguageSwitcher でのロケール切り替え (unauthenticated)
     await page.goto("/en/");
     await page.waitForLoadState("networkidle");
 
-    // LanguageSwitcher (プルダウン) を開いて JA 項目をクリック
-    await page.locator('[data-testid="language-switcher-trigger"]').first().click();
-    const jaSwitcher = page.locator('[data-testid="language-switcher-ja"]').first();
-    await jaSwitcher.waitFor({ state: "visible", timeout: 10000 });
-    await jaSwitcher.click();
+    // LP の言語の切り替えは、フッターのリンク
+    await page.locator('footer a[hreflang="ja"]').click();
 
     // /ja に遷移すること (trailingSlash:false のため /ja または /ja/... の両形を許容)
     await page.waitForURL(/\/ja(\/|$|\?)/, { timeout: 10000 });
