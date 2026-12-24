@@ -94,8 +94,8 @@ const parts = (root: HTMLElement) => ({
   water: [...root.querySelectorAll("canvas")].map((c) => c.parentElement!.classList.contains("live")),
 });
 const EXPECTED = {
-  screens: ["pick", "photo", "list", "goal", "ai", "calendar", "team"],
-  threads: [3, 4, 1],
+  screens: ["type", "pick", "photo", "list", "goal", "ai", "calendar", "team"],
+  threads: [3, 3, 1],
   water: [true, true, true],
 };
 

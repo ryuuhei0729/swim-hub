@@ -45,8 +45,16 @@ describe("CSS の範囲", () => {
   const topLevel: string[] = [];
   root.each((node) => {
     if (node.type === "rule") topLevel.push(...node.selectors);
+    // @keyframes は囲みの中では無効で、名前はページ全体で共有する。ほかの画面とぶつからないよう lp- で始める
+    else if (node.type === "atrule" && node.name === "keyframes") expect(node.params).toMatch(/^lp-/);
     else if (node.type === "atrule") expect(node.name).toBe("font-face");
     else expect(node.type).toBe("comment");
+  });
+
+  it("@keyframes を、無効になる囲みの中に書いていない", () => {
+    const nested: string[] = [];
+    root.walkAtRules("keyframes", (node) => void (node.parent !== root && nested.push(node.params)));
+    expect(nested).toEqual([]);
   });
 
   it("外側の指定は、すべて LP の中か、LP を表示している間だけに効く", () => {
