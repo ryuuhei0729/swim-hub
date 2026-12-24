@@ -23,8 +23,9 @@ import { UserFacingError } from "@swim-hub/shared/utils/userFacingError";
 
 // ログイン・ログアウト直後の遷移はページ全体を読み直す useFullPageRouter を使う
 // (前のユーザーの画面のキャッシュを使い回さないため)。渡すパスの検証は従来どおり同じモックで行う。
+const fullPageRouter = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("@/i18n/fullPageNavigation", () => ({
-  useFullPageRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useFullPageRouter: () => fullPageRouter,
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -69,8 +70,19 @@ describe("AccountDeleteSettings — 削除失敗時のエラー表示 — 情報
 
       await screen.findByText("エラーが発生しました");
       expect(screen.queryByText(/row-level security policy/)).not.toBeInTheDocument();
+      expect(fullPageRouter.replace).not.toHaveBeenCalled();
     },
   );
+
+  it("削除できたら、LP (トップ) へ移る", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) }));
+    render(<AccountDeleteSettings />);
+
+    await clickDeleteAndConfirm(user);
+
+    await waitFor(() => expect(fullPageRouter.replace).toHaveBeenCalledWith("/"));
+  });
 
   it(
     "[V-ERR-02] catch した error が UserFacingError の場合、そのメッセージがそのまま表示される" +

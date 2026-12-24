@@ -4,7 +4,7 @@
 //
 //   [GA-1] 「アプリでご利用ください」と説明・App Store へのリンク・ログアウトだけを出す
 //          App Store の URL は地域を固定しない。Android (Google Play) は準備中と伝える
-//   [GA-2] ログアウトはこのブラウザだけ (scope: "local")。終わったらログイン画面を読み直す
+//   [GA-2] ログアウトはこのブラウザだけ (scope: "local")。終わったらLP (トップ) へ移る
 //   [GA-3] ログアウトに失敗したら画面に知らせ、遷移しない
 // =============================================================================
 
@@ -52,16 +52,16 @@ describe("GuardianAppOnlyNotice", () => {
     );
   });
 
-  it("[GA-2] ログアウトはこのブラウザだけで行い、ログイン画面を読み直す", async () => {
+  it("[GA-2] ログアウトはこのブラウザだけで行い、LP (トップ) へ移る", async () => {
     render(<GuardianAppOnlyNotice />);
 
     fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it("[GA-3] ログアウトに失敗したら知らせ、ログイン画面へは移らない", async () => {
+  it("[GA-3] ログアウトに失敗したら知らせ、LP へは移らない", async () => {
     signOut.mockResolvedValue({ error: { message: "network" } });
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<GuardianAppOnlyNotice />);

@@ -133,7 +133,7 @@ test.describe("認証フローのテスト", () => {
 
   /**
    * TC-AUTH-003: ログアウト
-   * ログアウト→ログイン画面へリダイレクト
+   * ログアウト→LP (トップ) へ移る
    */
   test("TC-AUTH-003: ログアウト", async ({ page }) => {
     if (!testEnv) throw new Error("テスト環境が設定されていません");
@@ -159,15 +159,16 @@ test.describe("認証フローのテスト", () => {
     const confirmButton = page.locator('[data-testid="confirm-dialog-confirm-button"]');
     await confirmButton.waitFor({ state: "visible", timeout: 5000 });
     await confirmButton.click();
-    await page.waitForURL("**/login", { timeout: 15000 });
 
-    // ステップ3: ログインページにリダイレクトされることを確認
-    expect(page.url()).toContain("/ja/login");
+    // ステップ4: LP (トップ) に移り、そのまま留まる
+    await page.waitForURL(/\/ja$/, { timeout: 15000 });
+    await expect(page.locator(".lp-root h1")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(new URL(page.url()).pathname).toBe("/ja");
 
-    // ステップ4: ログインページ (OAuth 優先) のメールログイン導線が表示されることを確認
-    // ※ メール/パスワードフォーム自体は /login/email に分離された
-    await page.waitForSelector('[data-testid="email-signin-button"]', { timeout: 10000 });
-    await expect(page.locator('[data-testid="email-signin-button"]')).toBeVisible();
+    // ステップ5: ログアウトできている (保護ページはログイン画面へ送られる)
+    await page.goto(URLS.DASHBOARD);
+    await page.waitForURL("**/login**", { timeout: 15000 });
   });
 
   /**

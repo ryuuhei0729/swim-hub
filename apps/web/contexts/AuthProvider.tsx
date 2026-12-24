@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Database } from "@swim-hub/shared/types";
 import type { Session } from "@supabase/supabase-js";
@@ -12,6 +12,7 @@ import { AuthContextType } from "@swim-hub/shared/types/auth";
 import { useSubscription } from "@/hooks/useSubscription";
 import { LOGIN_METHOD_QUERY_PARAM, setLastLoginMethod } from "@/lib/lastLoginMethod";
 import { getSafeRedirectUrl } from "@/utils/redirect";
+import { LeavingScreen } from "@/components/ui/LoadingSpinner";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -270,8 +271,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  // このタブがログアウト後にページごと移る途中か。true の間は SIGNED_OUT で今の画面を描画し直さない
+  // (描画し直すと middleware がログイン画面へ送り、LP が出る前にログイン画面が見えることがある)
+  const isLeavingPageRef = useRef(false);
+  // 移り終わるまで画面を覆う。キャッシュを消した後の画面が取り直しに失敗し、エラーが見えるのを防ぐ
+  const [isLeavingPage, setIsLeavingPage] = useState(false);
+
   // ログアウト
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (options?: { leavingPage?: boolean }) => {
     if (!supabaseClient) {
       return {
         error: new Error(
@@ -279,21 +286,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ) as import("@supabase/supabase-js").AuthError,
       };
     }
+    const leavingPage = options?.leavingPage ?? false;
+    isLeavingPageRef.current = leavingPage;
+    setIsLeavingPage(leavingPage);
     try {
       await clearAllClientState();
 
       const { error } = await supabaseClient.auth.signOut();
 
       if (error) {
+        setIsLeavingPage(false);
         return { error: error as import("@supabase/supabase-js").AuthError };
       }
 
       return { error: null };
     } catch (error) {
+      setIsLeavingPage(false);
       if (process.env.NODE_ENV !== "production") {
         console.error("Sign out error:", error);
       }
       return { error: error as import("@supabase/supabase-js").AuthError };
+    } finally {
+      // SIGNED_OUT の通知は auth.signOut() が終わるまでに済んでいる
+      isLeavingPageRef.current = false;
     }
   }, [supabaseClient, clearAllClientState]);
 
@@ -439,7 +454,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
         if (event === "SIGNED_OUT") {
+          const leavingPage = isLeavingPageRef.current;
           await clearAllClientState();
+          if (leavingPage) return;
         }
 
         const currentPath = window.location.pathname;
@@ -514,7 +531,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated: !!coreState.user,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {isLeavingPage && <LeavingScreen />}
+    </AuthContext.Provider>
+  );
 };
 
 export const useAuth = (): AuthContextType => {

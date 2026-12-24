@@ -34,7 +34,8 @@ export function GuardianAppOnlyNotice() {
       setLogoutFailed(true);
       return;
     }
-    fullPageRouter.replace("/login");
+    // ログアウトしたら LP (トップ) へ
+    fullPageRouter.replace("/");
   }, [supabase, fullPageRouter]);
 
   return (

@@ -213,13 +213,14 @@ export default function AccountClient({ initialProfile }: AccountClientProps) {
   );
 
   const handleLogout = useCallback(async () => {
-    const { error } = await signOut();
+    const { error } = await signOut({ leavingPage: true });
     setIsLogoutDialogOpen(false);
     if (error) {
       console.error("ログアウトエラー:", error);
       return;
     }
-    fullPageRouter.replace("/login");
+    // ログアウトしたら LP (トップ) へ
+    fullPageRouter.replace("/");
   }, [signOut, fullPageRouter]);
 
   // 「プラン」行の右に出す値

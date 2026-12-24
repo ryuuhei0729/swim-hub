@@ -78,7 +78,11 @@ export interface AuthContextType extends AuthState {
     provider: "google" | "apple",
     options?: { redirectTo?: string; scopes?: string; queryParams?: Record<string, string> },
   ) => Promise<{ error: AuthError | null }>;
-  signOut: () => Promise<{ error: AuthError | null }>;
+  /**
+   * leavingPage: 呼び出し側が、終わったらページごと読み直す遷移をするとき true。
+   * web では、ログアウトの通知で今の画面を描画し直すのを省く (mobile は使わない)
+   */
+  signOut: (options?: { leavingPage?: boolean }) => Promise<{ error: AuthError | null }>;
   resetPassword: (email: string) => Promise<{ data: null; error: AuthError | null }>;
   updatePassword: (
     newPassword: string,

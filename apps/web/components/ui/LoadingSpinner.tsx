@@ -71,3 +71,13 @@ export function FullScreenLoading({
     </div>
   );
 }
+
+/** ログアウトして別のページへ移るまで、今の画面を覆う (確認ダイアログの z-[100] より上) */
+export function LeavingScreen() {
+  const t = useTranslations("common");
+  return (
+    <div role="status" className="fixed inset-0 z-[110] flex items-center justify-center bg-white">
+      <LoadingSpinner message={t("loading")} />
+    </div>
+  );
+}

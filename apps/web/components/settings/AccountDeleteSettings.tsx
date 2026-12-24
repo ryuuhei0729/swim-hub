@@ -88,10 +88,10 @@ export default function AccountDeleteSettings() {
       }
 
       // ローカルセッション・キャッシュをクリア
-      await signOut();
+      await signOut({ leavingPage: true });
 
-      // ログイン画面にリダイレクト
-      router.push("/login");
+      // LP (トップ) へ。消えたアカウントの画面に「戻る」で戻れないよう、履歴を残さない
+      router.replace("/");
     } catch (err) {
       setError(toUserFacingMessage(err, tErrors("genericFailed")));
       setIsDeleting(false);
