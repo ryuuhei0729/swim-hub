@@ -6,8 +6,8 @@
  * (今の画面だけ描画し直す) をしても、他の画面には前のユーザーの描画が残る。
  */
 
-import React from "react";
-import { act, render } from "@testing-library/react";
+import React, { useEffect } from "react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
 
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   listener: null as null | ((event: string, session: unknown) => Promise<void> | void),
   routerRefresh: vi.fn(),
   reload: vi.fn(),
+  signOut: vi.fn(),
   // 本物の useRouter と同じく描画をまたいで同じオブジェクトを返す (毎回作ると effect が回り続ける)
   router: null as unknown,
 }));
@@ -33,6 +34,7 @@ vi.mock("@/lib/supabase", () => ({
         mocks.listener = cb as typeof mocks.listener;
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
+      signOut: mocks.signOut,
       getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
     },
   },
@@ -51,7 +53,7 @@ vi.mock("@/providers/QueryProvider", () => {
   return { getQueryClient: () => client };
 });
 
-import { AuthProvider } from "@/contexts/AuthProvider";
+import { AuthProvider, useAuth } from "@/contexts/AuthProvider";
 
 function session(userId: string): Session {
   return { user: { id: userId }, access_token: "t" } as unknown as Session;
@@ -121,5 +123,56 @@ describe("AuthProvider: ログインし直したユーザーが前と違うと�
     await emit("SIGNED_IN", session("user-b"));
 
     expect(mocks.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("AuthProvider: ログアウトの通知で今の画面を描画し直すか", () => {
+  let signOut: ReturnType<typeof useAuth>["signOut"];
+  const Grab = () => {
+    const auth = useAuth();
+    useEffect(() => {
+      signOut = auth.signOut;
+    }, [auth.signOut]);
+    return null;
+  };
+  const setup = async () => {
+    // 本物と同じく、通知を待ってから終わる
+    mocks.signOut.mockImplementation(async () => {
+      await mocks.listener?.("SIGNED_OUT", null);
+      return { error: null };
+    });
+    render(
+      <AuthProvider>
+        <Grab />
+      </AuthProvider>,
+    );
+    await emit("INITIAL_SESSION", session("user-a"));
+  };
+
+  it("ページごと移るログアウトでは描画し直さない (LP の前にログイン画面を見せない)", async () => {
+    await setup();
+    await act(async () => void (await signOut({ leavingPage: true })));
+    expect(mocks.routerRefresh).not.toHaveBeenCalled();
+    // LP に移り終わるまで、今の画面を覆ったままにする
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("それ以外のログアウトと、別のタブでのログアウトでは描画し直す", async () => {
+    await setup();
+    await act(async () => void (await signOut()));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
+    await emit("SIGNED_OUT", null);
+    expect(mocks.routerRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("ページごと移るログアウトに失敗したら、その後の別のタブでのログアウトでは描画し直す", async () => {
+    await setup();
+    mocks.signOut.mockResolvedValue({ error: { message: "network" } });
+    await act(async () => void (await signOut({ leavingPage: true })));
+    // 失敗したら覆いを外し、元の画面に戻す
+    expect(screen.queryByRole("status")).toBeNull();
+    await emit("SIGNED_OUT", null);
+    expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
   });
 });

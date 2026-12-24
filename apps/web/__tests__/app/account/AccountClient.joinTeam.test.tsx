@@ -18,8 +18,9 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 vi.mock("@/i18n/navigation");
 vi.mock("@/contexts");
 
+const fullPageRouter = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock("@/i18n/fullPageNavigation", () => ({
-  useFullPageRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useFullPageRouter: () => fullPageRouter,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -59,7 +60,13 @@ vi.mock("@/app/[locale]/(authenticated)/account/_components/AccountProfileCard",
     </button>
   ),
 }));
-vi.mock("@/app/[locale]/(authenticated)/account/_components/AccountMenu", () => ({ default: () => null }));
+vi.mock("@/app/[locale]/(authenticated)/account/_components/AccountMenu", () => ({
+  default: ({ onLogout }: { onLogout: () => void }) => (
+    <button type="button" data-testid="stub-logout" onClick={onLogout}>
+      logout
+    </button>
+  ),
+}));
 vi.mock("@/app/[locale]/(authenticated)/account/_components/sections/PlanSection", () => ({ default: () => null }));
 vi.mock("@/app/[locale]/(authenticated)/account/_components/sections/CalendarSection", () => ({ default: () => null }));
 vi.mock("@/app/[locale]/(authenticated)/account/_components/sections/TemplatesSection", () => ({ default: () => null }));
@@ -151,5 +158,28 @@ describe("AccountClient: 招待コードで参加したあとの遷移 (再参�
     const router = useRouter();
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("AccountClient: ログアウト", () => {
+  const logout = async (error: unknown) => {
+    const auth = buildAuthContext({ user: { id: "user-1" }, signOut: vi.fn(async () => ({ error: error as null })) });
+    vi.mocked(useAuth).mockReturnValue(auth);
+    renderWithI18n(<AccountClient initialProfile={null} />);
+    fireEvent.click(screen.getByTestId("stub-logout"));
+    fireEvent.click(await screen.findByTestId("confirm-dialog-confirm-button"));
+    await waitFor(() => expect(auth.signOut).toHaveBeenCalledWith({ leavingPage: true }));
+  };
+
+  it("ログアウトしたら LP (トップ) へ移る", async () => {
+    await logout(null);
+    await waitFor(() => expect(fullPageRouter.replace).toHaveBeenCalledWith("/"));
+  });
+
+  it("失敗したら移らない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await logout({ message: "network" });
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(fullPageRouter.replace).not.toHaveBeenCalled();
   });
 });

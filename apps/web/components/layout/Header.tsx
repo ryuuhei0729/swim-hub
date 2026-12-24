@@ -40,13 +40,14 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const handleLogout = async () => {
-    const { error } = await signOut();
+    const { error } = await signOut({ leavingPage: true });
     setIsLogoutDialogOpen(false);
     if (error) {
       console.error("ログアウトエラー:", error);
       return;
     }
-    fullPageRouter.replace("/login");
+    // ログアウトしたら LP (トップ) へ
+    fullPageRouter.replace("/");
   };
 
   const displayName = profile?.name || user?.email?.split("@")[0] || tCommon("user");
