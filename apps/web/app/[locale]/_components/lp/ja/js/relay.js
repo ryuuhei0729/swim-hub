@@ -51,7 +51,7 @@ function setup({ pin, $, $$, set, box, narrow, threads, curve, dash, beat }) {
   function draw(p) {
     const nw = narrow(), rise = ease(ramp(p, ...T.rise)), move = ease(ramp(p, ...T.move));
     set(pin, '--r', rise.toFixed(4)); set(pin, '--m', move.toFixed(4)); set(pin, '--s', rise.toFixed(4));
-    beat(p < .48 ? 0 : p < .69 ? 1 : 2);
+    beat(p < .48 ? 0 : p < .75 ? 1 : 2);
     set(body, 'transform', `translate3d(0,${(-y).toFixed(1)}px,0)`);
     set(el.sv, '.hit', p > T.save && p < T.save + .025); set(el.ok, '.on', p > T.toast[0] && p < T.toast[1]);
 
@@ -61,7 +61,7 @@ function setup({ pin, $, $$, set, box, narrow, threads, curve, dash, beat }) {
       const link = smooth(ramp(p, T.link[0] + i * .03, T.link[1] - .06 + i * .03)), g = smooth(ramp(p, T.cards - .01 + i * .025, T.cards + .08 + i * .025));
       set(r, '.done', link > .9); set(cards[i], '--c', smooth(ramp(p, T.cards + i * .025 + .03, T.cards + i * .025 + .11)).toFixed(3));
       if (!back) {
-        // スマホは、メモに端末が重なる並びなので、線は引かずにチェックだけを付ける
+        // スマホは、メモに端末が重なる並びなので、線は引かない
         if (!nw) { const a = box(r), b = box(blocks[i]); curve(paths[i], { x: a.r + 6, y: a.y }, { x: b.l, y: b.y }); }
         dash(paths[i], smooth(ramp(p, T.save - .05, T.save)), nw ? 0 : link); return;
       }

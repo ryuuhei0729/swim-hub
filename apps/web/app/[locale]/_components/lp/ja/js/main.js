@@ -5,6 +5,7 @@
  */
 import { mountIntro } from './intro.js';
 import { mountRace } from './race.js';
+import { mountLog } from './log.js';
 import { mountRelay } from './relay.js';
 import { mountScan } from './scan.js';
 import { mountProduct } from './product.js';
@@ -13,7 +14,7 @@ import { mountEnd } from './end.js';
 /** @param {Document | HTMLElement} root */
 export function mount(root = document) {
   const ac = new AbortController(), mq = matchMedia('(prefers-reduced-motion: reduce)');
-  for (const f of [mountIntro, mountRace, mountRelay, mountScan, mountProduct, mountEnd]) f(root, ac.signal, mq);
+  for (const f of [mountIntro, mountRace, mountLog, mountRelay, mountScan, mountProduct, mountEnd]) f(root, ac.signal, mq);
   const bar = root.querySelector('.bar'), tone = () => bar.classList.toggle('past', scrollY > 24);
   addEventListener('scroll', tone, { passive: true, signal: ac.signal }); tone();
   return () => ac.abort();

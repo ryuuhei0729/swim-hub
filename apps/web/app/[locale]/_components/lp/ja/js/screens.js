@@ -78,11 +78,6 @@ export const practiceDetail = () => { const [, , t, p, [[m, c, st, , tag]]] = DA
   <p class="dm"><i></i>タイム</p><div class="dx"><table>${row('', SETS.map((_, i) => `<th>${i + 1}セット目</th>`), 'h')}${SETS[0].map((_, r) => row(`${r + 1}本目`, SETS.map((s) => `<td${s[r] === Math.min(...s) ? ' class="lo"' : ''}>${fix(s[r])}</td>`))).join('')}${row('セット平均', SETS.map((s) => `<td>${fix(mean(s))}</td>`), 'av1')}</table>
   <p class="ds"><span>全体最速<b>${fix(Math.min(...all))}</b></span><span>全体平均<b>${fix(mean(all))}</b></span></p></div></div></div>`); };
 
-/* ── 練習メニュー（紙）。記録するのは main の1行だけ ── */
-const MENU = [['アップ', '400m × 1', 'チョイス'], ['ドリル', '50m × 8', "1'20\""], ['キック', '100m × 6', "2'10\""], ['メイン', '50m × 6 × 3', "1'30\"", 1], ['ダウン', '200m × 1', 'イージー']];
-export const menuSheet = () => `<div class="menu"><b>朝練メニュー</b><small>6月18日（木）　市民プール</small>${MENU.map(([k, m, c, main]) => `<p${main ? ' class="main"' : ''}><u>${k}</u><span>${m}</span><em>${c}</em>${main ? '<i>記録するのはここだけ</i>' : ''}</p>`).join('')}</div>`;
-export const menuPick = () => `<div class="desk1">${menuSheet()}</div>` + phone(practiceList(), 'front');
-
 /** 途中タイム [距離, 秒]。最後は一覧の 58.34 と同じ */
 export const SPLITS = [[25, 13.21], [50, 27.80], [75, 42.91], [100, 58.34]];
 export const raceDetail = () => { const [, , t, p, [[e, v, b]]] = MEETS[0], at = Object.fromEntries([[0, 0], ...SPLITS]), lap = (d, n) => (d % n ? '-' : fix(at[d] - at[d - n]));

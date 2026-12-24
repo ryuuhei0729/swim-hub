@@ -10,7 +10,7 @@ const APP_STORE_URL = "https://apps.apple.com/jp/app/swimhub/id6756808731/";
  *
  * ビルド不要の静的サイトとして作られた LP の index.html を JSX に移し、文言と画面を直したもの。
  * - 動きは js/ (場面ごとに1ファイル)、見た目は site.css。画像とフォントは public/lp/
- * - 空の .ui .got .paper .table .marks1 .thread .visual には、js/ が起動時に中身を入れる
+ * - 空の .ui .got .paper .post .adt .table .marks1 .thread .visual には、js/ が起動時に中身を入れる
  * - フォント (public/lp/fonts) は使う文字だけを抜き出してある。文言を変えたら作り直す
  *   (作り直す tools/fonts.py と、画像を作る render/ は、元の静的サイトの側にあり、このリポジトリには無い。
  *   元の fonts.py は全ファイルをつなげてからコメントを消すので、コメントの中の「js/＊.js」などで本文の字まで落ちる。1ファイルずつ消すこと)
@@ -149,35 +149,42 @@ export default function JaLp() {
           </div>
         </section>
 
-        {/* 3. 練習記録（js/product.js、画面は js/typing.js と js/screens.js）。
-            .long は長い見出し。.hold を留めている間のスクロールで、右の画面が動く */}
-        <section id="practice" className="app" aria-labelledby="practice-h">
-          <div className="stage" aria-hidden="true" />
-          <div className="visual" aria-hidden="true" />
-          <div className="features">
-            <article data-show="pick">
+        {/* 3. 練習記録（js/log.js、端末の中は js/typing.js）。data-w は、端末で入力した欄に合わせて濃くなる言葉 */}
+        <section className="scene log" id="practice" aria-labelledby="practice-h">
+          <div className="pin">
+            <div className="say">
               <h2 id="practice-h">練習記録の入力イメージ</h2>
-              <h3>
+              <p>
                 記録するのは、
                 <wbr />
                 追いたい練習だけ。
-              </h3>
-              <p>
-                メニューを全部入力する必要はありません。アップやダウン、ドリルは省いて、タイムの変化を追いたいメニューだけを記録するのがおすすめです。
+                <small>
+                  メニューを全部入力する必要はありません。アップやダウン、ドリルは省いて、タイムの変化を追いたいメニューだけを記録するのがおすすめです。
+                </small>
               </p>
-            </article>
-            <article data-show="type" className="long">
-              <div className="hold">
-                <h3>
-                  <span>2本目以降は</span>
-                  <span>「78」と打つだけで、</span>
-                  <span>47.8秒に。</span>
-                </h3>
-                <p>
-                  距離、本数、セット、サークルはタップで選べます。タイムは、1本目が48.2秒なら、2本目には十の位の「4」が先に入り、小数点も自動で付きます。
-                </p>
-              </div>
-            </article>
+              <p>
+                <span data-w="tag">タグ、</span>
+                <span data-w="st">種目、</span>
+                <span data-w="ds">距離、</span>
+                <span data-w="reps">本数、</span>
+                <span data-w="sets">セット数、</span>
+                <span data-w="sec">サークル</span>
+                <span>を入力。</span>
+                <small>どれも、タップで入力できます。</small>
+              </p>
+              <p>
+                <span>2本目以降は</span>
+                <span>「78」と打つだけで、</span>
+                <span>47.8秒に。</span>
+                <small>
+                  1本目が48.2秒なら、2本目には十の位の「4」が先に入り、小数点も自動で付きます。
+                </small>
+              </p>
+            </div>
+            <div className="post" aria-hidden="true" />
+            <div className="adt" aria-hidden="true" />
+            <Hand />
+            <svg className="thread" aria-hidden="true" />
           </div>
         </section>
 
