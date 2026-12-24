@@ -110,6 +110,26 @@ const scrollInto = (page: Page, scene: string, at: number) =>
     [scene, at] as const,
   );
 
+/** 題名と字幕の文字を隠しているもの (ヘッダーのボタン・端末・紙・カード) */
+const covered = (page: Page, scene: string) =>
+  page.locator(scene).evaluate((sec) => {
+    const words = [".say h2", ".say > .on"].flatMap((selector) => {
+      const range = document.createRange();
+      range.selectNodeContents(sec.querySelector(selector)!);
+      return [...range.getClientRects()];
+    });
+    const header = document.querySelector(".lp-ja header .signin")!.getBoundingClientRect();
+    const covers = [".hand", ".post", ".got li", ".table"]
+      .flatMap((selector) => [...sec.querySelectorAll(selector)])
+      .filter((el) => Number(getComputedStyle(el).opacity) > 0.05)
+      .filter((el) => {
+        const b = el.getBoundingClientRect();
+        return words.some((w) => w.right > b.left && w.left < b.right && w.bottom > b.top && w.top < b.bottom);
+      })
+      .map((el) => el.className || el.tagName);
+    return words.some((w) => w.top < header.bottom) ? ["header", ...covers] : covers;
+  });
+
 /** 長い見出しの中の位置 (0..1) まで動かす。見出しが留まる高さは、幅によって違う */
 const scrollArticle = (page: Page, show: string, at: number) =>
   page.evaluate(
@@ -140,6 +160,10 @@ test("動きを減らす設定では、練習記録を3つの行き着いた姿�
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/ja");
   const second = page.locator(".tf label span").nth(1);
+  // 1つ目は、ホワイトボードの1行を囲んだ姿
+  await scrollInto(page, "#practice", 0.05);
+  await expect(page.locator(".log .say > .on")).toContainText("追いたい練習だけ");
+  await expect(page.locator(".log .hand")).not.toBeInViewport();
   await scrollInto(page, "#practice", 0.45);
   await expect(page.locator(".log [data-v=sec]")).toHaveText("40");
   await expect(page.locator(".log .hit")).toHaveCount(0);
@@ -299,19 +323,16 @@ for (const [width, height] of [
   [1536, 730],
   [960, 490],
 ] as const) {
-  test(`${width}x${height}: 背の低い PC で、代理入力の説明が端末にもカードにも隠れない`, async ({ page }) => {
+  test(`${width}x${height}: 背の低い PC で、字幕がヘッダーにも端末・紙・カードにも隠れない`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/ja");
-    await scrollInto(page, "#proxy", 1);
-    await page.waitForTimeout(800);
-    const gap = await page.locator("#proxy").evaluate((sec) => {
-      const range = document.createRange();
-      range.selectNodeContents(sec.querySelector(".say > .on")!);
-      const bottom = Math.max(...[...range.getClientRects()].map((r) => r.bottom));
-      const tops = [...sec.querySelectorAll(".hand, .got li")].map((el) => el.getBoundingClientRect().top);
-      return Math.min(...tops) - bottom;
-    });
-    expect(gap).toBeGreaterThan(0);
+    for (const scene of ["#race", "#proxy", "#scan"]) {
+      for (const at of [0.02, 0.45, 0.75, 1]) {
+        await scrollInto(page, scene, at);
+        await page.waitForTimeout(700);
+        expect(await covered(page, scene), `${scene} ${at}`).toEqual([]);
+      }
+    }
   });
 }
 
@@ -328,21 +349,11 @@ for (const [width, height] of [
     for (const badge of await page.locator("#top .store, #top .soon").all()) {
       await expect(badge).toBeInViewport({ ratio: 0.99 });
     }
-    for (const scene of ["#race", "#practice", "#proxy"]) {
+    for (const scene of ["#race", "#practice", "#proxy", "#scan"]) {
       for (const at of [0.02, 0.45, 1]) {
         await scrollInto(page, scene, at);
         await page.waitForTimeout(700);
-        const hidden = await page.locator(scene).evaluate((sec) => {
-          const range = document.createRange();
-          range.selectNodeContents(sec.querySelector(".say > .on")!);
-          const words = [...range.getClientRects()];
-          const shown = [".hand", ".post", ".got li"].flatMap((s) => [...sec.querySelectorAll(s)]);
-          return shown
-            .filter((el) => Number(getComputedStyle(el).opacity) > 0.05)
-            .map((el) => el.getBoundingClientRect())
-            .some((b) => words.some((w) => w.right > b.left && w.left < b.right && w.bottom > b.top && w.top < b.bottom));
-        });
-        expect(hidden, `${scene} ${at}`).toBe(false);
+        expect(await covered(page, scene), `${scene} ${at}`).toEqual([]);
       }
     }
   });
