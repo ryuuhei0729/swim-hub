@@ -38,16 +38,16 @@ export default function JaLp() {
           <a className="quiet" href="#race">
             大会記録
           </a>
-          <a className="quiet" href="#proxy">
-            代理入力
-          </a>
-          <a className="quiet" href="#scan">
-            Scanner
+          <a className="quiet" href="#practice">
+            練習記録
           </a>
           <a className="quiet" href="#price">
             料金
           </a>
-          <Link className="quiet login" href="/login">
+          <a className="quiet" href="#more">
+            その他の機能
+          </a>
+          <Link className="go signin" href="/login">
             ログイン
           </Link>
           <Link className="go" href="/login">
@@ -69,21 +69,21 @@ export default function JaLp() {
                   <span>これひとつで。</span>
                 </h1>
                 <p className="lead">
-                  SwimHubは、競泳選手とチームのための
-                  <wbr />
-                  タイム管理アプリです。
+                  <span>練習記録・大会記録・代理入力、</span>
+                  <span>エントリー収集までまとめて管理。</span>
+                  <span>スマホでもブラウザでも、</span>
+                  <span>すぐに始められます。</span>
                 </p>
                 <Cta />
               </div>
               <div>
                 <h2>
-                  <span>練習のタイムは、</span>
-                  <span>1本ごとに。</span>
+                  <span>練習のタイムも、</span>
+                  <span>1本ずつ全て管理。</span>
                 </h2>
                 <p className="lead">
-                  距離、本数、サークル、タグ。
-                  <wbr />
-                  平均は自動で計算します。
+                  <span>距離、本数、サークル、種目、タグ。</span>
+                  <span>最速や平均は自動で計算します。</span>
                 </p>
               </div>
               <div>
@@ -92,9 +92,9 @@ export default function JaLp() {
                   <span>ラップまで。</span>
                 </h2>
                 <p className="lead">
-                  種目、水路、途中タイム。
-                  <wbr />
-                  ベストとの差も並びます。
+                  <span>種目、水路、途中タイム。</span>
+                  <span>ラップタイムやベストとの差も</span>
+                  <span>自動で計算します。</span>
                 </p>
               </div>
             </div>
@@ -124,10 +124,10 @@ export default function JaLp() {
           <div className="pin">
             <canvas className="water" aria-hidden="true" />
             <div className="say">
-              <h2 id="race-h">大会記録</h2>
-              <p>泳ぎを見ながら、通過タイムを打つ。</p>
-              <p>ラップは、自動で出る。</p>
-              <p>保存すると、ベストも更新。</p>
+              <h2 id="race-h">大会記録の入力イメージ</h2>
+              <p>泳ぎを見ながら、通過タイムを入力。</p>
+              <p>ラップタイムは自動で計算。</p>
+              <p>ベストタイム表も自動で更新。</p>
             </div>
             <div className="marks1" aria-hidden="true" />
             <div className="clk" aria-hidden="true">
@@ -136,7 +136,7 @@ export default function JaLp() {
                 <svg className="lcd" viewBox="-4 -6 55 32" />
               </div>
               <p>
-                {"4レーン　青木"}
+                4レーン
                 <br />
                 50m 自由形
               </p>
@@ -147,12 +147,45 @@ export default function JaLp() {
           </div>
         </section>
 
-        {/* 3. 練習をチームの代理入力で記録する（js/relay.js） */}
+        {/* 3. 練習の記録のすすめ（js/product.js、画面は js/screens.js） */}
+        <section id="practice" className="app" aria-labelledby="practice-h">
+          <div className="stage" aria-hidden="true" />
+          <div className="visual" aria-hidden="true" />
+          <div className="features">
+            <article data-show="pick">
+              <h2 id="practice-h">練習記録</h2>
+              <h3>
+                記録するのは、
+                <wbr />
+                追いたい練習だけ。
+              </h3>
+              <p>
+                メニューを全部入力する必要はありません。アップやダウン、ドリルは省いて、タイムの変化を追いたいメニューだけを記録するのがおすすめです。
+              </p>
+            </article>
+            <article data-show="photo">
+              <h3>
+                練習メニューは、
+                <wbr />
+                画像で残せる。
+              </h3>
+              <p>
+                紙やホワイトボードのメニューは、撮って練習に添付。その日の全体の流れは画像で、追いたいタイムは数字で残せます。1回の練習に3枚まで、無料で使えます。
+              </p>
+            </article>
+          </div>
+        </section>
+
+        {/* 4. 練習をチームの代理入力で記録する（js/relay.js） */}
         <section className="scene relay" id="proxy" aria-labelledby="relay-h">
           <div className="pin">
             <div className="say">
-              <h2 id="relay-h">コーチやマネージャーが代理で記録を入力可能</h2>
-              <p>練習のあと。手元には、全員分のタイム。</p>
+              <h2 id="relay-h">チーム管理：代理入力のイメージ</h2>
+              <p>
+                コーチやマネージャーが
+                <wbr />
+                代理で記録を入力。
+              </p>
               <p>
                 2本目以降は「78」と打つだけで、
                 <wbr />
@@ -163,7 +196,7 @@ export default function JaLp() {
               <p>
                 記録は、各選手の
                 <wbr />
-                個人アカウントに連携。
+                アカウントと同期。
                 <small>
                   代理で入力した記録が、
                   <wbr />
@@ -181,7 +214,7 @@ export default function JaLp() {
           </div>
         </section>
 
-        {/* 4. 紙の記録表を撮って読み取る（js/scan.js） */}
+        {/* 5. 紙の記録表を撮って読み取る（js/scan.js） */}
         <section className="scene scan" id="scan" aria-labelledby="scan-h">
           <div className="pin">
             <div className="say">
@@ -191,7 +224,7 @@ export default function JaLp() {
                 <em>別アプリ</em>
               </h2>
               <p>
-                記録は、紙に書く派でも。
+                紙に書いた記録でも。
                 <small>
                   手書きの記録表をデータにする、
                   <wbr />
@@ -233,31 +266,50 @@ export default function JaLp() {
           </div>
         </section>
 
-        {/* 5. そのほかの機能（js/product.js、画面は js/screens.js） */}
+        {/* 6. その他の機能（js/product.js、画面は js/screens.js） */}
         <section id="more" className="app" aria-labelledby="more-h">
           <div className="stage" aria-hidden="true" />
           <div className="visual" aria-hidden="true" />
           <div className="features">
-            <article data-show="list">
-              <h2 id="more-h">そのほかの機能</h2>
-              <h3>
-                絞り込むと、
-                <wbr />
-                成長が見える。
-              </h3>
-              <p>
-                練習はタグで、大会は種目で。過去のタイムが一覧に並び、1年前の自己ベストからどれだけ速くなったかもわかります。
-              </p>
+            {/* .long は長い見出し。.hold を留めている間のスクロールで、右の画面が動く */}
+            <article data-show="list" className="long">
+              <div className="hold">
+                <h2 id="more-h">その他の機能</h2>
+                <h3>
+                  絞り込むと、
+                  <wbr />
+                  成長が見える。
+                </h3>
+                <p>
+                  練習はタグで、大会は種目で。過去のタイムが日付順に並び、自己ベストと、大会ごとに縮めたタイムがひと目でわかります。
+                </p>
+              </div>
             </article>
-            <article data-show="goal">
-              <h3>
-                目標まで、
-                <wbr />
-                あと何秒か。
-              </h3>
-              <p>
-                大会と目標タイムを決めると、いまのベストとの差と、残り日数が出ます。途中の目標は、マイルストーンに。
-              </p>
+            <article data-show="goal" className="long">
+              <div className="hold">
+                <h3>
+                  目標まで、
+                  <wbr />
+                  あと何秒か。
+                </h3>
+                <p>
+                  大会と目標タイムを決めると、ベストとの差と残り日数が出ます。そこまでの途中の目標は、3つの形から選べます。
+                </p>
+                <dl className="kinds">
+                  <div>
+                    <dt>練習タイム</dt>
+                    <dd>50m × 6本 × 3セットを平均33秒50で</dd>
+                  </div>
+                  <div>
+                    <dt>サークル</dt>
+                    <dd>100m × 8本を1分30秒サークルで</dd>
+                  </div>
+                  <div>
+                    <dt>カスタム</dt>
+                    <dd>ベンチプレス60kg × 5回など、自由に</dd>
+                  </div>
+                </dl>
+              </div>
             </article>
             <article data-show="ai">
               <h3>
@@ -273,9 +325,9 @@ export default function JaLp() {
             </article>
             <article data-show="calendar">
               <h3>
-                いつもの
+                普段使ってる
                 <wbr />
-                カレンダーに入る。
+                カレンダーと同期。
               </h3>
               <p>GoogleカレンダーとiPhoneのカレンダーに、練習と大会を自動で同期します。</p>
             </article>
@@ -292,7 +344,7 @@ export default function JaLp() {
           </div>
         </section>
 
-        {/* 6. 料金と結び（水面は js/end.js） */}
+        {/* 7. 料金と結び（水面は js/end.js） */}
         <div className="end">
           <div className="tide" aria-hidden="true">
             <canvas className="water" />
@@ -352,29 +404,40 @@ export default function JaLp() {
           <Link href="/privacy">プライバシーポリシー</Link>
           <Link href="/about">運営者情報</Link>
         </nav>
-        <p className="fine">
-          登場する選手・大会・記録はすべて架空です。背景と小物はCGで制作しています。アプリ画面はサンプルデータです。
-        </p>
       </footer>
     </JaLpMount>
   );
 }
 
-/** 「無料ではじめる」と App Store のボタン（はじめと結びの2か所） */
+/** 「無料ではじめる」「ログイン」とストアのボタン（はじめと結びの2か所） */
 function Cta() {
   return (
     <div className="cta">
-      <Link className="go big" href="/login">
-        無料ではじめる
-      </Link>
-      <a className="store" href={APP_STORE_URL}>
-        <img
-          src="/lp/img/app-store-ja.svg"
-          alt="App Store からダウンロード"
-          width="150"
-          height="50"
-        />
-      </a>
+      <div>
+        <Link className="go big" href="/login">
+          無料ではじめる
+        </Link>
+        <Link className="go big signin" href="/login">
+          ログイン
+        </Link>
+      </div>
+      <div>
+        <a className="store" href={APP_STORE_URL}>
+          <img
+            src="/lp/img/app-store-ja.svg"
+            alt="App Store からダウンロード"
+            width="150"
+            height="50"
+          />
+        </a>
+        {/* Android 版は未公開なのでリンクにしない。公開したら <a> にして、灰色と Coming soon を外す */}
+        <span className="soon" role="img" aria-label="Google Play（近日公開）">
+          <span>
+            <img src="/badges/google-play-ja.png" alt="" width="646" height="250" />
+          </span>
+          <small>Coming soon</small>
+        </span>
+      </div>
     </div>
   );
 }

@@ -15,16 +15,26 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-for (const width of [360, 390, 820, 1280]) {
+for (const width of [320, 360, 390, 820, 1280]) {
   test(`${width}px: 横スクロールが無く、「ログイン」と「無料ではじめる」が見える`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/ja");
 
-    await expect(page.locator(".lp-ja header").getByRole("link", { name: "無料ではじめる" })).toBeVisible();
-    await expect(page.locator(".lp-ja header").getByRole("link", { name: "ログイン" })).toBeVisible();
-    await expect(page.locator("#top").getByRole("link", { name: "無料ではじめる" })).toBeVisible();
+    // ヘッダーとはじめの場面の両方で、2つのボタンが同じ高さに並び、ロゴとも重ならない
+    for (const area of [".lp-ja header", "#top"]) {
+      const start = page.locator(area).getByRole("link", { name: "無料ではじめる" });
+      const login = page.locator(area).getByRole("link", { name: "ログイン" });
+      await expect(start).toBeVisible();
+      await expect(login).toBeVisible();
+      const [a, b] = [(await start.boundingBox())!, (await login.boundingBox())!];
+      expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+      expect(Math.abs(a.height - b.height)).toBeLessThan(1);
+    }
+    const logo = (await page.locator(".lp-ja header .logo").boundingBox())!;
+    const login = (await page.locator(".lp-ja header .signin").boundingBox())!;
+    expect(login.x).toBeGreaterThan(logo.x + logo.width);
 
     // 実際に横へ動かしてみて、動かないことを見る
     await page.evaluate(() => window.scrollTo(1000, 0));
@@ -38,8 +48,8 @@ test("別の画面へ移って戻っても、画面の部品が重複しない",
       screens: document.querySelectorAll(".lp-ja .visual > *").length,
       threads: document.querySelectorAll(".lp-ja .thread path").length,
     }));
-  // 機能の画面 5 つと、線 8 本 (大会記録 3・代理入力 4・Scanner 1)
-  const expected = { screens: 5, threads: 8 };
+  // 練習記録の画面 2 つ・機能の画面 5 つと、線 8 本 (大会記録 3・代理入力 4・Scanner 1)
+  const expected = { screens: 7, threads: 8 };
 
   await page.goto("/ja");
   await expect.poll(counts).toEqual(expected);
@@ -63,7 +73,7 @@ test("ページ内リンクを押した後に別の画面へ移っても、「�
   await page.getByRole("link", { name: "料金の詳細を見る" }).click();
   await page.waitForURL("**/ja/pricing");
   await page.goBack();
-  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(5);
+  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(7);
   await expect(page).toHaveURL(/#price$/);
   // 戻る前に見ていた所 (料金) のあたりに戻る
   await expect
@@ -80,31 +90,14 @@ test("ページ内リンクを押した後に別の画面へ移っても、「�
 
 test("読んでいる見出しに合わせて、機能の画面が切り替わる", async ({ page }) => {
   await page.goto("/ja");
-  await expect(page.locator(".visual > .on")).toHaveClass(/\blist\b/);
+  const shown = page.locator("#more .visual > .on");
+  await expect(shown).toHaveClass(/\blist\b/);
 
   await page.locator('[data-show="calendar"] h3').scrollIntoViewIfNeeded();
   await page
     .locator('[data-show="calendar"]')
     .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  await expect(page.locator(".visual > .on")).toHaveClass(/\bcalendar\b/);
-});
-
-test("絞り込む前の一覧が、絞り込んだ一覧に変わり、離れると元に戻る", async ({ page }) => {
-  await page.goto("/ja");
-  const practice = page.locator(".list .back .fx");
-  const race = page.locator(".list .front .fx");
-  await expect(practice).toHaveCSS("opacity", "0");
-
-  const move = (selector: string) =>
-    page
-      .locator(selector)
-      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  await move('[data-show="list"] h3');
-  await expect(practice).toHaveCSS("opacity", "1");
-  await expect(race).toHaveCSS("opacity", "1");
-
-  await move('[data-show="calendar"] h3');
-  await expect(practice).toHaveCSS("opacity", "0");
+  await expect(shown).toHaveClass(/\bcalendar\b/);
 });
 
 /** 場面の中の位置 (0..1) まで動かす */
@@ -116,6 +109,58 @@ const scrollInto = (page: Page, scene: string, at: number) =>
     },
     [scene, at] as const,
   );
+
+/** 長い見出しの中の位置 (0..1) まで動かす。見出しが留まる高さは、幅によって違う */
+const scrollArticle = (page: Page, show: string, at: number) =>
+  page.evaluate(
+    ([name, q]) => {
+      const article = document.querySelector<HTMLElement>(`[data-show="${name}"]`)!;
+      const hold = article.querySelector<HTMLElement>(".hold")!;
+      const start = window.scrollY + article.getBoundingClientRect().top - parseFloat(getComputedStyle(hold).top);
+      window.scrollTo(0, start + (article.offsetHeight - hold.offsetHeight) * q);
+    },
+    [show, at] as const,
+  );
+
+for (const width of [390, 1280]) {
+  test(`${width}px: 進むと一覧が絞り込まれ、見る余裕を残し、戻すと元に戻る`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/ja");
+    const practice = page.locator(".list .back .fx");
+    const race = page.locator(".list .front .fx");
+    await scrollArticle(page, "list", 0);
+    await expect(practice).toHaveCSS("opacity", "0");
+    await scrollArticle(page, "list", 0.4);
+    await expect(practice).toHaveCSS("opacity", "1");
+    await expect(race).toHaveCSS("opacity", "1");
+    // 絞り込んだ後も、画面の半分より多くスクロールする間、同じ画面のまま
+    const room = await page.locator('[data-show="list"]').evaluate((a) => {
+      const hold = a.querySelector<HTMLElement>(".hold")!;
+      return ((a as HTMLElement).offsetHeight - hold.offsetHeight) * 0.6;
+    });
+    expect(room).toBeGreaterThan(844 / 2);
+    await scrollArticle(page, "list", 1);
+    await expect(page.locator("#more .visual > .on")).toHaveClass(/\blist\b/);
+    await scrollArticle(page, "list", 0);
+    await expect(practice).toHaveCSS("opacity", "0");
+  });
+
+  test(`${width}px: 目標タブから、目標詳細が開く`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/ja");
+    const left = () =>
+      page.evaluate(() => {
+        const push = document.querySelector(".push")!.getBoundingClientRect();
+        const glass = document.querySelector(".goal .glass")!.getBoundingClientRect();
+        return Math.round((push.left - glass.left) / glass.width);
+      });
+    await scrollArticle(page, "goal", 0.2);
+    await expect(page.locator("#more .visual > .on")).toHaveClass(/\bgoal\b/);
+    expect(await left()).toBe(1);
+    await scrollArticle(page, "goal", 0.7);
+    await expect.poll(left).toBe(0);
+  });
+}
 
 test("はじめの場面を進むと、一覧の行を押した後の詳細が開く", async ({ page }) => {
   await page.goto("/ja");

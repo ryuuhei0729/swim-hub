@@ -11,9 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import JaLp from "@/app/[locale]/_components/lp/ja/JaLp";
 import {
+  goalOpen,
+  menuSheet,
   practiceDetail,
   practiceList,
   raceDetail,
+  raceFilter,
   raceList,
 } from "@/app/[locale]/_components/lp/ja/js/screens.js";
 import Home, { generateMetadata, generateViewport } from "@/app/[locale]/page";
@@ -91,7 +94,7 @@ const parts = (root: HTMLElement) => ({
   water: [...root.querySelectorAll("canvas")].map((c) => c.parentElement!.classList.contains("live")),
 });
 const EXPECTED = {
-  screens: ["list", "goal", "ai", "calendar", "team"],
+  screens: ["pick", "photo", "list", "goal", "ai", "calendar", "team"],
   threads: [3, 4, 1],
   water: [true, true, true],
 };
@@ -159,65 +162,125 @@ describe("一覧と詳細の画面", () => {
   });
 });
 
-describe("絞り込みの画面", () => {
-  const at = (top: number) =>
+describe("スクロールで動く画面（絞り込み・目標）", () => {
+  /** すべての要素が top から高さ 700 にあることにする。jsdom では留める位置が 0 なので、進み具合 q は -top / 700 */
+  const at = (q: number) =>
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-      top,
-      bottom: top + 700,
+      top: -700 * q,
+      bottom: 700 - 700 * q,
       left: 0,
       right: 0,
       width: 0,
       height: 700,
     } as DOMRect);
+  const move = async (q: number) => {
+    at(q);
+    window.dispatchEvent(new Event("scroll"));
+    await new Promise((done) => requestAnimationFrame(done));
+  };
   /** [練習, 大会] が絞り込み済みか */
   const filtered = (root: HTMLElement) =>
-    [".list .back", ".list .front"].map((s) =>
-      root.querySelector(s)!.classList.contains("cut"),
-    );
-  beforeEach(() => void vi.useFakeTimers());
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
+    [".list .back", ".list .front"].map((s) => root.querySelector(s)!.classList.contains("cut"));
+  /** 目標詳細がどこまで入ったか（0..1） */
+  const opened = (root: HTMLElement) =>
+    Number(root.querySelector<HTMLElement>(".push")!.style.getPropertyValue("--g"));
 
-  it("絞り込む前の一覧から始まり、練習 → 大会の順に絞り込む", () => {
+  it("絞り込む前の一覧から始まり、練習 → 大会の順に絞り込み、戻すと元に戻る", async () => {
     at(0);
     const { container } = render(ui);
     expect(filtered(container)).toEqual([false, false]);
-    vi.advanceTimersByTime(1600);
+    await move(0.2);
     expect(filtered(container)).toEqual([true, false]);
-    vi.advanceTimersByTime(1500);
+    await move(0.5);
+    expect(filtered(container)).toEqual([true, true]);
+    await move(0);
+    expect(filtered(container)).toEqual([false, false]);
+    expect(container.querySelector(".list .tap")).toBeNull();
+  });
+
+  it("大会の絞り込みは前半で終わり、後半は絞り込んだ一覧を見せる", async () => {
+    at(0);
+    const { container } = render(ui);
+    await move(0.4);
     expect(filtered(container)).toEqual([true, true]);
   });
 
-  it("動きを減らす設定では、はじめから絞り込んだ一覧を見せる", () => {
+  it("目標タブから始まり、カードを押すと目標詳細が開く", async () => {
+    at(0);
+    const { container } = render(ui);
+    const card = [...container.querySelectorAll(".go2")].at(-1)!;
+    expect(opened(container)).toBe(0);
+    await move(0.35);
+    expect(card.classList.contains("hit")).toBe(true);
+    expect(opened(container)).toBe(0);
+    await move(0.6);
+    expect(opened(container)).toBe(1);
+  });
+
+  it("動きを減らす設定では、はじめから絞り込んだ一覧を見せ、目標詳細も途中の姿を見せない", async () => {
     // spyOn だと、setup の vi.fn() に付いた実装が restoreAllMocks で戻らず、後のテストに残る
     vi.stubGlobal("matchMedia", (media: string) =>
       Object.assign(new EventTarget(), { matches: true, media }),
     );
     at(0);
-    expect(filtered(render(ui).container)).toEqual([true, true]);
+    const { container } = render(ui);
+    expect(filtered(container)).toEqual([true, true]);
+    await move(0.45);
+    expect(opened(container)).toBe(0);
+    await move(0.55);
+    expect(opened(container)).toBe(1);
+  });
+});
+
+describe("絞り込みと目標の画面の数字", () => {
+  const dom = (html: string) => {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    return el;
+  };
+  const seconds = (t: string) =>
+    t.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+
+  it("大会: ベストとの差が、同じ水路のそれまでのベストと合い、自己ベストのカードとも合う", () => {
+    const root = dom(raceFilter()).querySelector(".fx")!;
+    const best: Record<string, number> = {};
+    for (const row of [...root.querySelectorAll(".one")].reverse()) {
+      const course = row.querySelector(".lg")!.textContent!;
+      const time = seconds(row.querySelector("strong")!.textContent!);
+      const before = best[course];
+      const expected = before === undefined ? "初" : `Best${(time - before).toFixed(2)}`;
+      expect(row.querySelector(".bb")!.textContent).toBe(expected);
+      best[course] = Math.min(before ?? Infinity, time);
+    }
+    const cards = [...root.querySelectorAll(".sum > div")].map((c) => [
+      c.querySelector(".lg")!.textContent,
+      seconds(c.querySelector("b")!.textContent!),
+    ]);
+    expect(Object.fromEntries(cards)).toEqual(best);
   });
 
-  it("絞り込む前に離れたら、待っても絞り込まない", () => {
-    at(0);
-    const { container } = render(ui);
-    vi.advanceTimersByTime(1100);
-    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
-      top: -3000,
-      bottom: -2300,
-    } as DOMRect);
-    window.dispatchEvent(new Event("scroll"));
-    vi.advanceTimersByTime(5000);
-    expect(filtered(container)).toEqual([false, false]);
-    expect(container.querySelector(".list .tap")).toBeNull();
+  it("大会: アプリから消えた「1年前との比較」を出さない", () => {
+    expect(dom(raceFilter()).textContent).not.toMatch(/1年前|この1年/);
   });
 
-  it("まだ画面に入っていない間は、絞り込まない", () => {
-    at(2000);
-    const { container } = render(ui);
-    vi.advanceTimersByTime(5000);
-    expect(filtered(container)).toEqual([false, false]);
+  it("目標: 押すカードと、開いた詳細の内容が同じ", () => {
+    const root = dom(goalOpen());
+    const card = [...root.querySelectorAll(".go2")].at(-1)!;
+    const detail = root.querySelector(".push")!;
+    const goal = card.querySelector("strong")!.textContent!;
+    const best = detail.querySelector(".gb strong")!.textContent!;
+    expect(detail.querySelector(".gt strong")!.textContent).toBe(goal);
+    expect(detail.querySelector(".gh > b")!.textContent).toBe(card.querySelector("b")!.textContent);
+    expect(card.querySelector("em")!.textContent).toBe(`(Best${(+goal - +best).toFixed(2)})`);
+    expect(root.querySelectorAll(".fo1 p")).toHaveLength(3);
+    expect(detail.querySelectorAll(".mi1")).toHaveLength(3);
+  });
+
+  it("練習メニューの紙で光る行が、アプリの一覧のいちばん上の記録と同じ", () => {
+    const main = dom(menuSheet()).querySelector(".main")!;
+    const logged = dom(practiceList()).querySelector(".mn span")!.textContent!;
+    expect(logged).toContain(main.querySelector("span")!.textContent!);
+    expect(logged).toContain(main.querySelector("em")!.textContent!);
   });
 });
 
@@ -232,7 +295,9 @@ describe("リンク", () => {
       "/ja/login",
       "/ja/login",
       "/ja/login",
+      "/ja/login",
       "/ja/pricing",
+      "/ja/login",
       "/ja/login",
       "/ja/pricing",
       "/ja/terms",
@@ -245,6 +310,27 @@ describe("リンク", () => {
     const store = hrefs().filter((h) => h.includes("apps.apple.com"));
     expect(store).toHaveLength(2);
     for (const h of store) expect(h).toMatch(/^https:\/\/apps\.apple\.com\/jp\/app\/swimhub\/id6756808731/);
+  });
+
+  it("Google Play は公開前なので、リンクにせず Coming soon と出す", () => {
+    const { container } = render(ui);
+    const badges = [...container.querySelectorAll('[aria-label^="Google Play"]')];
+    expect(badges).toHaveLength(2);
+    for (const b of badges) {
+      expect(b.closest("a")).toBeNull();
+      expect(b.textContent).toContain("Coming soon");
+    }
+  });
+
+  it("ヘッダーのページ内リンクは、大会記録・練習記録・料金・その他の機能の順", () => {
+    const { container } = render(ui);
+    const nav = [...container.querySelectorAll('header nav a[href^="#"]')];
+    expect(nav.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["大会記録", "#race"],
+      ["練習記録", "#practice"],
+      ["料金", "#price"],
+      ["その他の機能", "#more"],
+    ]);
   });
 
   it("ページ内リンクの行き先が、すべてある", () => {
