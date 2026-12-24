@@ -69,22 +69,19 @@ export const raceFilter = () => raceList() + raceByEvent();
 const fix = (t) => (t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}` : t.toFixed(2));
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const more = `<i class="mo1">${f(I.more, 18)}</i>`;
-const dialog = (title, body, cls = '') => `<div class="dlg ${cls}"><div class="dc"><div class="dh"><b>${title}</b><i>${f(I.x, 24)}</i></div><div class="db">${body}</div></div></div>`;
+const dialog = (title, body) => `<div class="dlg"><div class="dc"><div class="dh"><b>${title}</b><i>${f(I.x, 24)}</i></div><div class="db">${body}</div></div></div>`;
 /** 1本ごとのタイム [セット][本]。平均は一覧の 33.21 と同じになる */
 export const SETS = [[33.62, 33.41, 33.28, 33.35, 33.20, 32.94], [33.58, 33.38, 33.24, 33.19, 33.12, 32.87], [33.46, 33.30, 33.17, 33.05, 32.96, 32.66]];
-export const practiceDetail = (photo = '') => { const [, , t, p, [[m, c, st, , tag]]] = DAYS[0], all = SETS.flat(), row = (h, vs, cls = '') => `<tr${cls && ` class="${cls}"`}><th>${h}</th>${vs.join('')}</tr>`;
+export const practiceDetail = () => { const [, , t, p, [[m, c, st, , tag]]] = DAYS[0], all = SETS.flat(), row = (h, vs, cls = '') => `<tr${cls && ` class="${cls}"`}><th>${h}</th>${vs.join('')}</tr>`;
   return dialog(t, `<div class="d1"><p class="dk">${`<u class="gr">練習ログ</u>`}${more}</p><b class="dt1">${t}</b><p class="dp">${f(I.pin, 14)}${p}</p>
   <div class="dg"><u class="dtg" style="background:${TAG[tag]}">${tag}</u><div class="dx"><small>練習内容</small>${more}<p><span>${m.replace(/\d+/g, '<b>$&</b>')}</span><span><b>${c}</b>　<b>${st}</b></span></p></div>
   <p class="dm"><i></i>タイム</p><div class="dx"><table>${row('', SETS.map((_, i) => `<th>${i + 1}セット目</th>`), 'h')}${SETS[0].map((_, r) => row(`${r + 1}本目`, SETS.map((s) => `<td${s[r] === Math.min(...s) ? ' class="lo"' : ''}>${fix(s[r])}</td>`))).join('')}${row('セット平均', SETS.map((s) => `<td>${fix(mean(s))}</td>`), 'av1')}</table>
-  <p class="ds"><span>全体最速<b>${fix(Math.min(...all))}</b></span><span>全体平均<b>${fix(mean(all))}</b></span></p></div></div>${photo && `<div class="pho"><small>添付画像</small>${photo}</div>`}</div>`, photo && 'end1'); };
+  <p class="ds"><span>全体最速<b>${fix(Math.min(...all))}</b></span><span>全体平均<b>${fix(mean(all))}</b></span></p></div></div></div>`); };
 
 /* ── 練習メニュー（紙）。記録するのは main の1行だけ ── */
 const MENU = [['アップ', '400m × 1', 'チョイス'], ['ドリル', '50m × 8', "1'20\""], ['キック', '100m × 6', "2'10\""], ['メイン', '50m × 6 × 3', "1'30\"", 1], ['ダウン', '200m × 1', 'イージー']];
 export const menuSheet = () => `<div class="menu"><b>朝練メニュー</b><small>6月18日（木）　市民プール</small>${MENU.map(([k, m, c, main]) => `<p${main ? ' class="main"' : ''}><u>${k}</u><span>${m}</span><em>${c}</em>${main ? '<i>記録するのはここだけ</i>' : ''}</p>`).join('')}</div>`;
-const photo = () => `<div class="shot1">${menuSheet()}</div>`;
 export const menuPick = () => `<div class="desk1">${menuSheet()}</div>` + phone(practiceList(), 'front');
-/** 練習の詳細のいちばん下の添付画像と、押した後の全画面表示 */
-export const menuPhoto = () => phone(practiceList() + practiceDetail(photo()), 'back') + phone(`<div class="vw">${photo()}<p>1 / 1</p><i>${f(I.x, 24)}</i></div>`, 'front');
 
 /** 途中タイム [距離, 秒]。最後は一覧の 58.34 と同じ */
 export const SPLITS = [[25, 13.21], [50, 27.80], [75, 42.91], [100, 58.34]];

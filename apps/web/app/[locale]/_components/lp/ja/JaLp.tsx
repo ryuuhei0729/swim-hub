@@ -155,20 +155,8 @@ export default function JaLp() {
           <div className="stage" aria-hidden="true" />
           <div className="visual" aria-hidden="true" />
           <div className="features">
-            <article data-show="type" className="long">
-              <div className="hold">
-                <h2 id="practice-h">練習記録の入力イメージ</h2>
-                <h3>
-                  <span>2本目以降は</span>
-                  <span>「78」と打つだけで、</span>
-                  <span>47.8秒に。</span>
-                </h3>
-                <p>
-                  1本目に48.2秒と入れると、2本目には十の位の「4」が先に入っています。あとは「78」と打つだけ。小数点も自動で付きます。
-                </p>
-              </div>
-            </article>
             <article data-show="pick">
+              <h2 id="practice-h">練習記録の入力イメージ</h2>
               <h3>
                 記録するのは、
                 <wbr />
@@ -178,15 +166,17 @@ export default function JaLp() {
                 メニューを全部入力する必要はありません。アップやダウン、ドリルは省いて、タイムの変化を追いたいメニューだけを記録するのがおすすめです。
               </p>
             </article>
-            <article data-show="photo">
-              <h3>
-                練習メニューは、
-                <wbr />
-                画像で残せる。
-              </h3>
-              <p>
-                紙やホワイトボードのメニューは、撮って練習に添付。その日の全体の流れは画像で、追いたいタイムは数字で残せます。1回の練習に3枚まで、無料で使えます。
-              </p>
+            <article data-show="type" className="long">
+              <div className="hold">
+                <h3>
+                  <span>2本目以降は</span>
+                  <span>「78」と打つだけで、</span>
+                  <span>47.8秒に。</span>
+                </h3>
+                <p>
+                  距離、本数、セット、サークルはタップで選べます。タイムは、1本目が48.2秒なら、2本目には十の位の「4」が先に入り、小数点も自動で付きます。
+                </p>
+              </div>
             </article>
           </div>
         </section>

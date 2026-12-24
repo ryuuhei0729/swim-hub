@@ -2,14 +2,13 @@
  * 読んでいる見出しに合わせて、右の画面を差し替える（.app の2か所: 練習記録と、その他の機能）。画面の中身は screens.js。
  * .long の見出しは .hold が画面に留まり、その間のスクロール量 q（0..1）だけで右の画面が動く。戻せば巻き戻る。
  */
-import { attendance, calendar, chat, entries, goalOpen, menuPhoto, menuPick, phone, practiceFilter, raceFilter } from './screens.js';
+import { attendance, calendar, chat, entries, goalOpen, menuPick, phone, practiceFilter, raceFilter } from './screens.js';
 import { clamp, ramp, smooth } from './kit.js';
-import { drawTyping, timeForm } from './typing.js';
+import { drawInput, inputForm } from './typing.js';
 
 const SHOW = {
-  type: () => phone(timeForm()),
+  type: () => phone(inputForm()),
   pick: menuPick,
-  photo: menuPhoto,
   list: () => phone(practiceFilter(), 'back') + phone(raceFilter(), 'front'),
   goal: () => phone(goalOpen()),
   ai: chat,
@@ -20,7 +19,7 @@ const SHOW = {
 const FILTER = [['back', .06, .13], ['front', .30, .37]];
 /** goal は、カードを押す → 目標詳細が入る（--g）→ 中を下へ送る（--s。スマホだけ。下の途中目標が切れるため）。still は動きを減らす設定。途中の姿を見せず、行き着いた姿だけにする */
 const PLAY = {
-  type: drawTyping,
+  type: drawInput,
   list: (view, q, still) => FILTER.forEach(([d, tap, cut]) => { const c = view.querySelector(`.${d}`).classList; c.toggle('tap', !still && q > tap); c.toggle('cut', still || q > cut); }),
   goal: (view, q, still) => { const g = still ? Math.round(q) : smooth(ramp(q, .40, .56)); view.querySelector('.go2:last-of-type').classList.toggle('hit', !still && q > .30); const push = view.querySelector('.push').style; push.setProperty('--g', g.toFixed(4)); push.setProperty('--s', still ? 0 : smooth(ramp(q, .66, .88)).toFixed(4)); },
 };

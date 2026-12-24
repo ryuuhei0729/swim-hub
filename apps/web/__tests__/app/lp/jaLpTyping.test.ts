@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 日本語 LP の「練習記録の入力イメージ」(js/typing.js) で打つ数字。
- * 「「78」と打つだけで、47.8秒に」が、実際の入力欄 (quickTimeCell) と同じ動きになっていることを確かめる。
+ * メニュー（距離・本数・セット・サークル）を選んでからタイムを打つ順で、「「78」と打つだけで、47.8秒に」が、実際の入力欄 (quickTimeCell) と同じ動きになっていることを確かめる。
  */
 import {
   changeQuickTimeCell,
@@ -12,7 +12,7 @@ import {
 } from "@apps/shared/utils/quickTimeCell";
 import { describe, expect, it } from "vitest";
 
-import { CELLS, drawTyping, timeForm } from "@/app/[locale]/_components/lp/ja/js/typing.js";
+import { CELLS, drawInput, inputForm, TAPS } from "@/app/[locale]/_components/lp/ja/js/typing.js";
 
 describe("練習のタイム入力で打つ数字", () => {
   it("どのマスも、1キーごとの表示と確定した値が、実際の入力欄と同じ", () => {
@@ -40,9 +40,9 @@ describe("練習のタイム入力で打つ数字", () => {
 
   it("画面: 打つ前は未入力で始まり、打った分だけ平均と最速に入り、最後にキーボードが下がる", () => {
     const view = document.createElement("div");
-    view.innerHTML = timeForm();
+    view.innerHTML = inputForm();
     const at = (q: number, still = false) => {
-      drawTyping(view, q, still);
+      drawInput(view, q, still);
       return {
         cells: [...view.querySelectorAll(".tf label span")].map((e) => e.textContent),
         average: view.querySelector(".all")!.textContent,
@@ -67,5 +67,35 @@ describe("練習のタイム入力で打つ数字", () => {
     expect(at(1)).toEqual(done);
     // 動きを減らす設定では、はじめから打ち終わった姿
     expect(at(0, true)).toEqual(done);
+  });
+
+  it("画面: メニューを選び終えてから、選んだ本数とセット数のタイム入力が入り、その後に打ち始める", () => {
+    const view = document.createElement("div");
+    view.innerHTML = inputForm();
+    const at = (q: number) => {
+      drawInput(view, q, false);
+      const value = (key: string) => view.querySelector(`[data-v=${key}]`)!.textContent;
+      return {
+        menu: [
+          view.querySelector("[data-g=ds] .a")!.textContent,
+          value("reps"),
+          value("sets"),
+          value("sec"),
+        ],
+        opened: Number(view.querySelector<HTMLElement>(".push")!.style.getPropertyValue("--g")),
+      };
+    };
+    // 押す前は、アプリの初めの値
+    expect(at(0)).toEqual({ menu: ["100", "4", "1", "30"], opened: 0 });
+    const chosen = ["50", "3", "2", "40"];
+    const button = TAPS.at(-1)![0] as number;
+    expect(at(button + 0.01)).toEqual({ menu: chosen, opened: 0 });
+    expect(view.querySelector(".tbt")!.classList.contains("hit")).toBe(true);
+    expect(at(CELLS[0]!.from)).toEqual({ menu: chosen, opened: 1 });
+
+    const sets = [...view.querySelectorAll(".tf1")];
+    expect(sets.map((s) => s.querySelectorAll("label").length)).toEqual([3, 3]);
+    // 1つ戻せば、押す前に戻る
+    expect(at(0).menu).toEqual(["100", "4", "1", "30"]);
   });
 });
