@@ -39,7 +39,7 @@ vec3 floorC(vec2 q){
 vec3 room(vec3 P,vec3 r,float cl){
   vec3 c=mix(vec3(.012,.020,.032),vec3(.020,.034,.052),smoothstep(0.,.6,r.z));
   float k=(13.-P.z)/max(r.z,.02);vec2 q=P.xy+r.xy*k;                                                  // 天井の灯り
-  if(cl>0.&&q.y>-24.){float a=abs(mod(q.y+3.,6.)-3.),b=abs(mod(q.x,7.5)-3.75);c+=vec3(1.5,1.55,1.5)*(1.-smoothstep(.22,.55,a))*(1.-smoothstep(2.6,3.0,b))*smoothstep(-24.,-20.,q.y);}
+  if(cl>0.&&q.y>-24.){float a=abs(mod(q.y+3.,6.)-3.),b=abs(mod(q.x,7.5)-3.75);c+=vec3(.9,.93,.9)*(1.-smoothstep(.22,.55,a))*(1.-smoothstep(2.6,3.0,b))*smoothstep(-24.,-20.,q.y);}
   if(r.y<0.){float w=(-26.-P.y)/r.y,z=P.z+r.z*w,x=P.x+r.x*w;if(z<12.){float m=smoothstep(.05,.40,abs(fract(x/4.2)-.5)*4.2)*smoothstep(.5,1.6,z)*(1.-smoothstep(9.,11.5,z));c=mix(vec3(.012,.020,.032),mix(vec3(1.35,.74,.40),vec3(.13,.21,.38),smoothstep(1.,8.,z)),m);}}
   return c;
 }
@@ -94,8 +94,8 @@ void main(){
       float e=abs(v)-(.16+.33*max(u+.15,0.)),A=exp(-ju/5.5)*exp(-e*e*7.)*surf*wall*smoothstep(-.2,1.1,u)*(.25+.75*n(P.xy*vec2(1.6,2.4)+vec2(t*.3,0.)));g+=vec2(-.16,sign(v)*.42)*A*sin(e*13.+.6);
       g.x+=surf*.20*exp(-pow((u+.30)/.16,2.)-pow(v/.24,2.));g.x+=surf*.10*sin(u*2.6)*exp(-ju/5.)*exp(-v*v*1.6)*step(0.,u);
       float ruff=(D*1.5+A*.5)*wall;g+=(texture(wt,P.xy*1.15+vec2(t*.05,0.)).rg-.5)*ruff*.80+(texture(wt,P.xy*.52-vec2(0.,t*.04)).rg-.5)*wall*smoothstep(-1.,2.,u)*exp(-ju/22.)*.34*surf;
-      // 腕の入水: 左右交互
-      float arm=0.;for(int j=0;j<2;j++){float z=fract(q.y+float(j)*.5),sd=j==0?1.:-1.;vec2 m=vec2(u+.50-z*2.1,v-sd*(.30+z*.05));arm+=exp(-dot(m*vec2(1.,1.25),m)*(24.-z*17.))*exp(-z*3.4)*1.25;}arm*=surf*step(q.x,49.38);
+      // 腕の入水: 左右交互。しぶきは、腕が半周するあいだ（2.1m）に消える
+      float arm=0.;for(int j=0;j<2;j++){float z=min(fract(q.y+float(j)*.5)*2.,1.),sd=j==0?1.:-1.;vec2 m=vec2(u+.50-z*2.1,v-sd*(.30+z*.05));arm+=exp(-dot(m*vec2(1.,1.25),m)*(24.-z*17.))*exp(-z*3.4)*1.25;}arm*=surf*step(q.x,49.38);
       // 飛び込みと、タッチの瞬間のしぶき
       float dv=exp(-pow((P.x-3.8)/.9,2.)-pow(v/.5,2.))*smoothstep(2.,4.4,q.x)*(1.-smoothstep(6.,19.,q.x)),tc=exp(-pow((P.x-49.45)/.45,2.)-pow(v/.55,2.))*smoothstep(48.0,49.3,q.x)*(1.-q.z*.8);
       // 肩と腰のわきを流れる泡
@@ -115,7 +115,7 @@ void main(){
     vec3 rf=refract(rd,N,.75);float path=DEPTH/max(-rf.z,.05);vec2 Q=P.xy+rf.xy*path;vec3 fl;float zz=0.;
     float lit=.50+.50*exp(-pow((abs(Q.y)-9.)/4.2,2.));
     if(Q.y<-10.||Q.x<0.||Q.x>50.){float a=Q.y<-10.?(-10.-P.y)/rf.y:(Q.x<0.?-P.x:50.-P.x)/rf.x;path=a;zz=rf.z*a;vec2 W=vec2(Q.y<-10.?P.x+rf.x*a:P.y+rf.y*a,zz);fl=tile(W,vec2(px*2.));if(Q.y>=-10.){float ly=abs(mod(W.x+2.5,2.5)-1.25);fl=mix(fl,vec3(.010,.024,.048),(1.-smoothstep(.115,.135,ly)));}fl*=.42+cau(W*.8)*.7;}
-    else fl=floorC(Q)*(.47+cau(Q)*.5);
+    else fl=floorC(Q)*(.50+cau(Q)*.3);
     fl*=lit*vec3(.74,.98,1.04)*.90*shade;
     vec3 ab=exp(-(path+DEPTH*.6)*vec3(.60,.150,.085)),sc=vec3(.002,.028,.052)*(1.-exp(-path*.42))*(.5+lit);
     vec3 un=fl*ab+sc;
@@ -145,7 +145,7 @@ precision highp float;
 in vec4 a;uniform vec2 pp,res,pit;uniform float f;uniform vec3 ro;uniform vec4 sw[8];out float al;
 float h(float x){return fract(sin(x*91.345+a.y*47.853)*47453.5453);}
 void main(){
-  int i=int(a.x);vec4 q=sw[i];float ph=q.y+a.z,cy=floor(ph),ag=fract(ph)*1.02,r1=h(cy+1.),r2=h(cy*1.7+2.),r3=h(cy*2.3+3.),r4=h(cy*3.1+5.);bool kick=a.w>.5;
+  int i=int(a.x);vec4 q=sw[i];bool kick=a.w>.5;float ph=(kick?q.y*2.:q.y)+a.z,cy=floor(ph),ag=fract(ph)*(kick?1.02:2.04),r1=h(cy+1.),r2=h(cy*1.7+2.),r3=h(cy*2.3+3.),r4=h(cy*3.1+5.);
   float s0=q.x-ag*2.1,sd=a.z<.5?1.:-1.;vec3 b=kick?vec3(s0-1.9+(r1-.5)*.35,(r2-.5)*.34,.02):vec3(s0+.46+(r1-.5)*.30,sd*(.28+(r2-.5)*.20),.02);
   vec3 v=kick?vec3(.9+r1*.8,(r3-.5)*1.3,1.3+r4*2.6):vec3(1.2+r1*1.3,(r3-.5)*2.0,1.0+r4*2.6);vec3 W=b+v*ag+vec3(0.,0.,-4.9*ag*ag);W.y+=(3.5-a.x)*2.5;
   vec3 d=W-ro;float cz=dot(d,vec3(0.,-pit.x,-pit.y)),cyy=dot(d,vec3(0.,-pit.y,pit.x));vec2 S=pp+f*vec2(d.x,cyy)/cz;gl_Position=vec4(S/res*2.-1.,0.,1.);

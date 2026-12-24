@@ -8,8 +8,8 @@
  */
 import { clamp, lerp, ramp, smooth } from './kit.js';
 
-/** 1mあたりの腕の回転数（左右で1回） */
-export const RATE = .47;
+/** 1mあたりの腕の回転数（左右で1回）。スクロールで早送りになるので、実際の泳ぎ（.47 ほど）の半分にして、ゆったり見せる */
+export const RATE = .235;
 /** 関節の並び。[肩 ひじ 手首 指先]×左右、[腰 ひざ 足首 つま先]×左右、頭 */
 export const JOINTS = 17;
 const TAU = Math.PI * 2, UPPER = .29, FORE = .27, HAND = .18, THIGH = .42, SHIN = .42, FOOT = .20;
@@ -58,6 +58,6 @@ export function pose(out, o, { ph, swim, hold, rest, dive }) {
  * i 番目の人の腕の位相。s は進んだ距離、t は止まらない時計（秒）。
  * t に、進むにつれて小さくなる係数を掛けないこと。たまった分を一気に巻き戻して、脚が震える（泳ぎ終えた後は hold と rest で止める）
  */
-export const phase = (s, i, t) => s * RATE * (1 + ((i * 5) % 8 - 3.5) * .012) + i * .37 + t * .42;
+export const phase = (s, i, t) => s * RATE * (1 + ((i * 5) % 8 - 3.5) * .012) + i * .37 + t * .21;
 /** 飛び込みから浮き上がるまで */
 export const surface = (s) => ({ swim: smooth(ramp(s, 7, 9.5)), dive: .62 * (1 - smooth(ramp(s, 4.5, 9))) });
