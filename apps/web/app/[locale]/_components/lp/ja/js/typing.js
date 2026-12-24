@@ -1,18 +1,20 @@
 /**
  * 練習記録の入力イメージ。メニュー（距離・本数・セット・サークル）を選び、タイムを打つまでを、スクロール量 q に合わせて見せる。
  *
- * 画面は apps/mobile/screens/PracticeTabFormScreen.tsx（練習ログのタブ）と PracticeTimeFormScreen.tsx の寸法・色・文言を写したHTML。
+ * 画面は apps/mobile/screens/PracticeTabFormScreen.tsx（練習ログのタブ）と PracticeTimeFormScreen.tsx の寸法・色・文言を写したHTML（「テンプレートから作成」と、説明を開くアイコンは省いた）。
  * 「78 → 47.8」は packages/shared/utils/quickTimeCell.ts と同じ挙動（十の位が先に入り、小数点は自動で付く。2セット目の1本目も、直前の1本から引き継ぐ）。
  * アプリ側が変わったら、ここの menuForm() timeForm() と CELLS を合わせて直す。
  */
 import { chrome, clamp, keypad, ramp, seg, smooth } from './kit.js';
 
 const REPS = 3, SETS = 2, TIMES = [48.2, 47.8, 47.5, 47.6, 47.1, 46.8];
-/** メニューの入力 [押す q, 欄, 押した後の値]。押す前の値は、アプリの初めの値（100m・4本・1セット・1分30秒） */
-export const TAPS = [[.05, 'dist', '50'], [.11, 'reps', '3'], [.17, 'sets', '2'], [.23, 'sec', '40'], [.30, 'time', '']];
-const FIRST = { dist: '100', reps: '4', sets: '1', sec: '30' }, TAP = .035, PUSH = [.33, .40], KB_OUT = [.88, .93];
+/** メニューの入力 [押す q, 欄, 押した後の値]。押す前の値は、アプリの初めの値（タグなし・自由形・100m・4本・1セット・1分30秒） */
+export const TAPS = [[.02, 'tag', 'ゴールセット'], [.07, 'st', '平泳ぎ'], [.12, 'ds', '50'], [.17, 'reps', '3'], [.22, 'sets', '2'], [.27, 'sec', '40'], [.33, 'time', '']];
+const FIRST = { st: '自由形', ds: '100', reps: '4', sets: '1', sec: '30' }, TAP = .03, KB_OUT = [.92, .96];
+/** chosen はメニューを選び終えた q、push はタイム入力の画面が入る間 */
+export const INPUT = { chosen: .31, push: [.36, .43] };
 /** 打ち始める q と、1本にかける長さ。文言で説明している2本目だけ、ゆっくり見せる */
-const FROM = .42, LEN = [.07, .16, .06, .05, .05, .05];
+const FROM = .45, LEN = [.07, .17, .06, .05, .05, .05];
 let at = FROM;
 /** shown は、k 個目のキーまで打ったときの表示（「4」→「47.」→「47.8」） */
 export const CELLS = TIMES.map((v, j) => { const text = v.toFixed(1), c = { j, text, typed: j ? text.slice(1).replace('.', '') : text, shown: (k) => (j && k ? text.slice(0, k + 2) : text.slice(0, j ? 1 : k)), from: at, len: LEN[j] }; at += LEN[j]; return c; });
@@ -24,9 +26,9 @@ const clock = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" strok
 const menuForm = () => `<div class="sc mf"><div class="tabs green"><span>練習</span><span class="a">練習ログ</span></div><div class="bd">
     <div class="ts"><span class="a">メニュー 1<em>×</em></span><span class="add">＋ メニューを追加</span></div>
     <div class="pn">
-      <div class="fl"><small>タグ</small><span class="tag">ゴールセット<em>×</em></span></div>
-      <div class="fl"><small>種目 <q>*</q></small>${seg(['自由形', '平泳ぎ', '背泳ぎ', 'バタフライ'], '自由形', 'st')}${seg(['Swim', 'Pull', 'Kick'], 'Swim', 'ct')}</div>
-      <div class="fl"><small>距離(m) <q>*</q></small>${seg(['25', '50', '100', '200', 'その他'], FIRST.dist, 'ds')}</div>
+      <div class="fl"><small>タグ</small><span class="tag0" data-t="tag">＋ タグを追加</span><span class="tag">ゴールセット<em>×</em></span></div>
+      <div class="fl"><small>種目 <q>*</q></small>${seg(['自由形', '平泳ぎ', '背泳ぎ', 'バタフライ'], FIRST.st, 'st')}${seg(['Swim', 'Pull', 'Kick'], 'Swim', 'ct')}</div>
+      <div class="fl"><small>距離(m) <q>*</q></small>${seg(['25', '50', '100', '200', 'その他'], FIRST.ds, 'ds')}</div>
       <div class="rw">${step('本数', 'reps', FIRST.reps, -1, 1)}${step('セット数', 'sets', FIRST.sets, 1, 1)}</div>
       <div class="rw">${step('サークル(分)', 'min', '1', 0)}${step('サークル(秒)', 'sec', FIRST.sec, 1)}</div>
       <div class="fl"><small>タイム</small><span class="tbt" data-t="time">${clock}タイムを入力</span></div>
@@ -37,15 +39,15 @@ const timeForm = () => `<div class="sc top gy tf"><b>タイム入力</b><p>${SET
 /** メニューの入力に、タイム入力の画面を重ねる。右から入る（--g） */
 export const inputForm = () => `${menuForm()}<div class="push">${timeForm()}</div>`;
 
-/** still（動きを減らす設定）では、打ち終わった姿だけを見せる */
-export function drawInput(view, q, still) {
-  const p = still ? 1 : q, $ = (s) => view.querySelector(s), text = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+/** 返すのは、いま打っている1本と、その欄の表示 */
+export function drawInput(view, p) {
+  const $ = (s) => view.querySelector(s), text = (n, v) => { if (n.textContent !== v) n.textContent = v; };
   for (const [t, k, v] of TAPS) {
     const on = p >= t + TAP / 2, hit = p >= t && p < t + TAP;
-    if (k === 'dist') view.querySelectorAll('[data-g=ds] span').forEach((e) => e.classList.toggle('a', e.textContent === (on ? v : FIRST.dist)));
-    else { $(`[data-t=${k}]`).classList.toggle('hit', hit); if (v) text($(`[data-v=${k}]`), on ? v : FIRST[k]); }
+    if (FIRST[k] && k.length === 2) view.querySelectorAll(`[data-g=${k}] span`).forEach((e) => e.classList.toggle('a', e.textContent === (on ? v : FIRST[k])));
+    else { $(`[data-t=${k}]`).classList.toggle('hit', hit); if (k === 'tag') $('.mf').classList.toggle('tagged', on); else if (v) text($(`[data-v=${k}]`), on ? v : FIRST[k]); }
   }
-  $('.push').style.setProperty('--g', smooth(ramp(p, ...PUSH)).toFixed(4));
+  $('.push').style.setProperty('--g', smooth(ramp(p, ...INPUT.push)).toFixed(4));
 
   let n = -1; CELLS.forEach((c, i) => { if (p >= c.from) n = i; });
   const typing = n >= 0 && p < END, c = CELLS[Math.max(0, n)], r = n < 0 ? 0 : clamp((p - c.from) / c.len), u = ramp(r, .16, .62) * c.typed.length, fixed = r > .76;
@@ -60,4 +62,5 @@ export function drawInput(view, q, still) {
   view.querySelectorAll('.tav').forEach((e, s) => { const a = got.slice(s * REPS, (s + 1) * REPS); text(e, a.length ? `平均: ${mean(a)} (${a.length}本)` : '未入力'); });
   text($('.all'), got.length ? mean(got) : '未入力'); text($('.top1'), got.length ? Math.min(...got).toFixed(2) : '未入力');
   $('.kb').style.setProperty('--y', smooth(ramp(p, ...KB_OUT)).toFixed(3));
+  return { cell: n < 0 ? null : c, shown: n < 0 ? '' : fixed ? c.text : c.shown(Math.floor(u + .001)) };
 }

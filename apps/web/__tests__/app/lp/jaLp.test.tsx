@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JaLp from "@/app/[locale]/_components/lp/ja/JaLp";
 import {
   goalOpen,
-  menuSheet,
   practiceDetail,
   practiceList,
   raceDetail,
@@ -94,8 +93,8 @@ const parts = (root: HTMLElement) => ({
   water: [...root.querySelectorAll("canvas")].map((c) => c.parentElement!.classList.contains("live")),
 });
 const EXPECTED = {
-  screens: ["pick", "type", "list", "goal", "ai", "calendar", "team"],
-  threads: [3, 3, 1],
+  screens: ["list", "goal", "ai", "calendar", "team"],
+  threads: [3, 1, 3, 1],
   water: [true, true, true],
 };
 
@@ -281,13 +280,6 @@ describe("絞り込みと目標の画面の数字", () => {
     expect(card.querySelector("em")!.textContent).toBe(`(Best${(+goal - +best).toFixed(2)})`);
     expect(root.querySelectorAll(".fo1 p")).toHaveLength(3);
     expect(detail.querySelectorAll(".mi1")).toHaveLength(3);
-  });
-
-  it("練習メニューの紙で光る行が、アプリの一覧のいちばん上の記録と同じ", () => {
-    const main = dom(menuSheet()).querySelector(".main")!;
-    const logged = dom(practiceList()).querySelector(".mn span")!.textContent!;
-    expect(logged).toContain(main.querySelector("span")!.textContent!);
-    expect(logged).toContain(main.querySelector("em")!.textContent!);
   });
 });
 

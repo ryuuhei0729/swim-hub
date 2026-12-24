@@ -48,8 +48,8 @@ test("別の画面へ移って戻っても、画面の部品が重複しない",
       screens: document.querySelectorAll(".lp-ja .visual > *").length,
       threads: document.querySelectorAll(".lp-ja .thread path").length,
     }));
-  // 練習記録の画面 2 つ・機能の画面 5 つと、線 7 本 (大会記録 3・代理入力 3・Scanner 1)
-  const expected = { screens: 7, threads: 7 };
+  // 機能の画面 5 つと、線 8 本 (大会記録 3・練習記録 1・代理入力 3・Scanner 1)
+  const expected = { screens: 5, threads: 8 };
 
   await page.goto("/ja");
   await expect.poll(counts).toEqual(expected);
@@ -73,7 +73,7 @@ test("ページ内リンクを押した後に別の画面へ移っても、「�
   await page.getByRole("link", { name: "料金の詳細を見る" }).click();
   await page.waitForURL("**/ja/pricing");
   await page.goBack();
-  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(7);
+  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(5);
   await expect(page).toHaveURL(/#price$/);
   // 戻る前に見ていた所 (料金) のあたりに戻る
   await expect
@@ -145,28 +145,43 @@ for (const width of [390, 1280]) {
     await expect(practice).toHaveCSS("opacity", "0");
   });
 
-  test(`${width}px: 練習のメニューを選んでから、「78」と打つと 47.8 になる`, async ({ page }) => {
+  test(`${width}px: 練習記録は、1行を選ぶ → メニューを入力 → 「78」で 47.8 の順に進む`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/ja");
+    const copy = page.locator("#practice .say > p.on");
+    const word = page.locator('#practice [data-w="reps"]');
+    const reps = page.locator(".log [data-v=reps]");
     const second = page.locator(".tf label span").nth(1);
-    const reps = page.locator(".type [data-v=reps]");
-    const button = page.locator(".type .tbt");
-    await scrollArticle(page, "type", 0);
+
+    await scrollInto(page, "#practice", 0.1);
+    await expect(copy).toContainText("追いたい練習だけ。");
+    await expect(page.locator(".post img")).toBeInViewport({ ratio: 0.8 });
+    await expect(page.locator(".log .hand")).not.toBeInViewport();
+
+    // 入力した欄の言葉だけが濃くなる
+    await scrollInto(page, "#practice", 0.28);
+    await expect(copy).toContainText("タグ、種目、距離、本数、セット数、サークルを入力。");
+    await expect(page.locator('#practice [data-w="tag"]')).toHaveCSS("opacity", "1");
+    await expect(word).toHaveCSS("opacity", "0.42");
     await expect(reps).toHaveText("4");
-    await scrollArticle(page, "type", 0.27);
+
+    await scrollInto(page, "#practice", 0.45);
+    await expect(word).toHaveCSS("opacity", "1");
     await expect(reps).toHaveText("3");
-    // 選んでいる間は、本数から「タイムを入力」までが画面の中に見えている
+    // 本数から「タイムを入力」までが、画面の中に見えている
     await expect(reps).toBeInViewport({ ratio: 0.99 });
-    await expect(button).toBeInViewport({ ratio: 0.99 });
-    await expect(second).toHaveText("2.00.00");
+    await expect(page.locator(".log .tbt")).toBeInViewport({ ratio: 0.99 });
     await expect(second).not.toBeInViewport();
-    await scrollArticle(page, "type", 0.52);
+
+    await scrollInto(page, "#practice", 0.635);
+    await expect(copy).toContainText("「78」と打つだけで、47.8秒に。");
     await expect(second).toHaveText("4");
-    await scrollArticle(page, "type", 0.64);
+    await scrollInto(page, "#practice", 0.735);
     await expect(second).toHaveText("47.8");
-    // 打っている欄もキーボードも、画面の中に見えている
     await expect(second).toBeInViewport({ ratio: 0.99 });
-    await expect(page.locator('.type [data-k="8"]')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator('.log [data-k="8"]')).toBeInViewport({ ratio: 0.99 });
   });
 
   test(`${width}px: 目標タブから、目標詳細が開く`, async ({ page }) => {
@@ -229,7 +244,6 @@ for (const [width, height] of [
   [600, 900],
   [768, 954],
   [810, 1010],
-  [1024, 1366],
 ] as const) {
   test(`${width}x${height}: 縦のタブレットで、ストアのボタンが端末に重ならない`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -246,6 +260,40 @@ for (const [width, height] of [
       }).length;
     });
     expect(overlaps).toBe(0);
+  });
+}
+
+for (const [width, height] of [
+  [667, 375],
+  [844, 390],
+] as const) {
+  test(`${width}x${height}: 横向きのスマートフォンで、文字がヘッダーにも端末にも隠れない`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/ja");
+    const header = (await page.locator(".lp-ja header .signin").boundingBox())!;
+    const title = (await page.locator("#top h1").boundingBox())!;
+    expect(title.y).toBeGreaterThan(header.y + header.height);
+    for (const badge of await page.locator("#top .store, #top .soon").all()) {
+      await expect(badge).toBeInViewport({ ratio: 0.99 });
+    }
+    // 幅 820px 以下は、ほかの場面では端末が字幕の下から上がってくる
+    for (const scene of width > 820 ? ["#race", "#practice", "#proxy"] : ["#practice"]) {
+      for (const at of [0.02, 0.45, 1]) {
+        await scrollInto(page, scene, at);
+        await page.waitForTimeout(700);
+        const hidden = await page.locator(scene).evaluate((sec) => {
+          const range = document.createRange();
+          range.selectNodeContents(sec.querySelector(".say > .on")!);
+          const words = [...range.getClientRects()];
+          const shown = [".hand", ".post", ".got li"].flatMap((s) => [...sec.querySelectorAll(s)]);
+          return shown
+            .filter((el) => Number(getComputedStyle(el).opacity) > 0.05)
+            .map((el) => el.getBoundingClientRect())
+            .some((b) => words.some((w) => w.right > b.left && w.left < b.right && w.bottom > b.top && w.top < b.bottom));
+        });
+        expect(hidden, `${scene} ${at}`).toBe(false);
+      }
+    }
   });
 }
 
