@@ -39,7 +39,7 @@ vec3 floorC(vec2 q){
 vec3 room(vec3 P,vec3 r,float cl){
   vec3 c=mix(vec3(.012,.020,.032),vec3(.020,.034,.052),smoothstep(0.,.6,r.z));
   float k=(13.-P.z)/max(r.z,.02);vec2 q=P.xy+r.xy*k;                                                  // 天井の灯り
-  if(cl>0.&&q.y>-24.){float a=abs(mod(q.y+3.,6.)-3.),b=abs(mod(q.x,7.5)-3.75);c+=vec3(3.6,3.7,3.6)*(1.-smoothstep(.22,.55,a))*(1.-smoothstep(2.6,3.0,b))*smoothstep(-24.,-20.,q.y);}
+  if(cl>0.&&q.y>-24.){float a=abs(mod(q.y+3.,6.)-3.),b=abs(mod(q.x,7.5)-3.75);c+=vec3(1.5,1.55,1.5)*(1.-smoothstep(.22,.55,a))*(1.-smoothstep(2.6,3.0,b))*smoothstep(-24.,-20.,q.y);}
   if(r.y<0.){float w=(-26.-P.y)/r.y,z=P.z+r.z*w,x=P.x+r.x*w;if(z<12.){float m=smoothstep(.05,.40,abs(fract(x/4.2)-.5)*4.2)*smoothstep(.5,1.6,z)*(1.-smoothstep(9.,11.5,z));c=mix(vec3(.012,.020,.032),mix(vec3(1.35,.74,.40),vec3(.13,.21,.38),smoothstep(1.,8.,z)),m);}}
   return c;
 }
@@ -115,7 +115,7 @@ void main(){
     vec3 rf=refract(rd,N,.75);float path=DEPTH/max(-rf.z,.05);vec2 Q=P.xy+rf.xy*path;vec3 fl;float zz=0.;
     float lit=.50+.50*exp(-pow((abs(Q.y)-9.)/4.2,2.));
     if(Q.y<-10.||Q.x<0.||Q.x>50.){float a=Q.y<-10.?(-10.-P.y)/rf.y:(Q.x<0.?-P.x:50.-P.x)/rf.x;path=a;zz=rf.z*a;vec2 W=vec2(Q.y<-10.?P.x+rf.x*a:P.y+rf.y*a,zz);fl=tile(W,vec2(px*2.));if(Q.y>=-10.){float ly=abs(mod(W.x+2.5,2.5)-1.25);fl=mix(fl,vec3(.010,.024,.048),(1.-smoothstep(.115,.135,ly)));}fl*=.42+cau(W*.8)*.7;}
-    else fl=floorC(Q)*(.40+cau(Q)*1.0);
+    else fl=floorC(Q)*(.47+cau(Q)*.5);
     fl*=lit*vec3(.74,.98,1.04)*.90*shade;
     vec3 ab=exp(-(path+DEPTH*.6)*vec3(.60,.150,.085)),sc=vec3(.002,.028,.052)*(1.-exp(-path*.42))*(.5+lit);
     vec3 un=fl*ab+sc;
