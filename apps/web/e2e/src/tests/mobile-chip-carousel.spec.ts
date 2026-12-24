@@ -18,7 +18,7 @@
  * PM 実測 (CI run 35431243958): `Running 113 tests → 69 skipped / 44 passed`。
  * e2e spec 21 ファイル中 16 ファイルが同じガードを持ち、CI で実際に走っているのは
  * ガード無しの 5 ファイル (billing-e2e-manual / i18n-unauthenticated /
- * keyboard-scroll / lp-responsive / lp-responsive-w01-w02) だけ。
+ * keyboard-scroll と、後に lp.spec.ts へまとめた LP の 2 本) だけ。
  *
  * → **このファイルの結果は「ローカルでの手動実行」でのみ有効**。
  *   「CI が緑だから検証済み」と読むな。ガードの一斉解除は本スプリントのスコープ外

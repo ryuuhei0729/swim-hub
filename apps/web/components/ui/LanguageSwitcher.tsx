@@ -3,18 +3,8 @@
 import { CheckIcon, ChevronDownIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { stripLocale } from "@/i18n/routing";
-
-// メニューに表示する言語はネイティブ表記。code は routing.locales と一致させる。
-const LOCALES = [
-  { code: "ja", label: "日本語" },
-  { code: "en", label: "English" },
-  { code: "zh", label: "简体中文" },
-  { code: "ko", label: "한국어" },
-  { code: "de", label: "Deutsch" },
-] as const;
-
-type Locale = (typeof LOCALES)[number]["code"];
+import { LOCALE_LABELS } from "@/i18n/localeLabels";
+import { stripLocale, type Locale } from "@/i18n/routing";
 
 export default function LanguageSwitcher() {
   const currentLocale = useLocale() as Locale;
@@ -84,7 +74,7 @@ export default function LanguageSwitcher() {
           aria-label={t("aria.switchLanguage")}
           className="absolute right-0 mt-2 w-40 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 py-1 z-50 focus:outline-none"
         >
-          {LOCALES.map(({ code, label }) => {
+          {LOCALE_LABELS.map(({ code, label }) => {
             const isCurrent = code === currentLocale;
             return (
               <button

@@ -63,9 +63,9 @@ export default [
     },
   },
   {
-    // 日本語 LP の動き。静的サイトとして作られた js をそのまま移したもので、書き方は元に合わせる
+    // LP の動き。静的サイトとして作られた js をそのまま移したもので、書き方は元に合わせる
     // (使っていない分割代入の名前と、画面の文言に入る全角スペースが引っかかる)
-    files: ["app/[[]locale[]]/_components/lp/ja/js/*.js"],
+    files: ["app/[[]locale[]]/_components/lp/js/*.js"],
     rules: {
       "@typescript-eslint/no-unused-vars": "off",
       "no-irregular-whitespace": "off",
