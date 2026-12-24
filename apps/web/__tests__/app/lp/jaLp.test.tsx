@@ -94,7 +94,7 @@ const parts = (root: HTMLElement) => ({
   water: [...root.querySelectorAll("canvas")].map((c) => c.parentElement!.classList.contains("live")),
 });
 const EXPECTED = {
-  screens: ["type", "pick", "photo", "list", "goal", "ai", "calendar", "team"],
+  screens: ["pick", "type", "list", "goal", "ai", "calendar", "team"],
   threads: [3, 3, 1],
   water: [true, true, true],
 };
@@ -181,9 +181,12 @@ describe("スクロールで動く画面（絞り込み・目標）", () => {
   /** [練習, 大会] が絞り込み済みか */
   const filtered = (root: HTMLElement) =>
     [".list .back", ".list .front"].map((s) => root.querySelector(s)!.classList.contains("cut"));
+  /** 目標詳細の中を、下の途中目標までどれだけ送ったか（0..1） */
+  const scrolled = (root: HTMLElement) =>
+    Number(root.querySelector<HTMLElement>(".goal .push")!.style.getPropertyValue("--s"));
   /** 目標詳細がどこまで入ったか（0..1） */
   const opened = (root: HTMLElement) =>
-    Number(root.querySelector<HTMLElement>(".push")!.style.getPropertyValue("--g"));
+    Number(root.querySelector<HTMLElement>(".goal .push")!.style.getPropertyValue("--g"));
 
   it("絞り込む前の一覧から始まり、練習 → 大会の順に絞り込み、戻すと元に戻る", async () => {
     at(0);
@@ -214,7 +217,10 @@ describe("スクロールで動く画面（絞り込み・目標）", () => {
     expect(card.classList.contains("hit")).toBe(true);
     expect(opened(container)).toBe(0);
     await move(0.6);
-    expect(opened(container)).toBe(1);
+    expect([opened(container), scrolled(container)]).toEqual([1, 0]);
+    // 開き終わってから、中を下へ送る
+    await move(0.9);
+    expect([opened(container), scrolled(container)]).toEqual([1, 1]);
   });
 
   it("動きを減らす設定では、はじめから絞り込んだ一覧を見せ、目標詳細も途中の姿を見せない", async () => {
@@ -226,9 +232,10 @@ describe("スクロールで動く画面（絞り込み・目標）", () => {
     const { container } = render(ui);
     expect(filtered(container)).toEqual([true, true]);
     await move(0.45);
+    expect(container.querySelector(".list .tap, .goal .go2.hit")).toBeNull();
     expect(opened(container)).toBe(0);
-    await move(0.55);
-    expect(opened(container)).toBe(1);
+    await move(0.9);
+    expect([opened(container), scrolled(container)]).toEqual([1, 0]);
   });
 });
 
