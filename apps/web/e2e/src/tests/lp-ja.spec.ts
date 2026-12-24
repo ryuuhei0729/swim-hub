@@ -122,6 +122,32 @@ const scrollArticle = (page: Page, show: string, at: number) =>
     [show, at] as const,
   );
 
+for (const [width, height] of [
+  [768, 954],
+  [810, 1010],
+] as const) {
+  test(`${width}x${height}: 縦のタブレットでも、打つキーと「タイムを入力」が画面に入る`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/ja");
+    await scrollInto(page, "#practice", 0.45);
+    await expect(page.locator(".log .tbt")).toBeInViewport({ ratio: 0.99 });
+    await scrollInto(page, "#practice", 0.735);
+    await expect(page.locator('.log [data-k="8"]')).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
+test("動きを減らす設定では、練習記録を3つの行き着いた姿だけで見せる", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/ja");
+  const second = page.locator(".tf label span").nth(1);
+  await scrollInto(page, "#practice", 0.45);
+  await expect(page.locator(".log [data-v=sec]")).toHaveText("40");
+  await expect(page.locator(".log .hit")).toHaveCount(0);
+  await expect(second).toHaveText("2.00.00");
+  await scrollInto(page, "#practice", 0.9);
+  await expect(second).toHaveText("47.8");
+});
+
 for (const width of [390, 1280]) {
   test(`${width}px: 進むと一覧が絞り込まれ、見る余裕を残し、戻すと元に戻る`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -182,6 +208,10 @@ for (const width of [390, 1280]) {
     await expect(second).toHaveText("47.8");
     await expect(second).toBeInViewport({ ratio: 0.99 });
     await expect(page.locator('.log [data-k="8"]')).toBeInViewport({ ratio: 0.99 });
+    // 大きな数字は、最後まで文言と同じ 47.8 のまま
+    await scrollInto(page, "#practice", 1);
+    await expect(page.locator(".tf label span").last()).toHaveText("46.8");
+    await expect(page.locator(".adt p")).toHaveText("47.8");
   });
 
   test(`${width}px: 目標タブから、目標詳細が開く`, async ({ page }) => {
@@ -264,6 +294,28 @@ for (const [width, height] of [
 }
 
 for (const [width, height] of [
+  [1280, 600],
+  [1366, 650],
+  [1536, 730],
+  [960, 490],
+] as const) {
+  test(`${width}x${height}: 背の低い PC で、代理入力の説明が端末にもカードにも隠れない`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/ja");
+    await scrollInto(page, "#proxy", 1);
+    await page.waitForTimeout(800);
+    const gap = await page.locator("#proxy").evaluate((sec) => {
+      const range = document.createRange();
+      range.selectNodeContents(sec.querySelector(".say > .on")!);
+      const bottom = Math.max(...[...range.getClientRects()].map((r) => r.bottom));
+      const tops = [...sec.querySelectorAll(".hand, .got li")].map((el) => el.getBoundingClientRect().top);
+      return Math.min(...tops) - bottom;
+    });
+    expect(gap).toBeGreaterThan(0);
+  });
+}
+
+for (const [width, height] of [
   [667, 375],
   [844, 390],
 ] as const) {
@@ -276,8 +328,7 @@ for (const [width, height] of [
     for (const badge of await page.locator("#top .store, #top .soon").all()) {
       await expect(badge).toBeInViewport({ ratio: 0.99 });
     }
-    // 幅 820px 以下は、ほかの場面では端末が字幕の下から上がってくる
-    for (const scene of width > 820 ? ["#race", "#practice", "#proxy"] : ["#practice"]) {
+    for (const scene of ["#race", "#practice", "#proxy"]) {
       for (const at of [0.02, 0.45, 1]) {
         await scrollInto(page, scene, at);
         await page.waitForTimeout(700);

@@ -380,23 +380,28 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 26px;margin:22px 0 0}footer a{tex
 /* PC の並びのまま幅が狭い窓: はじめの場面の説明が、端末に重ならない幅で折り返す */
 @media (min-width:821px) and (max-width:1023px) and (min-aspect-ratio:9/10){.intro .lead{max-width:34vw}}
 /* 縦のタブレット: 見出しが大きくなる分、端末を下げて、ストアのボタンと Coming soon に重ねない */
-@media (min-width:600px) and (max-width:820px),(min-width:600px) and (max-aspect-ratio:9/10){.intro{--t0:max(47svh,555px)}.log{--h0:clamp(248px,33vw,380px)}.post{top:clamp(262px,34vw,400px)}}
+@media (min-width:600px) and (max-width:820px),(min-width:600px) and (max-aspect-ratio:9/10){.intro{--t0:max(47svh,555px)}.log{--h0:clamp(248px,33vw,380px)}.log .hand{--w0:max(46vw,min(74vw,(100svh - var(--h0) - 14px)/2.12))}.post{top:clamp(262px,34vw,400px)}}
 /* 幅 390px 未満: ログインと無料ではじめるを1行に収める */
 @media (max-width:389px){.kinds{font-size:13px}.kinds div{gap:.4em}.bar .logo span{display:none}}
+/* 背の低い PC: 代理入力の説明を、端末とカードに重ねない */
+@media (max-height:760px) and (min-width:821px) and (min-aspect-ratio:9/10){.relay{--ht:64.8%}.relay .hand{width:31svh;padding:calc(31svh*.024)}}
+@media (max-height:640px) and (min-width:821px) and (min-aspect-ratio:9/10){.relay .say{padding-top:60px}.relay .hand{width:30svh;padding:calc(30svh*.024)}}
+@media (max-height:560px) and (min-width:821px) and (min-aspect-ratio:9/10){.relay .got{top:65%;zoom:.72}}
 /* スマートフォンの横向き: ヘッダーの下に、見出しからストアのボタンまで入れる */
 @media (max-height:480px) and (min-aspect-ratio:9/10){
   .bar{padding-block:8px}.intro .say>div,.intro .say>.on{top:58%}.intro .say h1,.intro .say h2{font-size:23px;line-height:1.4}.intro .lead{margin-top:.5em;font-size:12.5px;line-height:1.6}
   .intro .cta{margin-top:10px;gap:8px}.intro .big{font-size:14px;padding:6px 0;min-width:130px}.intro .store img{height:34px}.intro .soon{--h:34px;gap:4px}
-  .scene:not(.intro):not(.log) .say{padding-top:50px}.scene:not(.intro):not(.log) .say h2{font-size:12px;line-height:1.3}.scene:not(.intro):not(.log) .say>p{font-size:17px;line-height:1.4;padding-block:2px}.scene:not(.intro):not(.log) .say small{font-size:11.5px;margin-top:.1em;line-height:1.4}
+  .scene:not(.intro):not(.log) .say{padding-top:56px}.scene:not(.intro):not(.log) .say h2{font-size:12px;line-height:1.3}.scene:not(.intro):not(.log) .say>p{font-size:17px;line-height:1.4;padding-block:2px}.scene:not(.intro):not(.log) .say small{font-size:11.5px;margin-top:.1em;line-height:1.4}
   .hold{padding-top:52px}.features h2{margin-bottom:.4em}.features h3{font-size:21px;line-height:1.45;margin-bottom:.3em}.features p{font-size:13px;line-height:1.7}.kinds{margin-top:.5em;font-size:12px}.kinds div{padding:.25em 0}
 }
 /* その中で幅 820px 以下。ほかの場面は下に画面が来る並びのままで、練習記録だけ横に並べる */
 @media (max-height:480px) and (max-width:820px) and (min-aspect-ratio:9/10){.intro .say>div,.intro .say>.on{top:58px}.hold{padding-top:12px}
+  .race .hand,.relay .hand{margin-top:28px}.race .got,.relay .got{top:64%;zoom:.75}
   .log .say{inset:0 auto 0 20px;width:46vw}.log .say h2{left:0;top:60px}.scene.log .say>p{left:0;right:0;top:82px;font-size:19px}
   .log .hand{--w0:36svh;top:57%;left:78%;transform:translate(-50%,calc(-50% + (1 - var(--r))*110svh))}.post{top:58%;left:76%;width:min(80svh,46vw);opacity:calc(1 - var(--r)*1.4);transform:translate(-50%,-50%)}}
 @media (max-height:480px) and (min-width:821px){
-  .race,.relay{--ht:calc(50% + 52px)}.race .hand,.relay .hand{width:30svh;padding:calc(30svh*.024)}.relay .clip{--ch:60svh;top:calc(50% + 52px)}
-  .got,.race .got{top:calc(50% + 56px);zoom:.6}.scan .table,.scan .hand{margin-top:22px}
+  .race,.relay{--ht:calc(50% + 57px)}.race .hand,.relay .hand{width:30svh;padding:calc(30svh*.024)}.relay .clip{--ch:60svh;top:calc(50% + 52px)}
+  .got,.race .got,.relay .got{top:calc(50% + 62px);zoom:.58}.scan .table,.scan .hand{margin-top:22px}
 }
 /* 背の低いスマートフォン */
 @media (max-width:820px) and (max-height:720px) and (orientation:portrait){
