@@ -1,15 +1,19 @@
 /**
  * クロールの骨格。泳いだ距離と腕の位相から、関節の位置を返す（体の肉付けと色は pool.js）。
  *   腕: 入水 → 伸び → キャッチ → かき → フィニッシュ → ひじを立てたリカバリー。左右は半周ずれる
- *   体: 息つぎをする側へローリング。脚: 1かき（左右）につき6回のキック
+ *   体: 息つぎをする側へローリング。脚: 腕とは別の速さのキック
  * 飛び込みの後は、浮き上がるまで腕を伸ばしてドルフィンキック。タッチした後は、壁につかまって脚を沈める。
  *
  *   座標はメートル。頭の中心が x=0・y=0 で、進む向きが x の正、z は水面が0。
  */
 import { clamp, lerp, ramp, smooth } from './kit.js';
 
-/** 1mあたりの腕の回転数（左右で1回）。スクロールで早送りになるので、実際の泳ぎ（.47 ほど）の半分にして、ゆったり見せる */
-export const RATE = .235;
+/** 腕の回転を、実際の泳ぎの何分の1にするか。スクロールで早送りになるので、ゆったり見せる */
+export const SLOW = 4;
+/** 1mあたりの腕の回転数（左右で1回）。実際の泳ぎは .47 ほど */
+export const RATE = .47 / SLOW;
+/** 腕が1周するあいだのキックの数（片脚）。実際は3回。腕ほど遅くすると脚が止まって見えるので、半分の速さにとどめる */
+export const KICKS = 3 * SLOW / 2;
 /** 関節の並び。[肩 ひじ 手首 指先]×左右、[腰 ひざ 足首 つま先]×左右、頭 */
 export const JOINTS = 17;
 const TAU = Math.PI * 2, UPPER = .29, FORE = .27, HAND = .18, THIGH = .42, SHIN = .42, FOOT = .20;
@@ -48,7 +52,7 @@ export function pose(out, o, { ph, swim, hold, rest, dive }) {
     const [e, wr] = elbow(sh, w, hint); put(j * 4, sh); put(j * 4 + 1, e); put(j * 4 + 2, wr); put(j * 4 + 3, add(wr, unit(h), HAND));
 
     // 脚。ひざが先に下り、足先がしなって追いかける。水中では両脚をそろえる
-    const a = TAU * 3 * ph + j * Math.PI * swim, amp = lerp(.20, .15, swim) * (1 - rest * .75), hip = turn([-.98, .082 * side, -.095], roll * .55, -.09);
+    const a = TAU * KICKS * ph + j * Math.PI * swim, amp = lerp(.20, .15, swim) * (1 - rest * .75), hip = turn([-.98, .082 * side, -.095], roll * .55, -.09);
     const kn = [hip[0] - THIGH, lerp(hip[1], .075 * side, .5), hip[2] - .015 - amp * .55 * Math.sin(a + 1.1)], an = [kn[0] - SHIN, .070 * side, hip[2] + .035 - amp * Math.sin(a)], to = [an[0] - FOOT, .055 * side, an[2] - .045 * live - amp * .45 * Math.sin(a - .9)];
     [hip, kn, an, to].forEach((p, i) => put(8 + j * 4 + i, sink(p)));
   }
@@ -58,6 +62,6 @@ export function pose(out, o, { ph, swim, hold, rest, dive }) {
  * i 番目の人の腕の位相。s は進んだ距離、t は止まらない時計（秒）。
  * t に、進むにつれて小さくなる係数を掛けないこと。たまった分を一気に巻き戻して、脚が震える（泳ぎ終えた後は hold と rest で止める）
  */
-export const phase = (s, i, t) => s * RATE * (1 + ((i * 5) % 8 - 3.5) * .012) + i * .37 + t * .21;
+export const phase = (s, i, t) => s * RATE * (1 + ((i * 5) % 8 - 3.5) * .012) + i * .37 + t * .42 / SLOW;
 /** 飛び込みから浮き上がるまで */
 export const surface = (s) => ({ swim: smooth(ramp(s, 7, 9.5)), dive: .62 * (1 - smooth(ramp(s, 4.5, 9))) });
