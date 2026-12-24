@@ -1,25 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LP_COPY } from "../../../app/[locale]/_components/lp/copy";
 import type { LpLocale } from "../../../app/[locale]/_components/lp/copy";
+import { disableWebGl } from "../utils/disableWebGl";
 
 /**
  * LP (_components/lp)。動きは全言語で同じコードなので日本語で見て、
  * 文の長さで変わる配置 (重なり・はみ出し) は5言語で見る。
  *
- * WebGL の描画そのものは見ないので、使えない端末と同じ静止画の表示で走らせる。
- * GPU の無い CI では描画を CPU が肩代わりし、クリックが 5 秒の上限を超えることがある。
+ * WebGL の描画そのものは見ないので、使えない端末と同じ静止画の表示で走らせる (disableWebGl)。
  */
 // 5言語 × 画面の大きさで件数が多く、互いに独立なので並列に走らせる
 test.describe.configure({ mode: "parallel" });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
-      return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...rest]);
-    } as typeof original;
-  });
-});
+test.beforeEach(({ page }) => disableWebGl(page));
 
 const LOCALES = Object.keys(LP_COPY) as LpLocale[];
 

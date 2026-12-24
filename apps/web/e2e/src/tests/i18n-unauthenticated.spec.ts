@@ -18,6 +18,10 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { disableWebGl } from "../utils/disableWebGl";
+
+// LP を開くテストがあるので、水面の描画を止める
+test.beforeEach(({ page }) => disableWebGl(page));
 
 // ---------------------------------------------------------------------------
 // ヘルパー
