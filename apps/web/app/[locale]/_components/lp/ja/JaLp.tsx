@@ -83,6 +83,7 @@ export default function JaLp() {
                 </h2>
                 <p className="lead">
                   <span>距離、本数、サークル、種目、タグ。</span>
+                  <br />
                   <span>最速や平均は自動で計算します。</span>
                 </p>
               </div>
@@ -93,6 +94,7 @@ export default function JaLp() {
                 </h2>
                 <p className="lead">
                   <span>種目、水路、途中タイム。</span>
+                  <br />
                   <span>ラップタイムやベストとの差も</span>
                   <span>自動で計算します。</span>
                 </p>
@@ -147,13 +149,26 @@ export default function JaLp() {
           </div>
         </section>
 
-        {/* 3. 練習の記録のすすめ（js/product.js、画面は js/screens.js） */}
+        {/* 3. 練習記録（js/product.js、画面は js/typing.js と js/screens.js）。
+            .long は長い見出し。.hold を留めている間のスクロールで、右の画面が動く */}
         <section id="practice" className="app" aria-labelledby="practice-h">
           <div className="stage" aria-hidden="true" />
           <div className="visual" aria-hidden="true" />
           <div className="features">
+            <article data-show="type" className="long">
+              <div className="hold">
+                <h2 id="practice-h">練習記録の入力イメージ</h2>
+                <h3>
+                  <span>2本目以降は</span>
+                  <span>「78」と打つだけで、</span>
+                  <span>47.8秒に。</span>
+                </h3>
+                <p>
+                  1本目に48.2秒と入れると、2本目には十の位の「4」が先に入っています。あとは「78」と打つだけ。小数点も自動で付きます。
+                </p>
+              </div>
+            </article>
             <article data-show="pick">
-              <h2 id="practice-h">練習記録</h2>
               <h3>
                 記録するのは、
                 <wbr />
@@ -185,12 +200,6 @@ export default function JaLp() {
                 コーチやマネージャーが
                 <wbr />
                 代理で記録を入力。
-              </p>
-              <p>
-                2本目以降は「78」と打つだけで、
-                <wbr />
-                47.8秒に。
-                <small>直前のタイム（48.2秒）の十の位を引き継ぎます。</small>
               </p>
               <p>まとめて、ひとつの保存で。</p>
               <p>
@@ -271,7 +280,6 @@ export default function JaLp() {
           <div className="stage" aria-hidden="true" />
           <div className="visual" aria-hidden="true" />
           <div className="features">
-            {/* .long は長い見出し。.hold を留めている間のスクロールで、右の画面が動く */}
             <article data-show="list" className="long">
               <div className="hold">
                 <h2 id="more-h">その他の機能</h2>

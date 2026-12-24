@@ -48,8 +48,8 @@ test("別の画面へ移って戻っても、画面の部品が重複しない",
       screens: document.querySelectorAll(".lp-ja .visual > *").length,
       threads: document.querySelectorAll(".lp-ja .thread path").length,
     }));
-  // 練習記録の画面 2 つ・機能の画面 5 つと、線 8 本 (大会記録 3・代理入力 4・Scanner 1)
-  const expected = { screens: 7, threads: 8 };
+  // 練習記録の画面 3 つ・機能の画面 5 つと、線 7 本 (大会記録 3・代理入力 3・Scanner 1)
+  const expected = { screens: 8, threads: 7 };
 
   await page.goto("/ja");
   await expect.poll(counts).toEqual(expected);
@@ -73,7 +73,7 @@ test("ページ内リンクを押した後に別の画面へ移っても、「�
   await page.getByRole("link", { name: "料金の詳細を見る" }).click();
   await page.waitForURL("**/ja/pricing");
   await page.goBack();
-  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(7);
+  await expect(page.locator(".lp-ja .visual > *")).toHaveCount(8);
   await expect(page).toHaveURL(/#price$/);
   // 戻る前に見ていた所 (料金) のあたりに戻る
   await expect
@@ -145,6 +145,21 @@ for (const width of [390, 1280]) {
     await expect(practice).toHaveCSS("opacity", "0");
   });
 
+  test(`${width}px: 練習のタイム入力で、「78」と打つと 47.8 になる`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/ja");
+    const second = page.locator(".tf label span").nth(1);
+    await scrollArticle(page, "type", 0.1);
+    await expect(second).toHaveText("2.00.00");
+    await scrollArticle(page, "type", 0.2);
+    await expect(second).toHaveText("4");
+    await scrollArticle(page, "type", 0.42);
+    await expect(second).toHaveText("47.8");
+    // 打っている欄もキーボードも、画面の中に見えている
+    await expect(second).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator('.type [data-k="8"]')).toBeInViewport({ ratio: 0.99 });
+  });
+
   test(`${width}px: 目標タブから、目標詳細が開く`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/ja");
@@ -175,6 +190,31 @@ test("はじめの場面を進むと、一覧の行を押した後の詳細が�
   await scrollInto(page, "#top", 1);
   await expect(race).toHaveCSS("opacity", "1");
 });
+
+for (const width of [830, 900, 1024, 1280, 1728]) {
+  test(`${width}px: はじめの場面の文字が、端末に重ならない`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/ja");
+    /** 出ている文字の右端から、いちばん左の端末までの間 (px) */
+    const gap = () =>
+      page.evaluate(() => {
+        const range = document.createRange();
+        const rights = [...document.querySelectorAll("#top .say > .on span")].flatMap((el) => {
+          range.selectNodeContents(el);
+          return [...range.getClientRects()].map((r) => r.right);
+        });
+        const lefts = [...document.querySelectorAll("#top .dev")].map((el) => el.getBoundingClientRect().left);
+        return Math.min(...lefts) - Math.max(...rights);
+      });
+    for (const [i, at] of [0, 0.5, 1].entries()) {
+      await scrollInto(page, "#top", at);
+      await expect(page.locator("#top .say > div").nth(i)).toHaveClass(/\bon\b/);
+      // 端末は少し遅れて動き終わる
+      await page.waitForTimeout(800);
+      expect(await gap(), `場面 ${i + 1}`).toBeGreaterThan(8);
+    }
+  });
+}
 
 test("ストップウォッチは、スクロールで進み、泳ぎ終わりの 26.91 で止まる", async ({ page }) => {
   await page.goto("/ja");
