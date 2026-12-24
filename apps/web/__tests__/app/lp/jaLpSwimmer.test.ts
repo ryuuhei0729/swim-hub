@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { JOINTS, phase, pose, surface } from "@/app/[locale]/_components/lp/ja/js/swimmer.js";
+import { JOINTS, KICKS, phase, pose, surface } from "@/app/[locale]/_components/lp/ja/js/swimmer.js";
 
 type Point = [number, number, number];
 const SWIM = { swim: 1, hold: 0, rest: 0, dive: 0 };
@@ -47,14 +47,14 @@ describe("泳ぐ人の骨格", () => {
     before.forEach((p, i) => expect(distance(p, after[i]!)).toBeLessThan(0.01));
   });
 
-  it("脚は、腕が1周するあいだに左右3回ずつ蹴り、左右が入れ違う", () => {
+  it("脚は、腕が1周するあいだに左右 KICKS 回ずつ蹴り、左右が入れ違う", () => {
     const toe = (k: number) => PHASES.map((ph) => joints({ ph })[k]![2]);
     const downs = (z: number[]) => {
       const mean = z.reduce((a, b) => a + b) / z.length;
       return z.filter((v, i) => v < mean && z.at(i - 1)! >= mean).length;
     };
-    expect(downs(toe(11))).toBe(3);
-    expect(downs(toe(15))).toBe(3);
+    expect(downs(toe(11))).toBe(KICKS);
+    expect(downs(toe(15))).toBe(KICKS);
     const [right, left] = [toe(11), toe(15)];
     const [r0, l0] = [right, left].map((z) => z.reduce((a, b) => a + b) / z.length);
     expect(right.reduce((sum, z, i) => sum + (z - r0!) * (left[i]! - l0!), 0)).toBeLessThan(0);

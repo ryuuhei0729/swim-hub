@@ -1,5 +1,5 @@
 import { release, waterTexture } from './surface.js';
-import { JOINTS, phase, pose, surface } from './swimmer.js';
+import { JOINTS, KICKS, SLOW, phase, pose, surface } from './swimmer.js';
 import { ramp, smooth } from './kit.js';
 /**
  * レース中の50mプール。スタンドから望遠で狙った画を、水面（surface.js）と同じ光の計算で描く。
@@ -10,6 +10,8 @@ import { ramp, smooth } from './kit.js';
  *   座標はメートル。x: 0（スタート側の壁）〜50、y: 真ん中が0で手前が正、z: 水面が0。nレーンの中心は laneY(n)。
  */
 export const laneY = (n) => (4.5 - n) * 2.5;
+/** シェーダーに書き込む小数 */
+const fl = (x) => x.toFixed(3);
 const VS = `#version 300 es
 in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const FS = `#version 300 es
@@ -89,13 +91,13 @@ void main(){
       float w=.24+.055*ju,core=exp(-pow(v/w,2.)),live=step(0.,u)*smoothstep(0.,.35,u)*mix(.10,1.,up);
       float bk=max(u-2.2,0.),D=mix(.30,1.,smoothstep(1.35,2.15,u))*core*live*((.34+.34*n(vec2(P.x*2.7+q.x*.6+t*.5,v*4.)))*(1.-step(2.2,u))+step(2.2,u)*(exp(-bk/1.7)*.62+exp(-bk/7.)*.20));bub=(D*1.1+core*live*exp(-ju/13.)*.30);
       // 足もとの蹴り上げ
-      float kick=exp(-pow((u-1.95)/.40,2.)-pow(v/.25,2.))*surf*(.75+.35*sin(q.y*18.85))*step(q.x,49.38);
+      float kick=exp(-pow((u-1.95)/.40,2.)-pow(v/.25,2.))*surf*(.75+.35*sin(q.y*${fl(KICKS * Math.PI * 2)}))*step(q.x,49.38);
       // 頭が押し分ける波と、両わきへ広がる波
       float e=abs(v)-(.16+.33*max(u+.15,0.)),A=exp(-ju/5.5)*exp(-e*e*7.)*surf*wall*smoothstep(-.2,1.1,u)*(.25+.75*n(P.xy*vec2(1.6,2.4)+vec2(t*.3,0.)));g+=vec2(-.16,sign(v)*.42)*A*sin(e*13.+.6);
       g.x+=surf*.20*exp(-pow((u+.30)/.16,2.)-pow(v/.24,2.));g.x+=surf*.10*sin(u*2.6)*exp(-ju/5.)*exp(-v*v*1.6)*step(0.,u);
       float ruff=(D*1.5+A*.5)*wall;g+=(texture(wt,P.xy*1.15+vec2(t*.05,0.)).rg-.5)*ruff*.80+(texture(wt,P.xy*.52-vec2(0.,t*.04)).rg-.5)*wall*smoothstep(-1.,2.,u)*exp(-ju/22.)*.34*surf;
-      // 腕の入水: 左右交互。しぶきは、腕が半周するあいだ（2.1m）に消える
-      float arm=0.;for(int j=0;j<2;j++){float z=min(fract(q.y+float(j)*.5)*2.,1.),sd=j==0?1.:-1.;vec2 m=vec2(u+.50-z*2.1,v-sd*(.30+z*.05));arm+=exp(-dot(m*vec2(1.,1.25),m)*(24.-z*17.))*exp(-z*3.4)*1.25;}arm*=surf*step(q.x,49.38);
+      // 腕の入水: 左右交互。しぶきは、2.1m 進むあいだに消える
+      float arm=0.;for(int j=0;j<2;j++){float z=min(fract(q.y+float(j)*.5)*${fl(SLOW)},1.),sd=j==0?1.:-1.;vec2 m=vec2(u+.50-z*2.1,v-sd*(.30+z*.05));arm+=exp(-dot(m*vec2(1.,1.25),m)*(24.-z*17.))*exp(-z*3.4)*1.25;}arm*=surf*step(q.x,49.38);
       // 飛び込みと、タッチの瞬間のしぶき
       float dv=exp(-pow((P.x-3.8)/.9,2.)-pow(v/.5,2.))*smoothstep(2.,4.4,q.x)*(1.-smoothstep(6.,19.,q.x)),tc=exp(-pow((P.x-49.45)/.45,2.)-pow(v/.55,2.))*smoothstep(48.0,49.3,q.x)*(1.-q.z*.8);
       // 肩と腰のわきを流れる泡
@@ -145,7 +147,7 @@ precision highp float;
 in vec4 a;uniform vec2 pp,res,pit;uniform float f;uniform vec3 ro;uniform vec4 sw[8];out float al;
 float h(float x){return fract(sin(x*91.345+a.y*47.853)*47453.5453);}
 void main(){
-  int i=int(a.x);vec4 q=sw[i];bool kick=a.w>.5;float ph=(kick?q.y*2.:q.y)+a.z,cy=floor(ph),ag=fract(ph)*(kick?1.02:2.04),r1=h(cy+1.),r2=h(cy*1.7+2.),r3=h(cy*2.3+3.),r4=h(cy*3.1+5.);
+  int i=int(a.x);vec4 q=sw[i];bool kick=a.w>.5;float ph=(kick?q.y*${fl(SLOW)}:q.y)+a.z,cy=floor(ph),ag=fract(ph)*(kick?1.02:${fl(1.02 * SLOW)}),r1=h(cy+1.),r2=h(cy*1.7+2.),r3=h(cy*2.3+3.),r4=h(cy*3.1+5.);
   float s0=q.x-ag*2.1,sd=a.z<.5?1.:-1.;vec3 b=kick?vec3(s0-1.9+(r1-.5)*.35,(r2-.5)*.34,.02):vec3(s0+.46+(r1-.5)*.30,sd*(.28+(r2-.5)*.20),.02);
   vec3 v=kick?vec3(.9+r1*.8,(r3-.5)*1.3,1.3+r4*2.6):vec3(1.2+r1*1.3,(r3-.5)*2.0,1.0+r4*2.6);vec3 W=b+v*ag+vec3(0.,0.,-4.9*ag*ag);W.y+=(3.5-a.x)*2.5;
   vec3 d=W-ro;float cz=dot(d,vec3(0.,-pit.x,-pit.y)),cyy=dot(d,vec3(0.,-pit.y,pit.x));vec2 S=pp+f*vec2(d.x,cyy)/cz;gl_Position=vec4(S/res*2.-1.,0.,1.);
